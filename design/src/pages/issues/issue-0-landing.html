@@ -246,16 +246,14 @@ html:has(.landing) { overflow-anchor: none; }
 .landing .locale select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; color-scheme: dark; }
 .landing :is(h1,h2) { white-space: nowrap; text-wrap: nowrap; }
 .landing .downloads { min-width: 0; }
-.landing .downloads > details:not(.source) > summary {
+.landing .downloads > a {
   display: flex; gap: 15px; align-items: center; background: #191921; border-radius: 12px;
   border: 1px solid #393844; margin-bottom: 12px; padding: 18px 20px; font-size: 17px;
   transition: border-color .2s, background-color .2s;
 }
-.landing .downloads > details:not(.source) > summary:hover { background: #242135; border-color: #8678b1; }
-.landing .downloads > details:not(.source) > summary svg:first-child { width: 31px; height: 31px; }
-.landing .downloads > details:not(.source) > summary::after { margin-left: 0; }
-.landing .downloads > details { overflow: clip; border: 0; }
-.landing .downloads code { display: block; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; color: var(--violet); direction: ltr; text-align: left; padding: 4px 8px 18px; }
+.landing .downloads > a:hover { background: #242135; border-color: #8678b1; }
+.landing .downloads > a svg:first-child { width: 31px; height: 31px; }
+.landing .downloads > a svg:last-child { color: var(--violet); }
 .landing .downloads b { margin-inline-start: auto; font: 14px var(--mono); color: var(--violet); }
 .landing .source { overflow: clip; }
 .landing .source summary { font-size: 16px; }
@@ -277,14 +275,14 @@ html:has(.landing) { overflow-anchor: none; }
 [dir=rtl] .landing .chapters .expand { margin-left: 0; margin-right: auto; }
 @media (max-width: 900px) {
   .landing header.bar nav { display: none; }
-  .landing .downloads > details:not(.source) > summary { padding: 14px; gap: 10px; }
+  .landing .downloads > a { padding: 14px; gap: 10px; }
 }
 @media (max-width: 650px) {
   .landing .locale { padding: 4px; }
   .landing .locale svg { display: none; }
   .landing .actions { flex-wrap: wrap; }
   .landing .chapters { justify-content:center; }
-  .landing .downloads > details:not(.source) > summary { font-size: 16px; }
+  .landing .downloads > a { font-size: 16px; }
   .landing .chapters button { padding-inline: 5px; }
 }
 </style>
@@ -372,21 +370,21 @@ html:has(.landing) { overflow-anchor: none; }
       <div class="label">{{icon:arrow-down}} Akerflux · x64</div>
       <h2>Get Akerflux.</h2>
       <p class="warning">Windows preview excludes the local API and subagent orchestration.</p>
-      <a class="inline hashes" href="https://github.com/arconw/akerflux/archive/refs/heads/main.zip">Source ZIP</a>
+      <a class="inline hashes" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS">Checksums</a>
     </div>
     <div class="downloads">
-      <details><summary>
+      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb">
         <svg viewBox="0 0 32 32" aria-hidden="true" fill="#ff8758"><circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/><g stroke="#191921" stroke-width="2.2"><circle cx="4.3" cy="16" r="4.3"/><circle cx="22" cy="5.6" r="4.3"/><circle cx="22" cy="26.4" r="4.3"/></g></svg>
-        <span>Ubuntu 24.04+</span><b>DEB</b>
-      </summary><code>sudo apt install ./akerflux_0.1.0-1_amd64.deb</code></details>
-      <details><summary>
+        <span>Ubuntu 24.04+</span><b>DEB</b>{{icon:arrow-down}}
+      </a>
+      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#447ac2" d="M2 16a14 14 0 1 1 14 14H5a3 3 0 0 1-3-3Z"/><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M24 9a4.6 4.6 0 0 0-8.6 2v10a4.4 4.4 0 1 1-4.4-4.4h9"/></svg>
-        <span>Fedora</span><b>RPM</b>
-      </summary><code>sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm</code></details>
-      <details><summary>
+        <span>Fedora</span><b>RPM</b>{{icon:arrow-down}}
+      </a>
+      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip">
         <svg viewBox="0 0 32 32" aria-hidden="true" fill="#75bbff"><path d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>
-        <span>Windows</span><b>ZIP</b>
-      </summary><code>Expand-Archive .\akerflux-0.1.0-windows-x64.zip .\akerflux<br>.\akerflux\akerflux.exe</code></details>
+        <span>Windows</span><b>ZIP</b>{{icon:arrow-down}}
+      </a>
       <details class="source">
         <summary>Build from source · Linux and macOS</summary>
         <p>Build from source with Rust and Cargo.</p>
@@ -586,10 +584,9 @@ html:has(.landing) { overflow-anchor: none; }
       ['#workflow .label','label'],['.fold strong','steps'],['.explanation','stepText'],['.node small','nodes'],
       ['.sheet h3','titles'],['.sheet p','body'],['.outcome','outcome'],['.outcome b','status'],
       ['#install h2','install'],['.source p','instructions'],['.source .inline','script'],
-      ['.shell header','terminal'],['.warning','warning'],
+      ['.shell header','terminal'],['.warning','warning'],['.hashes','checks'],
       ['#faq .label','faq'],['#faq h2','before'],['.faq summary','questions'],['.faq details p','answers'],['footer nav a','footer']
     ]) setText(selector,t[key]);
-    setText('.hashes', t.footer[0] + ' · ZIP');
     setText('.source summary',t.build + ' · ' + t.platforms);
     status.textContent = t.copy[0];
     zoom.setAttribute('aria-label', t.controls[2]);
