@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Alur kerja",
+    "Instalasi",
+    "Tanya jawab"
+  ],
+  "hero": [
+    "Atur banyak agen",
+    "dengan mudah."
+  ],
+  "intro": "Bagi tugas antara Codex, Claude Code, dan OpenCode. Tinjau hasilnya dalam satu aplikasi desktop native.",
+  "actions": [
+    "Dapatkan Akerflux",
+    "Cara kerja"
+  ],
+  "chapters": [
+    "Bagi tugas",
+    "Balasan agen",
+    "Ganti model",
+    "Tinjau perubahan"
+  ],
+  "short": [
+    "Tugas",
+    "Balasan",
+    "Model",
+    "Diff"
+  ],
+  "label": "Alur kerja",
+  "factory": [
+    "Bangun pabrik",
+    "perangkat lunak Anda."
+  ],
+  "steps": [
+    "Bagi pekerjaan",
+    "Temukan detail yang terlewat",
+    "Tinjau hasilnya"
+  ],
+  "stepText": [
+    "Minta Codex mengoordinasikan peninjauan. Claude Code menelusuri tanda terima yang terlambat, sementara OpenCode memeriksa model data percakapan. Keduanya melaporkan hasilnya kepada Anda.",
+    "Buka percakapan subagen untuk melihat pekerjaannya. Kirim koreksi melalui agen utama atau hentikan satu tugas saja.",
+    "Periksa diff Git di samping percakapan. Klik ikon obrolan di sebelah baris kode untuk menambahkan jalur berkas dan nomor baris ke perintah Anda."
+  ],
+  "nodes": [
+    "Pimpin tinjauan Cryonet",
+    "Cek urutan tanda terima",
+    "Baca model percakapan",
+    "Lacak kedua perangkat"
+  ],
+  "titles": [
+    "Bisa kembali berstatus belum dibaca?",
+    "Pertahankan status yang benar."
+  ],
+  "body": [
+    "Seseorang membaca pesan di ponsel. Beberapa jam kemudian, laptopnya kembali online dan mengirim tanda terima. Apakah status sudah dibaca akan tertimpa?",
+    "Tanda terima yang terlambat tidak mengubah status sudah dibaca. Setiap pesan baru memiliki status sendiri."
+  ],
+  "outcome": [
+    "Laptop tersambung lagi",
+    "Pesan berikutnya"
+  ],
+  "status": [
+    "Dibaca",
+    "Terkirim"
+  ],
+  "platforms": "Linux dan macOS",
+  "install": "Dapatkan Akerflux.",
+  "instructions": "Kompilasi kode sumber dengan Rust dan Cargo. Di Linux, pasang berkas pengembangan FreeType dan Fontconfig terlebih dahulu. Lalu buka Settings → Agents untuk menghubungkan alat Anda.",
+  "script": "Baca skrip instalasi",
+  "terminal": "Terminal",
+  "copy": [
+    "Salin",
+    "Disalin",
+    "Dipilih"
+  ],
+  "faq": "Tanya jawab",
+  "before": "Sebelum memulai.",
+  "questions": [
+    "Perlukah ketiga agen sekaligus?",
+    "Bisakah saya menyimpan percakapan lama?",
+    "Data apa yang tersimpan di komputer saya?",
+    "Bagaimana cara membatasi akses agen?",
+    "Apa yang membuat aplikasi ini native?"
+  ],
+  "answers": [
+    "Mulailah dengan satu agen. Akerflux terhubung ke agen lokal melalui ACP. Gunakan konfigurasi CLI Anda atau pasang adaptor yang didukung lewat Settings. Setiap penyedia mengelola proses masuk dan biaya pemakaian.",
+    "Ya, jika adaptor Anda mendukung impor. Impor percakapan dari bilah sisi, lalu lanjutkan atau buat cabang untuk mencoba pendekatan lain.",
+    "Akerflux menyimpan percakapan dan pengaturan di komputer Anda. Bergantung pada konfigurasinya, setiap agen dapat mengirim perintah dan konteks proyek ke penyedianya.",
+    "Secara default, Allow all aktif untuk operasi Akerflux. Nonaktifkan untuk semua proyek atau satu proyek agar Anda bisa mengatur izin lebih terperinci. Sandbox dan izin alat milik agen diatur terpisah.",
+    "Akerflux berjalan dengan Rust dan menggunakan Slint untuk menggambar antarmuka. Aplikasi memutus koneksi agen yang menganggur selama sepuluh menit tanpa pekerjaan latar belakang. Pesan berikutnya akan melanjutkan sesi."
+  ],
+  "footer": [
+    "Lihat kode sumber",
+    "Laporkan masalah",
+    "Ke atas ↑"
+  ],
+  "controls": [
+    "Putar",
+    "Jeda",
+    "Perbesar video",
+    "Tutup",
+    "Bahasa"
+  ],
+  "name": "Bahasa Indonesia",
+  "build": "Kompilasi dari sumber",
+  "warning": "Versi pratinjau Windows belum mendukung API lokal dan orkestrasi subagen.",
+  "checks": "Checksum"
+}

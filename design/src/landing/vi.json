@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Quy trình",
+    "Cài đặt",
+    "Hỏi đáp"
+  ],
+  "hero": [
+    "Điều phối",
+    "thật đơn giản."
+  ],
+  "intro": "Chia việc cho Codex, Claude Code và OpenCode. Xem lại kết quả trong một ứng dụng chạy trực tiếp trên máy tính.",
+  "actions": [
+    "Tải Akerflux",
+    "Cách hoạt động"
+  ],
+  "chapters": [
+    "Giao việc",
+    "Phản hồi",
+    "Đổi mô hình",
+    "Xem thay đổi"
+  ],
+  "short": [
+    "Việc",
+    "Trả lời",
+    "Mô hình",
+    "Diff"
+  ],
+  "label": "Quy trình",
+  "factory": [
+    "Tự xây nhà máy",
+    "phần mềm."
+  ],
+  "steps": [
+    "Chia việc",
+    "Tìm chi tiết bị bỏ sót",
+    "Kiểm tra kết quả"
+  ],
+  "stepText": [
+    "Nhờ Codex điều phối việc rà soát. Claude Code lần theo xác nhận giao tin đến muộn, còn OpenCode kiểm tra mô hình trò chuyện. Cả hai đều báo kết quả cho bạn.",
+    "Mở cuộc trò chuyện của tác nhân phụ để xem tiến độ. Gửi yêu cầu chỉnh sửa qua tác nhân chính hoặc dừng riêng một nhiệm vụ.",
+    "Xem thay đổi trong Git ngay bên cạnh cuộc trò chuyện. Nhấp vào biểu tượng trò chuyện cạnh dòng mã để thêm đường dẫn tệp và số dòng vào yêu cầu."
+  ],
+  "nodes": [
+    "Điều phối rà soát Cryonet",
+    "Kiểm tra thứ tự xác nhận",
+    "Xem mô hình trò chuyện",
+    "Theo dõi cả hai thiết bị"
+  ],
+  "titles": [
+    "Tin đã đọc có thể trở lại trạng thái chưa đọc?",
+    "Giữ đúng trạng thái."
+  ],
+  "body": [
+    "Một người đọc tin nhắn trên điện thoại. Vài giờ sau, máy tính của họ kết nối mạng và gửi xác nhận đã nhận tin. Xác nhận này có ghi đè trạng thái đã đọc không?",
+    "Xác nhận đến muộn không xóa trạng thái đã đọc. Mỗi tin nhắn mới có trạng thái riêng."
+  ],
+  "outcome": [
+    "Máy tính kết nối lại",
+    "Tin nhắn tiếp theo"
+  ],
+  "status": [
+    "Đã đọc",
+    "Đã gửi"
+  ],
+  "platforms": "Linux và macOS",
+  "install": "Cài Akerflux.",
+  "instructions": "Dùng Rust và Cargo để biên dịch mã nguồn. Trên Linux, hãy cài các gói phát triển FreeType và Fontconfig trước. Sau đó mở Settings → Agents để kết nối công cụ.",
+  "script": "Xem tập lệnh cài đặt",
+  "terminal": "Terminal",
+  "copy": [
+    "Sao chép",
+    "Đã sao chép",
+    "Đã chọn"
+  ],
+  "faq": "Hỏi đáp",
+  "before": "Trước khi bắt đầu.",
+  "questions": [
+    "Tôi có cần cả ba tác nhân không?",
+    "Tôi có thể giữ các cuộc trò chuyện cũ không?",
+    "Dữ liệu nào nằm trên máy của tôi?",
+    "Làm sao để giới hạn quyền của tác nhân?",
+    "Ứng dụng chạy trực tiếp trên máy như thế nào?"
+  ],
+  "answers": [
+    "Hãy bắt đầu với một tác nhân. Akerflux kết nối với các tác nhân trên máy qua ACP. Dùng cấu hình CLI có sẵn hoặc cài bộ chuyển đổi được hỗ trợ trong Settings. Mỗi nhà cung cấp quản lý việc đăng nhập và phí sử dụng riêng.",
+    "Có, nếu bộ chuyển đổi hỗ trợ nhập dữ liệu. Nhập cuộc trò chuyện từ thanh bên, tiếp tục trao đổi hoặc tạo nhánh để thử cách khác.",
+    "Akerflux lưu cuộc trò chuyện và cài đặt trên máy của bạn. Tùy cấu hình, mỗi tác nhân có thể gửi yêu cầu và ngữ cảnh dự án đến nhà cung cấp của mình.",
+    "Mặc định Akerflux bật Allow all cho các thao tác của ứng dụng. Tắt tùy chọn này cho mọi dự án hoặc một dự án để đặt quy tắc chi tiết. Môi trường cách ly và quyền dùng công cụ của tác nhân được thiết lập riêng.",
+    "Akerflux được viết bằng Rust và dùng Slint để hiển thị giao diện. Sau mười phút không hoạt động, ứng dụng ngắt kết nối tác nhân nếu không có tác vụ nền. Tin nhắn tiếp theo sẽ khôi phục phiên."
+  ],
+  "footer": [
+    "Xem mã nguồn",
+    "Báo lỗi",
+    "Lên đầu trang ↑"
+  ],
+  "controls": [
+    "Phát",
+    "Tạm dừng",
+    "Phóng to video",
+    "Đóng",
+    "Ngôn ngữ"
+  ],
+  "name": "Tiếng Việt",
+  "build": "Biên dịch từ mã nguồn",
+  "warning": "Bản xem trước trên Windows chưa hỗ trợ API cục bộ và điều phối tác tử con.",
+  "checks": "Mã kiểm tra"
+}

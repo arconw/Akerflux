@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Jak to działa",
+    "Instalacja",
+    "FAQ"
+  ],
+  "hero": [
+    "Orkiestracja",
+    "bez trudu."
+  ],
+  "intro": "Podziel zadanie między Codex, Claude Code i OpenCode. Sprawdź ich pracę w jednej natywnej aplikacji na komputer.",
+  "actions": [
+    "Pobierz Akerflux",
+    "Jak to działa"
+  ],
+  "chapters": [
+    "Przydziel zadania",
+    "Odpowiedź agenta",
+    "Zmień model",
+    "Zobacz zmiany"
+  ],
+  "short": [
+    "Zadania",
+    "Odp.",
+    "Model",
+    "Zmiany"
+  ],
+  "label": "Jak to działa",
+  "factory": [
+    "Stwórz własną",
+    "fabrykę kodu."
+  ],
+  "steps": [
+    "Podziel pracę",
+    "Wyłap przeoczenia",
+    "Sprawdź wynik"
+  ],
+  "stepText": [
+    "Poproś Codex o koordynację przeglądu. Claude Code prześledzi spóźnione potwierdzenie doręczenia, a OpenCode sprawdzi model czatu. Oba agenty przekażą ci wyniki.",
+    "Otwórz wątek agenta pomocniczego i zobacz, nad czym pracuje. Przekaż poprawkę przez głównego agenta lub zatrzymaj jedno zadanie.",
+    "Przejrzyj zmiany w Git obok czatu. Kliknij ikonę czatu przy wierszu, aby dodać do pytania ścieżkę pliku i numer wiersza."
+  ],
+  "nodes": [
+    "Koordynuj przegląd Cryonet",
+    "Sprawdź kolejność potwierdzeń",
+    "Przejrzyj model czatu",
+    "Prześledź oba urządzenia"
+  ],
+  "titles": [
+    "Czy wiadomość może znów być nieprzeczytana?",
+    "Zachowaj prawidłowy status."
+  ],
+  "body": [
+    "Ktoś czyta wiadomość na telefonie. Kilka godzin później laptop łączy się z siecią i wysyła potwierdzenie doręczenia. Czy nadpisze ono status odczytu?",
+    "Spóźnione potwierdzenie doręczenia nie cofa odczytu. Każda nowa wiadomość ma własny status."
+  ],
+  "outcome": [
+    "Laptop wraca do sieci",
+    "Następna wiadomość"
+  ],
+  "status": [
+    "Odczytana",
+    "Wysłana"
+  ],
+  "platforms": "Linux i macOS",
+  "install": "Pobierz Akerflux.",
+  "instructions": "Skompiluj aplikację ze źródeł za pomocą Rust i Cargo. W Linuksie najpierw zainstaluj pliki deweloperskie FreeType i Fontconfig. Otwórz Settings → Agents, aby połączyć narzędzia.",
+  "script": "Zobacz skrypt instalacyjny",
+  "terminal": "Terminal",
+  "copy": [
+    "Kopiuj",
+    "Skopiowano",
+    "Zaznaczono"
+  ],
+  "faq": "FAQ",
+  "before": "Zanim zaczniesz.",
+  "questions": [
+    "Czy potrzebuję wszystkich trzech agentów?",
+    "Czy mogę zachować swoje czaty?",
+    "Co zostaje na moim komputerze?",
+    "Jak ograniczyć dostęp agentów?",
+    "Co sprawia, że aplikacja jest natywna?"
+  ],
+  "answers": [
+    "Zacznij od jednego. Akerflux łączy się z lokalnymi agentami przez ACP. Użyj swojej konfiguracji CLI lub zainstaluj obsługiwany adapter w ustawieniach. Każdy dostawca osobno obsługuje logowanie i opłaty.",
+    "Tak, jeśli adapter obsługuje import. Zaimportuj wątek z panelu bocznego. Wznów rozmowę lub utwórz jej odgałęzienie, aby spróbować innego podejścia.",
+    "Akerflux przechowuje czaty i ustawienia na twoim komputerze. Zależnie od konfiguracji każdy agent może wysyłać polecenia i kontekst projektu do swojego dostawcy.",
+    "Domyślnie opcja Allow all zezwala na wszystkie operacje Akerflux. Wyłącz ją globalnie lub w projekcie, aby ustawić dokładniejsze reguły. Izolację agenta i uprawnienia narzędzi konfiguruje się osobno.",
+    "Akerflux powstał w języku Rust, a interfejs rysuje Slint. Po dziesięciu minutach bezczynności aplikacja rozłącza agenta, o ile nie pracuje on w tle. Kolejna wiadomość wznawia sesję."
+  ],
+  "footer": [
+    "Kod źródłowy",
+    "Zgłoś problem",
+    "Na górę ↑"
+  ],
+  "controls": [
+    "Odtwórz",
+    "Pauza",
+    "Powiększ film",
+    "Zamknij",
+    "Język"
+  ],
+  "name": "Polski",
+  "build": "Zbuduj ze źródeł",
+  "warning": "Wersja zapoznawcza dla Windows nie obsługuje lokalnego API ani koordynacji podagentów.",
+  "checks": "Sumy kontrolne"
+}

@@ -1,0 +1,694 @@
+<!-- @title: Akerflux — Orchestration made simple -->
+<style>
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/jetbrains-mono.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+/* The landing page occupies the full viewport in the design preview. */
+body:has(.landing) .design-nav, body:has(.landing) .page-head { display: none; }
+body:has(.landing) .design-main { margin: 0; padding: 0; }
+body { margin: 0; background: #09090d; }
+.landing {
+  --violet: #bfafff;
+  --quiet: #adaebc;
+  --rule: #272731;
+  isolation: isolate;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Adwaita Mono", monospace;
+  color: #f7f6fc;
+  font: 16px/1.6 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -.015em;
+  -webkit-font-smoothing: antialiased;
+  overflow: clip;
+}
+.landing *, .landing *::before, .landing *::after { box-sizing: border-box; }
+.landing :is(h1, h2, h3, p, pre, figure) { margin: 0; }
+.landing a { color: inherit; text-decoration: none; }
+.landing button { cursor: pointer; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: inherit; }
+.landing :focus-visible { outline: 3px solid var(--violet); outline-offset: 4px; }
+.landing svg { width: 18px; height: 18px; flex: none; }
+.landing .wrap { width: min(1120px, 89%); margin-inline: auto; }
+.landing .bar, .landing .bar nav, .landing .wordmark, .landing .action, .landing .actions, .landing .label { display: flex; align-items: center; }
+.landing .bar { min-height: 84px; justify-content: space-between; gap: 20px; font-size: 14px; font-weight: 500; }
+.landing .bar nav { gap: clamp(20px, 3.2vw, 46px); color: #bdbbcc; }
+.landing .bar nav a:hover, .landing .inline:hover { color: white; }
+.landing .wordmark { gap: 9px; font: 690 22px/1 var(--mono); letter-spacing: -.045em; }
+.landing .wordmark img { width: 40px; height: 40px; }
+.landing .action {
+  gap: 12px; justify-content: center; padding: 0 21px; min-height: 50px;
+  color: #efeffb; background: #15151c; border: 1px solid #363640; border-radius: 10px;
+  font-weight: 550; font-size: 15px; letter-spacing: -.01em;
+  transition: transform .18s, background-color .18s;
+}
+.landing .action:hover { background-color: #22222d; transform: translateY(-2px); }
+.landing .action.primary { color: #1b1234; background: var(--violet); border-color: #d3c7ff; box-shadow: inset 0 1px #fff3, 0 4px 20px #9071ff1f; }
+.landing .action.primary:hover { background: #d2c7ff; }
+.landing .bar .action { min-height: 38px; padding: 0 14px; gap: 9px; font-size: 14px; }
+.landing .hero { position: relative; isolation: isolate; text-align: center; padding: clamp(64px, 6vw, 108px) 0 0; }
+.landing .progress {
+  position: fixed; z-index: 3; inset: 0 0 auto; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, #7050f0, #c8bdff); transform: scaleX(0); transform-origin: left;
+}
+.landing h1, .landing h2, .landing .sheet h3 { font-family: var(--mono); font-weight: 665; }
+.landing h1 { font-size: clamp(54px, 7vw, 106px); letter-spacing: -.08em; line-height: 1.09; }
+.landing h1 span { display: block; color: var(--violet); }
+.landing h1 span::after {
+  content: ""; display: inline-block; vertical-align: baseline; margin-left: .1em;
+  width: .43em; height: .085em; background: currentColor;
+}
+.landing .intro { max-width: 620px; margin: 25px auto 0; font-size: clamp(17px, 1.38vw, 21px); color: #bab9c7; line-height: 1.55; text-wrap: balance; }
+.landing .actions { justify-content: center; gap: 12px; margin: 31px 0 0; }
+.landing .window {
+  display: block; width: 100%; margin-top: clamp(58px, 5vw, 80px); position: relative;
+  padding: 7px; border: 1px solid #ffffff36; border-radius: 20px;
+  background: linear-gradient(#b3a5ff27, #ffffff08); box-shadow: 0 24px 70px #0007;
+  overflow: hidden;
+}
+.landing .expand {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 9px; background: #191923; box-shadow: inset 0 0 0 1px #ffffff38;
+}
+.landing .expand:hover { background: #35304d; }
+.landing dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; margin: 0; border: 0; background: #050508f5; color: white; cursor: default; }
+.landing dialog[open] { display: grid; place-items: center; }
+.landing dialog button { position: fixed; right: 12px; top: 12px; border-radius: 100%; padding: 10px; background: #343441; display: grid; }
+.landing .label { gap: 10px; color: var(--violet); font: 500 12px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+.landing h2 { font-size: clamp(34px, 3.75vw, 56px); line-height: 1.13; letter-spacing: -.075em; margin: 18px 0 28px; text-wrap: balance; }
+.landing .split { display: grid; grid-template-columns: .87fr 1.13fr; gap: 8%; padding-block: clamp(74px, 8.5vw, 130px); align-items: center; }
+.landing .split > div { min-width: 0; }
+.landing .split + .split, .landing footer { border-top: 1px solid var(--rule); }
+.landing .split p { color: var(--quiet); text-wrap: pretty; }
+.landing .fold { width: 100%; padding: 18px 0; border-top: 1px solid var(--rule); }
+.landing .fold strong, .landing summary { display: flex; align-items: center; gap: 16px; font-size: 19px; font-weight: 540; letter-spacing: -.03em; }
+.landing .fold strong::after, .landing summary::after { content: "+"; color: var(--quiet); margin-left: auto; font-size: 21px; font-weight: 400; }
+.landing .fold em { font: 13px/1 var(--mono); color: var(--violet); }
+.landing .fold:hover strong, .landing summary:hover { color: var(--violet); }
+.landing .stage {
+  border: 1px solid #383346; border-radius: 22px; background: radial-gradient(ellipse at 60% 48%, #59429050, transparent 70%),
+    radial-gradient(#8e7fc52b 1px, transparent 1px) center / 16px 16px, #100f17;
+  min-height: 464px; display: grid; align-items: center; padding: 8%;
+}
+.landing .sheet { background: #191920; border: 1px solid #40404e; border-radius: 13px; padding: clamp(17px, 2.4vw, 36px); box-shadow: 0 20px 40px #0005; }
+.landing .sheet h3 { margin: 14px 0; font-weight: 530; font-size: 24px; letter-spacing: -.035em; }
+.landing .sheet p { color: #cccbdb; }
+.landing .tree { display: grid; gap: 18px; }
+.landing .node { display: flex; align-items: center; gap: 18px; padding: 14px 20px; position: relative; background: #191921; border-radius: 12px; border: 1px solid #464253; }
+.landing .node:first-child { background: #242135; border-color: #8678b1; }
+.landing .node + .node { margin-left: 46px; }
+.landing .node + .node::before { content: ""; position: absolute; left: -26px; width: 25px; height: calc(50% + 21px); bottom: 50%; border: solid #8476b4; border-width: 0 0 1px 1px; border-bottom-left-radius: 10px; }
+.landing .node:not(:first-child,:last-child)::after { content: ""; position: absolute; left: -26px; width: 1px; bottom: -2px; height: calc(50% + 14px); background: #8476b4; }
+.landing .node strong { display: block; font-size: 17px; font-weight: 570; }
+.landing .node small { display: block; color: #b5b3c3; font-size: 14px; }
+.landing .node svg { color: var(--violet); width: 23px; height: 23px; }
+.landing .outcome { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding-top: 17px; border-top: 1px solid #343440; }
+.landing .outcome b { margin-left: auto; color: #89e8be; font: 16px var(--mono); }
+.landing .shell { border: 1px solid #35353e; border-radius: 14px; overflow: hidden; background: #121218; }
+.landing .shell header { display: flex; align-items: center; padding: 14px 22px; gap: 10px; font-size: 14px; font-weight: 500; background: #1c1c24; }
+.landing .shell button { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--violet); }
+.landing .shell pre { font: clamp(13px, 1.05vw, 16px)/2.1 var(--mono); padding: 21px 23px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.landing .shell pre b { color: var(--violet); font-weight: 500; }
+.landing .inline { display: inline-flex; gap: 6px; align-items: center; color: var(--violet); font-weight: 520; margin-top: 16px; }
+.landing .faq { align-items: start; }
+.landing details { border-bottom: 1px solid var(--rule); }
+.landing summary { list-style: none; cursor: pointer; padding: 18px 0; }
+.landing summary::-webkit-details-marker { display: none; }
+.landing details p { padding: 0 30px 21px 0; }
+.landing footer .bar { min-height: 110px; }
+.landing footer .wordmark { font-size: 19px; }
+.landing footer .wordmark img { width: 32px; height: 32px; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) { scroll-behavior: smooth; }
+  .landing h1 span::after { animation: cursor 1.3s steps(1) infinite; }
+  @keyframes cursor { 55% { opacity: 0; } }
+  .landing .stage.in-view .node { animation: arrive .48s ease-out backwards; }
+  .landing .stage.in-view .node:nth-child(2) { animation-delay: .12s; }
+  .landing .stage.in-view .node:nth-child(3) { animation-delay: .24s; }
+  .landing .stage.in-view .node:nth-child(4) { animation-delay: .36s; }
+  @keyframes arrive { from { opacity: 0; transform: translateX(-14px); } }
+  @keyframes unveil { from { opacity: 0; transform: translateY(6px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+
+  .landing .action { transition: none; }
+}
+@media (max-width: 900px) {
+  .landing .split { grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 620px; }
+  .landing .stage { min-height: 410px; }
+}
+@media (max-width: 650px) {
+  .landing .bar { min-height: 72px; }
+  .landing header.bar nav { display: none; }
+  .landing .wordmark { font-size: 20px; gap: 6px; }
+  .landing .wordmark img { width: 35px; height: 35px; }
+  .landing .hero { padding-top: 52px; }
+  .landing .intro { font-size: 16px; margin-top: 24px; text-wrap: pretty; }
+  .landing .action { min-height: 46px; font-size: 14px; padding-inline: 14px; gap: 7px; }
+  .landing .window { margin-top: 49px; padding: 4px; border-radius: 12px; }
+  .landing .expand { width: 28px; height: 28px; }
+  .landing .split { padding-block: 58px; gap: 14px; }
+  .landing .stage { min-height: 352px; padding: 5%; border-radius: 15px; }
+  .landing .node { padding: 13px; gap: 14px; }
+  .landing .node + .node { margin-left: 32px; }
+  .landing .shell pre { padding: 16px; font-size: clamp(11px, 3.2vw, 14px); }
+  .landing .shell pre b:first-child::after { content: " \\\A"; }
+  .landing dialog { padding: 10px; }
+  .landing dialog[open] { justify-items: start; overflow: auto; }
+  .landing .fold strong, .landing summary { font-size: 18px; }
+  .landing .faq h2 { margin-bottom: 8px; }
+  .landing footer .bar { flex-direction: column; justify-content: center; padding: 34px 0; }
+}
+@media (max-width: 390px) {
+  .landing .action { font-size: 13px; padding-inline: 11px; }
+  .landing .actions { gap: 8px; }
+  .landing .actions svg { display: none; }
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/jetbrains-mono-cyrillic.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+html:has(.landing) { overflow-anchor: none; }
+.landing .helix {
+  position: fixed; z-index: -1; top: clamp(277px, 24.5vw, 380px); left: 0;
+  width: 100%; height: clamp(252px, 27vw, 430px); pointer-events: none;
+  display: flex; overflow: clip; contain: strict;
+  background: radial-gradient(ellipse at 50% 77%, #7862df32, transparent 63%);
+}
+.landing .wing { width: 50%; position: relative; mask-image: linear-gradient(90deg, black 4%, #000c 37%, #0002 67%, transparent 90%); }
+.landing .wing + .wing { transform: scaleX(-1); }
+.landing .wing > div { position: absolute; width: 100%; height: 100%; left: 0; transform-origin: left center; will-change: transform; }
+.landing .wing canvas { height: 100%; width: 240%; position: absolute; left: 0; will-change: transform; }
+@keyframes flow { from { transform: translate3d(-50%,0,0); } to { transform: translate3d(0,0,0); } }
+@media (prefers-reduced-motion:no-preference) {
+  .landing .wing canvas { animation: flow linear infinite; }
+  .landing .stage > * { transition: opacity .27s, transform .38s cubic-bezier(.22,.8,.24,1), visibility .27s; }
+  .landing .fold > span { transition: grid-template-rows .36s ease, opacity .28s; }
+  .landing .fold strong::after, .landing summary::after { transition: transform .3s ease, color .3s; }
+  .landing .fold strong, .landing summary { transition: color .22s; }
+  .landing dialog[open] { animation: unveil .22s ease-out; }
+  .landing .chapters button { transition: color .25s, background .25s; }
+}
+.landing .stage > * { grid-area: 1 / 1; min-width: 0; }
+.landing .stage > [aria-hidden=true] { visibility: hidden; opacity: 0; transform: translateY(9px); pointer-events: none; }
+.landing .fold { display: block; }
+.landing .fold strong::after, .landing summary::after { display: inline-block; line-height: 1; margin-right: 9px; }
+.landing .fold[aria-expanded=true] strong::after, .landing details[open] summary::after { content: "+"; transform: rotate(45deg); }
+.landing .fold > span { display: grid; grid-template-rows: var(--open, auto); padding: 0; }
+.landing .explanation { display: block; }
+.landing .fold > span i { font-style: normal; min-height: 0; overflow: hidden; }
+.landing .fold > span i::before { content: ""; display: block; height: 10px; }
+.landing .fold[aria-expanded=false] > span { display: grid; opacity: 0; grid-template-rows: 0px; }
+.landing .faq details { overflow: clip; }
+.landing header.bar nav { margin-left: auto; }
+.landing .window { cursor: auto; overflow: hidden; }
+.landing .window video { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 12px; cursor: pointer; }
+.landing .chapters { display: flex; gap: 5px; align-items: center; padding: 10px 6px 3px; }
+.landing .chapters button { font: 13px var(--mono); color: #b7b3c9; padding: 9px 14px; border-radius: 6px; }
+.landing .chapters button:hover, .landing .chapters button.active { background: #373050; color: #e4ddff; }
+.landing .chapters .expand { position: static; margin-left: auto; padding: 0; }
+.landing .chapters .toggle { min-width: 38px; padding-inline: 8px; }
+.landing dialog video { width: 100%; max-height: 91dvh; }
+.landing .window:has(video:focus-visible) { outline: 2px solid var(--violet); }
+.landing h1 { font-size: clamp(55px, 7.5vw, 114px); letter-spacing: -.071em; }
+.landing h1 span { letter-spacing: -.065em; }
+.landing h2 { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .landing .helix { top: 275px; height: 235px; }
+  .landing .chapters button { font-size: 11px; padding-inline: 6px; }
+}
+@media (max-width: 650px) {
+  .landing .bar { gap: 6px; }
+  .landing .bar .action { padding-inline: 8px; }
+  .landing .bar .action svg:last-child { display: none; }
+  .landing h1 { font-size: 10vw; }
+  .landing h2 { font-size: clamp(27px, 8vw, 34px); }
+  .landing .helix { top: 275px; height: 185px; }
+  .landing .wing { mask-image: linear-gradient(90deg, black, transparent 79%); }
+  .landing .actions { gap: 8px; }
+  .landing .action { font-size: 13px; padding-inline: 10px; }
+  .landing .chapters { justify-content: space-between; gap: 0; padding: 5px 0 0; }
+  .landing .chapters .expand { margin-left: 0; }
+  .landing .chapters button { white-space: nowrap; padding: 6px; }
+  .landing .chapters button[data-at] { font-size: 0; }
+  .landing .chapters button[data-at]::before { content: attr(data-short); font-size: 11px; }
+  .landing .chapters .toggle { min-width: 24px; }
+  .landing dialog[open] { justify-items:center; }
+}
+.landing .locale {
+  position: relative; display: flex; align-items: center; gap: 7px; color: var(--violet);
+  margin-inline-start: auto; padding: 8px; font: 14px var(--mono); direction: ltr;
+}
+.landing .locale:focus-within { outline: 2px solid var(--violet); border-radius: 6px; }
+.landing .locale select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; color-scheme: dark; }
+.landing :is(h1,h2) { white-space: nowrap; text-wrap: nowrap; }
+.landing .downloads { min-width: 0; }
+.landing .downloads > details:not(.source) > summary {
+  display: flex; gap: 15px; align-items: center; background: #191921; border-radius: 12px;
+  border: 1px solid #393844; margin-bottom: 12px; padding: 18px 20px; font-size: 17px;
+  transition: border-color .2s, background-color .2s;
+}
+.landing .downloads > details:not(.source) > summary:hover { background: #242135; border-color: #8678b1; }
+.landing .downloads > details:not(.source) > summary svg:first-child { width: 31px; height: 31px; }
+.landing .downloads > details:not(.source) > summary::after { margin-left: 0; }
+.landing .downloads > details { overflow: clip; border: 0; }
+.landing .downloads code { display: block; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; color: var(--violet); direction: ltr; text-align: left; padding: 4px 8px 18px; }
+.landing .downloads b { margin-inline-start: auto; font: 14px var(--mono); color: var(--violet); }
+.landing .source { overflow: clip; }
+.landing .source summary { font-size: 16px; }
+.landing .source .inline { margin-bottom: 18px; }
+.landing .source .shell { direction: ltr; text-align: left; }
+.landing .wing { direction: ltr; }
+.landing .helix { direction: ltr; }
+.landing .stage, .landing .stage > * { min-width: 0; overflow-wrap: anywhere; }
+.landing .chapters button { font-family: inherit; }
+.landing .chapters { flex-wrap: wrap; }
+.landing .node div { min-width: 0; }
+.landing :is(summary,.fold strong) { text-align: start; }
+:lang(ar) .landing, :lang(hi) .landing { letter-spacing: normal; }
+:is(:lang(ar),:lang(hi)) .landing :is(h1,h1 span,h2,h3,summary,.fold strong) { letter-spacing: normal; line-height: 1.38; }
+[dir=rtl] .landing .header, [dir=rtl] .landing .bar, [dir=rtl] .landing .tree { direction: ltr; }
+[dir=rtl] .landing :is(nav,.tree small) { direction: rtl; }
+[dir=rtl] .landing :is(.fold strong,summary)::after { margin-left: 9px; margin-right: auto; }
+[dir=rtl] .landing .outcome b { margin-left: 0; margin-right: auto; }
+[dir=rtl] .landing .chapters .expand { margin-left: 0; margin-right: auto; }
+@media (max-width: 900px) {
+  .landing header.bar nav { display: none; }
+  .landing .downloads > details:not(.source) > summary { padding: 14px; gap: 10px; }
+}
+@media (max-width: 650px) {
+  .landing .locale { padding: 4px; }
+  .landing .locale svg { display: none; }
+  .landing .actions { flex-wrap: wrap; }
+  .landing .chapters { justify-content:center; }
+  .landing .downloads > details:not(.source) > summary { font-size: 16px; }
+  .landing .chapters button { padding-inline: 5px; }
+}
+</style>
+
+<div class="landing" id="top">
+  <div class="helix" aria-hidden="true"></div>
+  <div class="progress" aria-hidden="true"></div>
+  <svg aria-hidden="true" style="display:none">
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.88.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82C6.66 3.94 7.34 3.84 8 3.84s1.34.1 2 .28c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.55.73.55 1.48v2.2c0 .22.15.47.55.39A8 8 0 0 0 8 0Z"/></symbol>
+  </svg>
+  <header class="wrap bar">
+    <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
+    <nav aria-label="Main"><a href="#workflow">Workflow</a><a href="#install">Quick start</a><a href="#faq">FAQ</a></nav>
+    <label class="locale">
+      <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
+      <span class="locale-code">EN</span><select aria-label="Language"></select>
+    </label>
+    <a class="action" href="https://github.com/arconw/akerflux"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" style="width:14px"><use href="#out"/></svg></a>
+  </header>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Orchestration <span>made simple.</span></h1>
+      <p class="intro">Split a task across Codex, Claude Code, and OpenCode. Review their work in one native desktop app.</p>
+      <div class="actions">
+        <a class="action primary" href="#install">Get Akerflux {{icon:arrow-down}}</a>
+        <a class="action" href="#workflow">See how it works</a>
+      </div>
+      <div class="window">
+        <video playsinline loop muted preload="metadata" poster="../assets/read-receipts.png" src="../assets/workflow.mp4" aria-label="Akerflux"></video>
+        <div class="chapters">
+          <button class="toggle" aria-label="Play">▶</button>
+          <button data-at="0">Delegate</button>
+          <button data-at="6.6">Agent reply</button>
+          <button data-at="10.4">Switch models</button>
+          <button data-at="16.87">Review diff</button>
+          <button class="expand" aria-label="Expand video" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <dialog aria-label="Akerflux">
+    <button aria-label="Close">{{icon:close}}</button>
+  </dialog>
+  <section class="wrap split" id="workflow">
+    <div>
+      <div class="label">{{icon:branch}} Workflow</div>
+      <h2>Build your own<br>software factory.</h2>
+      <button class="fold" aria-expanded="true" aria-controls="team">
+        <strong><em>01</em>Split the work</strong>
+        <span><i><span class="explanation">Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.</span></i></span>
+      </button>
+      <button class="fold" aria-expanded="false" aria-controls="threads">
+        <strong><em>02</em>Catch a missed detail</strong>
+        <span><i><span class="explanation">Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.</span></i></span>
+      </button>
+      <button class="fold" aria-expanded="false" aria-controls="changes">
+        <strong><em>03</em>Review the result</strong>
+        <span><i><span class="explanation">Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt.</span></i></span>
+      </button>
+    </div>
+    <div class="stage" aria-live="polite">
+      <div id="team" class="tree">
+        <div class="node">{{icon:branch}}<div><strong>Codex</strong><small>Lead the Cryonet review</small></div></div>
+        <div class="node">{{icon:terminal}}<div><strong>Claude Code</strong><small>Check receipt order</small></div></div>
+        <div class="node">{{icon:panel}}<div><strong>OpenCode</strong><small>Read the chat model</small></div></div>
+        <div class="node">{{icon:check}}<div><strong>Codex</strong><small>Trace both devices</small></div></div>
+      </div>
+      <div id="threads" class="sheet" aria-hidden="true">
+        <div class="label">{{icon:chat}} Cryonet</div>
+        <h3>Can a message become unread?</h3>
+        <p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does the older status overwrite the newer one?</p>
+      </div>
+      <div id="changes" class="sheet" aria-hidden="true">
+        <div class="label">{{icon:check}} Cryonet</div>
+        <h3>Keep the right status.</h3>
+        <p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p>
+        <div class="outcome">Laptop reconnects <b>Read</b></div>
+        <div class="outcome">Next message <b>Sent</b></div>
+      </div>
+    </div>
+  </section>
+  <section class="wrap split" id="install">
+    <div>
+      <div class="label">{{icon:arrow-down}} Akerflux · x64</div>
+      <h2>Get Akerflux.</h2>
+      <p class="warning">Windows preview excludes the local API and subagent orchestration.</p>
+      <a class="inline hashes" href="https://github.com/arconw/akerflux/archive/refs/heads/main.zip">Source ZIP</a>
+    </div>
+    <div class="downloads">
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#ff8758"><circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/><g stroke="#191921" stroke-width="2.2"><circle cx="4.3" cy="16" r="4.3"/><circle cx="22" cy="5.6" r="4.3"/><circle cx="22" cy="26.4" r="4.3"/></g></svg>
+        <span>Ubuntu 24.04+</span><b>DEB</b>
+      </summary><code>sudo apt install ./akerflux_0.1.0-1_amd64.deb</code></details>
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#447ac2" d="M2 16a14 14 0 1 1 14 14H5a3 3 0 0 1-3-3Z"/><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M24 9a4.6 4.6 0 0 0-8.6 2v10a4.4 4.4 0 1 1-4.4-4.4h9"/></svg>
+        <span>Fedora</span><b>RPM</b>
+      </summary><code>sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm</code></details>
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#75bbff"><path d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>
+        <span>Windows</span><b>ZIP</b>
+      </summary><code>Expand-Archive .\akerflux-0.1.0-windows-x64.zip .\akerflux<br>.\akerflux\akerflux.exe</code></details>
+      <details class="source">
+        <summary>Build from source · Linux and macOS</summary>
+        <p>Build from source with Rust and Cargo.</p>
+        <div class="shell">
+          <header>{{icon:terminal}} Terminal <button aria-live="polite">{{icon:copy}} <span>Copy</span></button></header>
+          <pre><b>git clone</b> https://github.com/arconw/akerflux.git
+<b>cd</b> akerflux
+<b>./install.sh</b></pre>
+        </div>
+        <a class="inline" href="https://github.com/arconw/akerflux/blob/main/install.sh">Read the install script <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#out"/></svg></a>
+      </details>
+    </div>
+  </section>
+  <section class="wrap split faq" id="faq">
+    <div><div class="label">{{icon:chat}} FAQ</div><h2>Before you start.</h2></div>
+    <div>
+      <details>
+        <summary>Do I need all three agents?</summary>
+        <p>Start with one. Akerflux connects to local agents over the Agent Client Protocol (ACP). Use your own CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p>
+      </details>
+      <details>
+        <summary>Can I keep my existing chats?</summary>
+        <p>Yes, if your adapter supports session import. Import a thread from the sidebar, resume it, or fork it to try a different approach.</p>
+      </details>
+      <details>
+        <summary>What stays on my machine?</summary>
+        <p>Akerflux stores its chat history and settings on your computer. Each agent can send prompts and project context to its provider according to its own configuration.</p>
+      </details>
+      <details>
+        <summary>How do I limit agent access?</summary>
+        <p>Akerflux starts with Allow all enabled for its own operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.</p>
+      </details>
+      <details>
+        <summary>What makes the app native?</summary>
+        <p>Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes when they have no background work. Your next message resumes the session.</p>
+      </details>
+    </div>
+  </section>
+  <footer>
+    <div class="wrap bar">
+      <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
+      <nav aria-label="Footer"><a href="https://github.com/arconw/akerflux">View source</a><a href="https://github.com/arconw/akerflux/issues">Report an issue</a><a href="#top">Back to top ↑</a></nav>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const languages = {{landing-locales}};
+  let t = languages.en;
+  const page = document.querySelector('.landing');
+  const params = new URLSearchParams(location.search);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const dialog = page.querySelector('dialog');
+  const clip = page.querySelector('video');
+  const screen = page.querySelector('.window');
+  const toggle = page.querySelector('.toggle');
+  const chapters = [...page.querySelectorAll('[data-at]')];
+  let wantsPlay = !reduced.matches;
+  let visible = false;
+  function playIfVisible() {
+    if (wantsPlay && (visible || dialog.open) && !document.hidden) {
+      clip.play().catch(() => { if (clip.paused) updateControl(); });
+    } else clip.pause();
+  }
+  function updateControl() {
+    const name = t.controls[clip.paused ? 0 : 1];
+    toggle.textContent = clip.paused ? '▶' : 'Ⅱ';
+    toggle.setAttribute('aria-label', name);
+    toggle.title = name;
+  }
+  clip.onpause = clip.onplay = updateControl;
+  toggle.onclick = () => { wantsPlay = clip.paused; playIfVisible(); };
+  clip.onclick = () => { if (!dialog.open) toggle.click(); };
+  function chapter() {
+    const selected = chapters.filter(b => +b.dataset.at <= clip.currentTime).pop();
+    for (const b of chapters) {
+      b.classList.toggle('active', b === selected);
+      b.setAttribute('aria-pressed', String(b === selected));
+    }
+  }
+  clip.ontimeupdate = chapter;
+  for (const b of chapters) b.onclick = () => {
+    clip.currentTime = +b.dataset.at;
+    wantsPlay = true;
+    playIfVisible();
+    chapter();
+  };
+  const zoom = page.querySelector('.expand');
+  zoom.onclick = () => {
+    screen.style.minHeight = screen.offsetHeight + 'px';
+    dialog.showModal();
+    dialog.append(clip);
+    clip.controls = true;
+    playIfVisible();
+  };
+  dialog.onclick = e => { if (e.target.closest('button') || e.target === dialog) dialog.close(); };
+  dialog.onclose = () => {
+    clip.controls = false;
+    screen.prepend(clip);
+    screen.style.minHeight = '';
+    playIfVisible();
+    zoom.focus({preventScroll:true});
+  };
+  document.addEventListener('visibilitychange', playIfVisible);
+  reduced.addEventListener('change', () => { wantsPlay = !reduced.matches; playIfVisible(); });
+  const stage = page.querySelector('.stage');
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      playIfVisible();
+    }, {threshold:0}).observe(screen);
+    const reveal = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      stage.classList.add('in-view');
+      reveal.disconnect();
+    }, {threshold:.22});
+    reveal.observe(stage);
+  } else {
+    visible = true;
+    playIfVisible();
+  }
+  chapter();
+  const steps = page.querySelectorAll('.fold');
+  // Give every explanation the same open height so the next section stays put.
+  const descriptions = [...page.querySelectorAll('.fold i')];
+  function measureDescriptions() {
+    const height = Math.max(...descriptions.map(item => item.firstElementChild.offsetHeight + 10));
+    for (const item of descriptions) item.parentElement.style.setProperty('--open', height + 'px');
+  }
+  new ResizeObserver(measureDescriptions).observe(steps[0].querySelector('strong'));
+  document.fonts.ready.then(measureDescriptions);
+  for (const step of steps) {
+    step.onclick = () => {
+      for (const item of steps) {
+        const on = step === item;
+        item.setAttribute('aria-expanded', on);
+        document.getElementById(item.getAttribute('aria-controls')).setAttribute('aria-hidden', !on);
+      }
+    };
+  }
+  // Start at the current height so another click can reverse the transition.
+  for (const details of page.querySelectorAll('details')) {
+    const summary = details.querySelector('summary');
+    let transition;
+    let expanded = details.open;
+    summary.onclick = e => {
+      e.preventDefault();
+      expanded = !expanded;
+      const start = details.getBoundingClientRect().height;
+      transition?.cancel();
+      if (reduced.matches) { details.open = expanded; return; }
+      details.open = true;
+      const end = expanded ? details.getBoundingClientRect().height : summary.getBoundingClientRect().height + 1;
+      transition = details.animate([{height:start+'px'},{height:end+'px'}],
+        {duration:320,easing:'cubic-bezier(.22,.7,.25,1)'});
+      transition.onfinish = () => { details.open = expanded; transition = null; };
+    };
+  }
+  const lang = page.querySelector('select');
+  const current = page.querySelector('.locale-code');
+  const copy = page.querySelector('.shell button');
+  const status = copy.querySelector('span');
+  let reset;
+  // Preserve inline icons, step numbers and status values when changing text.
+  function setText(selector, values) {
+    const nodes = page.querySelectorAll(selector);
+    [values].flat().forEach((value,i) => {
+      const t = Array.from(nodes[i].childNodes).find(n => n.nodeType === 3 && n.data.trim());
+      t.data = value;
+    });
+  }
+  function fitHeadings() {
+    for (const h of page.querySelectorAll('h1,h2')) {
+      h.style.removeProperty('font-size');
+      const size = parseFloat(getComputedStyle(h).fontSize);
+      if (h.scrollWidth > h.clientWidth) h.style.fontSize = size * h.clientWidth / h.scrollWidth * .98 + 'px';
+    }
+    measureDescriptions();
+  }
+  function localize(code) {
+    if (!Object.hasOwn(languages, code)) code = 'en';
+    clearTimeout(reset);
+    t = languages[code];
+    lang.value = code;
+    current.textContent = code === 'zh-TW' ? '繁' : code === 'zh-CN' ? '简' : code.split('-')[0].toUpperCase();
+    document.documentElement.lang = code;
+    document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+    document.title = 'Akerflux · ' + t.hero.join(' ');
+    const h1 = page.querySelector('h1');
+    const line = document.createElement('span');
+    line.textContent = t.hero[1];
+    h1.replaceChildren(t.hero[0] + ' ', line);
+    page.querySelector('#workflow h2').replaceChildren(t.factory[0],document.createElement('br'), t.factory[1]);
+    for (const [selector,key] of [
+      ['header nav a','nav'],['.intro','intro'],['.actions a','actions'],['[data-at]','chapters'],
+      ['#workflow .label','label'],['.fold strong','steps'],['.explanation','stepText'],['.node small','nodes'],
+      ['.sheet h3','titles'],['.sheet p','body'],['.outcome','outcome'],['.outcome b','status'],
+      ['#install h2','install'],['.source p','instructions'],['.source .inline','script'],
+      ['.shell header','terminal'],['.warning','warning'],
+      ['#faq .label','faq'],['#faq h2','before'],['.faq summary','questions'],['.faq details p','answers'],['footer nav a','footer']
+    ]) setText(selector,t[key]);
+    setText('.hashes', t.footer[0] + ' · ZIP');
+    setText('.source summary',t.build + ' · ' + t.platforms);
+    status.textContent = t.copy[0];
+    zoom.setAttribute('aria-label', t.controls[2]);
+    dialog.querySelector('button').setAttribute('aria-label', t.controls[3]);
+    lang.setAttribute('aria-label',t.controls[4]);
+    chapters.forEach((b,i) => { b.dataset.short = t.short[i]; });
+    updateControl();
+    fitHeadings();
+  }
+  for (const [id, data] of Object.entries(languages)) lang.add(new Option(data.name, id));
+  localize(params.get('lang'));
+  document.fonts.ready.then(fitHeadings);
+  addEventListener('resize', fitHeadings);
+  lang.onchange = () => {
+    localize(lang.value);
+    const url = new URL(location.href);
+    url.searchParams.set('lang',lang.value);
+    history.replaceState(null,'',url);
+  };
+  copy.onclick = async () => {
+    const commands = page.querySelector('pre');
+    try {
+      await navigator.clipboard.writeText(commands.textContent);
+      status.textContent = t.copy[1];
+    } catch {
+      window.getSelection().selectAllChildren(commands);
+      status.textContent = t.copy[2];
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { status.textContent = t.copy[0]; }, 2000);
+  };
+  const wrap = page.querySelector('.helix');
+  const bars = page.querySelector('.progress');
+  const layers = [];
+  // Each texture contains two identical periods. The compositor moves them
+  // continuously. Scrolling stretches the ribbons along their horizontal axis.
+  for (let side of [0, 1]) {
+    const wing = document.createElement('div');
+    wing.className = 'wing';
+    wrap.append(wing);
+    for (let i = 0; i < 2; i++) {
+      const strip = document.createElement('div');
+      const c = document.createElement('canvas');
+      strip.append(c);
+      wing.append(strip);
+      c.width = 2240;
+      c.height = 600;
+      c.style.animationDuration = (22 + 7 * i) + 's';
+      c.style.animationDelay = -(side * 1.8 + i * 1.25) + 's';
+      const ctx = c.getContext('2d');
+      ctx.globalCompositeOperation = 'lighter';
+      const count = 40;
+      for (let j = 0; j < count; j++) {
+        const t = j / (count - 1) - .5;
+        const bright = j % 8 === 0;
+        ctx.strokeStyle = i === 0 ? '#946aff' : '#cabeff';
+        ctx.fillStyle = '#e9e9ff';
+        ctx.lineWidth = bright ? 1.8 : 1.25;
+        ctx.globalAlpha = bright ? .72 : .34 - Math.abs(t) * .32;
+        ctx.beginPath();
+        for (let x = -240; x <= 2480; x += 2) {
+          const a = x * Math.PI / 560;
+          const y = 116 * Math.sin(a * 2 + i * Math.PI + t * 1.05) + 82 * Math.sin(a + t * 1.8);
+          ctx.lineTo(x, 300 + y);
+          if (bright && x % 32 === 0) ctx.fillRect(x, 300 + y, 2.2, 2.2);
+        }
+        ctx.stroke();
+      }
+      layers.push({strip, i, side});
+    }
+  }
+
+  let pending = false;
+  function arrange() {
+    pending = false;
+    const pos = Math.max(0, scrollY);
+    // Never use document height for the wave phase. Expanding answers
+    // should not change the backdrop or restart the animation.
+    const d = reduced.matches ? 0 : Math.min(4, pos / Math.max(600, innerWidth * .6));
+    const open = 1 - Math.exp(-1.6 * d);
+    const phase = d * Math.PI;
+    const slide = Math.min(1, d * 1.28);
+    wrap.style.opacity = String(1 - slide * .78);
+    wrap.style.transform = 'translate3d(0,' + (-slide * 88) + 'px,0)';
+    for (const {strip, i, side} of layers) {
+      const w = 1.08 + open * .24;
+      const h = .94 + .24 * Math.sin(phase);
+      const shift = i ? -4 : 4;
+      const drift = (i ? -1 : 1) * (12 * Math.sin(phase * .68)) - 13;
+      strip.style.transform = 'translate3d(' + (drift + side * -1.5) + '%,' + shift + '%,0) scale(' + w + ',' + h + ')';
+    }
+    bars.style.transform = 'scaleX(' + Math.min(1, pos / Math.max(1, document.documentElement.scrollHeight - innerHeight)) + ')';
+  }
+  function schedule() {
+    if (!pending) { pending = true; requestAnimationFrame(arrange); }
+  }
+  addEventListener('scroll', schedule, {passive:true});
+  addEventListener('resize', schedule);
+  reduced.addEventListener('change', schedule);
+  arrange();
+})();
+</script>

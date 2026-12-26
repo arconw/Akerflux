@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akerflux — Orchestration made simple · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Akerflux — Orchestration made simple</h1></header>
+    <style>
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/jetbrains-mono.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+/* The landing page occupies the full viewport in the design preview. */
+body:has(.landing) .design-nav, body:has(.landing) .page-head { display: none; }
+body:has(.landing) .design-main { margin: 0; padding: 0; }
+body { margin: 0; background: #09090d; }
+.landing {
+  --violet: #bfafff;
+  --quiet: #adaebc;
+  --rule: #272731;
+  isolation: isolate;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Adwaita Mono", monospace;
+  color: #f7f6fc;
+  font: 16px/1.6 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -.015em;
+  -webkit-font-smoothing: antialiased;
+  overflow: clip;
+}
+.landing *, .landing *::before, .landing *::after { box-sizing: border-box; }
+.landing :is(h1, h2, h3, p, pre, figure) { margin: 0; }
+.landing a { color: inherit; text-decoration: none; }
+.landing button { cursor: pointer; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: inherit; }
+.landing :focus-visible { outline: 3px solid var(--violet); outline-offset: 4px; }
+.landing svg { width: 18px; height: 18px; flex: none; }
+.landing .wrap { width: min(1120px, 89%); margin-inline: auto; }
+.landing .bar, .landing .bar nav, .landing .wordmark, .landing .action, .landing .actions, .landing .label { display: flex; align-items: center; }
+.landing .bar { min-height: 84px; justify-content: space-between; gap: 20px; font-size: 14px; font-weight: 500; }
+.landing .bar nav { gap: clamp(20px, 3.2vw, 46px); color: #bdbbcc; }
+.landing .bar nav a:hover, .landing .inline:hover { color: white; }
+.landing .wordmark { gap: 9px; font: 690 22px/1 var(--mono); letter-spacing: -.045em; }
+.landing .wordmark img { width: 40px; height: 40px; }
+.landing .action {
+  gap: 12px; justify-content: center; padding: 0 21px; min-height: 50px;
+  color: #efeffb; background: #15151c; border: 1px solid #363640; border-radius: 10px;
+  font-weight: 550; font-size: 15px; letter-spacing: -.01em;
+  transition: transform .18s, background-color .18s;
+}
+.landing .action:hover { background-color: #22222d; transform: translateY(-2px); }
+.landing .action.primary { color: #1b1234; background: var(--violet); border-color: #d3c7ff; box-shadow: inset 0 1px #fff3, 0 4px 20px #9071ff1f; }
+.landing .action.primary:hover { background: #d2c7ff; }
+.landing .bar .action { min-height: 38px; padding: 0 14px; gap: 9px; font-size: 14px; }
+.landing .hero { position: relative; isolation: isolate; text-align: center; padding: clamp(64px, 6vw, 108px) 0 0; }
+.landing .progress {
+  position: fixed; z-index: 3; inset: 0 0 auto; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, #7050f0, #c8bdff); transform: scaleX(0); transform-origin: left;
+}
+.landing h1, .landing h2, .landing .sheet h3 { font-family: var(--mono); font-weight: 665; }
+.landing h1 { font-size: clamp(54px, 7vw, 106px); letter-spacing: -.08em; line-height: 1.09; }
+.landing h1 span { display: block; color: var(--violet); }
+.landing h1 span::after {
+  content: ""; display: inline-block; vertical-align: baseline; margin-left: .1em;
+  width: .43em; height: .085em; background: currentColor;
+}
+.landing .intro { max-width: 620px; margin: 25px auto 0; font-size: clamp(17px, 1.38vw, 21px); color: #bab9c7; line-height: 1.55; text-wrap: balance; }
+.landing .actions { justify-content: center; gap: 12px; margin: 31px 0 0; }
+.landing .window {
+  display: block; width: 100%; margin-top: clamp(58px, 5vw, 80px); position: relative;
+  padding: 7px; border: 1px solid #ffffff36; border-radius: 20px;
+  background: linear-gradient(#b3a5ff27, #ffffff08); box-shadow: 0 24px 70px #0007;
+  overflow: hidden;
+}
+.landing .expand {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 9px; background: #191923; box-shadow: inset 0 0 0 1px #ffffff38;
+}
+.landing .expand:hover { background: #35304d; }
+.landing dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; margin: 0; border: 0; background: #050508f5; color: white; cursor: default; }
+.landing dialog[open] { display: grid; place-items: center; }
+.landing dialog button { position: fixed; right: 12px; top: 12px; border-radius: 100%; padding: 10px; background: #343441; display: grid; }
+.landing .label { gap: 10px; color: var(--violet); font: 500 12px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+.landing h2 { font-size: clamp(34px, 3.75vw, 56px); line-height: 1.13; letter-spacing: -.075em; margin: 18px 0 28px; text-wrap: balance; }
+.landing .split { display: grid; grid-template-columns: .87fr 1.13fr; gap: 8%; padding-block: clamp(74px, 8.5vw, 130px); align-items: center; }
+.landing .split > div { min-width: 0; }
+.landing .split + .split, .landing footer { border-top: 1px solid var(--rule); }
+.landing .split p { color: var(--quiet); text-wrap: pretty; }
+.landing .fold { width: 100%; padding: 18px 0; border-top: 1px solid var(--rule); }
+.landing .fold strong, .landing summary { display: flex; align-items: center; gap: 16px; font-size: 19px; font-weight: 540; letter-spacing: -.03em; }
+.landing .fold strong::after, .landing summary::after { content: "+"; color: var(--quiet); margin-left: auto; font-size: 21px; font-weight: 400; }
+.landing .fold em { font: 13px/1 var(--mono); color: var(--violet); }
+.landing .fold:hover strong, .landing summary:hover { color: var(--violet); }
+.landing .stage {
+  border: 1px solid #383346; border-radius: 22px; background: radial-gradient(ellipse at 60% 48%, #59429050, transparent 70%),
+    radial-gradient(#8e7fc52b 1px, transparent 1px) center / 16px 16px, #100f17;
+  min-height: 464px; display: grid; align-items: center; padding: 8%;
+}
+.landing .sheet { background: #191920; border: 1px solid #40404e; border-radius: 13px; padding: clamp(17px, 2.4vw, 36px); box-shadow: 0 20px 40px #0005; }
+.landing .sheet h3 { margin: 14px 0; font-weight: 530; font-size: 24px; letter-spacing: -.035em; }
+.landing .sheet p { color: #cccbdb; }
+.landing .tree { display: grid; gap: 18px; }
+.landing .node { display: flex; align-items: center; gap: 18px; padding: 14px 20px; position: relative; background: #191921; border-radius: 12px; border: 1px solid #464253; }
+.landing .node:first-child { background: #242135; border-color: #8678b1; }
+.landing .node + .node { margin-left: 46px; }
+.landing .node + .node::before { content: ""; position: absolute; left: -26px; width: 25px; height: calc(50% + 21px); bottom: 50%; border: solid #8476b4; border-width: 0 0 1px 1px; border-bottom-left-radius: 10px; }
+.landing .node:not(:first-child,:last-child)::after { content: ""; position: absolute; left: -26px; width: 1px; bottom: -2px; height: calc(50% + 14px); background: #8476b4; }
+.landing .node strong { display: block; font-size: 17px; font-weight: 570; }
+.landing .node small { display: block; color: #b5b3c3; font-size: 14px; }
+.landing .node svg { color: var(--violet); width: 23px; height: 23px; }
+.landing .outcome { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding-top: 17px; border-top: 1px solid #343440; }
+.landing .outcome b { margin-left: auto; color: #89e8be; font: 16px var(--mono); }
+.landing .shell { border: 1px solid #35353e; border-radius: 14px; overflow: hidden; background: #121218; }
+.landing .shell header { display: flex; align-items: center; padding: 14px 22px; gap: 10px; font-size: 14px; font-weight: 500; background: #1c1c24; }
+.landing .shell button { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--violet); }
+.landing .shell pre { font: clamp(13px, 1.05vw, 16px)/2.1 var(--mono); padding: 21px 23px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.landing .shell pre b { color: var(--violet); font-weight: 500; }
+.landing .inline { display: inline-flex; gap: 6px; align-items: center; color: var(--violet); font-weight: 520; margin-top: 16px; }
+.landing .faq { align-items: start; }
+.landing details { border-bottom: 1px solid var(--rule); }
+.landing summary { list-style: none; cursor: pointer; padding: 18px 0; }
+.landing summary::-webkit-details-marker { display: none; }
+.landing details p { padding: 0 30px 21px 0; }
+.landing footer .bar { min-height: 110px; }
+.landing footer .wordmark { font-size: 19px; }
+.landing footer .wordmark img { width: 32px; height: 32px; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) { scroll-behavior: smooth; }
+  .landing h1 span::after { animation: cursor 1.3s steps(1) infinite; }
+  @keyframes cursor { 55% { opacity: 0; } }
+  .landing .stage.in-view .node { animation: arrive .48s ease-out backwards; }
+  .landing .stage.in-view .node:nth-child(2) { animation-delay: .12s; }
+  .landing .stage.in-view .node:nth-child(3) { animation-delay: .24s; }
+  .landing .stage.in-view .node:nth-child(4) { animation-delay: .36s; }
+  @keyframes arrive { from { opacity: 0; transform: translateX(-14px); } }
+  @keyframes unveil { from { opacity: 0; transform: translateY(6px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+
+  .landing .action { transition: none; }
+}
+@media (max-width: 900px) {
+  .landing .split { grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 620px; }
+  .landing .stage { min-height: 410px; }
+}
+@media (max-width: 650px) {
+  .landing .bar { min-height: 72px; }
+  .landing header.bar nav { display: none; }
+  .landing .wordmark { font-size: 20px; gap: 6px; }
+  .landing .wordmark img { width: 35px; height: 35px; }
+  .landing .hero { padding-top: 52px; }
+  .landing .intro { font-size: 16px; margin-top: 24px; text-wrap: pretty; }
+  .landing .action { min-height: 46px; font-size: 14px; padding-inline: 14px; gap: 7px; }
+  .landing .window { margin-top: 49px; padding: 4px; border-radius: 12px; }
+  .landing .expand { width: 28px; height: 28px; }
+  .landing .split { padding-block: 58px; gap: 14px; }
+  .landing .stage { min-height: 352px; padding: 5%; border-radius: 15px; }
+  .landing .node { padding: 13px; gap: 14px; }
+  .landing .node + .node { margin-left: 32px; }
+  .landing .shell pre { padding: 16px; font-size: clamp(11px, 3.2vw, 14px); }
+  .landing .shell pre b:first-child::after { content: " \\\A"; }
+  .landing dialog { padding: 10px; }
+  .landing dialog[open] { justify-items: start; overflow: auto; }
+  .landing .fold strong, .landing summary { font-size: 18px; }
+  .landing .faq h2 { margin-bottom: 8px; }
+  .landing footer .bar { flex-direction: column; justify-content: center; padding: 34px 0; }
+}
+@media (max-width: 390px) {
+  .landing .action { font-size: 13px; padding-inline: 11px; }
+  .landing .actions { gap: 8px; }
+  .landing .actions svg { display: none; }
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/jetbrains-mono-cyrillic.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+html:has(.landing) { overflow-anchor: none; }
+.landing .helix {
+  position: fixed; z-index: -1; top: clamp(277px, 24.5vw, 380px); left: 0;
+  width: 100%; height: clamp(252px, 27vw, 430px); pointer-events: none;
+  display: flex; overflow: clip; contain: strict;
+  background: radial-gradient(ellipse at 50% 77%, #7862df32, transparent 63%);
+}
+.landing .wing { width: 50%; position: relative; mask-image: linear-gradient(90deg, black 4%, #000c 37%, #0002 67%, transparent 90%); }
+.landing .wing + .wing { transform: scaleX(-1); }
+.landing .wing > div { position: absolute; width: 100%; height: 100%; left: 0; transform-origin: left center; will-change: transform; }
+.landing .wing canvas { height: 100%; width: 240%; position: absolute; left: 0; will-change: transform; }
+@keyframes flow { from { transform: translate3d(-50%,0,0); } to { transform: translate3d(0,0,0); } }
+@media (prefers-reduced-motion:no-preference) {
+  .landing .wing canvas { animation: flow linear infinite; }
+  .landing .stage > * { transition: opacity .27s, transform .38s cubic-bezier(.22,.8,.24,1), visibility .27s; }
+  .landing .fold > span { transition: grid-template-rows .36s ease, opacity .28s; }
+  .landing .fold strong::after, .landing summary::after { transition: transform .3s ease, color .3s; }
+  .landing .fold strong, .landing summary { transition: color .22s; }
+  .landing dialog[open] { animation: unveil .22s ease-out; }
+  .landing .chapters button { transition: color .25s, background .25s; }
+}
+.landing .stage > * { grid-area: 1 / 1; min-width: 0; }
+.landing .stage > [aria-hidden=true] { visibility: hidden; opacity: 0; transform: translateY(9px); pointer-events: none; }
+.landing .fold { display: block; }
+.landing .fold strong::after, .landing summary::after { display: inline-block; line-height: 1; margin-right: 9px; }
+.landing .fold[aria-expanded=true] strong::after, .landing details[open] summary::after { content: "+"; transform: rotate(45deg); }
+.landing .fold > span { display: grid; grid-template-rows: var(--open, auto); padding: 0; }
+.landing .explanation { display: block; }
+.landing .fold > span i { font-style: normal; min-height: 0; overflow: hidden; }
+.landing .fold > span i::before { content: ""; display: block; height: 10px; }
+.landing .fold[aria-expanded=false] > span { display: grid; opacity: 0; grid-template-rows: 0px; }
+.landing .faq details { overflow: clip; }
+.landing header.bar nav { margin-left: auto; }
+.landing .window { cursor: auto; overflow: hidden; }
+.landing .window video { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 12px; cursor: pointer; }
+.landing .chapters { display: flex; gap: 5px; align-items: center; padding: 10px 6px 3px; }
+.landing .chapters button { font: 13px var(--mono); color: #b7b3c9; padding: 9px 14px; border-radius: 6px; }
+.landing .chapters button:hover, .landing .chapters button.active { background: #373050; color: #e4ddff; }
+.landing .chapters .expand { position: static; margin-left: auto; padding: 0; }
+.landing .chapters .toggle { min-width: 38px; padding-inline: 8px; }
+.landing dialog video { width: 100%; max-height: 91dvh; }
+.landing .window:has(video:focus-visible) { outline: 2px solid var(--violet); }
+.landing h1 { font-size: clamp(55px, 7.5vw, 114px); letter-spacing: -.071em; }
+.landing h1 span { letter-spacing: -.065em; }
+.landing h2 { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .landing .helix { top: 275px; height: 235px; }
+  .landing .chapters button { font-size: 11px; padding-inline: 6px; }
+}
+@media (max-width: 650px) {
+  .landing .bar { gap: 6px; }
+  .landing .bar .action { padding-inline: 8px; }
+  .landing .bar .action svg:last-child { display: none; }
+  .landing h1 { font-size: 10vw; }
+  .landing h2 { font-size: clamp(27px, 8vw, 34px); }
+  .landing .helix { top: 275px; height: 185px; }
+  .landing .wing { mask-image: linear-gradient(90deg, black, transparent 79%); }
+  .landing .actions { gap: 8px; }
+  .landing .action { font-size: 13px; padding-inline: 10px; }
+  .landing .chapters { justify-content: space-between; gap: 0; padding: 5px 0 0; }
+  .landing .chapters .expand { margin-left: 0; }
+  .landing .chapters button { white-space: nowrap; padding: 6px; }
+  .landing .chapters button[data-at] { font-size: 0; }
+  .landing .chapters button[data-at]::before { content: attr(data-short); font-size: 11px; }
+  .landing .chapters .toggle { min-width: 24px; }
+  .landing dialog[open] { justify-items:center; }
+}
+.landing .locale {
+  position: relative; display: flex; align-items: center; gap: 7px; color: var(--violet);
+  margin-inline-start: auto; padding: 8px; font: 14px var(--mono); direction: ltr;
+}
+.landing .locale:focus-within { outline: 2px solid var(--violet); border-radius: 6px; }
+.landing .locale select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; color-scheme: dark; }
+.landing :is(h1,h2) { white-space: nowrap; text-wrap: nowrap; }
+.landing .downloads { min-width: 0; }
+.landing .downloads > details:not(.source) > summary {
+  display: flex; gap: 15px; align-items: center; background: #191921; border-radius: 12px;
+  border: 1px solid #393844; margin-bottom: 12px; padding: 18px 20px; font-size: 17px;
+  transition: border-color .2s, background-color .2s;
+}
+.landing .downloads > details:not(.source) > summary:hover { background: #242135; border-color: #8678b1; }
+.landing .downloads > details:not(.source) > summary svg:first-child { width: 31px; height: 31px; }
+.landing .downloads > details:not(.source) > summary::after { margin-left: 0; }
+.landing .downloads > details { overflow: clip; border: 0; }
+.landing .downloads code { display: block; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; color: var(--violet); direction: ltr; text-align: left; padding: 4px 8px 18px; }
+.landing .downloads b { margin-inline-start: auto; font: 14px var(--mono); color: var(--violet); }
+.landing .source { overflow: clip; }
+.landing .source summary { font-size: 16px; }
+.landing .source .inline { margin-bottom: 18px; }
+.landing .source .shell { direction: ltr; text-align: left; }
+.landing .wing { direction: ltr; }
+.landing .helix { direction: ltr; }
+.landing .stage, .landing .stage > * { min-width: 0; overflow-wrap: anywhere; }
+.landing .chapters button { font-family: inherit; }
+.landing .chapters { flex-wrap: wrap; }
+.landing .node div { min-width: 0; }
+.landing :is(summary,.fold strong) { text-align: start; }
+:lang(ar) .landing, :lang(hi) .landing { letter-spacing: normal; }
+:is(:lang(ar),:lang(hi)) .landing :is(h1,h1 span,h2,h3,summary,.fold strong) { letter-spacing: normal; line-height: 1.38; }
+[dir=rtl] .landing .header, [dir=rtl] .landing .bar, [dir=rtl] .landing .tree { direction: ltr; }
+[dir=rtl] .landing :is(nav,.tree small) { direction: rtl; }
+[dir=rtl] .landing :is(.fold strong,summary)::after { margin-left: 9px; margin-right: auto; }
+[dir=rtl] .landing .outcome b { margin-left: 0; margin-right: auto; }
+[dir=rtl] .landing .chapters .expand { margin-left: 0; margin-right: auto; }
+@media (max-width: 900px) {
+  .landing header.bar nav { display: none; }
+  .landing .downloads > details:not(.source) > summary { padding: 14px; gap: 10px; }
+}
+@media (max-width: 650px) {
+  .landing .locale { padding: 4px; }
+  .landing .locale svg { display: none; }
+  .landing .actions { flex-wrap: wrap; }
+  .landing .chapters { justify-content:center; }
+  .landing .downloads > details:not(.source) > summary { font-size: 16px; }
+  .landing .chapters button { padding-inline: 5px; }
+}
+</style>
+
+<div class="landing" id="top">
+  <div class="helix" aria-hidden="true"></div>
+  <div class="progress" aria-hidden="true"></div>
+  <svg aria-hidden="true" style="display:none">
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.88.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82C6.66 3.94 7.34 3.84 8 3.84s1.34.1 2 .28c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.55.73.55 1.48v2.2c0 .22.15.47.55.39A8 8 0 0 0 8 0Z"/></symbol>
+  </svg>
+  <header class="wrap bar">
+    <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
+    <nav aria-label="Main"><a href="#workflow">Workflow</a><a href="#install">Quick start</a><a href="#faq">FAQ</a></nav>
+    <label class="locale">
+      <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
+      <span class="locale-code">EN</span><select aria-label="Language"></select>
+    </label>
+    <a class="action" href="https://github.com/arconw/akerflux"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" style="width:14px"><use href="#out"/></svg></a>
+  </header>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Orchestration <span>made simple.</span></h1>
+      <p class="intro">Split a task across Codex, Claude Code, and OpenCode. Review their work in one native desktop app.</p>
+      <div class="actions">
+        <a class="action primary" href="#install">Get Akerflux <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12l7 7 7-7"/></svg></a>
+        <a class="action" href="#workflow">See how it works</a>
+      </div>
+      <div class="window">
+        <video playsinline loop muted preload="metadata" poster="../assets/read-receipts.png" src="../assets/workflow.mp4" aria-label="Akerflux"></video>
+        <div class="chapters">
+          <button class="toggle" aria-label="Play">▶</button>
+          <button data-at="0">Delegate</button>
+          <button data-at="6.6">Agent reply</button>
+          <button data-at="10.4">Switch models</button>
+          <button data-at="16.87">Review diff</button>
+          <button class="expand" aria-label="Expand video" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <dialog aria-label="Akerflux">
+    <button aria-label="Close"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </dialog>
+  <section class="wrap split" id="workflow">
+    <div>
+      <div class="label"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h6M6 9h6a3 3 0 0 0 3-3V4"/><circle cx="6" cy="3" r="2"/><circle cx="15" cy="3" r="2"/><circle cx="17" cy="18" r="2"/></svg> Workflow</div>
+      <h2>Build your own<br>software factory.</h2>
+      <button class="fold" aria-expanded="true" aria-controls="team">
+        <strong><em>01</em>Split the work</strong>
+        <span><i><span class="explanation">Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.</span></i></span>
+      </button>
+      <button class="fold" aria-expanded="false" aria-controls="threads">
+        <strong><em>02</em>Catch a missed detail</strong>
+        <span><i><span class="explanation">Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.</span></i></span>
+      </button>
+      <button class="fold" aria-expanded="false" aria-controls="changes">
+        <strong><em>03</em>Review the result</strong>
+        <span><i><span class="explanation">Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt.</span></i></span>
+      </button>
+    </div>
+    <div class="stage" aria-live="polite">
+      <div id="team" class="tree">
+        <div class="node"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h6M6 9h6a3 3 0 0 0 3-3V4"/><circle cx="6" cy="3" r="2"/><circle cx="15" cy="3" r="2"/><circle cx="17" cy="18" r="2"/></svg><div><strong>Codex</strong><small>Lead the Cryonet review</small></div></div>
+        <div class="node"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l4 4-4 4M12 17h7"/></svg><div><strong>Claude Code</strong><small>Check receipt order</small></div></div>
+        <div class="node"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><div><strong>OpenCode</strong><small>Read the chat model</small></div></div>
+        <div class="node"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><div><strong>Codex</strong><small>Trace both devices</small></div></div>
+      </div>
+      <div id="threads" class="sheet" aria-hidden="true">
+        <div class="label"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Cryonet</div>
+        <h3>Can a message become unread?</h3>
+        <p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does the older status overwrite the newer one?</p>
+      </div>
+      <div id="changes" class="sheet" aria-hidden="true">
+        <div class="label"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg> Cryonet</div>
+        <h3>Keep the right status.</h3>
+        <p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p>
+        <div class="outcome">Laptop reconnects <b>Read</b></div>
+        <div class="outcome">Next message <b>Sent</b></div>
+      </div>
+    </div>
+  </section>
+  <section class="wrap split" id="install">
+    <div>
+      <div class="label"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12l7 7 7-7"/></svg> Akerflux · x64</div>
+      <h2>Get Akerflux.</h2>
+      <p class="warning">Windows preview excludes the local API and subagent orchestration.</p>
+      <a class="inline hashes" href="https://github.com/arconw/akerflux/archive/refs/heads/main.zip">Source ZIP</a>
+    </div>
+    <div class="downloads">
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#ff8758"><circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/><g stroke="#191921" stroke-width="2.2"><circle cx="4.3" cy="16" r="4.3"/><circle cx="22" cy="5.6" r="4.3"/><circle cx="22" cy="26.4" r="4.3"/></g></svg>
+        <span>Ubuntu 24.04+</span><b>DEB</b>
+      </summary><code>sudo apt install ./akerflux_0.1.0-1_amd64.deb</code></details>
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#447ac2" d="M2 16a14 14 0 1 1 14 14H5a3 3 0 0 1-3-3Z"/><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M24 9a4.6 4.6 0 0 0-8.6 2v10a4.4 4.4 0 1 1-4.4-4.4h9"/></svg>
+        <span>Fedora</span><b>RPM</b>
+      </summary><code>sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm</code></details>
+      <details><summary>
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#75bbff"><path d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>
+        <span>Windows</span><b>ZIP</b>
+      </summary><code>Expand-Archive .\akerflux-0.1.0-windows-x64.zip .\akerflux<br>.\akerflux\akerflux.exe</code></details>
+      <details class="source">
+        <summary>Build from source · Linux and macOS</summary>
+        <p>Build from source with Rust and Cargo.</p>
+        <div class="shell">
+          <header><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l4 4-4 4M12 17h7"/></svg> Terminal <button aria-live="polite"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg> <span>Copy</span></button></header>
+          <pre><b>git clone</b> https://github.com/arconw/akerflux.git
+<b>cd</b> akerflux
+<b>./install.sh</b></pre>
+        </div>
+        <a class="inline" href="https://github.com/arconw/akerflux/blob/main/install.sh">Read the install script <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#out"/></svg></a>
+      </details>
+    </div>
+  </section>
+  <section class="wrap split faq" id="faq">
+    <div><div class="label"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> FAQ</div><h2>Before you start.</h2></div>
+    <div>
+      <details>
+        <summary>Do I need all three agents?</summary>
+        <p>Start with one. Akerflux connects to local agents over the Agent Client Protocol (ACP). Use your own CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p>
+      </details>
+      <details>
+        <summary>Can I keep my existing chats?</summary>
+        <p>Yes, if your adapter supports session import. Import a thread from the sidebar, resume it, or fork it to try a different approach.</p>
+      </details>
+      <details>
+        <summary>What stays on my machine?</summary>
+        <p>Akerflux stores its chat history and settings on your computer. Each agent can send prompts and project context to its provider according to its own configuration.</p>
+      </details>
+      <details>
+        <summary>How do I limit agent access?</summary>
+        <p>Akerflux starts with Allow all enabled for its own operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.</p>
+      </details>
+      <details>
+        <summary>What makes the app native?</summary>
+        <p>Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes when they have no background work. Your next message resumes the session.</p>
+      </details>
+    </div>
+  </section>
+  <footer>
+    <div class="wrap bar">
+      <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
+      <nav aria-label="Footer"><a href="https://github.com/arconw/akerflux">View source</a><a href="https://github.com/arconw/akerflux/issues">Report an issue</a><a href="#top">Back to top ↑</a></nav>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const languages = {"ar":{"nav":["سير العمل","التثبيت","الأسئلة الشائعة"],"hero":["تنسيق الوكلاء","بكل بساطة."],"intro":"وزّع المهمة بين Codex وClaude Code وOpenCode. راجع عملهم في تطبيق واحد لسطح المكتب يعمل مباشرة على نظامك.","actions":["ثبّت Akerflux","كيف يعمل؟"],"chapters":["توزيع المهام","رد الوكيل","تبديل النموذج","مراجعة التغييرات"],"short":["المهام","الرد","النموذج","الفروق"],"label":"سير العمل","factory":["أنشئ مصنعك","الخاص للبرمجيات."],"steps":["وزّع العمل","تدارك ما فات","راجع النتيجة"],"stepText":["اطلب من Codex تنسيق المراجعة. يتتبّع Claude Code إشعار تسليم متأخرًا، ويفحص OpenCode نموذج المحادثة. يرسل كلاهما النتائج إليك.","افتح محادثة الوكيل الفرعي لمتابعة عمله. أرسل تصحيحًا عبر الوكيل الرئيسي أو أوقف مهمة واحدة.","راجع تغييرات Git بجانب المحادثة. انقر على رمز المحادثة بجوار أي سطر لإضافة مسار الملف ورقم السطر إلى طلبك."],"nodes":["تنسيق مراجعة Cryonet","فحص ترتيب الإشعارات","فحص نموذج المحادثة","تتبّع الأحداث على الجهازين"],"titles":["هل تعود الرسالة إلى حالة «غير مقروءة»؟","حافظ على الحالة الصحيحة."],"body":["يقرأ شخص رسالة على هاتفه. بعد ساعات يتصل حاسوبه المحمول بالإنترنت ويرسل إشعار تسليم. هل يحلّ هذا الإشعار محلّ حالة القراءة؟","لا يلغي تأخر إشعار التسليم تأكيد القراءة. لكل رسالة جديدة حالتها الخاصة."],"outcome":["عودة اتصال الحاسوب","الرسالة التالية"],"status":["تمت القراءة","تم الإرسال"],"platforms":"Linux وmacOS","install":"ثبّت Akerflux.","instructions":"ابنِ التطبيق من المصدر باستخدام Rust وCargo. على Linux، ثبّت أولًا ملفات التطوير لكل من FreeType وFontconfig. ثم افتح ⁦Settings → Agents⁩ لربط أدواتك.","script":"اعرض سكربت التثبيت","terminal":"الطرفية","copy":["نسخ","تم النسخ","تم التحديد"],"faq":"الأسئلة الشائعة","before":"قبل أن تبدأ.","questions":["هل أحتاج إلى الوكلاء الثلاثة؟","هل يمكنني الاحتفاظ بمحادثاتي؟","ما الذي يبقى على جهازي؟","كيف أقيّد صلاحيات الوكلاء؟","كيف يعمل التطبيق مباشرة على النظام؟"],"answers":["ابدأ بوكيل واحد. يتصل Akerflux بالوكلاء المحليين عبر ACP. استخدم إعدادات سطر الأوامر الحالية أو ثبّت محوّلًا مدعومًا من الإعدادات. يتولى كل مزوّد تسجيل الدخول ورسوم الاستخدام.","نعم، إذا كان المحوّل يدعم الاستيراد. استورد محادثة من الشريط الجانبي وتابعها أو أنشئ فرعًا منها لتجربة نهج آخر.","يحفظ Akerflux المحادثات والإعدادات على حاسوبك. يمكن لكل وكيل إرسال طلباتك وسياق المشروع إلى مزوّده وفقًا لإعداداته.","خيار Allow all مفعّل افتراضيًا لعمليات Akerflux. عطّله على مستوى التطبيق أو لمشروع محدّد لتطبيق قواعد أدق. للوكيل إعدادات منفصلة للعزل وصلاحيات الأدوات.","كُتب Akerflux بلغة Rust ويستخدم Slint لرسم الواجهة. يقطع الاتصال بالوكيل بعد عشر دقائق من الخمول ما لم يكن لديه عمل في الخلفية. تستأنف رسالتك التالية الجلسة."],"footer":["الكود المصدري","أبلغ عن مشكلة","إلى الأعلى ↑"],"controls":["تشغيل","إيقاف مؤقت","تكبير الفيديو","إغلاق","اللغة"],"name":"العربية","build":"البناء من المصدر","warning":"لا تدعم نسخة Windows التجريبية واجهة API المحلية أو تنسيق الوكلاء الفرعيين.","checks":"قيم التحقق"},"de":{"nav":["Ablauf","Installation","FAQ"],"hero":["Orchestrierung","leicht gemacht."],"intro":"Verteile eine Aufgabe auf Codex, Claude Code und OpenCode. Prüfe ihre Arbeit in einer einzigen nativen Desktop-App.","actions":["Akerflux holen","So geht’s"],"chapters":["Delegieren","Antwort des Agenten","Modell wechseln","Diff prüfen"],"short":["Aufgaben","Antwort","Modell","Diff"],"label":"Ablauf","factory":["Bau deine eigene","Softwarefabrik."],"steps":["Teile die Arbeit auf","Finde übersehene Details","Prüfe das Ergebnis"],"stepText":["Lass Codex das Review koordinieren. Claude Code verfolgt eine verspätete Zustellung, während OpenCode das Chatmodell prüft. Beide melden dir ihre Ergebnisse.","Öffne den Chat eines Unteragenten, um seine Arbeit zu verfolgen. Gib eine Korrektur über den leitenden Agenten weiter oder stoppe eine einzelne Aufgabe.","Sieh dir den Git-Diff direkt neben dem Chat an. Klicke neben einer Zeile auf das Chatsymbol, um Dateipfad und Zeilennummer in deine Anfrage zu übernehmen."],"nodes":["Cryonet-Review leiten","Reihenfolge der Bestätigungen prüfen","Chatmodell untersuchen","Beide Geräte nachverfolgen"],"titles":["Kann eine Nachricht wieder ungelesen sein?","Der Lesestatus bleibt erhalten."],"body":["Jemand liest eine Nachricht auf dem Handy. Stunden später geht der Laptop online und sendet eine Zustellbestätigung. Überschreibt sie den Lesestatus?","Eine verspätete Zustellbestätigung hebt die Lesebestätigung nicht auf. Jede neue Nachricht hat ihren eigenen Status."],"outcome":["Laptop wieder online","Nächste Nachricht"],"status":["Gelesen","Gesendet"],"platforms":"Linux und macOS","install":"Hol dir Akerflux.","instructions":"Kompiliere den Quellcode mit Rust und Cargo. Installiere unter Linux zuerst die Entwicklungsdateien für FreeType und Fontconfig. Verbinde dann deine Tools unter Settings → Agents.","script":"Installationsskript ansehen","terminal":"Terminal","copy":["Kopieren","Kopiert","Ausgewählt"],"faq":"FAQ","before":"Bevor du loslegst.","questions":["Brauche ich alle drei Agenten?","Kann ich meine bisherigen Chats behalten?","Was bleibt auf meinem Rechner?","Wie begrenze ich den Zugriff der Agenten?","Was macht die App nativ?"],"answers":["Ein Agent reicht für den Anfang. Akerflux verbindet sich über ACP mit lokalen Agenten. Nutze deine CLI-Konfiguration oder installiere unter Settings einen unterstützten Adapter. Jeder Anbieter regelt Anmeldung und Abrechnung selbst.","Ja, wenn dein Adapter den Import unterstützt. Importiere einen Chat über die Seitenleiste. Setze ihn fort oder erstelle eine Abzweigung für einen anderen Ansatz.","Akerflux speichert Chats und Einstellungen auf deinem Rechner. Je nach Konfiguration kann jeder Agent deine Anfragen und den Projektkontext an seinen Anbieter senden.","Für Akerflux-Aktionen ist Allow all standardmäßig aktiviert. Deaktiviere die Option global oder für ein Projekt, um genauere Regeln festzulegen. Die Sandbox des Agenten und die Rechte seiner Tools verwaltest du separat.","Akerflux ist in Rust geschrieben und nutzt Slint für die Oberfläche. Nach zehn Minuten Inaktivität trennt es die Verbindung zu Agenten ohne Hintergrundaufgaben. Deine nächste Nachricht setzt die Sitzung fort."],"footer":["Quellcode","Problem melden","Nach oben ↑"],"controls":["Abspielen","Pause","Video vergrößern","Schließen","Sprache"],"name":"Deutsch","build":"Aus dem Quellcode bauen","warning":"Die Windows-Vorabversion unterstützt weder die lokale API noch die Koordination von Unteragenten.","checks":"Prüfsummen"},"en":{"nav":["Workflow","Install","FAQ"],"hero":["Orchestration","made simple."],"intro":"Split a task across Codex, Claude Code and OpenCode. Review their work in one native desktop app.","actions":["Get Akerflux","How it works"],"chapters":["Delegate","Agent reply","Switch models","Review diff"],"short":["Tasks","Reply","Model","Diff"],"label":"Workflow","factory":["Build your own","software factory."],"steps":["Split the work","Catch a missed detail","Review the result"],"stepText":["Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.","Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.","Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt."],"nodes":["Lead the Cryonet review","Check receipt order","Read the chat model","Trace both devices"],"titles":["Can a message become unread?","Keep the right status."],"body":["Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does it overwrite the read status?","A late delivery can’t undo a read receipt. Each new message gets its own status."],"outcome":["Laptop reconnects","Next message"],"status":["Read","Sent"],"platforms":"Linux and macOS","install":"Get Akerflux.","instructions":"Build from source with Rust and Cargo. On Linux, install the FreeType and Fontconfig development files first. Then open Settings → Agents to connect your tools.","script":"Read the install script","terminal":"Terminal","copy":["Copy","Copied","Selected"],"faq":"FAQ","before":"Before you start.","questions":["Do I need all three agents?","Can I keep my existing chats?","What stays on my machine?","How do I limit agent access?","What makes the app native?"],"answers":["Start with one. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.","Yes, if your adapter supports import. Import a thread from the sidebar, resume it or fork it to try a different approach.","Akerflux stores chats and settings on your computer. Each agent can send prompts and project context to its provider according to its configuration.","Akerflux starts with Allow all enabled for its operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.","Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes if they have no background work. Your next message resumes the session."],"footer":["View source","Report an issue","Back to top ↑"],"controls":["Play","Pause","Expand video","Close","Language"],"name":"English","build":"Build from source","warning":"Windows preview excludes the local API and subagent orchestration.","checks":"Checksums"},"es":{"nav":["Flujo de trabajo","Instalar","Preguntas"],"hero":["Orquestación","sin esfuerzo."],"intro":"Reparte una tarea entre Codex, Claude Code y OpenCode. Revisa su trabajo en una sola aplicación nativa de escritorio.","actions":["Instalar Akerflux","Cómo funciona"],"chapters":["Delegar","Respuesta del agente","Cambiar de modelo","Revisar cambios"],"short":["Tareas","Respuesta","Modelo","Cambios"],"label":"Flujo de trabajo","factory":["Crea tu propia","fábrica de software."],"steps":["Reparte el trabajo","Detecta un descuido","Revisa el resultado"],"stepText":["Pídele a Codex que coordine la revisión. Claude Code rastrea una entrega tardía y OpenCode revisa el modelo del chat. Ambos te envían sus conclusiones.","Abre el hilo de un subagente para ver su trabajo. Envía una corrección a través del agente principal o detén solo esa tarea.","Consulta el diff de Git junto al chat. Pulsa el icono de chat junto a una línea para añadir la ruta del archivo y el número de línea a tu mensaje."],"nodes":["Coordinar la revisión de Cryonet","Verificar el orden de los avisos","Examinar el modelo del chat","Rastrear ambos dispositivos"],"titles":["¿Puede un mensaje volver a figurar como no leído?","Conserva el estado correcto."],"body":["Alguien lee un mensaje en el móvil. Horas después, su portátil se conecta y envía una confirmación de entrega. ¿Se pierde la marca de lectura?","Una confirmación de entrega tardía no anula la de lectura. Cada mensaje nuevo tiene su propio estado."],"outcome":["El portátil se reconecta","Siguiente mensaje"],"status":["Leído","Enviado"],"platforms":"Linux y macOS","install":"Instala Akerflux.","instructions":"Compila el código fuente con Rust y Cargo. En Linux, instala primero los archivos de desarrollo de FreeType y Fontconfig. Luego abre Settings → Agents para conectar tus herramientas.","script":"Ver el script de instalación","terminal":"Terminal","copy":["Copiar","Copiado","Seleccionado"],"faq":"Preguntas frecuentes","before":"Antes de empezar.","questions":["¿Necesito los tres agentes?","¿Puedo conservar mis chats?","¿Qué se guarda en mi equipo?","¿Cómo limito el acceso de los agentes?","¿Por qué es una aplicación nativa?"],"answers":["Empieza con uno. Akerflux se conecta a agentes locales mediante ACP. Usa tu configuración de la CLI o instala un adaptador compatible en Settings. Cada proveedor gestiona el acceso y los costes de uso.","Sí, si tu adaptador admite la importación. Importa un hilo desde la barra lateral y retómalo o crea una rama para explorar otra opción.","Akerflux guarda los chats y la configuración en tu equipo. Según su configuración, cada agente puede enviar tus instrucciones y el contexto del proyecto a su proveedor.","Akerflux activa Allow all de forma predeterminada para sus operaciones. Desactívalo en general o por proyecto para aplicar reglas más precisas. El entorno aislado del agente y los permisos de sus herramientas se configuran aparte.","Akerflux está escrito en Rust y usa Slint para la interfaz. Tras diez minutos de inactividad, desconecta a los agentes que no tienen tareas en segundo plano. Tu siguiente mensaje reanuda la sesión."],"footer":["Ver código","Informar de un problema","Volver arriba ↑"],"controls":["Reproducir","Pausar","Ampliar vídeo","Cerrar","Idioma"],"name":"Español","build":"Compilar desde el código fuente","warning":"La versión preliminar de Windows no incluye la API local ni la coordinación de subagentes.","checks":"Sumas de verificación"},"fr":{"nav":["Fonctionnement","Installation","FAQ"],"hero":["L’orchestration","en toute simplicité."],"intro":"Répartissez une tâche entre Codex, Claude Code et OpenCode. Vérifiez leur travail dans une seule application de bureau native.","actions":["Installer Akerflux","Découvrir"],"chapters":["Déléguer","Réponse de l’agent","Changer de modèle","Voir le diff"],"short":["Tâches","Réponse","Modèle","Diff"],"label":"Fonctionnement","factory":["Créez votre propre","usine logicielle."],"steps":["Répartissez le travail","Repérez un oubli","Vérifiez le résultat"],"stepText":["Demandez à Codex de coordonner la revue. Claude Code retrace une livraison tardive pendant qu’OpenCode vérifie le modèle de la messagerie. Les deux vous transmettent leurs conclusions.","Ouvrez le fil d’un sous-agent pour suivre son travail. Passez par l’agent principal pour demander une correction ou arrêtez une seule tâche.","Consultez le diff Git à côté de la conversation. Cliquez sur l’icône de discussion en regard d’une ligne pour ajouter le chemin du fichier et le numéro de ligne à votre demande."],"nodes":["Piloter la revue de Cryonet","Vérifier l’ordre des accusés","Examiner le modèle de messagerie","Suivre les deux appareils"],"titles":["Un message peut-il redevenir non lu ?","Gardez le bon statut."],"body":["Une personne lit un message sur son téléphone. Des heures plus tard, son ordinateur se reconnecte et envoie un accusé de réception. Le message perd-il son statut « Lu » ?","Un accusé de réception tardif ne peut pas annuler une confirmation de lecture. Chaque nouveau message a son propre statut."],"outcome":["Reconnexion du portable","Message suivant"],"status":["Lu","Envoyé"],"platforms":"Linux et macOS","install":"Installez Akerflux.","instructions":"Compilez les sources avec Rust et Cargo. Sous Linux, installez d’abord les fichiers de développement de FreeType et Fontconfig. Ouvrez ensuite Settings → Agents pour connecter vos outils.","script":"Consulter le script d’installation","terminal":"Terminal","copy":["Copier","Copié","Sélectionné"],"faq":"FAQ","before":"Avant de commencer.","questions":["Faut-il les trois agents ?","Puis-je garder mes conversations ?","Que reste-t-il sur mon ordinateur ?","Comment limiter l’accès des agents ?","En quoi l’application est-elle native ?"],"answers":["Un seul suffit pour commencer. Akerflux se connecte aux agents locaux via ACP. Gardez votre configuration en ligne de commande ou installez un adaptateur compatible dans Settings. Chaque fournisseur gère la connexion et la facturation.","Oui, si votre adaptateur prend en charge l’importation. Importez un fil depuis la barre latérale, puis reprenez-le ou créez une branche pour explorer une autre piste.","Akerflux conserve vos conversations et vos réglages sur votre ordinateur. Selon sa configuration, chaque agent peut envoyer vos instructions et le contexte du projet à son fournisseur.","Par défaut, Akerflux active Allow all pour ses opérations. Désactivez cette option globalement ou par projet pour affiner les règles. Le bac à sable de l’agent et les autorisations de ses outils se règlent séparément.","Akerflux est écrit en Rust et son interface utilise Slint. Au bout de dix minutes d’inactivité, il déconnecte les agents sans tâche de fond. Votre prochain message relance la session."],"footer":["Code source","Signaler un problème","Haut de page ↑"],"controls":["Lire","Pause","Agrandir la vidéo","Fermer","Langue"],"name":"Français","build":"Compiler les sources","warning":"La préversion Windows ne propose ni API locale ni orchestration de sous-agents.","checks":"Sommes de contrôle"},"hi":{"nav":["काम का तरीका","इंस्टॉल करें","आम सवाल"],"hero":["कई एजेंटों से काम लेना","अब आसान है।"],"intro":"Codex, Claude Code और OpenCode में काम बाँटें। एक ही नेटिव डेस्कटॉप ऐप में सबका काम जाँचें।","actions":["Akerflux पाएँ","कैसे काम करता है"],"chapters":["काम सौंपें","एजेंट का जवाब","मॉडल बदलें","बदलाव जाँचें"],"short":["काम","जवाब","मॉडल","बदलाव"],"label":"काम का तरीका","factory":["अपनी सॉफ़्टवेयर","फ़ैक्टरी बनाएँ।"],"steps":["काम बाँटें","छूटी हुई बात पकड़ें","नतीजा जाँचें"],"stepText":["Codex से कोड की समीक्षा सँभालने को कहें। Claude Code देर से आई डिलीवरी रसीद का पता लगाएगा और OpenCode चैट का डेटा मॉडल जाँचेगा। दोनों आपको नतीजे बताएँगे।","किसी सबएजेंट का काम देखने के लिए उसकी चैट खोलें। मुख्य एजेंट के ज़रिए सुधार बताएँ या सिर्फ़ एक काम रोकें।","चैट के बगल में Git के बदलाव देखें। किसी लाइन के पास चैट आइकन पर क्लिक करके फ़ाइल का पाथ और लाइन नंबर अपने प्रॉम्प्ट में जोड़ें।"],"nodes":["Cryonet की समीक्षा सँभालें","रसीदों का क्रम जाँचें","चैट मॉडल देखें","दोनों डिवाइस पर नज़र रखें"],"titles":["क्या पढ़ा हुआ संदेश फिर अनपढ़ा दिखेगा?","संदेश की सही स्थिति बनाए रखें।"],"body":["किसी ने फ़ोन पर संदेश पढ़ लिया। घंटों बाद उसका लैपटॉप ऑनलाइन आया और उसने डिलीवरी की रसीद भेजी। क्या इससे संदेश की ‘पढ़ा गया’ स्थिति बदल जाएगी?","देर से आई डिलीवरी रसीद ‘पढ़ा गया’ स्थिति नहीं बदलती। हर नए संदेश की अपनी स्थिति होती है।"],"outcome":["लैपटॉप फिर जुड़ा","अगला संदेश"],"status":["पढ़ा गया","भेजा गया"],"platforms":"Linux और macOS","install":"Akerflux पाएँ।","instructions":"Rust और Cargo की मदद से सोर्स कोड से बिल्ड करें। Linux पर पहले FreeType और Fontconfig की डेवलपमेंट फ़ाइलें इंस्टॉल करें। फिर Settings → Agents में अपने टूल जोड़ें।","script":"इंस्टॉल स्क्रिप्ट पढ़ें","terminal":"टर्मिनल","copy":["कॉपी करें","कॉपी हुआ","चुना गया"],"faq":"आम सवाल","before":"शुरू करने से पहले।","questions":["क्या तीनों एजेंट ज़रूरी हैं?","क्या मैं अपनी पुरानी चैट रख सकता हूँ?","मेरे कंप्यूटर पर क्या रहता है?","एजेंट की पहुँच कैसे सीमित करूँ?","यह ऐप नेटिव कैसे है?"],"answers":["एक से शुरू करें। Akerflux स्थानीय एजेंटों से ACP के ज़रिए जुड़ता है। अपना मौजूदा CLI सेटअप इस्तेमाल करें या Settings में उपलब्ध अडैप्टर इंस्टॉल करें। साइन इन और इस्तेमाल के शुल्क का ज़िम्मा हर सेवा प्रदाता का है।","हाँ, अगर आपका अडैप्टर इंपोर्ट की सुविधा देता है। साइडबार से चैट इंपोर्ट करके उसे आगे बढ़ाएँ या किसी और तरीके के लिए उसकी अलग शाखा बनाएँ।","Akerflux चैट और सेटिंग्स आपके कंप्यूटर पर रखता है। हर एजेंट अपनी सेटिंग्स के मुताबिक प्रॉम्प्ट और प्रोजेक्ट से जुड़ी जानकारी अपने सेवा प्रदाता को भेज सकता है।","शुरुआत में Akerflux के अपने कामों के लिए Allow all चालू रहता है। अलग-अलग नियम लागू करने के लिए इसे पूरे ऐप या किसी एक प्रोजेक्ट में बंद करें। एजेंट के सैंडबॉक्स और टूल की अनुमतियाँ अलग हैं।","Akerflux Rust पर चलता है और Slint से इंटरफ़ेस बनाता है। अगर किसी एजेंट का कोई काम बैकग्राउंड में नहीं चल रहा है, तो दस मिनट की निष्क्रियता के बाद ऐप उसका कनेक्शन बंद कर देता है। अगला संदेश भेजते ही सेशन फिर शुरू हो जाता है।"],"footer":["सोर्स देखें","समस्या बताएँ","ऊपर जाएँ ↑"],"controls":["चलाएँ","रोकें","वीडियो बड़ा करें","बंद करें","भाषा"],"name":"हिन्दी","build":"सोर्स कोड से बिल्ड करें","warning":"Windows प्रीव्यू में लोकल API और सबएजेंट का संचालन उपलब्ध नहीं है।","checks":"चेकसम"},"id":{"nav":["Alur kerja","Instalasi","Tanya jawab"],"hero":["Atur banyak agen","dengan mudah."],"intro":"Bagi tugas antara Codex, Claude Code, dan OpenCode. Tinjau hasilnya dalam satu aplikasi desktop native.","actions":["Dapatkan Akerflux","Cara kerja"],"chapters":["Bagi tugas","Balasan agen","Ganti model","Tinjau perubahan"],"short":["Tugas","Balasan","Model","Diff"],"label":"Alur kerja","factory":["Bangun pabrik","perangkat lunak Anda."],"steps":["Bagi pekerjaan","Temukan detail yang terlewat","Tinjau hasilnya"],"stepText":["Minta Codex mengoordinasikan peninjauan. Claude Code menelusuri tanda terima yang terlambat, sementara OpenCode memeriksa model data percakapan. Keduanya melaporkan hasilnya kepada Anda.","Buka percakapan subagen untuk melihat pekerjaannya. Kirim koreksi melalui agen utama atau hentikan satu tugas saja.","Periksa diff Git di samping percakapan. Klik ikon obrolan di sebelah baris kode untuk menambahkan jalur berkas dan nomor baris ke perintah Anda."],"nodes":["Pimpin tinjauan Cryonet","Cek urutan tanda terima","Baca model percakapan","Lacak kedua perangkat"],"titles":["Bisa kembali berstatus belum dibaca?","Pertahankan status yang benar."],"body":["Seseorang membaca pesan di ponsel. Beberapa jam kemudian, laptopnya kembali online dan mengirim tanda terima. Apakah status sudah dibaca akan tertimpa?","Tanda terima yang terlambat tidak mengubah status sudah dibaca. Setiap pesan baru memiliki status sendiri."],"outcome":["Laptop tersambung lagi","Pesan berikutnya"],"status":["Dibaca","Terkirim"],"platforms":"Linux dan macOS","install":"Dapatkan Akerflux.","instructions":"Kompilasi kode sumber dengan Rust dan Cargo. Di Linux, pasang berkas pengembangan FreeType dan Fontconfig terlebih dahulu. Lalu buka Settings → Agents untuk menghubungkan alat Anda.","script":"Baca skrip instalasi","terminal":"Terminal","copy":["Salin","Disalin","Dipilih"],"faq":"Tanya jawab","before":"Sebelum memulai.","questions":["Perlukah ketiga agen sekaligus?","Bisakah saya menyimpan percakapan lama?","Data apa yang tersimpan di komputer saya?","Bagaimana cara membatasi akses agen?","Apa yang membuat aplikasi ini native?"],"answers":["Mulailah dengan satu agen. Akerflux terhubung ke agen lokal melalui ACP. Gunakan konfigurasi CLI Anda atau pasang adaptor yang didukung lewat Settings. Setiap penyedia mengelola proses masuk dan biaya pemakaian.","Ya, jika adaptor Anda mendukung impor. Impor percakapan dari bilah sisi, lalu lanjutkan atau buat cabang untuk mencoba pendekatan lain.","Akerflux menyimpan percakapan dan pengaturan di komputer Anda. Bergantung pada konfigurasinya, setiap agen dapat mengirim perintah dan konteks proyek ke penyedianya.","Secara default, Allow all aktif untuk operasi Akerflux. Nonaktifkan untuk semua proyek atau satu proyek agar Anda bisa mengatur izin lebih terperinci. Sandbox dan izin alat milik agen diatur terpisah.","Akerflux berjalan dengan Rust dan menggunakan Slint untuk menggambar antarmuka. Aplikasi memutus koneksi agen yang menganggur selama sepuluh menit tanpa pekerjaan latar belakang. Pesan berikutnya akan melanjutkan sesi."],"footer":["Lihat kode sumber","Laporkan masalah","Ke atas ↑"],"controls":["Putar","Jeda","Perbesar video","Tutup","Bahasa"],"name":"Bahasa Indonesia","build":"Kompilasi dari sumber","warning":"Versi pratinjau Windows belum mendukung API lokal dan orkestrasi subagen.","checks":"Checksum"},"it":{"nav":["Flusso di lavoro","Installa","FAQ"],"hero":["Orchestrazione","semplificata."],"intro":"Dividi un’attività tra Codex, Claude Code e OpenCode. Verifica il loro lavoro in un’unica app nativa per desktop.","actions":["Installa Akerflux","Come funziona"],"chapters":["Delega","Risposta dell’agente","Cambia modello","Controlla il diff"],"short":["Attività","Risposta","Modello","Diff"],"label":"Flusso di lavoro","factory":["Crea la tua","fabbrica di software."],"steps":["Dividi il lavoro","Individua un dettaglio sfuggito","Verifica il risultato"],"stepText":["Chiedi a Codex di coordinare la revisione. Claude Code ricostruisce una consegna in ritardo mentre OpenCode verifica il modello della chat. Entrambi ti comunicano i risultati.","Apri la conversazione di un sottoagente per seguirne il lavoro. Invia una correzione tramite l’agente principale o interrompi una singola attività.","Leggi il diff di Git accanto alla chat. Fai clic sull’icona della chat accanto a una riga per aggiungere alla richiesta il percorso del file e il numero di riga."],"nodes":["Coordinare la revisione di Cryonet","Verificare l’ordine delle conferme","Esaminare il modello della chat","Seguire entrambi i dispositivi"],"titles":["Un messaggio può tornare non letto?","Mantieni lo stato corretto."],"body":["Una persona legge un messaggio sul telefono. Ore dopo, il portatile si riconnette e invia una conferma di consegna. Lo stato di lettura viene sovrascritto?","Una conferma di consegna in ritardo non annulla quella di lettura. Ogni nuovo messaggio ha il proprio stato."],"outcome":["Il portatile si riconnette","Messaggio successivo"],"status":["Letto","Inviato"],"platforms":"Linux e macOS","install":"Installa Akerflux.","instructions":"Compila il codice sorgente con Rust e Cargo. Su Linux, installa prima i file di sviluppo di FreeType e Fontconfig. Poi apri Settings → Agents per collegare i tuoi strumenti.","script":"Leggi lo script di installazione","terminal":"Terminale","copy":["Copia","Copiato","Selezionato"],"faq":"FAQ","before":"Prima di iniziare.","questions":["Servono tutti e tre gli agenti?","Posso conservare le mie chat?","Cosa rimane sul mio computer?","Come limito l’accesso degli agenti?","Perché l’app è nativa?"],"answers":["Inizia con uno. Akerflux si collega agli agenti locali tramite ACP. Usa la tua configurazione della CLI o installa un adattatore compatibile in Settings. Ogni fornitore gestisce l’accesso e i costi di utilizzo.","Sì, se l’adattatore supporta l’importazione. Importa una conversazione dalla barra laterale, poi riprendila o crea una diramazione per provare un altro approccio.","Akerflux salva chat e impostazioni sul tuo computer. A seconda della configurazione, ogni agente può inviare le tue istruzioni e il contesto del progetto al proprio fornitore.","Di default, Allow all è attivo per le operazioni di Akerflux. Disattiva l’opzione a livello globale o per un progetto per definire regole più precise. La sandbox dell’agente e i permessi degli strumenti si configurano a parte.","Akerflux è scritto in Rust e usa Slint per l’interfaccia. Dopo dieci minuti di inattività disconnette gli agenti senza attività in background. Il tuo prossimo messaggio riavvia la sessione."],"footer":["Codice sorgente","Segnala un problema","Torna su ↑"],"controls":["Riproduci","Pausa","Ingrandisci il video","Chiudi","Lingua"],"name":"Italiano","build":"Compila dai sorgenti","warning":"L’anteprima per Windows non include l’API locale né l’orchestrazione dei sottoagenti.","checks":"Checksum"},"ja":{"nav":["使い方","インストール","よくある質問"],"hero":["エージェントの連携を","もっと手軽に。"],"intro":"Codex、Claude Code、OpenCode に作業を振り分け、ひとつのネイティブデスクトップアプリで成果を確認できます。","actions":["Akerflux を入手","使い方を見る"],"chapters":["作業の割り振り","エージェントの返信","モデルの切り替え","差分の確認"],"short":["タスク","返信","モデル","差分"],"label":"使い方","factory":["自分だけの","ソフトウェア工場を。"],"steps":["作業を振り分ける","見落としに気づく","結果を確認する"],"stepText":["レビューの取りまとめを Codex に依頼します。Claude Code は遅れて届いた配信通知を追跡し、OpenCode はチャットのデータモデルを確認。それぞれが結果を報告します。","サブエージェントのスレッドを開くと、作業の経過を確認できます。担当のリーダーを通じて修正を指示したり、特定のタスクだけを停止したりできます。","チャットの横で Git の差分を確認できます。行の横の吹き出しアイコンをクリックすると、ファイルパスと行番号がプロンプトに入ります。"],"nodes":["Cryonet のレビューを指揮","通知の順序を確認","チャットモデルを確認","両端末の動作を追跡"],"titles":["既読が未読に戻る？","既読はそのまま。"],"body":["スマホでメッセージを読みました。数時間後、ノート PC がオンラインになり、配信完了の通知を送ります。既読の状態は上書きされるでしょうか？","配信完了の通知が遅れても、既読は取り消されません。新しいメッセージの状態は個別に管理されます。"],"outcome":["ノート PC が再接続","次のメッセージ"],"status":["既読","送信済み"],"platforms":"Linux と macOS","install":"Akerflux を入手。","instructions":"Rust と Cargo を使ってソースからビルドします。Linux では先に FreeType と Fontconfig の開発用ファイルをインストールしてください。次に Settings → Agents でツールを接続します。","script":"インストールスクリプトを見る","terminal":"ターミナル","copy":["コピー","コピー済み","選択済み"],"faq":"よくある質問","before":"始める前に。","questions":["エージェントは 3 つとも必要ですか？","今のチャットを引き継げますか？","どのデータが手元に保存されますか？","エージェントのアクセスを制限するには？","ネイティブアプリの仕組みは？"],"answers":["ひとつから始められます。Akerflux は ACP 経由でローカルのエージェントに接続します。今の CLI 設定を使うか、Settings から対応アダプターをインストールしてください。ログインと利用料金は各プロバイダーが管理します。","アダプターがインポートに対応していれば可能です。サイドバーからスレッドを取り込み、会話を再開したり、分岐を作って別の方法を試したりできます。","Akerflux はチャットと設定をお使いの PC に保存します。各エージェントは設定に応じて、プロンプトやプロジェクトの関連情報をプロバイダーに送信することがあります。","初期設定では Akerflux の操作に対して Allow all が有効です。全体またはプロジェクトごとに無効にすると、細かなルールを設定できます。エージェントのサンドボックスとツール権限は別に設定します。","Akerflux は Rust で動作し、Slint で画面を描画します。バックグラウンド作業がなく、10 分間使われていないエージェントは切断します。次のメッセージでセッションが再開します。"],"footer":["ソースを見る","問題を報告","先頭に戻る ↑"],"controls":["再生","一時停止","動画を拡大","閉じる","言語"],"name":"日本語","build":"ソースからビルド","warning":"Windows プレビュー版ではローカル API とサブエージェントの連携は利用できません。","checks":"チェックサム"},"ko":{"nav":["사용법","설치","자주 묻는 질문"],"hero":["에이전트 협업을","더 간편하게."],"intro":"Codex, Claude Code, OpenCode에 작업을 나눠 맡기고 하나의 네이티브 데스크톱 앱에서 결과를 검토하세요.","actions":["Akerflux 받기","사용법 보기"],"chapters":["작업 위임","에이전트 답변","모델 전환","변경 사항 검토"],"short":["작업","답변","모델","변경점"],"label":"사용법","factory":["나만의 소프트웨어","공장을 만드세요."],"steps":["작업 나누기","놓친 부분 찾기","결과 검토하기"],"stepText":["Codex에 리뷰 진행을 맡기세요. Claude Code는 뒤늦게 도착한 전송 확인을 추적하고 OpenCode는 채팅 데이터 모델을 살펴봅니다. 두 에이전트 모두 결과를 보고합니다.","하위 에이전트의 대화를 열어 작업 과정을 확인하세요. 메인 에이전트를 통해 수정 지시를 보내거나 특정 작업만 중지할 수 있습니다.","채팅 옆에서 Git 변경 사항을 검토하세요. 코드 줄 옆의 말풍선 아이콘을 클릭하면 파일 경로와 줄 번호가 프롬프트에 추가됩니다."],"nodes":["Cryonet 리뷰 총괄","확인 알림 순서 검토","채팅 모델 분석","두 기기 추적"],"titles":["읽은 메시지가 다시 안 읽은 상태로?","읽음 상태를 유지합니다."],"body":["휴대폰으로 메시지를 읽었습니다. 몇 시간 후 노트북이 인터넷에 연결되면서 전송 확인을 보냅니다. 읽음 상태가 덮어써질까요?","전송 확인이 늦게 도착해도 읽음 상태는 유지됩니다. 새 메시지마다 상태를 따로 관리합니다."],"outcome":["노트북 재연결","다음 메시지"],"status":["읽음","보냄"],"platforms":"Linux 및 macOS","install":"Akerflux 받기.","instructions":"Rust와 Cargo로 소스에서 빌드하세요. Linux에서는 먼저 FreeType과 Fontconfig 개발 파일을 설치하세요. 그런 다음 Settings → Agents에서 도구를 연결하세요.","script":"설치 스크립트 보기","terminal":"터미널","copy":["복사","복사됨","선택됨"],"faq":"자주 묻는 질문","before":"시작하기 전에.","questions":["에이전트 세 개가 모두 필요한가요?","기존 채팅을 이어갈 수 있나요?","내 컴퓨터에 어떤 데이터가 저장되나요?","에이전트의 접근 권한은 어떻게 제한하나요?","네이티브 앱은 어떻게 구현했나요?"],"answers":["하나로 시작할 수 있습니다. Akerflux는 ACP를 통해 로컬 에이전트에 연결합니다. 기존 CLI 설정을 사용하거나 Settings에서 지원하는 어댑터를 설치하세요. 로그인과 사용 요금은 각 제공업체가 관리합니다.","어댑터가 가져오기를 지원하면 가능합니다. 사이드바에서 대화를 가져와 이어가거나 분기해서 다른 방법을 시도하세요.","Akerflux는 채팅과 설정을 컴퓨터에 저장합니다. 각 에이전트는 설정에 따라 프롬프트와 프로젝트 관련 정보를 제공업체에 보낼 수 있습니다.","기본적으로 Akerflux 작업에 Allow all이 켜져 있습니다. 전체 또는 프로젝트별로 이 옵션을 끄면 세부 규칙을 적용할 수 있습니다. 에이전트의 샌드박스와 도구 권한은 별도로 설정합니다.","Akerflux는 Rust로 실행되며 Slint로 화면을 그립니다. 백그라운드 작업 없이 10분 동안 사용하지 않은 에이전트는 연결을 끊습니다. 다음 메시지를 보내면 세션이 재개됩니다."],"footer":["소스 보기","문제 신고","맨 위로 ↑"],"controls":["재생","일시 정지","동영상 확대","닫기","언어"],"name":"한국어","build":"소스에서 빌드","warning":"Windows 미리 보기 버전에서는 로컬 API와 하위 에이전트 조율을 지원하지 않습니다.","checks":"체크섬"},"nl":{"nav":["Werkwijze","Installatie","Vragen"],"hero":["Orkestratie","zonder gedoe."],"intro":"Verdeel een taak over Codex, Claude Code en OpenCode. Bekijk hun werk in één native desktopapp.","actions":["Haal Akerflux op","Zo werkt het"],"chapters":["Delegeren","Antwoord","Model kiezen","Diff bekijken"],"short":["Taken","Reactie","Model","Diff"],"label":"Werkwijze","factory":["Bouw je eigen","softwarefabriek."],"steps":["Verdeel het werk","Vind gemiste details","Bekijk het resultaat"],"stepText":["Laat Codex de review coördineren. Claude Code volgt een late afleverbevestiging terwijl OpenCode het chatmodel controleert. Beide agents koppelen hun bevindingen aan je terug.","Open de chat van een subagent om het werk te bekijken. Geef een correctie door via de hoofdassistent of stop één taak.","Bekijk de Git-diff naast je chat. Klik op het chatpictogram bij een regel om het bestandspad en regelnummer aan je vraag toe te voegen."],"nodes":["Leid de review van Cryonet","Controleer de volgorde van bevestigingen","Bekijk het chatmodel","Volg beide apparaten"],"titles":["Kan een bericht weer ongelezen zijn?","Behoud de juiste status."],"body":["Iemand leest een bericht op de telefoon. Uren later komt de laptop online en stuurt een afleverbevestiging. Overschrijft die de leesstatus?","Een late afleverbevestiging maakt een leesbevestiging niet ongedaan. Elk nieuw bericht krijgt een eigen status."],"outcome":["Laptop weer online","Volgend bericht"],"status":["Gelezen","Verzonden"],"platforms":"Linux en macOS","install":"Installeer Akerflux.","instructions":"Bouw de app vanuit de broncode met Rust en Cargo. Installeer op Linux eerst de ontwikkelbestanden voor FreeType en Fontconfig. Open daarna Settings → Agents om je tools te koppelen.","script":"Bekijk het installatiescript","terminal":"Terminal","copy":["Kopieer","Gekopieerd","Geselecteerd"],"faq":"Veelgestelde vragen","before":"Voor je begint.","questions":["Heb ik alle drie de agents nodig?","Kan ik mijn chats behouden?","Wat blijft er op mijn computer staan?","Hoe beperk ik de toegang van agents?","Wat maakt de app native?"],"answers":["Begin met één agent. Akerflux maakt via ACP verbinding met lokale agents. Gebruik je bestaande CLI-configuratie of installeer een ondersteunde adapter in Settings. Elke aanbieder regelt zelf de aanmelding en gebruikskosten.","Ja, als je adapter import ondersteunt. Importeer een chat via de zijbalk en ga verder of maak een vertakking om een andere aanpak te proberen.","Akerflux bewaart chats en instellingen op je computer. Afhankelijk van de configuratie kan elke agent opdrachten en projectcontext naar de eigen aanbieder sturen.","Allow all staat standaard aan voor Akerflux-bewerkingen. Schakel dit uit voor alle projecten of voor één project om specifieke regels in te stellen. Je stelt de sandbox en toolrechten van je agent apart in.","Akerflux is geschreven in Rust en gebruikt Slint voor de interface. Na tien minuten inactiviteit verbreekt de app de verbinding met een agent als er geen achtergrondtaken zijn. Je volgende bericht hervat de sessie."],"footer":["Broncode","Probleem melden","Naar boven ↑"],"controls":["Afspelen","Pauzeren","Video vergroten","Sluiten","Taal"],"name":"Nederlands","build":"Zelf compileren","warning":"De Windows-preview bevat geen lokale API of aansturing van subagenten.","checks":"Controlesommen"},"pl":{"nav":["Jak to działa","Instalacja","FAQ"],"hero":["Orkiestracja","bez trudu."],"intro":"Podziel zadanie między Codex, Claude Code i OpenCode. Sprawdź ich pracę w jednej natywnej aplikacji na komputer.","actions":["Pobierz Akerflux","Jak to działa"],"chapters":["Przydziel zadania","Odpowiedź agenta","Zmień model","Zobacz zmiany"],"short":["Zadania","Odp.","Model","Zmiany"],"label":"Jak to działa","factory":["Stwórz własną","fabrykę kodu."],"steps":["Podziel pracę","Wyłap przeoczenia","Sprawdź wynik"],"stepText":["Poproś Codex o koordynację przeglądu. Claude Code prześledzi spóźnione potwierdzenie doręczenia, a OpenCode sprawdzi model czatu. Oba agenty przekażą ci wyniki.","Otwórz wątek agenta pomocniczego i zobacz, nad czym pracuje. Przekaż poprawkę przez głównego agenta lub zatrzymaj jedno zadanie.","Przejrzyj zmiany w Git obok czatu. Kliknij ikonę czatu przy wierszu, aby dodać do pytania ścieżkę pliku i numer wiersza."],"nodes":["Koordynuj przegląd Cryonet","Sprawdź kolejność potwierdzeń","Przejrzyj model czatu","Prześledź oba urządzenia"],"titles":["Czy wiadomość może znów być nieprzeczytana?","Zachowaj prawidłowy status."],"body":["Ktoś czyta wiadomość na telefonie. Kilka godzin później laptop łączy się z siecią i wysyła potwierdzenie doręczenia. Czy nadpisze ono status odczytu?","Spóźnione potwierdzenie doręczenia nie cofa odczytu. Każda nowa wiadomość ma własny status."],"outcome":["Laptop wraca do sieci","Następna wiadomość"],"status":["Odczytana","Wysłana"],"platforms":"Linux i macOS","install":"Pobierz Akerflux.","instructions":"Skompiluj aplikację ze źródeł za pomocą Rust i Cargo. W Linuksie najpierw zainstaluj pliki deweloperskie FreeType i Fontconfig. Otwórz Settings → Agents, aby połączyć narzędzia.","script":"Zobacz skrypt instalacyjny","terminal":"Terminal","copy":["Kopiuj","Skopiowano","Zaznaczono"],"faq":"FAQ","before":"Zanim zaczniesz.","questions":["Czy potrzebuję wszystkich trzech agentów?","Czy mogę zachować swoje czaty?","Co zostaje na moim komputerze?","Jak ograniczyć dostęp agentów?","Co sprawia, że aplikacja jest natywna?"],"answers":["Zacznij od jednego. Akerflux łączy się z lokalnymi agentami przez ACP. Użyj swojej konfiguracji CLI lub zainstaluj obsługiwany adapter w ustawieniach. Każdy dostawca osobno obsługuje logowanie i opłaty.","Tak, jeśli adapter obsługuje import. Zaimportuj wątek z panelu bocznego. Wznów rozmowę lub utwórz jej odgałęzienie, aby spróbować innego podejścia.","Akerflux przechowuje czaty i ustawienia na twoim komputerze. Zależnie od konfiguracji każdy agent może wysyłać polecenia i kontekst projektu do swojego dostawcy.","Domyślnie opcja Allow all zezwala na wszystkie operacje Akerflux. Wyłącz ją globalnie lub w projekcie, aby ustawić dokładniejsze reguły. Izolację agenta i uprawnienia narzędzi konfiguruje się osobno.","Akerflux powstał w języku Rust, a interfejs rysuje Slint. Po dziesięciu minutach bezczynności aplikacja rozłącza agenta, o ile nie pracuje on w tle. Kolejna wiadomość wznawia sesję."],"footer":["Kod źródłowy","Zgłoś problem","Na górę ↑"],"controls":["Odtwórz","Pauza","Powiększ film","Zamknij","Język"],"name":"Polski","build":"Zbuduj ze źródeł","warning":"Wersja zapoznawcza dla Windows nie obsługuje lokalnego API ani koordynacji podagentów.","checks":"Sumy kontrolne"},"pt-BR":{"nav":["Fluxo de trabalho","Instalar","Dúvidas"],"hero":["Orquestração","sem complicação."],"intro":"Divida uma tarefa entre Codex, Claude Code e OpenCode. Revise o trabalho deles em um só aplicativo nativo para desktop.","actions":["Instalar Akerflux","Como funciona"],"chapters":["Delegar","Resposta do agente","Trocar de modelo","Revisar diff"],"short":["Tarefas","Resposta","Modelo","Diff"],"label":"Fluxo de trabalho","factory":["Monte sua própria","fábrica de software."],"steps":["Divida o trabalho","Perceba um detalhe esquecido","Confira o resultado"],"stepText":["Peça ao Codex para coordenar a revisão. O Claude Code rastreia uma entrega atrasada enquanto o OpenCode verifica o modelo do chat. Os dois enviam as conclusões para você.","Abra a conversa de um subagente para acompanhar o trabalho dele. Peça uma correção pelo agente principal ou interrompa só aquela tarefa.","Confira o diff do Git ao lado do chat. Clique no ícone de conversa ao lado de uma linha para incluir o caminho do arquivo e o número da linha na sua mensagem."],"nodes":["Coordenar a revisão do Cryonet","Conferir a ordem das confirmações","Examinar o modelo do chat","Rastrear os dois dispositivos"],"titles":["Uma mensagem pode voltar a aparecer como não lida?","Mantenha o status correto."],"body":["Alguém lê uma mensagem no celular. Horas depois, o notebook se reconecta e envia uma confirmação de entrega. Isso apaga o status de leitura?","Uma confirmação de entrega atrasada não anula a de leitura. Cada nova mensagem tem seu próprio status."],"outcome":["Notebook reconectado","Próxima mensagem"],"status":["Lida","Enviada"],"platforms":"Linux e macOS","install":"Instale o Akerflux.","instructions":"Compile o código-fonte com Rust e Cargo. No Linux, instale antes os arquivos de desenvolvimento do FreeType e do Fontconfig. Depois, abra Settings → Agents para conectar suas ferramentas.","script":"Ver script de instalação","terminal":"Terminal","copy":["Copiar","Copiado","Selecionado"],"faq":"Perguntas frequentes","before":"Antes de começar.","questions":["Preciso dos três agentes?","Posso manter minhas conversas?","O que fica no meu computador?","Como limito o acesso dos agentes?","Por que o aplicativo é nativo?"],"answers":["Comece com um. O Akerflux se conecta a agentes locais via ACP. Use sua configuração da CLI ou instale um adaptador compatível em Settings. Cada provedor cuida do login e da cobrança pelo uso.","Sim, se o adaptador aceitar importações. Importe uma conversa pela barra lateral e continue de onde parou ou crie uma ramificação para explorar outra ideia.","O Akerflux salva as conversas e as configurações no seu computador. Dependendo da configuração, cada agente pode enviar suas instruções e o contexto do projeto ao próprio provedor.","Por padrão, o Akerflux ativa Allow all para suas operações. Desative essa opção globalmente ou por projeto para definir regras mais específicas. A sandbox do agente e as permissões das ferramentas são configuradas à parte.","O Akerflux é escrito em Rust e usa Slint para criar a interface. Após dez minutos de inatividade, ele desconecta os agentes sem tarefas em segundo plano. Sua próxima mensagem retoma a sessão."],"footer":["Ver código","Relatar problema","Voltar ao topo ↑"],"controls":["Reproduzir","Pausar","Ampliar vídeo","Fechar","Idioma"],"name":"Português (Brasil)","build":"Compilar do código-fonte","warning":"A prévia para Windows não inclui a API local nem a orquestração de subagentes.","checks":"Somas de verificação"},"ru":{"nav":["Возможности","Установка","Вопросы"],"hero":["Оркестрация —","это просто."],"intro":"Поручи задачу Codex, Claude Code и OpenCode. Следи за их работой и проверяй правки в одном окне.","actions":["Установить Akerflux","Как это работает"],"chapters":["Раздать задачи","Ответ агента","Сменить модель","Посмотреть diff"],"short":["Задачи","Ответ","Модель","Diff"],"label":"Как это работает","factory":["Запусти свою","фабрику кода."],"steps":["Распредели работу","Уточни детали","Проверь результат"],"stepText":["Попроси Codex провести ревью. Claude Code проверит порядок событий, а OpenCode заглянет в модель чата. Ответы придут в основной чат.","Открой чат помощника. Если он упустил важную деталь, передай уточнение через ведущего агента или останови задачу.","Посмотри изменения рядом с чатом. Нажми на значок у строки кода, и в вопрос подставятся путь к файлу и номер строки."],"nodes":["Провести ревью Cryonet","Проверить порядок событий","Изучить модель чата","Сравнить два устройства"],"titles":["Можно ли «развидеть» сообщение?","Сохраняем статус."],"body":["Сообщение прочитали на телефоне. Вечером включили ноутбук. Он прислал отметку о доставке. Затрёт ли она статус «Прочитано»?","Запоздалая отметка о доставке ничего не изменит. У следующего сообщения свой статус."],"outcome":["Ноутбук в сети","Новое сообщение"],"status":["Прочитано","Отправлено"],"platforms":"Linux и macOS","install":"Установка.","instructions":"Для сборки нужны Rust и Cargo. В Linux установи пакеты разработки FreeType и Fontconfig. После установки подключи агентов в Settings → Agents.","script":"Посмотреть скрипт установки","terminal":"Терминал","copy":["Скопировать","Готово","Выделено"],"faq":"Вопросы","before":"Перед стартом.","questions":["Нужны все три агента?","Можно продолжить старый чат?","Что остаётся на моём компьютере?","Как ограничить доступ?","На чём написан Akerflux?"],"answers":["Достаточно одного. Akerflux подключается к агентам по ACP. Подойдёт уже установленная консольная программа. Некоторые адаптеры можно скачать из настроек. У каждого провайдера свой вход и тарифы.","Да, если адаптер поддерживает импорт. Выбери чат на боковой панели и продолжай работу. Можно создать ответвление и попробовать другой подход.","Akerflux хранит историю и настройки локально. Какие данные уходят провайдеру, зависит от настроек каждого агента.","По умолчанию для операций Akerflux включён Allow all. Отключи его для всех папок или для проекта и настрой права. У самого агента свои разрешения и ограничения.","На Rust. За интерфейс отвечает Slint. Через десять минут простоя приложение отключает агента, если у него нет фоновых задач. Следующее сообщение возобновит сессию."],"footer":["Исходный код","Сообщить об ошибке","Наверх ↑"],"controls":["Воспроизвести","Пауза","Развернуть видео","Закрыть","Язык"],"name":"Русский","build":"Собрать из исходников","warning":"В предварительной версии для Windows пока нет локального API и оркестрации субагентов.","checks":"Контрольные суммы"},"tr":{"nav":["İş akışı","Kurulum","SSS"],"hero":["Ajan yönetimi","artık kolay."],"intro":"Görevi Codex, Claude Code ve OpenCode arasında paylaştır. Çalışmalarını tek bir yerel masaüstü uygulamasında incele.","actions":["Akerflux’u edin","Nasıl çalışır?"],"chapters":["Görev ver","Ajanın yanıtı","Model değiştir","Farkları incele"],"short":["Görev","Yanıt","Model","Fark"],"label":"İş akışı","factory":["Kendi yazılım","fabrikanı kur."],"steps":["İşi paylaştır","Atlanan ayrıntıyı yakala","Sonucu incele"],"stepText":["İncelemeyi Codex yönetsin. Claude Code geciken teslim bildirimini izlerken OpenCode sohbet modelini incelesin. İkisi de bulgularını sana iletir.","Alt ajanın çalışmasını görmek için sohbetini aç. Ana ajan üzerinden düzeltme ilet veya tek bir görevi durdur.","Git değişikliklerini sohbetin yanında incele. Dosya yolunu ve satır numarasını istemine eklemek için satırın yanındaki sohbet simgesine tıkla."],"nodes":["Cryonet incelemesini yönet","Bildirim sırasını kontrol et","Sohbet modelini incele","İki cihazı da izle"],"titles":["Okunan mesaj okunmadı sayılabilir mi?","Doğru durumu koru."],"body":["Bir kullanıcı mesajı telefonunda okuyor. Saatler sonra dizüstü bilgisayarı internete bağlanıp teslim bildirimi gönderiyor. Bu bildirim okundu bilgisini siler mi?","Geciken teslim bildirimi okundu bilgisini değiştirmez. Her yeni mesajın kendi durumu vardır."],"outcome":["Bilgisayar yeniden bağlandı","Sonraki mesaj"],"status":["Okundu","Gönderildi"],"platforms":"Linux ve macOS","install":"Akerflux’u kur.","instructions":"Rust ve Cargo ile kaynak koddan derle. Linux’ta önce FreeType ve Fontconfig geliştirme dosyalarını kur. Ardından araçlarını bağlamak için Settings → Agents bölümünü aç.","script":"Kurulum betiğini incele","terminal":"Terminal","copy":["Kopyala","Kopyalandı","Seçildi"],"faq":"SSS","before":"Başlamadan önce.","questions":["Üç ajan da gerekli mi?","Mevcut sohbetlerimi koruyabilir miyim?","Bilgisayarımda hangi veriler kalır?","Ajanların erişimini nasıl sınırlarım?","Uygulama nasıl yerel çalışıyor?"],"answers":["Bir ajanla başla. Akerflux yerel ajanlara ACP üzerinden bağlanır. Mevcut CLI ayarlarını kullan veya Settings bölümünden desteklenen bir bağdaştırıcı kur. Oturum açma işlemlerini ve ücretleri her sağlayıcı kendisi yönetir.","Evet, bağdaştırıcın destekliyorsa kenar çubuğundan sohbeti içe aktar. Kaldığın yerden devam et veya başka bir yol denemek için sohbeti dallandır.","Akerflux sohbetleri ve ayarları bilgisayarında saklar. Her ajan kendi ayarlarına göre istemleri ve proje bağlamını sağlayıcısına gönderebilir.","Akerflux işlemleri için Allow all varsayılan olarak açıktır. Ayrıntılı kurallar belirlemek için bu seçeneği tüm projelerde veya tek bir projede kapat. Ajanın yalıtım ayarları ve araç izinleri ayrıdır.","Akerflux Rust ile yazıldı ve arayüzü Slint ile çiziyor. Arka planda iş yoksa on dakika boyunca boşta kalan ajanın bağlantısını keser. Sonraki mesajın oturumu sürdürür."],"footer":["Kaynak kodu","Sorun bildir","Başa dön ↑"],"controls":["Oynat","Duraklat","Videoyu büyüt","Kapat","Dil"],"name":"Türkçe","build":"Kaynaktan derle","warning":"Windows önizlemesinde yerel API ve alt ajan yönetimi bulunmaz.","checks":"Sağlama toplamları"},"uk":{"nav":["Як це працює","Встановлення","Запитання"],"hero":["Оркестрація —","це просто."],"intro":"Розподіли завдання між Codex, Claude Code та OpenCode. Перевір їхню роботу в одному нативному застосунку для комп’ютера.","actions":["Отримати Akerflux","Як це працює"],"chapters":["Розподіл завдань","Відповідь агента","Зміна моделі","Перегляд змін"],"short":["Задачі","Відповідь","Модель","Зміни"],"label":"Як це працює","factory":["Запусти свою","фабрику коду."],"steps":["Розподіли роботу","Поміть пропущену деталь","Перевір результат"],"stepText":["Доручи Codex координувати перевірку. Claude Code відстежить запізніле підтвердження доставки, а OpenCode перевірить модель чату. Обидва агенти надішлють тобі висновки.","Відкрий чат субагента, щоб побачити його роботу. Передай уточнення через головного агента або зупини окреме завдання.","Переглянь зміни Git поруч із чатом. Натисни значок чату біля рядка, щоб додати до запиту шлях до файлу й номер рядка."],"nodes":["Координувати перевірку Cryonet","Перевірити порядок підтверджень","Переглянути модель чату","Зіставити події на двох пристроях"],"titles":["Чи може повідомлення знову стати непрочитаним?","Збережи правильний статус."],"body":["Людина читає повідомлення на телефоні. За кілька годин її ноутбук під’єднується до мережі й надсилає підтвердження доставки. Чи замінить воно статус «Прочитано»?","Запізніле підтвердження доставки не скасовує позначку про прочитання. Кожне нове повідомлення має свій статус."],"outcome":["Ноутбук знову в мережі","Наступне повідомлення"],"status":["Прочитано","Надіслано"],"platforms":"Linux і macOS","install":"Встанови Akerflux.","instructions":"Збери застосунок із вихідного коду за допомогою Rust і Cargo. У Linux спершу встанови пакети розробки FreeType і Fontconfig. Потім відкрий Settings → Agents і під’єднай інструменти.","script":"Переглянути скрипт встановлення","terminal":"Термінал","copy":["Копіювати","Скопійовано","Виділено"],"faq":"Часті запитання","before":"Перед початком.","questions":["Чи потрібні всі три агенти?","Чи можна зберегти наявні чати?","Що залишається на моєму комп’ютері?","Як обмежити доступ агентів?","Чому застосунок нативний?"],"answers":["Почни з одного. Akerflux під’єднується до локальних агентів через ACP. Використай наявні налаштування CLI або встанови підтримуваний адаптер у налаштуваннях. Кожен постачальник окремо керує входом та оплатою.","Так, якщо адаптер підтримує імпорт. Імпортуй чат із бічної панелі. Продовж розмову або створи відгалуження, щоб спробувати інший підхід.","Akerflux зберігає чати й налаштування на твоєму комп’ютері. Залежно від налаштувань кожен агент може надсилати запити й контекст проєкту своєму постачальнику.","Спочатку для операцій Akerflux увімкнено Allow all. Вимкни цю опцію для всіх проєктів або для одного й налаштуй окремі правила. Ізоляція агента й дозволи інструментів налаштовуються окремо.","Akerflux написано на Rust, а інтерфейс відтворює Slint. Після десяти хвилин простою застосунок від’єднує агента, якщо немає фонових завдань. Наступне повідомлення відновлює сеанс."],"footer":["Вихідний код","Повідомити про проблему","Нагору ↑"],"controls":["Відтворити","Пауза","Розгорнути відео","Закрити","Мова"],"name":"Українська","build":"Зібрати з коду","warning":"Попередня версія для Windows не підтримує локальний API та координацію субагентів.","checks":"Контрольні суми"},"vi":{"nav":["Quy trình","Cài đặt","Hỏi đáp"],"hero":["Điều phối","thật đơn giản."],"intro":"Chia việc cho Codex, Claude Code và OpenCode. Xem lại kết quả trong một ứng dụng chạy trực tiếp trên máy tính.","actions":["Tải Akerflux","Cách hoạt động"],"chapters":["Giao việc","Phản hồi","Đổi mô hình","Xem thay đổi"],"short":["Việc","Trả lời","Mô hình","Diff"],"label":"Quy trình","factory":["Tự xây nhà máy","phần mềm."],"steps":["Chia việc","Tìm chi tiết bị bỏ sót","Kiểm tra kết quả"],"stepText":["Nhờ Codex điều phối việc rà soát. Claude Code lần theo xác nhận giao tin đến muộn, còn OpenCode kiểm tra mô hình trò chuyện. Cả hai đều báo kết quả cho bạn.","Mở cuộc trò chuyện của tác nhân phụ để xem tiến độ. Gửi yêu cầu chỉnh sửa qua tác nhân chính hoặc dừng riêng một nhiệm vụ.","Xem thay đổi trong Git ngay bên cạnh cuộc trò chuyện. Nhấp vào biểu tượng trò chuyện cạnh dòng mã để thêm đường dẫn tệp và số dòng vào yêu cầu."],"nodes":["Điều phối rà soát Cryonet","Kiểm tra thứ tự xác nhận","Xem mô hình trò chuyện","Theo dõi cả hai thiết bị"],"titles":["Tin đã đọc có thể trở lại trạng thái chưa đọc?","Giữ đúng trạng thái."],"body":["Một người đọc tin nhắn trên điện thoại. Vài giờ sau, máy tính của họ kết nối mạng và gửi xác nhận đã nhận tin. Xác nhận này có ghi đè trạng thái đã đọc không?","Xác nhận đến muộn không xóa trạng thái đã đọc. Mỗi tin nhắn mới có trạng thái riêng."],"outcome":["Máy tính kết nối lại","Tin nhắn tiếp theo"],"status":["Đã đọc","Đã gửi"],"platforms":"Linux và macOS","install":"Cài Akerflux.","instructions":"Dùng Rust và Cargo để biên dịch mã nguồn. Trên Linux, hãy cài các gói phát triển FreeType và Fontconfig trước. Sau đó mở Settings → Agents để kết nối công cụ.","script":"Xem tập lệnh cài đặt","terminal":"Terminal","copy":["Sao chép","Đã sao chép","Đã chọn"],"faq":"Hỏi đáp","before":"Trước khi bắt đầu.","questions":["Tôi có cần cả ba tác nhân không?","Tôi có thể giữ các cuộc trò chuyện cũ không?","Dữ liệu nào nằm trên máy của tôi?","Làm sao để giới hạn quyền của tác nhân?","Ứng dụng chạy trực tiếp trên máy như thế nào?"],"answers":["Hãy bắt đầu với một tác nhân. Akerflux kết nối với các tác nhân trên máy qua ACP. Dùng cấu hình CLI có sẵn hoặc cài bộ chuyển đổi được hỗ trợ trong Settings. Mỗi nhà cung cấp quản lý việc đăng nhập và phí sử dụng riêng.","Có, nếu bộ chuyển đổi hỗ trợ nhập dữ liệu. Nhập cuộc trò chuyện từ thanh bên, tiếp tục trao đổi hoặc tạo nhánh để thử cách khác.","Akerflux lưu cuộc trò chuyện và cài đặt trên máy của bạn. Tùy cấu hình, mỗi tác nhân có thể gửi yêu cầu và ngữ cảnh dự án đến nhà cung cấp của mình.","Mặc định Akerflux bật Allow all cho các thao tác của ứng dụng. Tắt tùy chọn này cho mọi dự án hoặc một dự án để đặt quy tắc chi tiết. Môi trường cách ly và quyền dùng công cụ của tác nhân được thiết lập riêng.","Akerflux được viết bằng Rust và dùng Slint để hiển thị giao diện. Sau mười phút không hoạt động, ứng dụng ngắt kết nối tác nhân nếu không có tác vụ nền. Tin nhắn tiếp theo sẽ khôi phục phiên."],"footer":["Xem mã nguồn","Báo lỗi","Lên đầu trang ↑"],"controls":["Phát","Tạm dừng","Phóng to video","Đóng","Ngôn ngữ"],"name":"Tiếng Việt","build":"Biên dịch từ mã nguồn","warning":"Bản xem trước trên Windows chưa hỗ trợ API cục bộ và điều phối tác tử con.","checks":"Mã kiểm tra"},"zh-CN":{"nav":["工作流程","安装","常见问题"],"hero":["智能体协作","就这么简单。"],"intro":"把任务分给 Codex、Claude Code 和 OpenCode，在同一个原生桌面应用中审查它们的工作。","actions":["获取 Akerflux","了解用法"],"chapters":["分配任务","智能体回复","切换模型","查看差异"],"short":["任务","回复","模型","差异"],"label":"工作流程","factory":["打造自己的","软件工厂。"],"steps":["分配工作","找出遗漏","审查结果"],"stepText":["让 Codex 协调代码审查。Claude Code 追踪迟到的送达回执，OpenCode 检查聊天数据模型。两者都会向你汇报结果。","打开子智能体的对话，查看它做了什么。你可以通过主智能体发出更正指令，也可以单独停止一项任务。","在对话旁查看 Git 差异。点击某行旁的对话图标，就能把文件路径和行号加入提示词。"],"nodes":["主导 Cryonet 审查","检查回执顺序","查看聊天数据模型","追踪两台设备"],"titles":["已读消息会变回未读吗？","保留正确的消息状态。"],"body":["用户在手机上读了消息。几小时后，笔记本电脑上线并发来送达回执。它会覆盖已读状态吗？","迟到的送达回执不会撤销已读状态。每条新消息都有自己的状态。"],"outcome":["笔记本电脑重新上线","下一条消息"],"status":["已读","已发送"],"platforms":"Linux 和 macOS","install":"获取 Akerflux。","instructions":"用 Rust 和 Cargo 从源码构建。Linux 用户请先安装 FreeType 和 Fontconfig 的开发文件。然后打开 Settings → Agents，连接你的工具。","script":"查看安装脚本","terminal":"终端","copy":["复制","已复制","已选中"],"faq":"常见问题","before":"开始之前。","questions":["三个智能体都要装吗？","能保留已有的对话吗？","哪些数据保存在本机？","如何限制智能体的权限？","为什么说它是原生应用？"],"answers":["先用一个就行。Akerflux 通过 ACP 连接本地智能体。你可以沿用现有的 CLI 配置，也可以在 Settings 中安装受支持的适配器。登录和计费由各服务商负责。","可以，前提是适配器支持导入。从侧边栏导入对话后，可以继续聊天，也可以创建分支试试其他思路。","Akerflux 将对话和设置保存在你的电脑上。各智能体可能会根据自己的配置，将提示词和项目上下文发送给服务商。","Akerflux 默认对自身操作启用 Allow all（全部允许）。在全局或项目中关闭它，就能设置更细的规则。智能体的沙箱和工具权限需要单独配置。","Akerflux 用 Rust 编写，界面由 Slint 绘制。智能体闲置十分钟且没有后台任务时，应用会断开连接。下次发消息时会恢复会话。"],"footer":["查看源码","反馈问题","回到顶部 ↑"],"controls":["播放","暂停","放大视频","关闭","语言"],"name":"简体中文","build":"从源码构建","warning":"Windows 预览版暂不支持本地 API 和子智能体编排。","checks":"校验和"},"zh-TW":{"nav":["工作流程","安裝","常見問題"],"hero":["AI 代理協作","就這麼簡單。"],"intro":"把任務分給 Codex、Claude Code 和 OpenCode，在同一款原生桌面應用程式中檢視工作成果。","actions":["取得 Akerflux","了解用法"],"chapters":["指派任務","代理回覆","切換模型","檢視差異"],"short":["任務","回覆","模型","差異"],"label":"工作流程","factory":["打造自己的","軟體工廠。"],"steps":["分配工作","找出遺漏","檢視成果"],"stepText":["讓 Codex 協調程式碼審查。Claude Code 追蹤延遲的送達回條，OpenCode 檢查聊天資料模型。兩者都會向你回報結果。","開啟子代理的對話，查看工作進度。你可以請主代理轉達修正指示，也可以單獨停止一項任務。","在對話旁檢視 Git 差異。點選某一行旁的對話圖示，就能將檔案路徑和行號加入提示詞。"],"nodes":["主導 Cryonet 審查","檢查回條順序","查看聊天資料模型","追蹤兩台裝置"],"titles":["已讀訊息會變回未讀嗎？","保留正確的訊息狀態。"],"body":["使用者在手機上讀了訊息。幾小時後，筆電連上網路並送出送達回條。這會覆寫已讀狀態嗎？","遲來的送達回條不會取消已讀狀態。每則新訊息都有各自的狀態。"],"outcome":["筆電重新連線","下一則訊息"],"status":["已讀","已傳送"],"platforms":"Linux 和 macOS","install":"取得 Akerflux。","instructions":"使用 Rust 和 Cargo 從原始碼建置。Linux 使用者請先安裝 FreeType 和 Fontconfig 的開發檔案。接著開啟 Settings → Agents，連接你的工具。","script":"查看安裝指令碼","terminal":"終端機","copy":["複製","已複製","已選取"],"faq":"常見問題","before":"開始之前。","questions":["需要安裝三個代理嗎？","能保留現有的對話嗎？","哪些資料會留在電腦上？","如何限制代理的存取權限？","為什麼說它是原生應用程式？"],"answers":["先用一個就行。Akerflux 透過 ACP 連接本機代理。你可以沿用現有的 CLI 設定，也可以在 Settings 中安裝支援的轉接器。登入與計費由各服務供應商處理。","可以，前提是轉接器支援匯入。從側邊欄匯入對話後，可以繼續交談，也可以建立分支嘗試其他做法。","Akerflux 會將對話和設定儲存在你的電腦上。各代理可能會依照自身設定，將提示詞和專案相關內容傳送給服務供應商。","Akerflux 預設會為自身操作啟用 Allow all（全部允許）。在全域或個別專案中關閉這個選項，就能設定更細的規則。代理的沙箱和工具權限需另外設定。","Akerflux 使用 Rust 開發，介面由 Slint 繪製。代理閒置十分鐘且沒有背景工作時，應用程式會中斷連線。下次傳送訊息時會恢復工作階段。"],"footer":["查看原始碼","回報問題","回到頂端 ↑"],"controls":["播放","暫停","放大影片","關閉","語言"],"name":"繁體中文","build":"從原始碼建置","warning":"Windows 預覽版尚未支援本機 API 和子代理協作。","checks":"校驗碼"}};
+  let t = languages.en;
+  const page = document.querySelector('.landing');
+  const params = new URLSearchParams(location.search);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const dialog = page.querySelector('dialog');
+  const clip = page.querySelector('video');
+  const screen = page.querySelector('.window');
+  const toggle = page.querySelector('.toggle');
+  const chapters = [...page.querySelectorAll('[data-at]')];
+  let wantsPlay = !reduced.matches;
+  let visible = false;
+  function playIfVisible() {
+    if (wantsPlay && (visible || dialog.open) && !document.hidden) {
+      clip.play().catch(() => { if (clip.paused) updateControl(); });
+    } else clip.pause();
+  }
+  function updateControl() {
+    const name = t.controls[clip.paused ? 0 : 1];
+    toggle.textContent = clip.paused ? '▶' : 'Ⅱ';
+    toggle.setAttribute('aria-label', name);
+    toggle.title = name;
+  }
+  clip.onpause = clip.onplay = updateControl;
+  toggle.onclick = () => { wantsPlay = clip.paused; playIfVisible(); };
+  clip.onclick = () => { if (!dialog.open) toggle.click(); };
+  function chapter() {
+    const selected = chapters.filter(b => +b.dataset.at <= clip.currentTime).pop();
+    for (const b of chapters) {
+      b.classList.toggle('active', b === selected);
+      b.setAttribute('aria-pressed', String(b === selected));
+    }
+  }
+  clip.ontimeupdate = chapter;
+  for (const b of chapters) b.onclick = () => {
+    clip.currentTime = +b.dataset.at;
+    wantsPlay = true;
+    playIfVisible();
+    chapter();
+  };
+  const zoom = page.querySelector('.expand');
+  zoom.onclick = () => {
+    screen.style.minHeight = screen.offsetHeight + 'px';
+    dialog.showModal();
+    dialog.append(clip);
+    clip.controls = true;
+    playIfVisible();
+  };
+  dialog.onclick = e => { if (e.target.closest('button') || e.target === dialog) dialog.close(); };
+  dialog.onclose = () => {
+    clip.controls = false;
+    screen.prepend(clip);
+    screen.style.minHeight = '';
+    playIfVisible();
+    zoom.focus({preventScroll:true});
+  };
+  document.addEventListener('visibilitychange', playIfVisible);
+  reduced.addEventListener('change', () => { wantsPlay = !reduced.matches; playIfVisible(); });
+  const stage = page.querySelector('.stage');
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      playIfVisible();
+    }, {threshold:0}).observe(screen);
+    const reveal = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      stage.classList.add('in-view');
+      reveal.disconnect();
+    }, {threshold:.22});
+    reveal.observe(stage);
+  } else {
+    visible = true;
+    playIfVisible();
+  }
+  chapter();
+  const steps = page.querySelectorAll('.fold');
+  // Give every explanation the same open height so the next section stays put.
+  const descriptions = [...page.querySelectorAll('.fold i')];
+  function measureDescriptions() {
+    const height = Math.max(...descriptions.map(item => item.firstElementChild.offsetHeight + 10));
+    for (const item of descriptions) item.parentElement.style.setProperty('--open', height + 'px');
+  }
+  new ResizeObserver(measureDescriptions).observe(steps[0].querySelector('strong'));
+  document.fonts.ready.then(measureDescriptions);
+  for (const step of steps) {
+    step.onclick = () => {
+      for (const item of steps) {
+        const on = step === item;
+        item.setAttribute('aria-expanded', on);
+        document.getElementById(item.getAttribute('aria-controls')).setAttribute('aria-hidden', !on);
+      }
+    };
+  }
+  // Start at the current height so another click can reverse the transition.
+  for (const details of page.querySelectorAll('details')) {
+    const summary = details.querySelector('summary');
+    let transition;
+    let expanded = details.open;
+    summary.onclick = e => {
+      e.preventDefault();
+      expanded = !expanded;
+      const start = details.getBoundingClientRect().height;
+      transition?.cancel();
+      if (reduced.matches) { details.open = expanded; return; }
+      details.open = true;
+      const end = expanded ? details.getBoundingClientRect().height : summary.getBoundingClientRect().height + 1;
+      transition = details.animate([{height:start+'px'},{height:end+'px'}],
+        {duration:320,easing:'cubic-bezier(.22,.7,.25,1)'});
+      transition.onfinish = () => { details.open = expanded; transition = null; };
+    };
+  }
+  const lang = page.querySelector('select');
+  const current = page.querySelector('.locale-code');
+  const copy = page.querySelector('.shell button');
+  const status = copy.querySelector('span');
+  let reset;
+  // Preserve inline icons, step numbers and status values when changing text.
+  function setText(selector, values) {
+    const nodes = page.querySelectorAll(selector);
+    [values].flat().forEach((value,i) => {
+      const t = Array.from(nodes[i].childNodes).find(n => n.nodeType === 3 && n.data.trim());
+      t.data = value;
+    });
+  }
+  function fitHeadings() {
+    for (const h of page.querySelectorAll('h1,h2')) {
+      h.style.removeProperty('font-size');
+      const size = parseFloat(getComputedStyle(h).fontSize);
+      if (h.scrollWidth > h.clientWidth) h.style.fontSize = size * h.clientWidth / h.scrollWidth * .98 + 'px';
+    }
+    measureDescriptions();
+  }
+  function localize(code) {
+    if (!Object.hasOwn(languages, code)) code = 'en';
+    clearTimeout(reset);
+    t = languages[code];
+    lang.value = code;
+    current.textContent = code === 'zh-TW' ? '繁' : code === 'zh-CN' ? '简' : code.split('-')[0].toUpperCase();
+    document.documentElement.lang = code;
+    document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+    document.title = 'Akerflux · ' + t.hero.join(' ');
+    const h1 = page.querySelector('h1');
+    const line = document.createElement('span');
+    line.textContent = t.hero[1];
+    h1.replaceChildren(t.hero[0] + ' ', line);
+    page.querySelector('#workflow h2').replaceChildren(t.factory[0],document.createElement('br'), t.factory[1]);
+    for (const [selector,key] of [
+      ['header nav a','nav'],['.intro','intro'],['.actions a','actions'],['[data-at]','chapters'],
+      ['#workflow .label','label'],['.fold strong','steps'],['.explanation','stepText'],['.node small','nodes'],
+      ['.sheet h3','titles'],['.sheet p','body'],['.outcome','outcome'],['.outcome b','status'],
+      ['#install h2','install'],['.source p','instructions'],['.source .inline','script'],
+      ['.shell header','terminal'],['.warning','warning'],
+      ['#faq .label','faq'],['#faq h2','before'],['.faq summary','questions'],['.faq details p','answers'],['footer nav a','footer']
+    ]) setText(selector,t[key]);
+    setText('.hashes', t.footer[0] + ' · ZIP');
+    setText('.source summary',t.build + ' · ' + t.platforms);
+    status.textContent = t.copy[0];
+    zoom.setAttribute('aria-label', t.controls[2]);
+    dialog.querySelector('button').setAttribute('aria-label', t.controls[3]);
+    lang.setAttribute('aria-label',t.controls[4]);
+    chapters.forEach((b,i) => { b.dataset.short = t.short[i]; });
+    updateControl();
+    fitHeadings();
+  }
+  for (const [id, data] of Object.entries(languages)) lang.add(new Option(data.name, id));
+  localize(params.get('lang'));
+  document.fonts.ready.then(fitHeadings);
+  addEventListener('resize', fitHeadings);
+  lang.onchange = () => {
+    localize(lang.value);
+    const url = new URL(location.href);
+    url.searchParams.set('lang',lang.value);
+    history.replaceState(null,'',url);
+  };
+  copy.onclick = async () => {
+    const commands = page.querySelector('pre');
+    try {
+      await navigator.clipboard.writeText(commands.textContent);
+      status.textContent = t.copy[1];
+    } catch {
+      window.getSelection().selectAllChildren(commands);
+      status.textContent = t.copy[2];
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { status.textContent = t.copy[0]; }, 2000);
+  };
+  const wrap = page.querySelector('.helix');
+  const bars = page.querySelector('.progress');
+  const layers = [];
+  // Each texture contains two identical periods. The compositor moves them
+  // continuously. Scrolling stretches the ribbons along their horizontal axis.
+  for (let side of [0, 1]) {
+    const wing = document.createElement('div');
+    wing.className = 'wing';
+    wrap.append(wing);
+    for (let i = 0; i < 2; i++) {
+      const strip = document.createElement('div');
+      const c = document.createElement('canvas');
+      strip.append(c);
+      wing.append(strip);
+      c.width = 2240;
+      c.height = 600;
+      c.style.animationDuration = (22 + 7 * i) + 's';
+      c.style.animationDelay = -(side * 1.8 + i * 1.25) + 's';
+      const ctx = c.getContext('2d');
+      ctx.globalCompositeOperation = 'lighter';
+      const count = 40;
+      for (let j = 0; j < count; j++) {
+        const t = j / (count - 1) - .5;
+        const bright = j % 8 === 0;
+        ctx.strokeStyle = i === 0 ? '#946aff' : '#cabeff';
+        ctx.fillStyle = '#e9e9ff';
+        ctx.lineWidth = bright ? 1.8 : 1.25;
+        ctx.globalAlpha = bright ? .72 : .34 - Math.abs(t) * .32;
+        ctx.beginPath();
+        for (let x = -240; x <= 2480; x += 2) {
+          const a = x * Math.PI / 560;
+          const y = 116 * Math.sin(a * 2 + i * Math.PI + t * 1.05) + 82 * Math.sin(a + t * 1.8);
+          ctx.lineTo(x, 300 + y);
+          if (bright && x % 32 === 0) ctx.fillRect(x, 300 + y, 2.2, 2.2);
+        }
+        ctx.stroke();
+      }
+      layers.push({strip, i, side});
+    }
+  }
+
+  let pending = false;
+  function arrange() {
+    pending = false;
+    const pos = Math.max(0, scrollY);
+    // Never use document height for the wave phase. Expanding answers
+    // should not change the backdrop or restart the animation.
+    const d = reduced.matches ? 0 : Math.min(4, pos / Math.max(600, innerWidth * .6));
+    const open = 1 - Math.exp(-1.6 * d);
+    const phase = d * Math.PI;
+    const slide = Math.min(1, d * 1.28);
+    wrap.style.opacity = String(1 - slide * .78);
+    wrap.style.transform = 'translate3d(0,' + (-slide * 88) + 'px,0)';
+    for (const {strip, i, side} of layers) {
+      const w = 1.08 + open * .24;
+      const h = .94 + .24 * Math.sin(phase);
+      const shift = i ? -4 : 4;
+      const drift = (i ? -1 : 1) * (12 * Math.sin(phase * .68)) - 13;
+      strip.style.transform = 'translate3d(' + (drift + side * -1.5) + '%,' + shift + '%,0) scale(' + w + ',' + h + ')';
+    }
+    bars.style.transform = 'scaleX(' + Math.min(1, pos / Math.max(1, document.documentElement.scrollHeight - innerHeight)) + ')';
+  }
+  function schedule() {
+    if (!pending) { pending = true; requestAnimationFrame(arrange); }
+  }
+  addEventListener('scroll', schedule, {passive:true});
+  addEventListener('resize', schedule);
+  reduced.addEventListener('change', schedule);
+  arrange();
+})();
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

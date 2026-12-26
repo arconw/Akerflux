@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Fluxo de trabalho",
+    "Instalar",
+    "Dúvidas"
+  ],
+  "hero": [
+    "Orquestração",
+    "sem complicação."
+  ],
+  "intro": "Divida uma tarefa entre Codex, Claude Code e OpenCode. Revise o trabalho deles em um só aplicativo nativo para desktop.",
+  "actions": [
+    "Instalar Akerflux",
+    "Como funciona"
+  ],
+  "chapters": [
+    "Delegar",
+    "Resposta do agente",
+    "Trocar de modelo",
+    "Revisar diff"
+  ],
+  "short": [
+    "Tarefas",
+    "Resposta",
+    "Modelo",
+    "Diff"
+  ],
+  "label": "Fluxo de trabalho",
+  "factory": [
+    "Monte sua própria",
+    "fábrica de software."
+  ],
+  "steps": [
+    "Divida o trabalho",
+    "Perceba um detalhe esquecido",
+    "Confira o resultado"
+  ],
+  "stepText": [
+    "Peça ao Codex para coordenar a revisão. O Claude Code rastreia uma entrega atrasada enquanto o OpenCode verifica o modelo do chat. Os dois enviam as conclusões para você.",
+    "Abra a conversa de um subagente para acompanhar o trabalho dele. Peça uma correção pelo agente principal ou interrompa só aquela tarefa.",
+    "Confira o diff do Git ao lado do chat. Clique no ícone de conversa ao lado de uma linha para incluir o caminho do arquivo e o número da linha na sua mensagem."
+  ],
+  "nodes": [
+    "Coordenar a revisão do Cryonet",
+    "Conferir a ordem das confirmações",
+    "Examinar o modelo do chat",
+    "Rastrear os dois dispositivos"
+  ],
+  "titles": [
+    "Uma mensagem pode voltar a aparecer como não lida?",
+    "Mantenha o status correto."
+  ],
+  "body": [
+    "Alguém lê uma mensagem no celular. Horas depois, o notebook se reconecta e envia uma confirmação de entrega. Isso apaga o status de leitura?",
+    "Uma confirmação de entrega atrasada não anula a de leitura. Cada nova mensagem tem seu próprio status."
+  ],
+  "outcome": [
+    "Notebook reconectado",
+    "Próxima mensagem"
+  ],
+  "status": [
+    "Lida",
+    "Enviada"
+  ],
+  "platforms": "Linux e macOS",
+  "install": "Instale o Akerflux.",
+  "instructions": "Compile o código-fonte com Rust e Cargo. No Linux, instale antes os arquivos de desenvolvimento do FreeType e do Fontconfig. Depois, abra Settings → Agents para conectar suas ferramentas.",
+  "script": "Ver script de instalação",
+  "terminal": "Terminal",
+  "copy": [
+    "Copiar",
+    "Copiado",
+    "Selecionado"
+  ],
+  "faq": "Perguntas frequentes",
+  "before": "Antes de começar.",
+  "questions": [
+    "Preciso dos três agentes?",
+    "Posso manter minhas conversas?",
+    "O que fica no meu computador?",
+    "Como limito o acesso dos agentes?",
+    "Por que o aplicativo é nativo?"
+  ],
+  "answers": [
+    "Comece com um. O Akerflux se conecta a agentes locais via ACP. Use sua configuração da CLI ou instale um adaptador compatível em Settings. Cada provedor cuida do login e da cobrança pelo uso.",
+    "Sim, se o adaptador aceitar importações. Importe uma conversa pela barra lateral e continue de onde parou ou crie uma ramificação para explorar outra ideia.",
+    "O Akerflux salva as conversas e as configurações no seu computador. Dependendo da configuração, cada agente pode enviar suas instruções e o contexto do projeto ao próprio provedor.",
+    "Por padrão, o Akerflux ativa Allow all para suas operações. Desative essa opção globalmente ou por projeto para definir regras mais específicas. A sandbox do agente e as permissões das ferramentas são configuradas à parte.",
+    "O Akerflux é escrito em Rust e usa Slint para criar a interface. Após dez minutos de inatividade, ele desconecta os agentes sem tarefas em segundo plano. Sua próxima mensagem retoma a sessão."
+  ],
+  "footer": [
+    "Ver código",
+    "Relatar problema",
+    "Voltar ao topo ↑"
+  ],
+  "controls": [
+    "Reproduzir",
+    "Pausar",
+    "Ampliar vídeo",
+    "Fechar",
+    "Idioma"
+  ],
+  "name": "Português (Brasil)",
+  "build": "Compilar do código-fonte",
+  "warning": "A prévia para Windows não inclui a API local nem a orquestração de subagentes.",
+  "checks": "Somas de verificação"
+}

@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "İş akışı",
+    "Kurulum",
+    "SSS"
+  ],
+  "hero": [
+    "Ajan yönetimi",
+    "artık kolay."
+  ],
+  "intro": "Görevi Codex, Claude Code ve OpenCode arasında paylaştır. Çalışmalarını tek bir yerel masaüstü uygulamasında incele.",
+  "actions": [
+    "Akerflux’u edin",
+    "Nasıl çalışır?"
+  ],
+  "chapters": [
+    "Görev ver",
+    "Ajanın yanıtı",
+    "Model değiştir",
+    "Farkları incele"
+  ],
+  "short": [
+    "Görev",
+    "Yanıt",
+    "Model",
+    "Fark"
+  ],
+  "label": "İş akışı",
+  "factory": [
+    "Kendi yazılım",
+    "fabrikanı kur."
+  ],
+  "steps": [
+    "İşi paylaştır",
+    "Atlanan ayrıntıyı yakala",
+    "Sonucu incele"
+  ],
+  "stepText": [
+    "İncelemeyi Codex yönetsin. Claude Code geciken teslim bildirimini izlerken OpenCode sohbet modelini incelesin. İkisi de bulgularını sana iletir.",
+    "Alt ajanın çalışmasını görmek için sohbetini aç. Ana ajan üzerinden düzeltme ilet veya tek bir görevi durdur.",
+    "Git değişikliklerini sohbetin yanında incele. Dosya yolunu ve satır numarasını istemine eklemek için satırın yanındaki sohbet simgesine tıkla."
+  ],
+  "nodes": [
+    "Cryonet incelemesini yönet",
+    "Bildirim sırasını kontrol et",
+    "Sohbet modelini incele",
+    "İki cihazı da izle"
+  ],
+  "titles": [
+    "Okunan mesaj okunmadı sayılabilir mi?",
+    "Doğru durumu koru."
+  ],
+  "body": [
+    "Bir kullanıcı mesajı telefonunda okuyor. Saatler sonra dizüstü bilgisayarı internete bağlanıp teslim bildirimi gönderiyor. Bu bildirim okundu bilgisini siler mi?",
+    "Geciken teslim bildirimi okundu bilgisini değiştirmez. Her yeni mesajın kendi durumu vardır."
+  ],
+  "outcome": [
+    "Bilgisayar yeniden bağlandı",
+    "Sonraki mesaj"
+  ],
+  "status": [
+    "Okundu",
+    "Gönderildi"
+  ],
+  "platforms": "Linux ve macOS",
+  "install": "Akerflux’u kur.",
+  "instructions": "Rust ve Cargo ile kaynak koddan derle. Linux’ta önce FreeType ve Fontconfig geliştirme dosyalarını kur. Ardından araçlarını bağlamak için Settings → Agents bölümünü aç.",
+  "script": "Kurulum betiğini incele",
+  "terminal": "Terminal",
+  "copy": [
+    "Kopyala",
+    "Kopyalandı",
+    "Seçildi"
+  ],
+  "faq": "SSS",
+  "before": "Başlamadan önce.",
+  "questions": [
+    "Üç ajan da gerekli mi?",
+    "Mevcut sohbetlerimi koruyabilir miyim?",
+    "Bilgisayarımda hangi veriler kalır?",
+    "Ajanların erişimini nasıl sınırlarım?",
+    "Uygulama nasıl yerel çalışıyor?"
+  ],
+  "answers": [
+    "Bir ajanla başla. Akerflux yerel ajanlara ACP üzerinden bağlanır. Mevcut CLI ayarlarını kullan veya Settings bölümünden desteklenen bir bağdaştırıcı kur. Oturum açma işlemlerini ve ücretleri her sağlayıcı kendisi yönetir.",
+    "Evet, bağdaştırıcın destekliyorsa kenar çubuğundan sohbeti içe aktar. Kaldığın yerden devam et veya başka bir yol denemek için sohbeti dallandır.",
+    "Akerflux sohbetleri ve ayarları bilgisayarında saklar. Her ajan kendi ayarlarına göre istemleri ve proje bağlamını sağlayıcısına gönderebilir.",
+    "Akerflux işlemleri için Allow all varsayılan olarak açıktır. Ayrıntılı kurallar belirlemek için bu seçeneği tüm projelerde veya tek bir projede kapat. Ajanın yalıtım ayarları ve araç izinleri ayrıdır.",
+    "Akerflux Rust ile yazıldı ve arayüzü Slint ile çiziyor. Arka planda iş yoksa on dakika boyunca boşta kalan ajanın bağlantısını keser. Sonraki mesajın oturumu sürdürür."
+  ],
+  "footer": [
+    "Kaynak kodu",
+    "Sorun bildir",
+    "Başa dön ↑"
+  ],
+  "controls": [
+    "Oynat",
+    "Duraklat",
+    "Videoyu büyüt",
+    "Kapat",
+    "Dil"
+  ],
+  "name": "Türkçe",
+  "build": "Kaynaktan derle",
+  "warning": "Windows önizlemesinde yerel API ve alt ajan yönetimi bulunmaz.",
+  "checks": "Sağlama toplamları"
+}

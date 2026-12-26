@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Fonctionnement",
+    "Installation",
+    "FAQ"
+  ],
+  "hero": [
+    "L’orchestration",
+    "en toute simplicité."
+  ],
+  "intro": "Répartissez une tâche entre Codex, Claude Code et OpenCode. Vérifiez leur travail dans une seule application de bureau native.",
+  "actions": [
+    "Installer Akerflux",
+    "Découvrir"
+  ],
+  "chapters": [
+    "Déléguer",
+    "Réponse de l’agent",
+    "Changer de modèle",
+    "Voir le diff"
+  ],
+  "short": [
+    "Tâches",
+    "Réponse",
+    "Modèle",
+    "Diff"
+  ],
+  "label": "Fonctionnement",
+  "factory": [
+    "Créez votre propre",
+    "usine logicielle."
+  ],
+  "steps": [
+    "Répartissez le travail",
+    "Repérez un oubli",
+    "Vérifiez le résultat"
+  ],
+  "stepText": [
+    "Demandez à Codex de coordonner la revue. Claude Code retrace une livraison tardive pendant qu’OpenCode vérifie le modèle de la messagerie. Les deux vous transmettent leurs conclusions.",
+    "Ouvrez le fil d’un sous-agent pour suivre son travail. Passez par l’agent principal pour demander une correction ou arrêtez une seule tâche.",
+    "Consultez le diff Git à côté de la conversation. Cliquez sur l’icône de discussion en regard d’une ligne pour ajouter le chemin du fichier et le numéro de ligne à votre demande."
+  ],
+  "nodes": [
+    "Piloter la revue de Cryonet",
+    "Vérifier l’ordre des accusés",
+    "Examiner le modèle de messagerie",
+    "Suivre les deux appareils"
+  ],
+  "titles": [
+    "Un message peut-il redevenir non lu ?",
+    "Gardez le bon statut."
+  ],
+  "body": [
+    "Une personne lit un message sur son téléphone. Des heures plus tard, son ordinateur se reconnecte et envoie un accusé de réception. Le message perd-il son statut « Lu » ?",
+    "Un accusé de réception tardif ne peut pas annuler une confirmation de lecture. Chaque nouveau message a son propre statut."
+  ],
+  "outcome": [
+    "Reconnexion du portable",
+    "Message suivant"
+  ],
+  "status": [
+    "Lu",
+    "Envoyé"
+  ],
+  "platforms": "Linux et macOS",
+  "install": "Installez Akerflux.",
+  "instructions": "Compilez les sources avec Rust et Cargo. Sous Linux, installez d’abord les fichiers de développement de FreeType et Fontconfig. Ouvrez ensuite Settings → Agents pour connecter vos outils.",
+  "script": "Consulter le script d’installation",
+  "terminal": "Terminal",
+  "copy": [
+    "Copier",
+    "Copié",
+    "Sélectionné"
+  ],
+  "faq": "FAQ",
+  "before": "Avant de commencer.",
+  "questions": [
+    "Faut-il les trois agents ?",
+    "Puis-je garder mes conversations ?",
+    "Que reste-t-il sur mon ordinateur ?",
+    "Comment limiter l’accès des agents ?",
+    "En quoi l’application est-elle native ?"
+  ],
+  "answers": [
+    "Un seul suffit pour commencer. Akerflux se connecte aux agents locaux via ACP. Gardez votre configuration en ligne de commande ou installez un adaptateur compatible dans Settings. Chaque fournisseur gère la connexion et la facturation.",
+    "Oui, si votre adaptateur prend en charge l’importation. Importez un fil depuis la barre latérale, puis reprenez-le ou créez une branche pour explorer une autre piste.",
+    "Akerflux conserve vos conversations et vos réglages sur votre ordinateur. Selon sa configuration, chaque agent peut envoyer vos instructions et le contexte du projet à son fournisseur.",
+    "Par défaut, Akerflux active Allow all pour ses opérations. Désactivez cette option globalement ou par projet pour affiner les règles. Le bac à sable de l’agent et les autorisations de ses outils se règlent séparément.",
+    "Akerflux est écrit en Rust et son interface utilise Slint. Au bout de dix minutes d’inactivité, il déconnecte les agents sans tâche de fond. Votre prochain message relance la session."
+  ],
+  "footer": [
+    "Code source",
+    "Signaler un problème",
+    "Haut de page ↑"
+  ],
+  "controls": [
+    "Lire",
+    "Pause",
+    "Agrandir la vidéo",
+    "Fermer",
+    "Langue"
+  ],
+  "name": "Français",
+  "build": "Compiler les sources",
+  "warning": "La préversion Windows ne propose ni API locale ni orchestration de sous-agents.",
+  "checks": "Sommes de contrôle"
+}

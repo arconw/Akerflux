@@ -40,6 +40,19 @@ async function listHtml(dir) {
 
 await rm(distDir, { recursive: true, force: true });
 
+const locales = {};
+const langDir = path.join(srcDir, 'landing');
+for (const name of (await readdir(langDir)).filter(file => file.endsWith('.json')).sort()) {
+  locales[path.basename(name, '.json')] = JSON.parse(await readFile(path.join(langDir, name), 'utf8'));
+}
+for (const [locale, data] of Object.entries(locales)) {
+  for (const [key, value] of Object.entries(locales.en)) {
+    if (typeof value !== typeof data[key] || (Array.isArray(value) && value.length !== data[key].length)) {
+      throw new Error('Invalid translation ' + locale + '.' + key);
+    }
+  }
+}
+
 const pages = [];
 for (const file of await listHtml('pages')) {
   const raw = await readFile(path.join(srcDir, file), 'utf8');
@@ -75,7 +88,14 @@ async function inlineIcons(html) {
 const layout = await readFile(path.join(srcDir, 'layout.html'), 'utf8');
 for (const page of pages) {
   const base = '../'.repeat(page.out.split('/').length - 1);
-  const body = await inlineIcons((await expand(page.file)).replace(TITLE, ''));
+  const source = (await expand(page.file)).replace(TITLE, '');
+  const body = (await inlineIcons(source)).replace('{{landing-locales}}', () =>
+    JSON.stringify(locales).replaceAll('<', '\\u003c'));
+  if (page.out === 'issues/issue-0-landing.html') {
+    const site = await readFile(path.join(srcDir, 'site.html'), 'utf8');
+    await writeFile(path.join(here, '..', 'index.html'), site.replace('{{landing}}', () =>
+      body.replaceAll('../assets/', 'design/dist/assets/')));
+  }
   const html = layout
     .replaceAll('{{title}}', page.title)
     .replaceAll('{{nav}}', nav(page.out, base))
@@ -91,4 +111,7 @@ await mkdir(path.join(distDir, 'assets'), { recursive: true });
 await writeFile(path.join(distDir, 'assets', 'app.css'), css);
 await writeFile(path.join(distDir, 'assets', 'app.js'), js);
 await copyFile(path.join(iconDir, 'akerflux.png'), path.join(distDir, 'assets', 'akerflux.png'));
+for (const name of ['read-receipts.png', 'workflow.mp4', 'jetbrains-mono-cyrillic.woff2', 'jetbrains-mono.woff2', 'jetbrains-mono-OFL.txt']) {
+  await copyFile(path.join(srcDir, 'assets', name), path.join(distDir, 'assets', name));
+}
 console.log(`built ${pages.length} pages, css ${css.length} B, js ${js.length} B -> design/dist/`);

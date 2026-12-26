@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Ablauf",
+    "Installation",
+    "FAQ"
+  ],
+  "hero": [
+    "Orchestrierung",
+    "leicht gemacht."
+  ],
+  "intro": "Verteile eine Aufgabe auf Codex, Claude Code und OpenCode. Prüfe ihre Arbeit in einer einzigen nativen Desktop-App.",
+  "actions": [
+    "Akerflux holen",
+    "So geht’s"
+  ],
+  "chapters": [
+    "Delegieren",
+    "Antwort des Agenten",
+    "Modell wechseln",
+    "Diff prüfen"
+  ],
+  "short": [
+    "Aufgaben",
+    "Antwort",
+    "Modell",
+    "Diff"
+  ],
+  "label": "Ablauf",
+  "factory": [
+    "Bau deine eigene",
+    "Softwarefabrik."
+  ],
+  "steps": [
+    "Teile die Arbeit auf",
+    "Finde übersehene Details",
+    "Prüfe das Ergebnis"
+  ],
+  "stepText": [
+    "Lass Codex das Review koordinieren. Claude Code verfolgt eine verspätete Zustellung, während OpenCode das Chatmodell prüft. Beide melden dir ihre Ergebnisse.",
+    "Öffne den Chat eines Unteragenten, um seine Arbeit zu verfolgen. Gib eine Korrektur über den leitenden Agenten weiter oder stoppe eine einzelne Aufgabe.",
+    "Sieh dir den Git-Diff direkt neben dem Chat an. Klicke neben einer Zeile auf das Chatsymbol, um Dateipfad und Zeilennummer in deine Anfrage zu übernehmen."
+  ],
+  "nodes": [
+    "Cryonet-Review leiten",
+    "Reihenfolge der Bestätigungen prüfen",
+    "Chatmodell untersuchen",
+    "Beide Geräte nachverfolgen"
+  ],
+  "titles": [
+    "Kann eine Nachricht wieder ungelesen sein?",
+    "Der Lesestatus bleibt erhalten."
+  ],
+  "body": [
+    "Jemand liest eine Nachricht auf dem Handy. Stunden später geht der Laptop online und sendet eine Zustellbestätigung. Überschreibt sie den Lesestatus?",
+    "Eine verspätete Zustellbestätigung hebt die Lesebestätigung nicht auf. Jede neue Nachricht hat ihren eigenen Status."
+  ],
+  "outcome": [
+    "Laptop wieder online",
+    "Nächste Nachricht"
+  ],
+  "status": [
+    "Gelesen",
+    "Gesendet"
+  ],
+  "platforms": "Linux und macOS",
+  "install": "Hol dir Akerflux.",
+  "instructions": "Kompiliere den Quellcode mit Rust und Cargo. Installiere unter Linux zuerst die Entwicklungsdateien für FreeType und Fontconfig. Verbinde dann deine Tools unter Settings → Agents.",
+  "script": "Installationsskript ansehen",
+  "terminal": "Terminal",
+  "copy": [
+    "Kopieren",
+    "Kopiert",
+    "Ausgewählt"
+  ],
+  "faq": "FAQ",
+  "before": "Bevor du loslegst.",
+  "questions": [
+    "Brauche ich alle drei Agenten?",
+    "Kann ich meine bisherigen Chats behalten?",
+    "Was bleibt auf meinem Rechner?",
+    "Wie begrenze ich den Zugriff der Agenten?",
+    "Was macht die App nativ?"
+  ],
+  "answers": [
+    "Ein Agent reicht für den Anfang. Akerflux verbindet sich über ACP mit lokalen Agenten. Nutze deine CLI-Konfiguration oder installiere unter Settings einen unterstützten Adapter. Jeder Anbieter regelt Anmeldung und Abrechnung selbst.",
+    "Ja, wenn dein Adapter den Import unterstützt. Importiere einen Chat über die Seitenleiste. Setze ihn fort oder erstelle eine Abzweigung für einen anderen Ansatz.",
+    "Akerflux speichert Chats und Einstellungen auf deinem Rechner. Je nach Konfiguration kann jeder Agent deine Anfragen und den Projektkontext an seinen Anbieter senden.",
+    "Für Akerflux-Aktionen ist Allow all standardmäßig aktiviert. Deaktiviere die Option global oder für ein Projekt, um genauere Regeln festzulegen. Die Sandbox des Agenten und die Rechte seiner Tools verwaltest du separat.",
+    "Akerflux ist in Rust geschrieben und nutzt Slint für die Oberfläche. Nach zehn Minuten Inaktivität trennt es die Verbindung zu Agenten ohne Hintergrundaufgaben. Deine nächste Nachricht setzt die Sitzung fort."
+  ],
+  "footer": [
+    "Quellcode",
+    "Problem melden",
+    "Nach oben ↑"
+  ],
+  "controls": [
+    "Abspielen",
+    "Pause",
+    "Video vergrößern",
+    "Schließen",
+    "Sprache"
+  ],
+  "name": "Deutsch",
+  "build": "Aus dem Quellcode bauen",
+  "warning": "Die Windows-Vorabversion unterstützt weder die lokale API noch die Koordination von Unteragenten.",
+  "checks": "Prüfsummen"
+}

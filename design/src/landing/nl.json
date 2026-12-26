@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Werkwijze",
+    "Installatie",
+    "Vragen"
+  ],
+  "hero": [
+    "Orkestratie",
+    "zonder gedoe."
+  ],
+  "intro": "Verdeel een taak over Codex, Claude Code en OpenCode. Bekijk hun werk in één native desktopapp.",
+  "actions": [
+    "Haal Akerflux op",
+    "Zo werkt het"
+  ],
+  "chapters": [
+    "Delegeren",
+    "Antwoord",
+    "Model kiezen",
+    "Diff bekijken"
+  ],
+  "short": [
+    "Taken",
+    "Reactie",
+    "Model",
+    "Diff"
+  ],
+  "label": "Werkwijze",
+  "factory": [
+    "Bouw je eigen",
+    "softwarefabriek."
+  ],
+  "steps": [
+    "Verdeel het werk",
+    "Vind gemiste details",
+    "Bekijk het resultaat"
+  ],
+  "stepText": [
+    "Laat Codex de review coördineren. Claude Code volgt een late afleverbevestiging terwijl OpenCode het chatmodel controleert. Beide agents koppelen hun bevindingen aan je terug.",
+    "Open de chat van een subagent om het werk te bekijken. Geef een correctie door via de hoofdassistent of stop één taak.",
+    "Bekijk de Git-diff naast je chat. Klik op het chatpictogram bij een regel om het bestandspad en regelnummer aan je vraag toe te voegen."
+  ],
+  "nodes": [
+    "Leid de review van Cryonet",
+    "Controleer de volgorde van bevestigingen",
+    "Bekijk het chatmodel",
+    "Volg beide apparaten"
+  ],
+  "titles": [
+    "Kan een bericht weer ongelezen zijn?",
+    "Behoud de juiste status."
+  ],
+  "body": [
+    "Iemand leest een bericht op de telefoon. Uren later komt de laptop online en stuurt een afleverbevestiging. Overschrijft die de leesstatus?",
+    "Een late afleverbevestiging maakt een leesbevestiging niet ongedaan. Elk nieuw bericht krijgt een eigen status."
+  ],
+  "outcome": [
+    "Laptop weer online",
+    "Volgend bericht"
+  ],
+  "status": [
+    "Gelezen",
+    "Verzonden"
+  ],
+  "platforms": "Linux en macOS",
+  "install": "Installeer Akerflux.",
+  "instructions": "Bouw de app vanuit de broncode met Rust en Cargo. Installeer op Linux eerst de ontwikkelbestanden voor FreeType en Fontconfig. Open daarna Settings → Agents om je tools te koppelen.",
+  "script": "Bekijk het installatiescript",
+  "terminal": "Terminal",
+  "copy": [
+    "Kopieer",
+    "Gekopieerd",
+    "Geselecteerd"
+  ],
+  "faq": "Veelgestelde vragen",
+  "before": "Voor je begint.",
+  "questions": [
+    "Heb ik alle drie de agents nodig?",
+    "Kan ik mijn chats behouden?",
+    "Wat blijft er op mijn computer staan?",
+    "Hoe beperk ik de toegang van agents?",
+    "Wat maakt de app native?"
+  ],
+  "answers": [
+    "Begin met één agent. Akerflux maakt via ACP verbinding met lokale agents. Gebruik je bestaande CLI-configuratie of installeer een ondersteunde adapter in Settings. Elke aanbieder regelt zelf de aanmelding en gebruikskosten.",
+    "Ja, als je adapter import ondersteunt. Importeer een chat via de zijbalk en ga verder of maak een vertakking om een andere aanpak te proberen.",
+    "Akerflux bewaart chats en instellingen op je computer. Afhankelijk van de configuratie kan elke agent opdrachten en projectcontext naar de eigen aanbieder sturen.",
+    "Allow all staat standaard aan voor Akerflux-bewerkingen. Schakel dit uit voor alle projecten of voor één project om specifieke regels in te stellen. Je stelt de sandbox en toolrechten van je agent apart in.",
+    "Akerflux is geschreven in Rust en gebruikt Slint voor de interface. Na tien minuten inactiviteit verbreekt de app de verbinding met een agent als er geen achtergrondtaken zijn. Je volgende bericht hervat de sessie."
+  ],
+  "footer": [
+    "Broncode",
+    "Probleem melden",
+    "Naar boven ↑"
+  ],
+  "controls": [
+    "Afspelen",
+    "Pauzeren",
+    "Video vergroten",
+    "Sluiten",
+    "Taal"
+  ],
+  "name": "Nederlands",
+  "build": "Zelf compileren",
+  "warning": "De Windows-preview bevat geen lokale API of aansturing van subagenten.",
+  "checks": "Controlesommen"
+}

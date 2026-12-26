@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Workflow",
+    "Install",
+    "FAQ"
+  ],
+  "hero": [
+    "Orchestration",
+    "made simple."
+  ],
+  "intro": "Split a task across Codex, Claude Code and OpenCode. Review their work in one native desktop app.",
+  "actions": [
+    "Get Akerflux",
+    "How it works"
+  ],
+  "chapters": [
+    "Delegate",
+    "Agent reply",
+    "Switch models",
+    "Review diff"
+  ],
+  "short": [
+    "Tasks",
+    "Reply",
+    "Model",
+    "Diff"
+  ],
+  "label": "Workflow",
+  "factory": [
+    "Build your own",
+    "software factory."
+  ],
+  "steps": [
+    "Split the work",
+    "Catch a missed detail",
+    "Review the result"
+  ],
+  "stepText": [
+    "Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.",
+    "Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.",
+    "Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt."
+  ],
+  "nodes": [
+    "Lead the Cryonet review",
+    "Check receipt order",
+    "Read the chat model",
+    "Trace both devices"
+  ],
+  "titles": [
+    "Can a message become unread?",
+    "Keep the right status."
+  ],
+  "body": [
+    "Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does it overwrite the read status?",
+    "A late delivery can’t undo a read receipt. Each new message gets its own status."
+  ],
+  "outcome": [
+    "Laptop reconnects",
+    "Next message"
+  ],
+  "status": [
+    "Read",
+    "Sent"
+  ],
+  "platforms": "Linux and macOS",
+  "install": "Get Akerflux.",
+  "instructions": "Build from source with Rust and Cargo. On Linux, install the FreeType and Fontconfig development files first. Then open Settings → Agents to connect your tools.",
+  "script": "Read the install script",
+  "terminal": "Terminal",
+  "copy": [
+    "Copy",
+    "Copied",
+    "Selected"
+  ],
+  "faq": "FAQ",
+  "before": "Before you start.",
+  "questions": [
+    "Do I need all three agents?",
+    "Can I keep my existing chats?",
+    "What stays on my machine?",
+    "How do I limit agent access?",
+    "What makes the app native?"
+  ],
+  "answers": [
+    "Start with one. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.",
+    "Yes, if your adapter supports import. Import a thread from the sidebar, resume it or fork it to try a different approach.",
+    "Akerflux stores chats and settings on your computer. Each agent can send prompts and project context to its provider according to its configuration.",
+    "Akerflux starts with Allow all enabled for its operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.",
+    "Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes if they have no background work. Your next message resumes the session."
+  ],
+  "footer": [
+    "View source",
+    "Report an issue",
+    "Back to top ↑"
+  ],
+  "controls": [
+    "Play",
+    "Pause",
+    "Expand video",
+    "Close",
+    "Language"
+  ],
+  "name": "English",
+  "build": "Build from source",
+  "warning": "Windows preview excludes the local API and subagent orchestration.",
+  "checks": "Checksums"
+}

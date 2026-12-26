@@ -1,0 +1,107 @@
+{
+  "nav": [
+    "Flusso di lavoro",
+    "Installa",
+    "FAQ"
+  ],
+  "hero": [
+    "Orchestrazione",
+    "semplificata."
+  ],
+  "intro": "Dividi un’attività tra Codex, Claude Code e OpenCode. Verifica il loro lavoro in un’unica app nativa per desktop.",
+  "actions": [
+    "Installa Akerflux",
+    "Come funziona"
+  ],
+  "chapters": [
+    "Delega",
+    "Risposta dell’agente",
+    "Cambia modello",
+    "Controlla il diff"
+  ],
+  "short": [
+    "Attività",
+    "Risposta",
+    "Modello",
+    "Diff"
+  ],
+  "label": "Flusso di lavoro",
+  "factory": [
+    "Crea la tua",
+    "fabbrica di software."
+  ],
+  "steps": [
+    "Dividi il lavoro",
+    "Individua un dettaglio sfuggito",
+    "Verifica il risultato"
+  ],
+  "stepText": [
+    "Chiedi a Codex di coordinare la revisione. Claude Code ricostruisce una consegna in ritardo mentre OpenCode verifica il modello della chat. Entrambi ti comunicano i risultati.",
+    "Apri la conversazione di un sottoagente per seguirne il lavoro. Invia una correzione tramite l’agente principale o interrompi una singola attività.",
+    "Leggi il diff di Git accanto alla chat. Fai clic sull’icona della chat accanto a una riga per aggiungere alla richiesta il percorso del file e il numero di riga."
+  ],
+  "nodes": [
+    "Coordinare la revisione di Cryonet",
+    "Verificare l’ordine delle conferme",
+    "Esaminare il modello della chat",
+    "Seguire entrambi i dispositivi"
+  ],
+  "titles": [
+    "Un messaggio può tornare non letto?",
+    "Mantieni lo stato corretto."
+  ],
+  "body": [
+    "Una persona legge un messaggio sul telefono. Ore dopo, il portatile si riconnette e invia una conferma di consegna. Lo stato di lettura viene sovrascritto?",
+    "Una conferma di consegna in ritardo non annulla quella di lettura. Ogni nuovo messaggio ha il proprio stato."
+  ],
+  "outcome": [
+    "Il portatile si riconnette",
+    "Messaggio successivo"
+  ],
+  "status": [
+    "Letto",
+    "Inviato"
+  ],
+  "platforms": "Linux e macOS",
+  "install": "Installa Akerflux.",
+  "instructions": "Compila il codice sorgente con Rust e Cargo. Su Linux, installa prima i file di sviluppo di FreeType e Fontconfig. Poi apri Settings → Agents per collegare i tuoi strumenti.",
+  "script": "Leggi lo script di installazione",
+  "terminal": "Terminale",
+  "copy": [
+    "Copia",
+    "Copiato",
+    "Selezionato"
+  ],
+  "faq": "FAQ",
+  "before": "Prima di iniziare.",
+  "questions": [
+    "Servono tutti e tre gli agenti?",
+    "Posso conservare le mie chat?",
+    "Cosa rimane sul mio computer?",
+    "Come limito l’accesso degli agenti?",
+    "Perché l’app è nativa?"
+  ],
+  "answers": [
+    "Inizia con uno. Akerflux si collega agli agenti locali tramite ACP. Usa la tua configurazione della CLI o installa un adattatore compatibile in Settings. Ogni fornitore gestisce l’accesso e i costi di utilizzo.",
+    "Sì, se l’adattatore supporta l’importazione. Importa una conversazione dalla barra laterale, poi riprendila o crea una diramazione per provare un altro approccio.",
+    "Akerflux salva chat e impostazioni sul tuo computer. A seconda della configurazione, ogni agente può inviare le tue istruzioni e il contesto del progetto al proprio fornitore.",
+    "Di default, Allow all è attivo per le operazioni di Akerflux. Disattiva l’opzione a livello globale o per un progetto per definire regole più precise. La sandbox dell’agente e i permessi degli strumenti si configurano a parte.",
+    "Akerflux è scritto in Rust e usa Slint per l’interfaccia. Dopo dieci minuti di inattività disconnette gli agenti senza attività in background. Il tuo prossimo messaggio riavvia la sessione."
+  ],
+  "footer": [
+    "Codice sorgente",
+    "Segnala un problema",
+    "Torna su ↑"
+  ],
+  "controls": [
+    "Riproduci",
+    "Pausa",
+    "Ingrandisci il video",
+    "Chiudi",
+    "Lingua"
+  ],
+  "name": "Italiano",
+  "build": "Compila dai sorgenti",
+  "warning": "L’anteprima per Windows non include l’API locale né l’orchestrazione dei sottoagenti.",
+  "checks": "Checksum"
+}
