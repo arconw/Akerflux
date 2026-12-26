@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="52" viewBox="0 0 188 52">
+  <title>Download for Ubuntu · DEB</title>
+  <rect x=".5" y=".5" width="187" height="51" rx="11" fill="#191921" stroke="#484456"/>
+  <g transform="translate(12 10)" fill="#ff8758">
+    <circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/>
+    <g stroke="#191921" stroke-width="2.2">
+      <circle cx="4.3" cy="16" r="4.3"/>
+      <circle cx="22" cy="5.6" r="4.3"/>
+      <circle cx="22" cy="26.4" r="4.3"/>
+    </g>
+  </g>
+  <text x="54" y="24" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#f7f6fc">Ubuntu</text>
+  <text x="54" y="40" font-family="monospace" font-size="12" fill="#bfafff">DEB · x64</text>
+  <path d="M162 16v14m-6-6 6 6 6-6m-15 8v4h18v-4" fill="none" stroke="#bfafff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

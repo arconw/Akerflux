@@ -1,18 +1,42 @@
-# Akerflux
+<div align="center">
+
+<a href="https://arconw.github.io/akerflux/"><img src="ui/icons/akerflux.svg" width="104" height="104" alt="Akerflux website"></a>
+
+<h1>Akerflux</h1>
 
 A native desktop app for **Codex, Claude Code and OpenCode**, built with Rust and Slint. Split work across agents, follow each conversation and review Git changes beside the chat.
 
-![Codex delegates a Cryonet review across agents. Claude Code checks whether a late delivery receipt can override a read receipt.](docs/images/subagents.gif)
+<p align="center">
+  <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents in Cryonet alongside a Rust diff"></a>
+  <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="49%" alt="Claude Code reviews read receipts from a phone and laptop in a separate chat"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/@arco9-lab"><img src="docs/images/channel-icon.png" alt="Arco9 Lab" width="30" align="absmiddle"></a>&nbsp;
+  <a href="https://www.youtube.com/@arco9-lab"><b>Arco9 Lab on YouTube</b></a>
+</p>
+
+</div>
 
 ## Download and install
 
+<div align="center">
+
+<p align="center">
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 preview ZIP" width="188"></a>
+</p>
+
 [Website](https://arconw.github.io/akerflux/) · [Release notes](https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.1) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS)
 
-| Platform | Package | Installation |
-| --- | --- | --- |
-| Ubuntu 24.04+ x64 | [DEB](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb) | `sudo apt install ./akerflux_0.1.0-1_amd64.deb` |
-| Fedora x64 | [RPM](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm) | `sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm` |
-| Windows x64 | [ZIP · Preview](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip) | Extract the archive and run `akerflux.exe`. |
+</div>
+
+| Platform | Installation |
+| --- | --- |
+| Ubuntu 24.04+ x64 | `sudo apt install ./akerflux_0.1.0-1_amd64.deb` |
+| Fedora x64 | `sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm` |
+| Windows x64 preview | Extract the archive and run `akerflux.exe`. |
 
 These preview builds are unsigned. The Windows preview is for individual agent chats. The local host API and cross-agent orchestration require Linux or macOS. Prebuilt packages support API dictation and omit local Whisper.
 
@@ -43,16 +67,7 @@ Akerflux talks to local adapters over the Agent Client Protocol (ACP). Each conn
 - **Review changes.** Select lines in **File Diff** and choose **Ask selection** to add the path and line numbers to your prompt. Run commands in the [workspace terminal](docs/terminal.md).
 - **Customize each project.** Choose skills, MCP connections and access rules. Save recurring commands as [chat scripts](docs/scripts.md).
 
-The screenshots and GIF use prepared conversations and a Rust prototype for Cryonet’s message receipts.
-
-![Cryonet review with 14 subagents and the Rust changes beside the lead chat](docs/images/read-receipts.png)
-
-<details>
-<summary>Follow the receipt order review in Claude Code</summary>
-
-![The subagent checks why a late laptop delivery receipt should leave the phone’s read status intact](docs/images/receipt-review.png)
-
-</details>
+The screenshots show a Cryonet review with prepared conversations and a Rust prototype for message receipts.
 
 ## Control Akerflux from a terminal
 
