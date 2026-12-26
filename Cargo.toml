@@ -38,7 +38,7 @@ sha2 = "0.10"
 sherpa-onnx = { version = "=2.0.4", optional = true }
 shell-words = "1"
 rfd = "0.17.2"
-slint = { version = "=1.19.1", features = ["renderer-skia", "unstable-winit-030", "raw-window-handle-06", "unstable-fontique-012"] }
+slint = { version = "=1.19.1", features = ["unstable-winit-030", "raw-window-handle-06", "unstable-fontique-012"] }
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 tar = "0.4"
 tempfile = "3"
@@ -58,6 +58,10 @@ slint-build = "=1.19.1"
 i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
 rmcp = { version = "3", default-features = false, features = ["client", "transport-child-process", "transport-io"] }
 tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "time"] }
+
+# Windows uses Slint's built-in Winit renderers for MinGW compatibility.
+[target.'cfg(not(windows))'.dependencies]
+slint = { version = "=1.19.1", features = ["renderer-skia"] }
 
 # Load fontconfig at runtime: no pkg-config needed to build on Linux.
 [target.'cfg(target_os = "linux")'.dependencies]

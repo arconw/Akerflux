@@ -70,15 +70,25 @@ impl ApiServer {
         &self.approvals
     }
 
-    pub(crate) fn chat_rule(&self, thread: ThreadId, action: &str) -> PermissionRule {
+    pub(crate) fn chat_rule(
+        &self,
+        _controller: &Controller,
+        thread: ThreadId,
+        action: &str,
+    ) -> PermissionRule {
         self.grants.chat_rule(thread, action)
     }
 
-    pub(crate) fn chat_rules(&self, thread: ThreadId) -> PermissionRules {
+    pub(crate) fn chat_rules(&self, _controller: &Controller, thread: ThreadId) -> PermissionRules {
         self.grants.chat_rules(thread)
     }
 
-    pub(crate) fn chat_action_standing(&self, _thread: ThreadId, action: &str) -> bool {
+    pub(crate) fn chat_action_standing(
+        &self,
+        _controller: &Controller,
+        _thread: ThreadId,
+        action: &str,
+    ) -> bool {
         catalog::standing_chat_action(action)
     }
 
@@ -89,7 +99,7 @@ impl ApiServer {
         action: &str,
         rule: PermissionRule,
     ) -> Result<(), String> {
-        let mut rules = self.chat_rules(thread);
+        let mut rules = self.chat_rules(controller, thread);
         rules.insert(action.into(), rule);
         self.apply_chat_rules(controller, thread, &rules)
     }
