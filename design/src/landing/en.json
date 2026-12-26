@@ -25,7 +25,6 @@
     "Model",
     "Diff"
   ],
-  "label": "Workflow",
   "factory": [
     "Build your own",
     "software factory."
@@ -46,6 +45,7 @@
     "Read the chat model",
     "Trace both devices"
   ],
+  "other": "Other",
   "titles": [
     "Can a message become unread?",
     "Keep the right status."
@@ -62,6 +62,19 @@
     "Read",
     "Sent"
   ],
+  "askHint": "Click the chat icon beside the file name or a line.",
+  "askLabels": [
+    "Ask about this file",
+    "Ask about line {n}"
+  ],
+  "askQuestions": [
+    "What changed in this file?",
+    "What does this line do?"
+  ],
+  "askReplies": [
+    "This is how you reference a file and ask about it. Your message includes the file path.",
+    "This is how you ask about a specific line. Your message includes the file path and line number."
+  ],
   "platforms": "Linux and macOS",
   "install": "Get Akerflux.",
   "instructions": "Build from source with Rust and Cargo. On Linux, install the FreeType and Fontconfig development files first. Then open Settings → Agents to connect your tools.",
@@ -72,7 +85,6 @@
     "Copied",
     "Selected"
   ],
-  "faq": "FAQ",
   "before": "Before you start.",
   "questions": [
     "Do I need all three agents?",
@@ -103,5 +115,6 @@
   "name": "English",
   "build": "Build from source",
   "warning": "Windows preview excludes the local API and subagent orchestration.",
+  "fuse": "Without FUSE, add --appimage-extract-and-run.",
   "checks": "Checksums"
 }

@@ -25,7 +25,6 @@
     "Modelo",
     "Cambios"
   ],
-  "label": "Flujo de trabajo",
   "factory": [
     "Crea tu propia",
     "fábrica de software."
@@ -46,6 +45,7 @@
     "Examinar el modelo del chat",
     "Rastrear ambos dispositivos"
   ],
+  "other": "Otros",
   "titles": [
     "¿Puede un mensaje volver a figurar como no leído?",
     "Conserva el estado correcto."
@@ -62,6 +62,19 @@
     "Leído",
     "Enviado"
   ],
+  "askHint": "Pulsa el icono de chat junto al nombre del archivo o a una línea.",
+  "askLabels": [
+    "Preguntar por este archivo",
+    "Preguntar por la línea {n}"
+  ],
+  "askQuestions": [
+    "¿Qué ha cambiado en este archivo?",
+    "¿Qué hace esta línea?"
+  ],
+  "askReplies": [
+    "Así haces referencia a un archivo y preguntas por él. Tu mensaje incluye la ruta del archivo.",
+    "Así preguntas por una línea concreta. Tu mensaje incluye la ruta del archivo y el número de línea."
+  ],
   "platforms": "Linux y macOS",
   "install": "Instala Akerflux.",
   "instructions": "Compila el código fuente con Rust y Cargo. En Linux, instala primero los archivos de desarrollo de FreeType y Fontconfig. Luego abre Settings → Agents para conectar tus herramientas.",
@@ -72,7 +85,6 @@
     "Copiado",
     "Seleccionado"
   ],
-  "faq": "Preguntas frecuentes",
   "before": "Antes de empezar.",
   "questions": [
     "¿Necesito los tres agentes?",
@@ -103,5 +115,6 @@
   "name": "Español",
   "build": "Compilar desde el código fuente",
   "warning": "La versión preliminar de Windows no incluye la API local ni la coordinación de subagentes.",
+  "fuse": "Sin FUSE, añade --appimage-extract-and-run.",
   "checks": "Sumas de verificación"
 }

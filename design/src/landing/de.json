@@ -25,7 +25,6 @@
     "Modell",
     "Diff"
   ],
-  "label": "Ablauf",
   "factory": [
     "Bau deine eigene",
     "Softwarefabrik."
@@ -46,6 +45,7 @@
     "Chatmodell untersuchen",
     "Beide Geräte nachverfolgen"
   ],
+  "other": "Andere",
   "titles": [
     "Kann eine Nachricht wieder ungelesen sein?",
     "Der Lesestatus bleibt erhalten."
@@ -62,6 +62,19 @@
     "Gelesen",
     "Gesendet"
   ],
+  "askHint": "Klicke auf das Chatsymbol neben dem Dateinamen oder einer Zeile.",
+  "askLabels": [
+    "Nach dieser Datei fragen",
+    "Nach Zeile {n} fragen"
+  ],
+  "askQuestions": [
+    "Was hat sich in dieser Datei geändert?",
+    "Was macht diese Zeile?"
+  ],
+  "askReplies": [
+    "So verweist du auf eine Datei und stellst eine Frage dazu. Deine Nachricht enthält den Dateipfad.",
+    "So fragst du nach einer bestimmten Zeile. Deine Nachricht enthält Dateipfad und Zeilennummer."
+  ],
   "platforms": "Linux und macOS",
   "install": "Hol dir Akerflux.",
   "instructions": "Kompiliere den Quellcode mit Rust und Cargo. Installiere unter Linux zuerst die Entwicklungsdateien für FreeType und Fontconfig. Verbinde dann deine Tools unter Settings → Agents.",
@@ -72,7 +85,6 @@
     "Kopiert",
     "Ausgewählt"
   ],
-  "faq": "FAQ",
   "before": "Bevor du loslegst.",
   "questions": [
     "Brauche ich alle drei Agenten?",
@@ -103,5 +115,6 @@
   "name": "Deutsch",
   "build": "Aus dem Quellcode bauen",
   "warning": "Die Windows-Vorabversion unterstützt weder die lokale API noch die Koordination von Unteragenten.",
+  "fuse": "Ohne FUSE: --appimage-extract-and-run anhängen.",
   "checks": "Prüfsummen"
 }

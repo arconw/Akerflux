@@ -111,7 +111,7 @@ await mkdir(path.join(distDir, 'assets'), { recursive: true });
 await writeFile(path.join(distDir, 'assets', 'app.css'), css);
 await writeFile(path.join(distDir, 'assets', 'app.js'), js);
 await copyFile(path.join(iconDir, 'akerflux.png'), path.join(distDir, 'assets', 'akerflux.png'));
-for (const name of ['read-receipts.png', 'workflow.mp4', 'jetbrains-mono-cyrillic.woff2', 'jetbrains-mono.woff2', 'jetbrains-mono-OFL.txt']) {
+for (const name of await readdir(path.join(srcDir, 'assets'))) {
   await copyFile(path.join(srcDir, 'assets', name), path.join(distDir, 'assets', name));
 }
 console.log(`built ${pages.length} pages, css ${css.length} B, js ${js.length} B -> design/dist/`);

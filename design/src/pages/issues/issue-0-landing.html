@@ -1,355 +1,397 @@
 <!-- @title: Akerflux — Orchestration made simple -->
 <style>
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("../assets/jetbrains-mono.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 800;
-  font-display: swap;
-}
+@font-face { font-family: "Inter"; src: url("../assets/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+/* Subsets load only for languages that use them. Later rules win where ranges overlap. */
+@font-face { font-family: "Inter"; src: url("../assets/inter-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-024F, U+1E00-1E9F; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/jetbrains-mono-latin-ext.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0100-024F, U+1E00-1E9F; }
+@font-face { font-family: "Inter"; src: url("../assets/inter-vietnamese.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/jetbrains-mono-vietnamese.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+1EA0-1EF9; }
+@font-face { font-family: "Inter"; src: url("../assets/inter-cyrillic.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "JetBrains Mono"; src: url("../assets/jetbrains-mono-cyrillic.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+
 /* The landing page occupies the full viewport in the design preview. */
 body:has(.landing) .design-nav, body:has(.landing) .page-head { display: none; }
-body:has(.landing) .design-main { margin: 0; padding: 0; }
-body { margin: 0; background: #09090d; }
+body:has(.landing) .design-main { margin: 0; padding: 0; max-width: none; }
+body { margin: 0; background: #111317; }
+
+/* Surfaces come from the Midnight theme and agent colors from the app sidebar. White stands for any other agent. */
 .landing {
+  --ground: #111317;
+  --bg: #181a1f;
+  --panel: #1e2127;
+  --surface: #252932;
+  --rule: #2a2e37;
+  --rule-strong: #3e4552;
+  --text: #eef0f5;
+  --quiet: #a9b0be;
   --violet: #bfafff;
-  --quiet: #adaebc;
-  --rule: #272731;
-  isolation: isolate;
+  --claude: #d97757;
+  --codex: #10a37f;
+  --opencode: #a78bfa;
+  --other: #e9ecf3;
   --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Adwaita Mono", monospace;
-  color: #f7f6fc;
-  font: 16px/1.6 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  letter-spacing: -.015em;
-  -webkit-font-smoothing: antialiased;
+  isolation: isolate;
   overflow: clip;
+  color: var(--text);
+  background: var(--ground);
+  font: 17px/1.6 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -.008em;
+  -webkit-font-smoothing: antialiased;
 }
 .landing *, .landing *::before, .landing *::after { box-sizing: border-box; }
 .landing :is(h1, h2, h3, p, pre, figure) { margin: 0; }
 .landing a { color: inherit; text-decoration: none; }
-.landing button { cursor: pointer; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: inherit; }
-.landing :focus-visible { outline: 3px solid var(--violet); outline-offset: 4px; }
+.landing button { cursor: pointer; border: 0; padding: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: start; }
+.landing :focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
 .landing svg { width: 18px; height: 18px; flex: none; }
-.landing .wrap { width: min(1120px, 89%); margin-inline: auto; }
-.landing .bar, .landing .bar nav, .landing .wordmark, .landing .action, .landing .actions, .landing .label { display: flex; align-items: center; }
-.landing .bar { min-height: 84px; justify-content: space-between; gap: 20px; font-size: 14px; font-weight: 500; }
-.landing .bar nav { gap: clamp(20px, 3.2vw, 46px); color: #bdbbcc; }
-.landing .bar nav a:hover, .landing .inline:hover { color: white; }
-.landing .wordmark { gap: 9px; font: 690 22px/1 var(--mono); letter-spacing: -.045em; }
-.landing .wordmark img { width: 40px; height: 40px; }
-.landing .action {
-  gap: 12px; justify-content: center; padding: 0 21px; min-height: 50px;
-  color: #efeffb; background: #15151c; border: 1px solid #363640; border-radius: 10px;
-  font-weight: 550; font-size: 15px; letter-spacing: -.01em;
-  transition: transform .18s, background-color .18s;
-}
-.landing .action:hover { background-color: #22222d; transform: translateY(-2px); }
-.landing .action.primary { color: #1b1234; background: var(--violet); border-color: #d3c7ff; box-shadow: inset 0 1px #fff3, 0 4px 20px #9071ff1f; }
-.landing .action.primary:hover { background: #d2c7ff; }
-.landing .bar .action { min-height: 38px; padding: 0 14px; gap: 9px; font-size: 14px; }
-.landing .hero { position: relative; isolation: isolate; text-align: center; padding: clamp(64px, 6vw, 108px) 0 0; }
-.landing .progress {
-  position: fixed; z-index: 3; inset: 0 0 auto; height: 2px; pointer-events: none;
-  background: linear-gradient(90deg, #7050f0, #c8bdff); transform: scaleX(0); transform-origin: left;
-}
-.landing h1, .landing h2, .landing .sheet h3 { font-family: var(--mono); font-weight: 665; }
-.landing h1 { font-size: clamp(54px, 7vw, 106px); letter-spacing: -.08em; line-height: 1.09; }
-.landing h1 span { display: block; color: var(--violet); }
-.landing h1 span::after {
-  content: ""; display: inline-block; vertical-align: baseline; margin-left: .1em;
-  width: .43em; height: .085em; background: currentColor;
-}
-.landing .intro { max-width: 620px; margin: 25px auto 0; font-size: clamp(17px, 1.38vw, 21px); color: #bab9c7; line-height: 1.55; text-wrap: balance; }
-.landing .actions { justify-content: center; gap: 12px; margin: 31px 0 0; }
-.landing .window {
-  display: block; width: 100%; margin-top: clamp(58px, 5vw, 80px); position: relative;
-  padding: 7px; border: 1px solid #ffffff36; border-radius: 20px;
-  background: linear-gradient(#b3a5ff27, #ffffff08); box-shadow: 0 24px 70px #0007;
-  overflow: hidden;
-}
-.landing .expand {
-  display: grid; place-items: center; width: 36px; height: 36px;
-  border-radius: 9px; background: #191923; box-shadow: inset 0 0 0 1px #ffffff38;
-}
-.landing .expand:hover { background: #35304d; }
-.landing dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; margin: 0; border: 0; background: #050508f5; color: white; cursor: default; }
-.landing dialog[open] { display: grid; place-items: center; }
-.landing dialog button { position: fixed; right: 12px; top: 12px; border-radius: 100%; padding: 10px; background: #343441; display: grid; }
-.landing .label { gap: 10px; color: var(--violet); font: 500 12px/1.5 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
-.landing h2 { font-size: clamp(34px, 3.75vw, 56px); line-height: 1.13; letter-spacing: -.075em; margin: 18px 0 28px; text-wrap: balance; }
-.landing .split { display: grid; grid-template-columns: .87fr 1.13fr; gap: 8%; padding-block: clamp(74px, 8.5vw, 130px); align-items: center; }
-.landing .split > div { min-width: 0; }
-.landing .split + .split, .landing footer { border-top: 1px solid var(--rule); }
-.landing .split p { color: var(--quiet); text-wrap: pretty; }
-.landing .fold { width: 100%; padding: 18px 0; border-top: 1px solid var(--rule); }
-.landing .fold strong, .landing summary { display: flex; align-items: center; gap: 16px; font-size: 19px; font-weight: 540; letter-spacing: -.03em; }
-.landing .fold strong::after, .landing summary::after { content: "+"; color: var(--quiet); margin-left: auto; font-size: 21px; font-weight: 400; }
-.landing .fold em { font: 13px/1 var(--mono); color: var(--violet); }
-.landing .fold:hover strong, .landing summary:hover { color: var(--violet); }
-.landing .stage {
-  border: 1px solid #383346; border-radius: 22px; background: radial-gradient(ellipse at 60% 48%, #59429050, transparent 70%),
-    radial-gradient(#8e7fc52b 1px, transparent 1px) center / 16px 16px, #100f17;
-  min-height: 464px; display: grid; align-items: center; padding: 8%;
-}
-.landing .sheet { background: #191920; border: 1px solid #40404e; border-radius: 13px; padding: clamp(17px, 2.4vw, 36px); box-shadow: 0 20px 40px #0005; }
-.landing .sheet h3 { margin: 14px 0; font-weight: 530; font-size: 24px; letter-spacing: -.035em; }
-.landing .sheet p { color: #cccbdb; }
-.landing .tree { display: grid; gap: 18px; }
-.landing .node { display: flex; align-items: center; gap: 18px; padding: 14px 20px; position: relative; background: #191921; border-radius: 12px; border: 1px solid #464253; }
-.landing .node:first-child { background: #242135; border-color: #8678b1; }
-.landing .node + .node { margin-left: 46px; }
-.landing .node + .node::before { content: ""; position: absolute; left: -26px; width: 25px; height: calc(50% + 21px); bottom: 50%; border: solid #8476b4; border-width: 0 0 1px 1px; border-bottom-left-radius: 10px; }
-.landing .node:not(:first-child,:last-child)::after { content: ""; position: absolute; left: -26px; width: 1px; bottom: -2px; height: calc(50% + 14px); background: #8476b4; }
-.landing .node strong { display: block; font-size: 17px; font-weight: 570; }
-.landing .node small { display: block; color: #b5b3c3; font-size: 14px; }
-.landing .node svg { color: var(--violet); width: 23px; height: 23px; }
-.landing .outcome { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding-top: 17px; border-top: 1px solid #343440; }
-.landing .outcome b { margin-left: auto; color: #89e8be; font: 16px var(--mono); }
-.landing .shell { border: 1px solid #35353e; border-radius: 14px; overflow: hidden; background: #121218; }
-.landing .shell header { display: flex; align-items: center; padding: 14px 22px; gap: 10px; font-size: 14px; font-weight: 500; background: #1c1c24; }
-.landing .shell button { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--violet); }
-.landing .shell pre { font: clamp(13px, 1.05vw, 16px)/2.1 var(--mono); padding: 21px 23px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.landing .shell pre b { color: var(--violet); font-weight: 500; }
-.landing .inline { display: inline-flex; gap: 6px; align-items: center; color: var(--violet); font-weight: 520; margin-top: 16px; }
-.landing .faq { align-items: start; }
-.landing details { border-bottom: 1px solid var(--rule); }
-.landing summary { list-style: none; cursor: pointer; padding: 18px 0; }
-.landing summary::-webkit-details-marker { display: none; }
-.landing details p { padding: 0 30px 21px 0; }
-.landing footer .bar { min-height: 110px; }
-.landing footer .wordmark { font-size: 19px; }
-.landing footer .wordmark img { width: 32px; height: 32px; }
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.landing) { scroll-behavior: smooth; }
-  .landing h1 span::after { animation: cursor 1.3s steps(1) infinite; }
-  @keyframes cursor { 55% { opacity: 0; } }
-  .landing .stage.in-view .node { animation: arrive .48s ease-out backwards; }
-  .landing .stage.in-view .node:nth-child(2) { animation-delay: .12s; }
-  .landing .stage.in-view .node:nth-child(3) { animation-delay: .24s; }
-  .landing .stage.in-view .node:nth-child(4) { animation-delay: .36s; }
-  @keyframes arrive { from { opacity: 0; transform: translateX(-14px); } }
-  @keyframes unveil { from { opacity: 0; transform: translateY(6px); } }
-}
-@media (prefers-reduced-motion: reduce) {
+.landing .wrap { width: min(1160px, 100% - 48px); margin-inline: auto; }
+.landing section[id] { scroll-margin-top: 64px; }
+.landing .claude { --agent: var(--claude); }
+.landing .codex { --agent: var(--codex); }
+.landing .opencode { --agent: var(--opencode); }
+.landing .other { --agent: var(--other); }
 
-  .landing .action { transition: none; }
+/* Header and footer */
+.landing .top { position: sticky; top: 0; z-index: 3; background: var(--ground); }
+.landing .bar { display: flex; align-items: center; gap: 12px; min-height: 72px; font-size: 15px; font-weight: 500; }
+.landing .bar nav { display: flex; flex-wrap: wrap; gap: 8px 32px; color: var(--quiet); margin-inline: auto 20px; }
+.landing .bar nav a { padding-block: 8px; }
+.landing .bar nav a:hover { color: var(--text); }
+.landing .wordmark { display: flex; direction: ltr; align-items: center; gap: 10px; font: 680 21px/1 var(--mono); letter-spacing: -.04em; }
+.landing .wordmark img { width: 36px; height: 36px; }
+.landing footer { border-top: 1px solid var(--rule); }
+.landing footer .bar { min-height: 104px; }
+.landing footer .bar nav { margin-inline-end: 0; }
+
+.landing .action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 20px; white-space: nowrap;
+  font-size: 16px; font-weight: 560; border: 1px solid var(--rule-strong); border-radius: 10px;
+  background: var(--panel); transition: background-color .15s, border-color .15s;
 }
-@media (max-width: 900px) {
-  .landing .split { grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 620px; }
-  .landing .stage { min-height: 410px; }
-}
-@media (max-width: 650px) {
-  .landing .bar { min-height: 72px; }
-  .landing header.bar nav { display: none; }
-  .landing .wordmark { font-size: 20px; gap: 6px; }
-  .landing .wordmark img { width: 35px; height: 35px; }
-  .landing .hero { padding-top: 52px; }
-  .landing .intro { font-size: 16px; margin-top: 24px; text-wrap: pretty; }
-  .landing .action { min-height: 46px; font-size: 14px; padding-inline: 14px; gap: 7px; }
-  .landing .window { margin-top: 49px; padding: 4px; border-radius: 12px; }
-  .landing .expand { width: 28px; height: 28px; }
-  .landing .split { padding-block: 58px; gap: 14px; }
-  .landing .stage { min-height: 352px; padding: 5%; border-radius: 15px; }
-  .landing .node { padding: 13px; gap: 14px; }
-  .landing .node + .node { margin-left: 32px; }
-  .landing .shell pre { padding: 16px; font-size: clamp(11px, 3.2vw, 14px); }
-  .landing .shell pre b:first-child::after { content: " \\\A"; }
-  .landing dialog { padding: 10px; }
-  .landing dialog[open] { justify-items: start; overflow: auto; }
-  .landing .fold strong, .landing summary { font-size: 18px; }
-  .landing .faq h2 { margin-bottom: 8px; }
-  .landing footer .bar { flex-direction: column; justify-content: center; padding: 34px 0; }
-}
-@media (max-width: 390px) {
-  .landing .action { font-size: 13px; padding-inline: 11px; }
-  .landing .actions { gap: 8px; }
-  .landing .actions svg { display: none; }
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("../assets/jetbrains-mono-cyrillic.woff2") format("woff2");
-  font-weight: 100 800;
-  font-display: swap;
-  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-html:has(.landing) { overflow-anchor: none; }
-.landing .helix {
-  position: fixed; z-index: -1; top: clamp(277px, 24.5vw, 380px); left: 0;
-  width: 100%; height: clamp(252px, 27vw, 430px); pointer-events: none;
-  display: flex; overflow: clip; contain: strict;
-  background: radial-gradient(ellipse at 50% 77%, #7862df32, transparent 63%);
-}
-.landing .wing { width: 50%; position: relative; mask-image: linear-gradient(90deg, black 4%, #000c 37%, #0002 67%, transparent 90%); }
-.landing .wing + .wing { transform: scaleX(-1); }
-.landing .wing > div { position: absolute; width: 100%; height: 100%; left: 0; transform-origin: left center; will-change: transform; }
-.landing .wing canvas { height: 100%; width: 240%; position: absolute; left: 0; will-change: transform; }
-@keyframes flow { from { transform: translate3d(-50%,0,0); } to { transform: translate3d(0,0,0); } }
-@media (prefers-reduced-motion:no-preference) {
-  .landing .wing canvas { animation: flow linear infinite; }
-  .landing .stage > * { transition: opacity .27s, transform .38s cubic-bezier(.22,.8,.24,1), visibility .27s; }
-  .landing .fold > span { transition: grid-template-rows .36s ease, opacity .28s; }
-  .landing .fold strong::after, .landing summary::after { transition: transform .3s ease, color .3s; }
-  .landing .fold strong, .landing summary { transition: color .22s; }
-  .landing dialog[open] { animation: unveil .22s ease-out; }
-  .landing .chapters button { transition: color .25s, background .25s; }
-}
-.landing .stage > * { grid-area: 1 / 1; min-width: 0; }
-.landing .stage > [aria-hidden=true] { visibility: hidden; opacity: 0; transform: translateY(9px); pointer-events: none; }
-.landing .fold { display: block; }
-.landing .fold strong::after, .landing summary::after { display: inline-block; line-height: 1; margin-right: 9px; }
-.landing .fold[aria-expanded=true] strong::after, .landing details[open] summary::after { content: "+"; transform: rotate(45deg); }
-.landing .fold > span { display: grid; grid-template-rows: var(--open, auto); padding: 0; }
-.landing .explanation { display: block; }
-.landing .fold > span i { font-style: normal; min-height: 0; overflow: hidden; }
-.landing .fold > span i::before { content: ""; display: block; height: 10px; }
-.landing .fold[aria-expanded=false] > span { display: grid; opacity: 0; grid-template-rows: 0px; }
-.landing .faq details { overflow: clip; }
-.landing header.bar nav { margin-left: auto; }
-.landing .window { cursor: auto; overflow: hidden; }
-.landing .window video { width: 100%; aspect-ratio: 16/9; display: block; border-radius: 12px; cursor: pointer; }
-.landing .chapters { display: flex; gap: 5px; align-items: center; padding: 10px 6px 3px; }
-.landing .chapters button { font: 13px var(--mono); color: #b7b3c9; padding: 9px 14px; border-radius: 6px; }
-.landing .chapters button:hover, .landing .chapters button.active { background: #373050; color: #e4ddff; }
-.landing .chapters .expand { position: static; margin-left: auto; padding: 0; }
-.landing .chapters .toggle { min-width: 38px; padding-inline: 8px; }
-.landing dialog video { width: 100%; max-height: 91dvh; }
-.landing .window:has(video:focus-visible) { outline: 2px solid var(--violet); }
-.landing h1 { font-size: clamp(55px, 7.5vw, 114px); letter-spacing: -.071em; }
-.landing h1 span { letter-spacing: -.065em; }
-.landing h2 { overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  .landing .helix { top: 275px; height: 235px; }
-  .landing .chapters button { font-size: 11px; padding-inline: 6px; }
-}
-@media (max-width: 650px) {
-  .landing .bar { gap: 6px; }
-  .landing .bar .action { padding-inline: 8px; }
-  .landing .bar .action svg:last-child { display: none; }
-  .landing h1 { font-size: 10vw; }
-  .landing h2 { font-size: clamp(27px, 8vw, 34px); }
-  .landing .helix { top: 275px; height: 185px; }
-  .landing .wing { mask-image: linear-gradient(90deg, black, transparent 79%); }
-  .landing .actions { gap: 8px; }
-  .landing .action { font-size: 13px; padding-inline: 10px; }
-  .landing .chapters { justify-content: space-between; gap: 0; padding: 5px 0 0; }
-  .landing .chapters .expand { margin-left: 0; }
-  .landing .chapters button { white-space: nowrap; padding: 6px; }
-  .landing .chapters button[data-at] { font-size: 0; }
-  .landing .chapters button[data-at]::before { content: attr(data-short); font-size: 11px; }
-  .landing .chapters .toggle { min-width: 24px; }
-  .landing dialog[open] { justify-items:center; }
-}
-.landing header.bar { position: relative; z-index: 2; }
-.landing .locale { position: relative; margin-inline-start: auto; direction: ltr; }
+.landing .action:hover { background: var(--surface); border-color: #596275; }
+.landing .action.primary { color: #1b1234; background: var(--violet); border-color: var(--violet); }
+.landing .action.primary:hover { background: #d5cbff; border-color: #d5cbff; }
+.landing .bar .action { min-height: 40px; padding-inline: 14px; font-size: 15px; }
+
+/* Language list */
+.landing .locale { position: relative; }
 .landing .locale-toggle {
-  display: flex; align-items: center; gap: 7px; padding: 0 10px; height: 38px;
-  color: var(--violet); font: 500 14px var(--mono); border: 1px solid transparent; border-radius: 10px;
+  display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px;
+  color: var(--quiet); border-radius: 10px;
 }
-.landing .locale-toggle:is(:hover,[aria-expanded=true]) { background: #211e30; border-color: #51476f; }
+.landing .locale-toggle:is(:hover, [aria-expanded=true]) { color: var(--text); background: var(--surface); }
 .landing .locale-toggle svg:last-child { width: 15px; transition: transform .18s; }
 .landing .locale-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 .landing .locale-list {
-  position: absolute; top: calc(100% + 9px); right: 0; width: 236px; padding: 6px;
-  max-height: min(390px, 100dvh - 92px); overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: #585169 transparent;
-  background: #16161f; border: 1px solid #3a384b; border-radius: 14px;
-  box-shadow: 0 18px 56px #0009, inset 0 1px #ffffff08;
+  position: absolute; top: calc(100% + 8px); inset-inline-end: 0; width: 236px; padding: 6px;
+  max-height: min(420px, 100dvh - 92px); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #596275 transparent;
+  background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 12px;
+  box-shadow: 0 18px 48px #0009;
 }
 .landing .locale-list [role=option] {
-  display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  min-height: 42px; padding: 0 12px; color: #dddde9; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 42px; padding: 0 12px; border-radius: 7px; cursor: pointer;
 }
-.landing .locale-list [role=option]:hover { background: #262631; }
-.landing .locale-list [aria-selected=true] { background: #302948; color: #d3c7ff; }
+.landing .locale-list [role=option]:hover { background: var(--surface); }
+.landing .locale-list [aria-selected=true] { background: #bfafff24; color: #d9d0ff; }
 .landing .locale-list [aria-selected=true]::after {
   content: ""; width: 7px; height: 12px; border: solid var(--violet);
   border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
 }
 .landing .locale-list :focus-visible { outline-width: 2px; outline-offset: -2px; }
-@media (prefers-reduced-motion:no-preference) {
-  .landing .locale-list:not([hidden]) { animation: reveal-languages .16s ease-out; }
-  @keyframes reveal-languages { from { opacity: 0; transform: translateY(-5px); } }
+
+/* Headings. The script fits the h1 to the width of the app window below it. */
+.landing :is(h1, h2) { font-family: var(--mono); font-weight: 660; letter-spacing: -.045em; white-space: nowrap; }
+.landing h1 { font-size: clamp(38px, 6.4vw, 77px); line-height: 1.12; }
+.landing h1 i { display: inline-block; width: .5em; height: .085em; margin-inline-start: .1em; background: var(--violet); }
+.landing h2 { font-size: 44px; line-height: 1.18; }
+.landing h3 { font-size: 23px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em; }
+
+/* Hero */
+.landing .hero { padding: 56px 0 0; }
+.landing .showcase { position: relative; isolation: isolate; }
+.landing .lede { display: flex; align-items: center; justify-content: space-between; gap: 24px 48px; margin: 20px 0 44px; }
+.landing .intro { max-width: 34em; font-size: 19px; line-height: 1.5; color: #c6cbd6; text-wrap: pretty; }
+.landing .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.landing .strands { position: absolute; z-index: -1; inset: -62px 0 auto; height: 440px; overflow: hidden; pointer-events: none; direction: ltr; }
+.landing .strands canvas { position: absolute; left: 0; top: 0; height: 100%; width: max(200%, 2200px); }
+
+.landing .window { border: 1px solid var(--rule-strong); border-radius: 14px; background: var(--bg); box-shadow: 0 30px 80px #0008; overflow: hidden; }
+.landing .screen { position: relative; aspect-ratio: 16/9; }
+.landing .screen video { display: block; width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+.landing .screen video:focus-visible { outline-offset: -3px; }
+.landing .chapters { display: grid; grid-template-columns: auto repeat(4, 1fr) auto; align-items: stretch; direction: ltr; background: var(--panel); }
+.landing .chapters button { min-height: 58px; padding: 0 18px; font-size: 15px; font-weight: 500; color: var(--quiet); }
+.landing .chapters button:hover { color: var(--text); background: var(--surface); }
+.landing .chapters :focus-visible { outline-offset: -3px; }
+.landing .chapters [data-at] { position: relative; }
+.landing .chapters [data-at]::before, .landing .chapters [data-at]::after { content: ""; position: absolute; inset: 0 3px auto; height: 3px; background: var(--rule-strong); }
+.landing .chapters [data-at]::after { background: var(--violet); transform: scaleX(var(--played, 0)); transform-origin: left; }
+.landing .chapters [data-at].active { color: var(--text); }
+.landing .chapters :is(.toggle, .expand) { display: grid; place-items: center; min-width: 58px; padding: 0; }
+.landing .toggle .pause, .landing .toggle.playing .play { display: none; }
+.landing .toggle.playing .pause { display: block; }
+
+.landing dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; margin: 0; border: 0; background: #08090bf5; color: white; }
+.landing dialog[open] { display: grid; place-items: center; }
+.landing dialog button { position: fixed; right: 12px; top: 12px; padding: 12px; border-radius: 50%; background: var(--surface); display: grid; }
+.landing dialog video { width: 100%; max-height: 91dvh; }
+
+/* Workflow */
+.landing section.wrap { padding-block: 112px 0; }
+.landing .step p { margin-top: 8px; color: var(--quiet); text-wrap: pretty; }
+.landing .split-work { display: grid; grid-template-columns: 4fr 8fr; gap: 64px; align-items: center; margin-top: 40px; }
+.landing .fan { display: grid; grid-template-columns: 1fr .62fr 1fr; grid-template-rows: repeat(4, 1fr); direction: ltr; }
+.landing .fan > svg { grid-area: 1 / 2 / 5 / 3; width: 100%; height: 100%; }
+.landing .fan path { fill: none; stroke: color-mix(in srgb, var(--agent) 80%, var(--ground)); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.landing .cell { grid-column: 3; display: flex; align-items: center; padding-block: 9px; }
+.landing .cell.lead { grid-area: 1 / 1 / 5 / 2; }
+.landing .node { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 10px; }
+.landing .node div { min-width: 0; overflow-wrap: anywhere; }
+.landing .node strong { display: block; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.landing .node small { display: block; color: var(--quiet); font-size: 15px; line-height: 1.4; }
+.landing .avatar {
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px;
+  font-size: 15px; font-weight: 700; color: color-mix(in srgb, var(--agent) 82%, white);
+  background: color-mix(in srgb, var(--agent) 22%, var(--bg));
 }
-.landing :is(h1,h2) { white-space: nowrap; text-wrap: nowrap; }
-.landing .downloads { min-width: 0; }
-.landing .downloads > a {
-  display: flex; gap: 15px; align-items: center; background: #191921; border-radius: 12px;
-  border: 1px solid #393844; margin-bottom: 12px; padding: 18px 20px; font-size: 17px;
-  transition: border-color .2s, background-color .2s;
+.landing .pair { display: grid; grid-template-columns: 5fr 7fr; gap: 32px 40px; margin-top: 72px; }
+.landing .pair .step { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 24px; min-width: 0; }
+.landing .pane { min-width: 0; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 12px; overflow: hidden; }
+.landing .message { display: flex; gap: 14px; padding: 22px 22px 0; }
+.landing .message:nth-child(2) { padding-bottom: 20px; }
+.landing .message div { min-width: 0; overflow-wrap: anywhere; }
+.landing .message strong { display: block; font-weight: 600; line-height: 1.45; }
+.landing .message p { margin-top: 4px; font-size: 16px; line-height: 1.55; }
+.landing .thread { display: flex; flex-direction: column; }
+.landing .outcomes { margin: auto 22px 22px; border: 1px solid var(--rule); border-radius: 8px; font-size: 16px; }
+.landing .outcome { display: flex; justify-content: space-between; gap: 16px; padding: 10px 14px; }
+.landing .outcome + .outcome { border-top: 1px solid var(--rule); }
+.landing .outcome b { font-weight: 600; color: #6fd08c; }
+
+.landing .diff { display: flex; flex-direction: column; }
+.landing .diff > :is(header, .code) { direction: ltr; text-align: left; letter-spacing: 0; }
+.landing .diff header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; font-size: 15px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.landing .diff header > svg { width: 16px; height: 16px; color: #7c8492; }
+.landing .diff header strong { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.landing .diff header > span { font: 14px var(--mono); white-space: nowrap; color: #7fd48f; }
+.landing .diff header em { font-style: normal; color: #f29191; }
+.landing .ask { display: flex; align-items: center; gap: 6px; height: 32px; margin-inline: 4px; padding: 0 11px; font-size: 14px; font-weight: 500; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 6px; }
+.landing .ask svg { width: 15px; height: 15px; }
+.landing .ask:hover, .landing .ask.active { border-color: #74a7ff; }
+.landing .code { padding: 8px 0; overflow-x: auto; font: 14px/1 var(--mono); }
+.landing .line { position: relative; display: flex; align-items: center; width: max-content; min-width: 100%; height: 27px; padding-inline: 28px 14px; white-space: pre; }
+.landing .line b { width: 27px; font-weight: 400; text-align: right; color: #7c8492; }
+.landing .line i { width: 30px; font-style: normal; text-align: center; }
+.landing .line code { font: inherit; }
+.landing .add { background: #3fb95024; }
+.landing .add i { color: #7fd48f; }
+.landing .del { background: #f8514926; }
+.landing .del i { color: #f29191; }
+.landing .hunk { color: #74a7ff; background: #74a7ff14; }
+.landing .line u { text-decoration: none; color: #74a7ff; }
+.landing .line s { text-decoration: none; color: #8e96a5; }
+.landing .line.asked { background: #74a7ff3d; box-shadow: inset 3px 0 #74a7ff; }
+.landing .line.asked b { color: #a9c8ff; }
+/* As in the app, a line shows its icon in the gutter on hover. */
+.landing .ask-line { position: absolute; left: 3px; display: grid; place-items: center; width: 26px; height: 27px; border-radius: 6px; color: var(--quiet); opacity: 0; }
+.landing .ask-line svg { width: 15px; height: 15px; }
+.landing .ask-line:hover { color: var(--text); background: #ffffff1f; }
+.landing .ask-line:focus-visible { outline-width: 2px; outline-offset: -2px; }
+.landing .line:hover .ask-line, .landing .asked .ask-line, .landing .ask-line:focus-visible { opacity: 1; }
+.landing .asked .ask-line { color: var(--text); }
+@media (hover: none) { .landing .ask-line { opacity: 1; } }
+/* All states share one cell, so the panel keeps its height between them. */
+.landing .ask-chat { flex: 1; display: grid; align-items: start; padding: 18px; border-top: 1px solid var(--rule); font-size: 16px; line-height: 1.5; }
+.landing .ask-chat > * { grid-area: 1 / 1; min-width: 0; }
+.landing .ask-chat > [aria-hidden=true] { visibility: hidden; }
+.landing .ask-chat p { margin: 0; overflow-wrap: anywhere; }
+.landing .ask-hint { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: var(--quiet); }
+.landing .ask-hint svg { width: 22px; height: 22px; }
+.landing .ask-chat .sent { margin-inline-start: 50px; padding: 11px 15px; color: var(--text); background: #232e40; border: 1px solid #3a5680; border-radius: 10px; }
+.landing .sent code { font: 14px/1.6 var(--mono); letter-spacing: 0; unicode-bidi: isolate; }
+.landing .reply { display: flex; gap: 14px; margin-top: 16px; }
+.landing .reply p { align-self: center; }
+
+/* Install */
+.landing .install-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 32px; }
+.landing .release { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 16px; color: var(--quiet); }
+.landing .inline { color: var(--violet); font-weight: 520; text-decoration: underline; text-decoration-color: #bfafff66; text-underline-offset: 4px; }
+.landing .inline:hover { text-decoration-color: currentColor; }
+.landing .inline svg { width: 14px; height: 14px; margin-inline-start: 4px; vertical-align: -1px; }
+.landing .package { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--rule); }
+.landing .package h3 { display: flex; align-items: center; gap: 14px; font-size: 18px; }
+.landing .package h3 svg { width: 30px; height: 30px; }
+.landing .package h3 small { display: block; color: var(--quiet); font-size: 14px; font-weight: 450; letter-spacing: 0; }
+.landing .package .action { min-width: 150px; }
+.landing .fuse { margin-top: 4px; color: var(--quiet); font-size: 15px; }
+.landing .fuse code { display: inline-block; max-width: 100%; padding: 0 6px; border-radius: 5px; background: var(--panel); font: 14px/1.6 var(--mono); font-variant-ligatures: none; letter-spacing: 0; color: #c6cbd6; overflow-wrap: anywhere; }
+.landing .package .warning { color: var(--quiet); font-size: 16px; }
+.landing .command { display: flex; align-items: center; justify-content: space-between; gap: 16px; direction: ltr; }
+.landing .command code { font: 15px/1.6 var(--mono); letter-spacing: 0; color: #c6cbd6; overflow-wrap: anywhere; white-space: pre-line; }
+.landing .copy { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 10px; border-radius: 7px; font-size: 14px; font-weight: 500; color: var(--quiet); white-space: nowrap; }
+.landing .copy:hover { color: var(--text); background: var(--surface); }
+.landing .copy svg { width: 16px; height: 16px; }
+.landing .source { display: grid; grid-template-columns: 5fr 7fr; gap: 24px 40px; padding-top: 40px; border-top: 1px solid var(--rule); }
+.landing .source p { margin: 10px 0 14px; color: var(--quiet); text-wrap: pretty; }
+.landing .shell { align-self: start; direction: ltr; text-align: left; }
+.landing .shell header { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 20px; font-size: 15px; font-weight: 500; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.landing .shell .copy { margin-left: auto; }
+.landing .shell pre { padding: 18px 20px; font: 15px/2 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* FAQ */
+.landing section.faq { padding-bottom: 112px; }
+.landing .faq h2 { margin-bottom: 32px; }
+.landing .answer { display: grid; grid-template-columns: 5fr 7fr; gap: 6px 40px; padding: 24px 0; border-top: 1px solid var(--rule); }
+.landing .answer h3 { font-size: 19px; }
+.landing .answer p { color: var(--quiet); text-wrap: pretty; }
+
+/* Scripts without a bundled font keep their natural spacing and height. */
+:is(:lang(ar), :lang(hi)) .landing { letter-spacing: 0; }
+:is(:lang(ar), :lang(hi)) .landing :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.45; }
+:is(:lang(ja), :lang(ko), :lang(zh)) .landing :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.3; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) { scroll-behavior: smooth; }
+  .landing h1 i { animation: cursor 1.3s steps(1) infinite; }
+  .landing .strands canvas { animation: flow linear infinite; }
+  .landing .screen video { transition: object-position .6s cubic-bezier(.3, .7, .2, 1); }
+  .landing .locale-list:not([hidden]), .landing dialog[open] { animation: unveil .16s ease-out; }
+  .landing .ask-line, .landing .ask { transition: opacity .1s, border-color .15s; }
+  @keyframes cursor { 55% { opacity: 0; } }
+  @keyframes flow { from { transform: translate3d(-50%, 0, 0); } }
+  @keyframes unveil { from { opacity: 0; transform: translateY(-5px); } }
 }
-.landing .downloads > a:hover { background: #242135; border-color: #8678b1; }
-.landing .downloads > a svg:first-child { width: 31px; height: 31px; }
-.landing .downloads > a svg:last-child { color: var(--violet); }
-.landing .downloads b { margin-inline-start: auto; font: 14px var(--mono); color: var(--violet); }
-.landing .source { overflow: clip; }
-.landing .source summary { font-size: 16px; }
-.landing .source .inline { margin-bottom: 18px; }
-.landing .source .shell { direction: ltr; text-align: left; }
-.landing .wing { direction: ltr; }
-.landing .helix { direction: ltr; }
-.landing .stage, .landing .stage > * { min-width: 0; overflow-wrap: anywhere; }
-.landing .chapters button { font-family: inherit; }
-.landing .chapters { flex-wrap: wrap; }
-.landing .node div { min-width: 0; }
-.landing :is(summary,.fold strong) { text-align: start; }
-:lang(ar) .landing, :lang(hi) .landing { letter-spacing: normal; }
-:is(:lang(ar),:lang(hi)) .landing :is(h1,h1 span,h2,h3,summary,.fold strong) { letter-spacing: normal; line-height: 1.38; }
-[dir=rtl] .landing .header, [dir=rtl] .landing .bar, [dir=rtl] .landing .tree { direction: ltr; }
-[dir=rtl] .landing :is(nav,.tree small) { direction: rtl; }
-[dir=rtl] .landing :is(.fold strong,summary)::after { margin-left: 9px; margin-right: auto; }
-[dir=rtl] .landing .outcome b { margin-left: 0; margin-right: auto; }
-[dir=rtl] .landing .chapters .expand { margin-left: 0; margin-right: auto; }
-@media (max-width: 900px) {
-  .landing header.bar nav { display: none; }
-  .landing .downloads > a { padding: 14px; gap: 10px; }
+
+@media (max-width: 1000px) {
+  .landing .lede { flex-direction: column; align-items: flex-start; }
+  .landing .split-work { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .landing .pair, .landing .source { grid-template-columns: minmax(0, 1fr); }
+  .landing .pair { row-gap: 24px; }
+  .landing .pair .step + .step { margin-top: 32px; }
 }
-@media (max-width: 650px) {
-  .landing .locale { position: static; }
-  .landing .locale-toggle { padding-inline: 5px; gap: 3px; }
-  .landing .locale-toggle svg:first-child { display: none; }
-  .landing .locale-list { top: calc(100% - 6px); width: min(270px, 100%); }
+@media (max-width: 760px) {
+  .landing { font-size: 16px; }
+  .landing .wrap { width: calc(100% - 36px); }
+  .landing .bar { gap: 6px; min-height: 64px; }
+  .landing .top nav { display: none; }
+  .landing .top .locale { margin-inline-start: auto; }
+  .landing .locale-toggle svg:first-child, .landing .top .action svg:last-child { display: none; }
+  .landing .locale-list { position: fixed; top: 62px; inset-inline: 18px; width: auto; }
   .landing .locale-list [role=option] { min-height: 46px; }
-  .landing .actions { flex-wrap: wrap; }
-  .landing .chapters { justify-content:center; }
-  .landing .downloads > a { font-size: 16px; }
-  .landing .chapters button { padding-inline: 5px; }
+  .landing .hero { padding-top: 36px; }
+  .landing :is(h1, h2) span { display: block; }
+  .landing h1 { font-size: 12.4vw; }
+  .landing h2 { font-size: 32px; }
+  .landing h3 { font-size: 21px; }
+  .landing .lede { gap: 24px; margin: 18px 0 36px; }
+  .landing .intro { font-size: 18px; }
+  .landing .strands { top: -46px; height: 300px; }
+
+  /* Show part of the recording at a readable size and move to the area each chapter describes. */
+  .landing .screen { aspect-ratio: 1; }
+  .landing .screen video { object-position: var(--focus, 0%) 0; }
+  .landing .chapters { grid-template-columns: repeat(4, 1fr); }
+  .landing .chapters button { min-height: 50px; padding: 0 4px; font-size: 14px; text-align: center; }
+  .landing .chapters button[data-at] { font-size: 0; }
+  .landing .chapters button[data-at] span::before { content: attr(data-short); font-size: 14px; }
+  .landing .chapters .toggle { grid-area: 2 / 1 / 3 / 3; }
+  .landing .chapters .expand { grid-area: 2 / 3 / 3 / 5; }
+  .landing .chapters :is(.toggle, .expand) { border-top: 1px solid var(--rule); }
+  .landing dialog { padding: 0; }
+
+  .landing section.wrap { padding-top: 80px; }
+  .landing .split-work { margin-top: 28px; }
+  .landing .pair { margin-top: 56px; }
+  .landing .fan { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
+  .landing .fan > svg { display: none; }
+  .landing .cell { position: relative; padding: 0; margin-left: 46px; }
+  .landing .cell.lead { margin: 0; z-index: 1; }
+  /* Each strand starts behind the lead card and turns towards its agent. */
+  .landing .cell:not(.lead)::before {
+    content: ""; position: absolute; bottom: 50%; left: var(--x); right: 100%; height: 600px;
+    border: solid var(--agent); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px;
+  }
+  .landing .cell.claude { --x: -13px; }
+  .landing .cell.opencode { --x: -21px; }
+  .landing .cell.codex { --x: -29px; }
+  .landing .cell.other { --x: -37px; }
+  .landing .message { padding: 18px 16px 0; }
+  .landing .outcomes { margin: 0 16px 16px; }
+  .landing .shell pre { white-space: pre; overflow-x: auto; font-size: 14px; }
+  .landing .diff header { padding-inline: 12px; font-size: 14px; }
+  .landing .diff header > svg { display: none; }
+  .landing .code { font-size: 13px; }
+  .landing .line b { width: 22px; }
+  .landing .line i { width: 24px; }
+  .landing .ask-chat { padding: 16px; }
+  .landing .ask-chat .sent { margin-inline-start: 24px; }
+  .landing .package { grid-template-columns: minmax(0, 1fr) auto; }
+  .landing .package > :is(.command, .warning, .run) { grid-row: 2; grid-column: 1 / -1; }
+  .landing .command { padding: 8px 8px 8px 14px; background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; }
+  .landing .command code { font-size: 14px; }
+  .landing .fuse { margin-top: 8px; }
+  .landing .package .action { min-width: 112px; }
+  .landing .answer { grid-template-columns: minmax(0, 1fr); }
+  .landing section.faq { padding-bottom: 80px; }
+  .landing footer .bar { flex-direction: column; align-items: flex-start; padding-block: 32px; gap: 16px; }
+  .landing footer .bar nav { margin: 0; }
+}
+.landing .shell pre code { font: inherit; }
+@media (max-width: 360px) {
+  .landing .top .action { gap: 0; font-size: 0; }
 }
 </style>
 
 <div class="landing" id="top">
-  <div class="helix" aria-hidden="true"></div>
-  <div class="progress" aria-hidden="true"></div>
   <svg aria-hidden="true" style="display:none">
     <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.95-2.7-.95-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.88.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82C6.66 3.94 7.34 3.84 8 3.84s1.34.1 2 .28c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.55.73.55 1.48v2.2c0 .22.15.47.55.39A8 8 0 0 0 8 0Z"/></symbol>
   </svg>
-  <header class="wrap bar">
-    <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
-    <nav aria-label="Main"><a href="#workflow">Workflow</a><a href="#install">Quick start</a><a href="#faq">FAQ</a></nav>
-    <div class="locale">
-      <button class="locale-toggle" aria-label="Language" aria-haspopup="listbox" aria-controls="languages" aria-expanded="false">
-        <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
-        <span class="locale-code">EN</span>{{icon:chevron-down}}
-      </button>
-      <div class="locale-list" role="listbox" id="languages" hidden></div>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
+      <nav aria-label="Main"><a href="#workflow">Workflow</a><a href="#install">Install</a><a href="#faq">FAQ</a></nav>
+      <div class="locale">
+        <button class="locale-toggle" aria-label="Language" aria-haspopup="listbox" aria-controls="languages" aria-expanded="false">
+          <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
+          <span class="locale-code">EN</span>{{icon:chevron-down}}
+        </button>
+        <div class="locale-list" role="listbox" id="languages" hidden></div>
+      </div>
+      <a class="action" aria-label="GitHub" href="https://github.com/arconw/akerflux"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" style="width:14px"><use href="#out"/></svg></a>
     </div>
-    <a class="action" href="https://github.com/arconw/akerflux"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" style="width:14px"><use href="#out"/></svg></a>
   </header>
   <section class="hero">
     <div class="wrap">
-      <h1>Orchestration <span>made simple.</span></h1>
-      <p class="intro">Split a task across Codex, Claude Code, and OpenCode. Review their work in one native desktop app.</p>
-      <div class="actions">
-        <a class="action primary" href="#install">Get Akerflux {{icon:arrow-down}}</a>
-        <a class="action" href="#workflow">See how it works</a>
+      <h1><span>Orchestration</span> <span>made simple.<i></i></span></h1>
+      <div class="lede">
+        <p class="intro">Split a task across Codex, Claude Code and OpenCode. Review their work in one native desktop app.</p>
+        <div class="actions">
+          <a class="action primary" href="#install">Get Akerflux {{icon:arrow-down}}</a>
+          <a class="action" href="#workflow">How it works</a>
+        </div>
       </div>
-      <div class="window">
-        <video playsinline loop muted preload="metadata" poster="../assets/read-receipts.png" src="../assets/workflow.mp4" aria-label="Akerflux"></video>
+    </div>
+    <div class="showcase">
+      <div class="strands" aria-hidden="true"></div>
+      <div class="wrap window">
+        <div class="screen">
+          <video playsinline loop muted preload="metadata" poster="../assets/read-receipts.png" src="../assets/workflow.mp4" aria-label="Akerflux"></video>
+        </div>
         <div class="chapters">
-          <button class="toggle" aria-label="Play">▶</button>
-          <button data-at="0">Delegate</button>
-          <button data-at="6.6">Agent reply</button>
-          <button data-at="10.4">Switch models</button>
-          <button data-at="16.87">Review diff</button>
+          <button class="toggle" aria-label="Play">
+            <svg class="play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+            <svg class="pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <!-- data-focus: horizontal position of the recording on narrow screens. -->
+          <button data-at="0" data-focus="0"><span>Delegate</span></button>
+          <button data-at="6.6" data-focus="25"><span>Agent reply</span></button>
+          <button data-at="10.4" data-focus="10"><span>Switch models</span></button>
+          <button data-at="16.87" data-focus="100"><span>Review diff</span></button>
           <button class="expand" aria-label="Expand video" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
         </div>
       </div>
@@ -358,101 +400,123 @@ html:has(.landing) { overflow-anchor: none; }
   <dialog aria-label="Akerflux">
     <button aria-label="Close">{{icon:close}}</button>
   </dialog>
-  <section class="wrap split" id="workflow">
-    <div>
-      <div class="label">{{icon:branch}} Workflow</div>
-      <h2>Build your own<br>software factory.</h2>
-      <button class="fold" aria-expanded="true" aria-controls="team">
-        <strong><em>01</em>Split the work</strong>
-        <span><i><span class="explanation">Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.</span></i></span>
-      </button>
-      <button class="fold" aria-expanded="false" aria-controls="threads">
-        <strong><em>02</em>Catch a missed detail</strong>
-        <span><i><span class="explanation">Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.</span></i></span>
-      </button>
-      <button class="fold" aria-expanded="false" aria-controls="changes">
-        <strong><em>03</em>Review the result</strong>
-        <span><i><span class="explanation">Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt.</span></i></span>
-      </button>
-    </div>
-    <div class="stage" aria-live="polite">
-      <div id="team" class="tree">
-        <div class="node">{{icon:branch}}<div><strong>Codex</strong><small>Lead the code review</small></div></div>
-        <div class="node">{{icon:terminal}}<div><strong>Claude Code</strong><small>Check receipt order</small></div></div>
-        <div class="node">{{icon:panel}}<div><strong>OpenCode</strong><small>Read the chat model</small></div></div>
-        <div class="node">{{icon:check}}<div><strong>Codex</strong><small>Trace both devices</small></div></div>
+  <section class="wrap" id="workflow">
+    <h2><span>Build your own</span> <span>software factory.</span></h2>
+    <div class="split-work step">
+      <div>
+        <h3>Split the work</h3>
+        <p>Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.</p>
       </div>
-      <div id="threads" class="sheet" aria-hidden="true">
-        <div class="label">{{icon:chat}} Claude Code</div>
-        <h3>Can a message become unread?</h3>
-        <p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does the older status overwrite the newer one?</p>
-      </div>
-      <div id="changes" class="sheet" aria-hidden="true">
-        <div class="label">{{icon:check}} Codex</div>
-        <h3>Keep the right status.</h3>
-        <p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p>
-        <div class="outcome">Laptop reconnects <b>Read</b></div>
-        <div class="outcome">Next message <b>Sent</b></div>
+      <div class="fan">
+        <div class="cell lead"><div class="node codex"><span class="avatar" aria-hidden="true">C</span><div><strong>Codex</strong><small>Lead the code review</small></div></div></div>
+        <svg viewBox="0 0 200 400" preserveAspectRatio="none" aria-hidden="true">
+          <path class="claude" d="M0 175.4C70 202.4 110 17.0 200 43.4M0 177.6C70 195.6 110 28.0 200 45.6M0 179.8C70 188.8 110 39.0 200 47.8M0 182.0C70 182.0 110 50.0 200 50.0M0 184.2C70 175.2 110 61.0 200 52.2M0 186.4C70 168.4 110 72.0 200 54.4M0 188.6C70 161.6 110 83.0 200 56.6"/>
+          <path class="opencode" d="M0 187.4C70 214.4 110 117.0 200 143.4M0 189.6C70 207.6 110 128.0 200 145.6M0 191.8C70 200.8 110 139.0 200 147.8M0 194.0C70 194.0 110 150.0 200 150.0M0 196.2C70 187.2 110 161.0 200 152.2M0 198.4C70 180.4 110 172.0 200 154.4M0 200.6C70 173.6 110 183.0 200 156.6"/>
+          <path class="codex" d="M0 199.4C70 226.4 110 217.0 200 243.4M0 201.6C70 219.6 110 228.0 200 245.6M0 203.8C70 212.8 110 239.0 200 247.8M0 206.0C70 206.0 110 250.0 200 250.0M0 208.2C70 199.2 110 261.0 200 252.2M0 210.4C70 192.4 110 272.0 200 254.4M0 212.6C70 185.6 110 283.0 200 256.6"/>
+          <path class="other" d="M0 211.4C70 238.4 110 317.0 200 343.4M0 213.6C70 231.6 110 328.0 200 345.6M0 215.8C70 224.8 110 339.0 200 347.8M0 218.0C70 218.0 110 350.0 200 350.0M0 220.2C70 211.2 110 361.0 200 352.2M0 222.4C70 204.4 110 372.0 200 354.4M0 224.6C70 197.6 110 383.0 200 356.6"/>
+        </svg>
+        <div class="cell claude"><div class="node"><span class="avatar" aria-hidden="true">C</span><div><strong>Claude Code</strong><small>Check receipt order</small></div></div></div>
+        <div class="cell opencode"><div class="node"><span class="avatar" aria-hidden="true">O</span><div><strong>OpenCode</strong><small>Read the chat model</small></div></div></div>
+        <div class="cell codex"><div class="node"><span class="avatar" aria-hidden="true">C</span><div><strong>Codex</strong><small>Trace both devices</small></div></div></div>
+        <div class="cell other"><div class="node"><span class="avatar" aria-hidden="true">+</span><div><strong>Other</strong></div></div></div>
       </div>
     </div>
-  </section>
-  <section class="wrap split" id="install">
-    <div>
-      <div class="label">{{icon:arrow-down}} Akerflux · x64</div>
-      <h2>Get Akerflux.</h2>
-      <p class="warning">Windows preview excludes the local API and subagent orchestration.</p>
-      <a class="inline hashes" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS">Checksums</a>
-    </div>
-    <div class="downloads">
-      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb">
-        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#ff8758"><circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/><g stroke="#191921" stroke-width="2.2"><circle cx="4.3" cy="16" r="4.3"/><circle cx="22" cy="5.6" r="4.3"/><circle cx="22" cy="26.4" r="4.3"/></g></svg>
-        <span>Ubuntu 24.04+</span><b>DEB</b>{{icon:arrow-down}}
-      </a>
-      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#447ac2" d="M2 16a14 14 0 1 1 14 14H5a3 3 0 0 1-3-3Z"/><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M24 9a4.6 4.6 0 0 0-8.6 2v10a4.4 4.4 0 1 1-4.4-4.4h9"/></svg>
-        <span>Fedora</span><b>RPM</b>{{icon:arrow-down}}
-      </a>
-      <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip">
-        <svg viewBox="0 0 32 32" aria-hidden="true" fill="#75bbff"><path d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>
-        <span>Windows</span><b>ZIP</b>{{icon:arrow-down}}
-      </a>
-      <details class="source">
-        <summary>Build from source · Linux and macOS</summary>
-        <p>Build from source with Rust and Cargo.</p>
-        <div class="shell">
-          <header>{{icon:terminal}} Terminal <button aria-live="polite">{{icon:copy}} <span>Copy</span></button></header>
-          <pre><b>git clone</b> https://github.com/arconw/akerflux.git
-<b>cd</b> akerflux
-<b>./install.sh</b></pre>
+    <div class="pair">
+      <div class="step">
+        <div>
+          <h3>Catch a missed detail</h3>
+          <p>Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.</p>
         </div>
-        <a class="inline" href="https://github.com/arconw/akerflux/blob/main/install.sh">Read the install script <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#out"/></svg></a>
-      </details>
+        <div class="pane thread">
+          <div class="message claude"><span class="avatar" aria-hidden="true">C</span><div><strong>Can a message become unread?</strong><p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does it overwrite the read status?</p></div></div>
+          <div class="message codex"><span class="avatar" aria-hidden="true">C</span><div><strong>Keep the right status.</strong><p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p></div></div>
+          <div class="outcomes">
+            <div class="outcome">Laptop reconnects <b>Read</b></div>
+            <div class="outcome">Next message <b>Sent</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <h3>Review the result</h3>
+          <p>Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt.</p>
+        </div>
+        <div class="pane diff">
+          <header translate="no">{{icon:chevron-down}}{{icon:file}}<strong>prototypes/<wbr>receipts/<wbr>status.rs</strong><button class="ask" aria-controls="ask-chat">{{icon:chat}}Ask</button><span>+4 <em>−1</em></span></header>
+          <div class="code" translate="no" tabindex="0" role="group" aria-label="prototypes/receipts/status.rs">
+            <div class="line hunk"><b></b><b></b><i></i><code>@@ -7,7 +7,10 @@ pub enum Status {</code></div>
+            <div class="line"><b>9</b><b>9</b><i></i><code><u>impl</u> Status {</code></div>
+            <div class="line add"><b></b><b>10</b><i>+</i><code><s>    /// A late receipt cannot undo a read.</s></code></div>
+            <div class="line"><b>10</b><b>11</b><i></i><code>    <u>pub fn</u> apply(&amp;<u>mut</u> self, receipt: Status) {</code></div>
+            <div class="line del"><b>11</b><b></b><i>−</i><code>        *self = receipt;</code></div>
+            <div class="line add"><b></b><b>12</b><i>+</i><code>        <u>if</u> receipt &gt; *self {</code></div>
+            <div class="line add"><b></b><b>13</b><i>+</i><code>            *self = receipt;</code></div>
+            <div class="line add"><b></b><b>14</b><i>+</i><code>        }</code></div>
+            <div class="line"><b>12</b><b>15</b><i></i><code>    }</code></div>
+            <div class="line"><b>13</b><b>16</b><i></i><code>}</code></div>
+          </div>
+          <div class="ask-chat" id="ask-chat" aria-live="polite">
+            <p class="ask-hint">{{icon:chat}}<span>Click the chat icon beside the file name or a line.</span></p>
+            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply codex"><span class="avatar" aria-hidden="true">C</span><p></p></div></div>
+            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply codex"><span class="avatar" aria-hidden="true">C</span><p></p></div></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
-  <section class="wrap split faq" id="faq">
-    <div><div class="label">{{icon:chat}} FAQ</div><h2>Before you start.</h2></div>
-    <div>
-      <details>
-        <summary>Do I need all three agents?</summary>
-        <p>Start with one. Akerflux connects to local agents over the Agent Client Protocol (ACP). Use your own CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p>
-      </details>
-      <details>
-        <summary>Can I keep my existing chats?</summary>
-        <p>Yes, if your adapter supports session import. Import a thread from the sidebar, resume it, or fork it to try a different approach.</p>
-      </details>
-      <details>
-        <summary>What stays on my machine?</summary>
-        <p>Akerflux stores its chat history and settings on your computer. Each agent can send prompts and project context to its provider according to its own configuration.</p>
-      </details>
-      <details>
-        <summary>How do I limit agent access?</summary>
-        <p>Akerflux starts with Allow all enabled for its own operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.</p>
-      </details>
-      <details>
-        <summary>What makes the app native?</summary>
-        <p>Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes when they have no background work. Your next message resumes the session.</p>
-      </details>
+  <section class="wrap" id="install">
+    <div class="install-head">
+      <h2>Get Akerflux.</h2>
+      <div class="release">
+        <a class="inline" href="https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.1">v0.1.0-preview.1 · x64</a>
+        <a class="inline hashes" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS">Checksums</a>
+      </div>
     </div>
+    <div class="package">
+      <h3><svg viewBox="0 0 32 32" aria-hidden="true" fill="#ff8758"><circle cx="16" cy="16" r="9" stroke="#ff8758" stroke-width="4" fill="none"/><g stroke="#111317" stroke-width="2.2"><circle cx="4.3" cy="16" r="4.3"/><circle cx="22" cy="5.6" r="4.3"/><circle cx="22" cy="26.4" r="4.3"/></g></svg><bdi>Ubuntu 24.04+</bdi></h3>
+      <div class="command"><code>sudo apt install ./akerflux_0.1.0-1_amd64.deb</code><button class="copy" aria-live="polite">{{icon:copy}}<span>Copy</span></button></div>
+      <a class="action" aria-label="Ubuntu 24.04+ DEB" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb">DEB {{icon:arrow-down}}</a>
+    </div>
+    <div class="package">
+      <h3><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#447ac2" d="M2 16a14 14 0 1 1 14 14H5a3 3 0 0 1-3-3Z"/><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" d="M24 9a4.6 4.6 0 0 0-8.6 2v10a4.4 4.4 0 1 1-4.4-4.4h9"/></svg>Fedora</h3>
+      <div class="command"><code>sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm</code><button class="copy" aria-live="polite">{{icon:copy}}<span>Copy</span></button></div>
+      <a class="action" aria-label="Fedora RPM" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm">RPM {{icon:arrow-down}}</a>
+    </div>
+    <div class="package">
+      <h3><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#4d5668" d="M16 2c4.4 0 7 3.3 7 7.5 0 4.5 5 8 5 14.5 0 4-5 6-12 6S4 28 4 24C4 17.5 9 14 9 9.5 9 5.3 11.6 2 16 2Z"/><path fill="#eef0f5" d="M16 13c4 0 7 5 7 10 0 3.5-3 5-7 5s-7-1.5-7-5c0-5 3-10 7-10Z"/><g fill="#f5b82e"><path d="m12 11 4-2 4 2-4 3.5Z"/><ellipse cx="9.5" cy="28.5" rx="5" ry="2.5"/><ellipse cx="22.5" cy="28.5" rx="5" ry="2.5"/></g><g fill="#eef0f5"><circle cx="13.5" cy="7.5" r="1.5"/><circle cx="18.5" cy="7.5" r="1.5"/></g></svg><bdi>Linux <small>glibc 2.39+</small></bdi></h3>
+      <div class="run">
+        <div class="command"><code>chmod +x akerflux-0.1.0-x86_64.AppImage
+./akerflux-0.1.0-x86_64.AppImage</code><button class="copy" aria-live="polite">{{icon:copy}}<span>Copy</span></button></div>
+        <p class="fuse">Without FUSE, add <code dir="ltr">--appimage-extract-and-run</code>.</p>
+      </div>
+      <a class="action" aria-label="Linux AppImage" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-x86_64.AppImage">AppImage {{icon:arrow-down}}</a>
+    </div>
+    <div class="package">
+      <h3><svg viewBox="0 0 32 32" aria-hidden="true" fill="#75bbff"><path d="M3 3h12v12H3zm14 0h12v12H17zM3 17h12v12H3zm14 0h12v12H17z"/></svg>Windows</h3>
+      <p class="warning">Windows preview excludes the local API and subagent orchestration.</p>
+      <a class="action" aria-label="Windows ZIP" href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip">ZIP {{icon:arrow-down}}</a>
+    </div>
+    <div class="source">
+      <div>
+        <h3>Build from source · Linux and macOS</h3>
+        <p>Build from source with Rust and Cargo. On Linux, install the FreeType and Fontconfig development files first. Then open Settings → Agents to connect your tools.</p>
+        <a class="inline" href="https://github.com/arconw/akerflux/blob/main/install.sh">Read the install script <svg aria-hidden="true"><use href="#out"/></svg></a>
+      </div>
+      <div class="pane shell">
+        <header>{{icon:terminal}} Terminal <button class="copy" aria-live="polite">{{icon:copy}}<span>Copy</span></button></header>
+        <pre tabindex="0"><code>git clone https://github.com/arconw/akerflux.git
+cd akerflux
+./install.sh</code></pre>
+      </div>
+    </div>
+  </section>
+  <section class="wrap faq" id="faq">
+    <h2>Before you start.</h2>
+    <div class="answer"><h3>Do I need all three agents?</h3><p>Start with one. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p></div>
+    <div class="answer"><h3>Can I keep my existing chats?</h3><p>Yes, if your adapter supports import. Import a thread from the sidebar, resume it or fork it to try a different approach.</p></div>
+    <div class="answer"><h3>What stays on my machine?</h3><p>Akerflux stores chats and settings on your computer. Each agent can send prompts and project context to its provider according to its configuration.</p></div>
+    <div class="answer"><h3>How do I limit agent access?</h3><p>Akerflux starts with Allow all enabled for its operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.</p></div>
+    <div class="answer"><h3>What makes the app native?</h3><p>Akerflux runs on Rust and draws its interface with Slint. It disconnects idle agents after ten minutes if they have no background work. Your next message resumes the session.</p></div>
   </section>
   <footer>
     <div class="wrap bar">
@@ -467,12 +531,14 @@ html:has(.landing) { overflow-anchor: none; }
   const languages = {{landing-locales}};
   let t = languages.en;
   const page = document.querySelector('.landing');
-  const params = new URLSearchParams(location.search);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Recording
   const dialog = page.querySelector('dialog');
   const clip = page.querySelector('video');
-  const screen = page.querySelector('.window');
+  const screen = page.querySelector('.screen');
   const toggle = page.querySelector('.toggle');
+  const zoom = page.querySelector('.expand');
   const chapters = [...page.querySelectorAll('[data-at]')];
   let wantsPlay = !reduced.matches;
   let visible = false;
@@ -483,30 +549,46 @@ html:has(.landing) { overflow-anchor: none; }
   }
   function updateControl() {
     const name = t.controls[clip.paused ? 0 : 1];
-    toggle.textContent = clip.paused ? '▶' : 'Ⅱ';
+    toggle.classList.toggle('playing', !clip.paused);
     toggle.setAttribute('aria-label', name);
     toggle.title = name;
   }
   clip.onpause = clip.onplay = updateControl;
   toggle.onclick = () => { wantsPlay = clip.paused; playIfVisible(); };
   clip.onclick = () => { if (!dialog.open) toggle.click(); };
+  let selected;
   function chapter() {
-    const selected = chapters.filter(b => +b.dataset.at <= clip.currentTime).pop();
+    const now = clip.currentTime;
+    const ends = chapters.map((b, i) => +(chapters[i + 1]?.dataset.at ?? (clip.duration || Infinity)));
+    chapters.forEach((b, i) => {
+      const start = +b.dataset.at;
+      b.style.setProperty('--played', Math.min(1, Math.max(0, (now - start) / (ends[i] - start))));
+    });
+    const current = chapters.findLast(b => now >= +b.dataset.at);
+    if (current === selected) return;
+    selected = current;
     for (const b of chapters) {
       b.classList.toggle('active', b === selected);
       b.setAttribute('aria-pressed', String(b === selected));
     }
+    screen.style.setProperty('--focus', selected.dataset.focus + '%');
   }
-  clip.ontimeupdate = chapter;
+  // timeupdate fires only a few times a second, so follow the video on every frame.
+  let frame;
+  function follow() {
+    chapter();
+    cancelAnimationFrame(frame);
+    if (!clip.paused) frame = requestAnimationFrame(follow);
+  }
+  clip.addEventListener('play', follow);
+  clip.onseeked = clip.onloadedmetadata = chapter;
   for (const b of chapters) b.onclick = () => {
     clip.currentTime = +b.dataset.at;
     wantsPlay = true;
     playIfVisible();
     chapter();
   };
-  const zoom = page.querySelector('.expand');
   zoom.onclick = () => {
-    screen.style.minHeight = screen.offsetHeight + 'px';
     dialog.showModal();
     dialog.append(clip);
     clip.controls = true;
@@ -515,118 +597,140 @@ html:has(.landing) { overflow-anchor: none; }
   dialog.onclick = e => { if (e.target.closest('button') || e.target === dialog) dialog.close(); };
   dialog.onclose = () => {
     clip.controls = false;
-    screen.prepend(clip);
-    screen.style.minHeight = '';
+    screen.append(clip);
     playIfVisible();
-    zoom.focus({preventScroll:true});
+    zoom.focus({preventScroll: true});
   };
   document.addEventListener('visibilitychange', playIfVisible);
   reduced.addEventListener('change', () => { wantsPlay = !reduced.matches; playIfVisible(); });
-  const stage = page.querySelector('.stage');
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      playIfVisible();
-    }, {threshold:0}).observe(screen);
-    const reveal = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      stage.classList.add('in-view');
-      reveal.disconnect();
-    }, {threshold:.22});
-    reveal.observe(stage);
-  } else {
-    visible = true;
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
     playIfVisible();
-  }
+  }).observe(screen);
   chapter();
-  const steps = page.querySelectorAll('.fold');
-  // Give every explanation the same open height so the next section stays put.
-  const descriptions = [...page.querySelectorAll('.fold i')];
-  function measureDescriptions() {
-    const height = Math.max(...descriptions.map(item => item.firstElementChild.offsetHeight + 10));
-    for (const item of descriptions) item.parentElement.style.setProperty('--open', height + 'px');
-  }
-  new ResizeObserver(measureDescriptions).observe(steps[0].querySelector('strong'));
-  document.fonts.ready.then(measureDescriptions);
-  for (const step of steps) {
-    step.onclick = () => {
-      for (const item of steps) {
-        const on = step === item;
-        item.setAttribute('aria-expanded', on);
-        document.getElementById(item.getAttribute('aria-controls')).setAttribute('aria-hidden', !on);
+
+  // Copy buttons
+  const copies = [...page.querySelectorAll('.copy')];
+  for (const button of copies) {
+    const label = button.querySelector('span');
+    const code = button.closest('.command, .shell').querySelector('code');
+    let reset;
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        label.textContent = t.copy[1];
+      } catch {
+        getSelection().selectAllChildren(code);
+        label.textContent = t.copy[2];
       }
+      clearTimeout(reset);
+      reset = setTimeout(() => { label.textContent = t.copy[0]; }, 2000);
     };
   }
-  // Start at the current height so another click can reverse the transition.
-  for (const details of page.querySelectorAll('details')) {
-    const summary = details.querySelector('summary');
-    let transition;
-    let expanded = details.open;
-    summary.onclick = e => {
-      e.preventDefault();
-      expanded = !expanded;
-      const start = details.getBoundingClientRect().height;
-      transition?.cancel();
-      if (reduced.matches) { details.open = expanded; return; }
-      details.open = true;
-      const end = expanded ? details.getBoundingClientRect().height : summary.getBoundingClientRect().height + 1;
-      transition = details.animate([{height:start+'px'},{height:end+'px'}],
-        {duration:320,easing:'cubic-bezier(.22,.7,.25,1)'});
-      transition.onfinish = () => { details.open = expanded; transition = null; };
-    };
+
+  // Ask about a file or a line. The message uses the reference the app inserts.
+  const diff = page.querySelector('.diff');
+  const askFile = diff.querySelector('.ask');
+  const [hint, ...turns] = diff.querySelector('.ask-chat').children;
+  const askLines = [];
+  for (const line of diff.querySelectorAll('.line')) {
+    const [before, after] = line.querySelectorAll('b');
+    const number = after.textContent || before.textContent;
+    if (!number) continue;
+    const button = document.createElement('button');
+    button.className = 'ask-line';
+    button.setAttribute('aria-controls', 'ask-chat');
+    button.append(askFile.querySelector('svg').cloneNode(true));
+    button.onclick = () => ask(line, number);
+    line.prepend(button);
+    askLines.push({button, number});
   }
+  function ask(line, number) {
+    const turn = turns[line ? 1 : 0];
+    setReference(turn, number);
+    for (const item of [hint, ...turns]) item.setAttribute('aria-hidden', item !== turn);
+    diff.querySelector('.asked')?.classList.remove('asked');
+    line?.classList.add('asked');
+    askFile.classList.toggle('active', !line);
+  }
+  function setReference(turn, number) {
+    // Cloning the header path keeps its line break points.
+    const path = diff.querySelector('header strong').cloneNode(true).childNodes;
+    turn.querySelector('code').replaceChildren(...path, (number ? ':' + number : '') + ' (uncommitted changes)');
+  }
+  askFile.onclick = () => ask();
+  // Fill both turns up front so they reserve their height.
+  turns.forEach((turn, i) => {
+    turn.setAttribute('aria-hidden', true);
+    setReference(turn, i ? 12 : '');
+  });
+
+  // Headings: the h1 spans the column on wide screens, others only shrink to fit.
+  function fitHeadings() {
+    for (const h of page.querySelectorAll('h1, h2')) {
+      h.style.fontSize = '';
+      const room = h.parentElement.clientWidth;
+      const base = parseFloat(getComputedStyle(h).fontSize);
+      h.style.width = 'max-content';
+      const ratio = room / h.getBoundingClientRect().width;
+      h.style.width = '';
+      const size = h.matches('h1') ? Math.min(base * ratio, room > 760 ? 92 : 56) : base * Math.min(1, ratio);
+      h.style.fontSize = Math.floor(size * 10) / 10 + 'px';
+    }
+  }
+
+  // Languages
   const picker = page.querySelector('.locale');
   const lang = picker.querySelector('button');
   const list = picker.querySelector('.locale-list');
   const current = page.querySelector('.locale-code');
-  const copy = page.querySelector('.shell button');
-  const status = copy.querySelector('span');
-  let reset;
-  // Preserve inline icons, step numbers and status values when changing text.
+  // Preserve inline icons and status values when changing text.
   function setText(selector, values) {
     const nodes = page.querySelectorAll(selector);
-    [values].flat().forEach((value,i) => {
-      const t = Array.from(nodes[i].childNodes).find(n => n.nodeType === 3 && n.data.trim());
-      t.data = value;
+    [values].flat().forEach((value, i) => {
+      Array.from(nodes[i].childNodes).find(n => n.nodeType === 3 && n.data.trim()).data = value;
     });
-  }
-  function fitHeadings() {
-    for (const h of page.querySelectorAll('h1,h2')) {
-      h.style.removeProperty('font-size');
-      const size = parseFloat(getComputedStyle(h).fontSize);
-      if (h.scrollWidth > h.clientWidth) h.style.fontSize = size * h.clientWidth / h.scrollWidth * .98 + 'px';
-    }
-    measureDescriptions();
   }
   function localize(code) {
     if (!Object.hasOwn(languages, code)) code = 'en';
-    clearTimeout(reset);
     t = languages[code];
+    const gap = /^(ja|zh)/.test(code) ? '' : ' ';
     for (const option of list.children) option.setAttribute('aria-selected', option.lang === code);
     current.textContent = code === 'zh-TW' ? '繁' : code === 'zh-CN' ? '简' : code.split('-')[0].toUpperCase();
     document.documentElement.lang = code;
     document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
-    document.title = 'Akerflux · ' + t.hero.join(' ');
-    const h1 = page.querySelector('h1');
-    const line = document.createElement('span');
-    line.textContent = t.hero[1];
-    h1.replaceChildren(t.hero[0] + ' ', line);
-    page.querySelector('#workflow h2').replaceChildren(t.factory[0],document.createElement('br'), t.factory[1]);
-    for (const [selector,key] of [
-      ['header nav a','nav'],['.intro','intro'],['.actions a','actions'],['[data-at]','chapters'],
-      ['#workflow .label','label'],['.fold strong','steps'],['.explanation','stepText'],['.node small','nodes'],
-      ['.sheet h3','titles'],['.sheet p','body'],['.outcome','outcome'],['.outcome b','status'],
-      ['#install h2','install'],['.source p','instructions'],['.source .inline','script'],
-      ['.shell header','terminal'],['.warning','warning'],['.hashes','checks'],
-      ['#faq .label','faq'],['#faq h2','before'],['.faq summary','questions'],['.faq details p','answers'],['footer nav a','footer']
-    ]) setText(selector,t[key]);
-    setText('.source summary',t.build + ' · ' + t.platforms);
-    status.textContent = t.copy[0];
+    document.title = 'Akerflux · ' + t.hero.join(gap);
+    for (const h of page.querySelectorAll('h1, #workflow h2')) h.childNodes[1].data = gap;
+    for (const [selector, key] of [
+      ['.top nav a', 'nav'], ['h1 span', 'hero'], ['.intro', 'intro'], ['.actions a', 'actions'], ['[data-at] span', 'chapters'],
+      ['#workflow h2 span', 'factory'], ['.step h3', 'steps'], ['.step h3 + p', 'stepText'], ['.node small', 'nodes'], ['.other strong', 'other'],
+      ['.ask-hint span', 'askHint'],
+      ['.message strong', 'titles'], ['.message p', 'body'], ['.outcome', 'outcome'], ['.outcome b', 'status'],
+      ['#install h2', 'install'], ['.warning', 'warning'], ['.hashes', 'checks'],
+      ['.source p', 'instructions'], ['.source .inline', 'script'], ['.shell header', 'terminal'],
+      ['.faq h2', 'before'], ['.answer h3', 'questions'], ['.answer p', 'answers'], ['footer nav a', 'footer']
+    ]) setText(selector, t[key]);
+    const flag = page.querySelector('.fuse code');
+    const [before, after] = t.fuse.split(flag.textContent);
+    flag.parentElement.replaceChildren(before, flag, after);
+    setText('.source h3', t.build + ' · ' + t.platforms);
+    turns.forEach((turn, i) => {
+      turn.querySelector('.sent span').textContent = t.askQuestions[i];
+      turn.querySelector('.reply p').textContent = t.askReplies[i];
+    });
+    askFile.setAttribute('aria-label', t.askLabels[0]);
+    askFile.title = t.askLabels[0];
+    for (const {button, number} of askLines) {
+      const label = t.askLabels[1].replace('{n}', number);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+    for (const button of copies) button.querySelector('span').textContent = t.copy[0];
     zoom.setAttribute('aria-label', t.controls[2]);
     dialog.querySelector('button').setAttribute('aria-label', t.controls[3]);
     lang.setAttribute('aria-label', t.controls[4] + ', ' + t.name);
     list.setAttribute('aria-label', t.controls[4]);
-    chapters.forEach((b,i) => { b.dataset.short = t.short[i]; });
+    chapters.forEach((b, i) => { b.firstElementChild.dataset.short = t.short[i]; });
     updateControl();
     fitHeadings();
   }
@@ -676,89 +780,34 @@ html:has(.landing) { overflow-anchor: none; }
   document.addEventListener('pointerdown', event => {
     if (!list.hidden && !picker.contains(event.target)) showLanguages(false);
   });
-  localize(params.get('lang'));
+  localize(new URLSearchParams(location.search).get('lang'));
   document.fonts.ready.then(fitHeadings);
+  document.fonts.addEventListener('loadingdone', fitHeadings);
   addEventListener('resize', fitHeadings);
-  copy.onclick = async () => {
-    const commands = page.querySelector('pre');
-    try {
-      await navigator.clipboard.writeText(commands.textContent);
-      status.textContent = t.copy[1];
-    } catch {
-      window.getSelection().selectAllChildren(commands);
-      status.textContent = t.copy[2];
-    }
-    clearTimeout(reset);
-    reset = setTimeout(() => { status.textContent = t.copy[0]; }, 2000);
-  };
-  const wrap = page.querySelector('.helix');
-  const bars = page.querySelector('.progress');
-  const layers = [];
-  // Each texture contains two identical periods. The compositor moves them
-  // continuously. Scrolling stretches the ribbons along their horizontal axis.
-  for (let side of [0, 1]) {
-    const wing = document.createElement('div');
-    wing.className = 'wing';
-    wrap.append(wing);
-    for (let i = 0; i < 2; i++) {
-      const strip = document.createElement('div');
-      const c = document.createElement('canvas');
-      strip.append(c);
-      wing.append(strip);
-      c.width = 2240;
-      c.height = 600;
-      c.style.animationDuration = (22 + 7 * i) + 's';
-      c.style.animationDelay = -(side * 1.8 + i * 1.25) + 's';
-      const ctx = c.getContext('2d');
-      ctx.globalCompositeOperation = 'lighter';
-      const count = 40;
-      for (let j = 0; j < count; j++) {
-        const t = j / (count - 1) - .5;
-        const bright = j % 8 === 0;
-        ctx.strokeStyle = i === 0 ? '#946aff' : '#cabeff';
-        ctx.fillStyle = '#e9e9ff';
-        ctx.lineWidth = bright ? 1.8 : 1.25;
-        ctx.globalAlpha = bright ? .72 : .34 - Math.abs(t) * .32;
-        ctx.beginPath();
-        for (let x = -240; x <= 2480; x += 2) {
-          const a = x * Math.PI / 560;
-          const y = 116 * Math.sin(a * 2 + i * Math.PI + t * 1.05) + 82 * Math.sin(a + t * 1.8);
-          ctx.lineTo(x, 300 + y);
-          if (bright && x % 32 === 0) ctx.fillRect(x, 300 + y, 2.2, 2.2);
-        }
-        ctx.stroke();
-      }
-      layers.push({strip, i, side});
-    }
-  }
 
-  let pending = false;
-  function arrange() {
-    pending = false;
-    const pos = Math.max(0, scrollY);
-    // Never use document height for the wave phase. Expanding answers
-    // should not change the backdrop or restart the animation.
-    const d = reduced.matches ? 0 : Math.min(4, pos / Math.max(600, innerWidth * .6));
-    const open = 1 - Math.exp(-1.6 * d);
-    const phase = d * Math.PI;
-    const slide = Math.min(1, d * 1.28);
-    wrap.style.opacity = String(1 - slide * .78);
-    wrap.style.transform = 'translate3d(0,' + (-slide * 88) + 'px,0)';
-    for (const {strip, i, side} of layers) {
-      const w = 1.08 + open * .24;
-      const h = .94 + .24 * Math.sin(phase);
-      const shift = i ? -4 : 4;
-      const drift = (i ? -1 : 1) * (12 * Math.sin(phase * .68)) - 13;
-      strip.style.transform = 'translate3d(' + (drift + side * -1.5) + '%,' + shift + '%,0) scale(' + w + ',' + h + ')';
+  // One strand of lines per agent. Each canvas holds two identical periods,
+  // so moving it by half its width loops without a seam.
+  const strands = page.querySelector('.strands');
+  const period = 1440;
+  ['claude', 'codex', 'opencode', 'other'].forEach((agent, i) => {
+    const c = document.createElement('canvas');
+    c.width = period * 2;
+    c.height = 440;
+    c.style.animationDuration = 46 + i * 11 + 's';
+    const ctx = c.getContext('2d');
+    ctx.strokeStyle = getComputedStyle(page).getPropertyValue('--' + agent);
+    ctx.lineWidth = 1.2;
+    for (let j = 0; j < 20; j++) {
+      const s = j / 19 - .5;
+      ctx.globalAlpha = j % 5 ? .28 : .75;
+      ctx.beginPath();
+      for (let x = 0; x <= period * 2; x += 4) {
+        const a = x / period * Math.PI * 2;
+        ctx.lineTo(x, 220 + 105 * Math.sin(a + i * Math.PI / 2 + s * .9) + 52 * Math.sin(a * 2 + i * 1.3 + s * 2.4));
+      }
+      ctx.stroke();
     }
-    bars.style.transform = 'scaleX(' + Math.min(1, pos / Math.max(1, document.documentElement.scrollHeight - innerHeight)) + ')';
-  }
-  function schedule() {
-    if (!pending) { pending = true; requestAnimationFrame(arrange); }
-  }
-  addEventListener('scroll', schedule, {passive:true});
-  addEventListener('resize', schedule);
-  reduced.addEventListener('change', schedule);
-  arrange();
+    strands.append(c);
+  });
 })();
 </script>

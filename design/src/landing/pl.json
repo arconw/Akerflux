@@ -25,7 +25,6 @@
     "Model",
     "Zmiany"
   ],
-  "label": "Jak to działa",
   "factory": [
     "Stwórz własną",
     "fabrykę kodu."
@@ -46,6 +45,7 @@
     "Przejrzyj model czatu",
     "Prześledź oba urządzenia"
   ],
+  "other": "Inne",
   "titles": [
     "Czy wiadomość może znów być nieprzeczytana?",
     "Zachowaj prawidłowy status."
@@ -62,6 +62,19 @@
     "Odczytana",
     "Wysłana"
   ],
+  "askHint": "Kliknij ikonę czatu przy nazwie pliku lub wierszu.",
+  "askLabels": [
+    "Zapytaj o ten plik",
+    "Zapytaj o wiersz {n}"
+  ],
+  "askQuestions": [
+    "Co się zmieniło w tym pliku?",
+    "Co robi ten wiersz?"
+  ],
+  "askReplies": [
+    "Tak wskazujesz plik i zadajesz pytanie na jego temat. Wiadomość zawiera ścieżkę pliku.",
+    "Tak pytasz o konkretny wiersz. Wiadomość zawiera ścieżkę pliku i numer wiersza."
+  ],
   "platforms": "Linux i macOS",
   "install": "Pobierz Akerflux.",
   "instructions": "Skompiluj aplikację ze źródeł za pomocą Rust i Cargo. W Linuksie najpierw zainstaluj pliki deweloperskie FreeType i Fontconfig. Otwórz Settings → Agents, aby połączyć narzędzia.",
@@ -72,7 +85,6 @@
     "Skopiowano",
     "Zaznaczono"
   ],
-  "faq": "FAQ",
   "before": "Zanim zaczniesz.",
   "questions": [
     "Czy potrzebuję wszystkich trzech agentów?",
@@ -103,5 +115,6 @@
   "name": "Polski",
   "build": "Zbuduj ze źródeł",
   "warning": "Wersja zapoznawcza dla Windows nie obsługuje lokalnego API ani koordynacji podagentów.",
+  "fuse": "Bez FUSE dodaj --appimage-extract-and-run.",
   "checks": "Sumy kontrolne"
 }

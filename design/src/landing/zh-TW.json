@@ -25,7 +25,6 @@
     "模型",
     "差異"
   ],
-  "label": "工作流程",
   "factory": [
     "打造自己的",
     "軟體工廠。"
@@ -46,6 +45,7 @@
     "查看聊天資料模型",
     "追蹤兩台裝置"
   ],
+  "other": "其他",
   "titles": [
     "已讀訊息會變回未讀嗎？",
     "保留正確的訊息狀態。"
@@ -62,6 +62,19 @@
     "已讀",
     "已傳送"
   ],
+  "askHint": "點選檔案名稱或某一行旁的對話圖示。",
+  "askLabels": [
+    "詢問這個檔案",
+    "詢問第 {n} 行"
+  ],
+  "askQuestions": [
+    "這個檔案改了什麼？",
+    "這一行有什麼作用？"
+  ],
+  "askReplies": [
+    "這樣就能引用檔案並提問。訊息中會包含檔案路徑。",
+    "這樣就能針對某一行提問。訊息中會包含檔案路徑和行號。"
+  ],
   "platforms": "Linux 和 macOS",
   "install": "取得 Akerflux。",
   "instructions": "使用 Rust 和 Cargo 從原始碼建置。Linux 使用者請先安裝 FreeType 和 Fontconfig 的開發檔案。接著開啟 Settings → Agents，連接你的工具。",
@@ -72,7 +85,6 @@
     "已複製",
     "已選取"
   ],
-  "faq": "常見問題",
   "before": "開始之前。",
   "questions": [
     "需要安裝三個代理嗎？",
@@ -103,5 +115,6 @@
   "name": "繁體中文",
   "build": "從原始碼建置",
   "warning": "Windows 預覽版尚未支援本機 API 和子代理協作。",
+  "fuse": "沒有 FUSE 時，請加上 --appimage-extract-and-run。",
   "checks": "校驗碼"
 }

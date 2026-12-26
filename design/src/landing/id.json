@@ -25,7 +25,6 @@
     "Model",
     "Diff"
   ],
-  "label": "Alur kerja",
   "factory": [
     "Bangun pabrik",
     "perangkat lunak Anda."
@@ -46,6 +45,7 @@
     "Baca model percakapan",
     "Lacak kedua perangkat"
   ],
+  "other": "Lainnya",
   "titles": [
     "Bisa kembali berstatus belum dibaca?",
     "Pertahankan status yang benar."
@@ -62,6 +62,19 @@
     "Dibaca",
     "Terkirim"
   ],
+  "askHint": "Klik ikon obrolan di sebelah nama berkas atau baris kode.",
+  "askLabels": [
+    "Tanyakan tentang berkas ini",
+    "Tanyakan tentang baris {n}"
+  ],
+  "askQuestions": [
+    "Apa yang berubah di berkas ini?",
+    "Apa fungsi baris ini?"
+  ],
+  "askReplies": [
+    "Begini cara merujuk ke berkas dan bertanya tentangnya. Pesan Anda memuat jalur berkas.",
+    "Begini cara bertanya tentang baris tertentu. Pesan Anda memuat jalur berkas dan nomor baris."
+  ],
   "platforms": "Linux dan macOS",
   "install": "Dapatkan Akerflux.",
   "instructions": "Kompilasi kode sumber dengan Rust dan Cargo. Di Linux, pasang berkas pengembangan FreeType dan Fontconfig terlebih dahulu. Lalu buka Settings → Agents untuk menghubungkan alat Anda.",
@@ -72,7 +85,6 @@
     "Disalin",
     "Dipilih"
   ],
-  "faq": "Tanya jawab",
   "before": "Sebelum memulai.",
   "questions": [
     "Perlukah ketiga agen sekaligus?",
@@ -103,5 +115,6 @@
   "name": "Bahasa Indonesia",
   "build": "Kompilasi dari sumber",
   "warning": "Versi pratinjau Windows belum mendukung API lokal dan orkestrasi subagen.",
+  "fuse": "Tanpa FUSE, tambahkan --appimage-extract-and-run.",
   "checks": "Checksum"
 }

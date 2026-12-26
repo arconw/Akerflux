@@ -25,7 +25,6 @@
     "Mô hình",
     "Diff"
   ],
-  "label": "Quy trình",
   "factory": [
     "Tự xây nhà máy",
     "phần mềm."
@@ -46,6 +45,7 @@
     "Xem mô hình trò chuyện",
     "Theo dõi cả hai thiết bị"
   ],
+  "other": "Khác",
   "titles": [
     "Tin đã đọc có thể trở lại trạng thái chưa đọc?",
     "Giữ đúng trạng thái."
@@ -62,6 +62,19 @@
     "Đã đọc",
     "Đã gửi"
   ],
+  "askHint": "Nhấp vào biểu tượng trò chuyện cạnh tên tệp hoặc một dòng mã.",
+  "askLabels": [
+    "Hỏi về tệp này",
+    "Hỏi về dòng {n}"
+  ],
+  "askQuestions": [
+    "Tệp này có gì thay đổi?",
+    "Dòng này làm gì?"
+  ],
+  "askReplies": [
+    "Đây là cách nhắc đến một tệp và hỏi về tệp đó. Tin nhắn của bạn có đường dẫn tệp.",
+    "Đây là cách hỏi về một dòng cụ thể. Tin nhắn của bạn có đường dẫn tệp và số dòng."
+  ],
   "platforms": "Linux và macOS",
   "install": "Cài Akerflux.",
   "instructions": "Dùng Rust và Cargo để biên dịch mã nguồn. Trên Linux, hãy cài các gói phát triển FreeType và Fontconfig trước. Sau đó mở Settings → Agents để kết nối công cụ.",
@@ -72,7 +85,6 @@
     "Đã sao chép",
     "Đã chọn"
   ],
-  "faq": "Hỏi đáp",
   "before": "Trước khi bắt đầu.",
   "questions": [
     "Tôi có cần cả ba tác nhân không?",
@@ -103,5 +115,6 @@
   "name": "Tiếng Việt",
   "build": "Biên dịch từ mã nguồn",
   "warning": "Bản xem trước trên Windows chưa hỗ trợ API cục bộ và điều phối tác tử con.",
+  "fuse": "Nếu không có FUSE, hãy thêm --appimage-extract-and-run.",
   "checks": "Mã kiểm tra"
 }

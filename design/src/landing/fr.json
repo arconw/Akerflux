@@ -25,7 +25,6 @@
     "Modèle",
     "Diff"
   ],
-  "label": "Fonctionnement",
   "factory": [
     "Créez votre propre",
     "usine logicielle."
@@ -46,6 +45,7 @@
     "Examiner le modèle de messagerie",
     "Suivre les deux appareils"
   ],
+  "other": "Autres",
   "titles": [
     "Un message peut-il redevenir non lu ?",
     "Gardez le bon statut."
@@ -62,6 +62,19 @@
     "Lu",
     "Envoyé"
   ],
+  "askHint": "Cliquez sur l’icône de discussion à côté du nom du fichier ou d’une ligne.",
+  "askLabels": [
+    "Poser une question sur ce fichier",
+    "Poser une question sur la ligne {n}"
+  ],
+  "askQuestions": [
+    "Qu’est-ce qui a changé dans ce fichier ?",
+    "Que fait cette ligne ?"
+  ],
+  "askReplies": [
+    "Voici comment mentionner un fichier et poser une question à son sujet. Votre message contient le chemin du fichier.",
+    "Voici comment poser une question sur une ligne précise. Votre message contient le chemin du fichier et le numéro de ligne."
+  ],
   "platforms": "Linux et macOS",
   "install": "Installez Akerflux.",
   "instructions": "Compilez les sources avec Rust et Cargo. Sous Linux, installez d’abord les fichiers de développement de FreeType et Fontconfig. Ouvrez ensuite Settings → Agents pour connecter vos outils.",
@@ -72,7 +85,6 @@
     "Copié",
     "Sélectionné"
   ],
-  "faq": "FAQ",
   "before": "Avant de commencer.",
   "questions": [
     "Faut-il les trois agents ?",
@@ -103,5 +115,6 @@
   "name": "Français",
   "build": "Compiler les sources",
   "warning": "La préversion Windows ne propose ni API locale ni orchestration de sous-agents.",
+  "fuse": "Sans FUSE, ajoutez --appimage-extract-and-run.",
   "checks": "Sommes de contrôle"
 }

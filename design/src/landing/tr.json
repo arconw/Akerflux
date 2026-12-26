@@ -25,7 +25,6 @@
     "Model",
     "Fark"
   ],
-  "label": "İş akışı",
   "factory": [
     "Kendi yazılım",
     "fabrikanı kur."
@@ -46,6 +45,7 @@
     "Sohbet modelini incele",
     "İki cihazı da izle"
   ],
+  "other": "Diğer",
   "titles": [
     "Okunan mesaj okunmadı sayılabilir mi?",
     "Doğru durumu koru."
@@ -62,6 +62,19 @@
     "Okundu",
     "Gönderildi"
   ],
+  "askHint": "Dosya adının veya bir satırın yanındaki sohbet simgesine tıkla.",
+  "askLabels": [
+    "Bu dosya hakkında sor",
+    "{n}. satır hakkında sor"
+  ],
+  "askQuestions": [
+    "Bu dosyada ne değişti?",
+    "Bu satır ne yapıyor?"
+  ],
+  "askReplies": [
+    "Bir dosyayı böyle belirtip hakkında soru sorarsın. Mesajında dosya yolu yer alır.",
+    "Belirli bir satırı böyle sorarsın. Mesajında dosya yolu ve satır numarası yer alır."
+  ],
   "platforms": "Linux ve macOS",
   "install": "Akerflux’u kur.",
   "instructions": "Rust ve Cargo ile kaynak koddan derle. Linux’ta önce FreeType ve Fontconfig geliştirme dosyalarını kur. Ardından araçlarını bağlamak için Settings → Agents bölümünü aç.",
@@ -72,7 +85,6 @@
     "Kopyalandı",
     "Seçildi"
   ],
-  "faq": "SSS",
   "before": "Başlamadan önce.",
   "questions": [
     "Üç ajan da gerekli mi?",
@@ -103,5 +115,6 @@
   "name": "Türkçe",
   "build": "Kaynaktan derle",
   "warning": "Windows önizlemesinde yerel API ve alt ajan yönetimi bulunmaz.",
+  "fuse": "FUSE yoksa --appimage-extract-and-run ekle.",
   "checks": "Sağlama toplamları"
 }

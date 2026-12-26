@@ -25,7 +25,6 @@
     "Model",
     "Diff"
   ],
-  "label": "Werkwijze",
   "factory": [
     "Bouw je eigen",
     "softwarefabriek."
@@ -46,6 +45,7 @@
     "Bekijk het chatmodel",
     "Volg beide apparaten"
   ],
+  "other": "Andere",
   "titles": [
     "Kan een bericht weer ongelezen zijn?",
     "Behoud de juiste status."
@@ -62,6 +62,19 @@
     "Gelezen",
     "Verzonden"
   ],
+  "askHint": "Klik op het chatpictogram bij de bestandsnaam of een regel.",
+  "askLabels": [
+    "Vraag stellen over dit bestand",
+    "Vraag stellen over regel {n}"
+  ],
+  "askQuestions": [
+    "Wat is er in dit bestand veranderd?",
+    "Wat doet deze regel?"
+  ],
+  "askReplies": [
+    "Zo verwijs je naar een bestand en stel je er een vraag over. Je bericht bevat het bestandspad.",
+    "Zo stel je een vraag over een specifieke regel. Je bericht bevat het bestandspad en het regelnummer."
+  ],
   "platforms": "Linux en macOS",
   "install": "Installeer Akerflux.",
   "instructions": "Bouw de app vanuit de broncode met Rust en Cargo. Installeer op Linux eerst de ontwikkelbestanden voor FreeType en Fontconfig. Open daarna Settings → Agents om je tools te koppelen.",
@@ -72,7 +85,6 @@
     "Gekopieerd",
     "Geselecteerd"
   ],
-  "faq": "Veelgestelde vragen",
   "before": "Voor je begint.",
   "questions": [
     "Heb ik alle drie de agents nodig?",
@@ -103,5 +115,6 @@
   "name": "Nederlands",
   "build": "Zelf compileren",
   "warning": "De Windows-preview bevat geen lokale API of aansturing van subagenten.",
+  "fuse": "Voeg zonder FUSE --appimage-extract-and-run toe.",
   "checks": "Controlesommen"
 }

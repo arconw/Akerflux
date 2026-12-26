@@ -25,7 +25,6 @@
     "Modello",
     "Diff"
   ],
-  "label": "Flusso di lavoro",
   "factory": [
     "Crea la tua",
     "fabbrica di software."
@@ -46,6 +45,7 @@
     "Esaminare il modello della chat",
     "Seguire entrambi i dispositivi"
   ],
+  "other": "Altri",
   "titles": [
     "Un messaggio può tornare non letto?",
     "Mantieni lo stato corretto."
@@ -62,6 +62,19 @@
     "Letto",
     "Inviato"
   ],
+  "askHint": "Fai clic sull’icona della chat accanto al nome del file o a una riga.",
+  "askLabels": [
+    "Chiedi di questo file",
+    "Chiedi della riga {n}"
+  ],
+  "askQuestions": [
+    "Che cosa è cambiato in questo file?",
+    "Che cosa fa questa riga?"
+  ],
+  "askReplies": [
+    "Così fai riferimento a un file e chiedi informazioni. Il tuo messaggio include il percorso del file.",
+    "Così chiedi informazioni su una riga precisa. Il tuo messaggio include il percorso del file e il numero di riga."
+  ],
   "platforms": "Linux e macOS",
   "install": "Installa Akerflux.",
   "instructions": "Compila il codice sorgente con Rust e Cargo. Su Linux, installa prima i file di sviluppo di FreeType e Fontconfig. Poi apri Settings → Agents per collegare i tuoi strumenti.",
@@ -72,7 +85,6 @@
     "Copiato",
     "Selezionato"
   ],
-  "faq": "FAQ",
   "before": "Prima di iniziare.",
   "questions": [
     "Servono tutti e tre gli agenti?",
@@ -103,5 +115,6 @@
   "name": "Italiano",
   "build": "Compila dai sorgenti",
   "warning": "L’anteprima per Windows non include l’API locale né l’orchestrazione dei sottoagenti.",
+  "fuse": "Senza FUSE, aggiungi --appimage-extract-and-run.",
   "checks": "Checksum"
 }
