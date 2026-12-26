@@ -7,7 +7,7 @@
 A native desktop app for **Codex, Claude Code and OpenCode**, built with Rust and Slint. Split work across agents, follow each conversation and review Git changes beside the chat.
 
 <p align="center">
-  <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents in Cryonet alongside a Rust diff"></a>
+  <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
   <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="49%" alt="Claude Code reviews read receipts from a phone and laptop in a separate chat"></a>
 </p>
 
@@ -67,8 +67,6 @@ Akerflux talks to local adapters over the Agent Client Protocol (ACP). Each conn
 - **Review changes.** Select lines in **File Diff** and choose **Ask selection** to add the path and line numbers to your prompt. Run commands in the [workspace terminal](docs/terminal.md).
 - **Customize each project.** Choose skills, MCP connections and access rules. Save recurring commands as [chat scripts](docs/scripts.md).
 
-The screenshots show a Cryonet review with prepared conversations and a Rust prototype for message receipts.
-
 ## Control Akerflux from a terminal
 
 On Linux and macOS, a shell script or an independent local agent can use the `akerflux` CLI to interact with the running desktop over a Unix socket. Select the same profile with `AKERFLUX_PROFILE` if you use a custom one.
@@ -79,10 +77,10 @@ akerflux --json catalog --group threads
 akerflux --json threads list
 ```
 
-Choose the target thread’s numeric ID from the list. For example, if the Cryonet review is thread 42, send a follow-up and check its queue.
+Use the thread ID from the list in place of `42` to send a follow-up and check the queue.
 
 ```sh
-akerflux --json threads send 42 "Trace the late delivery receipt. Leave the code unchanged."
+akerflux --json threads send 42 "Review the latest changes. Leave the code unchanged."
 akerflux --json queue list 42
 ```
 
