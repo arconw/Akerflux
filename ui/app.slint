@@ -16,7 +16,7 @@ import { AgentPane } from "agent.slint";
 import { Sidebar } from "sidebar.slint";
 import { ChatPane, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat.slint";
 import { GitPane, GitConfirmation, GitPanelModel, GitFileRow, GitCommitRow } from "git.slint";
-import { DiffPane } from "diff.slint";
+import { DiffPane, DiffLayout, DiffWrapped, DiffWrappedLine } from "diff.slint";
 import { SettingsDialog } from "settings.slint";
 import { ImportDialog } from "import.slint";
 import { NewThreadDialog, ThreadDialog, ForkDialog } from "edit.slint";
@@ -31,6 +31,7 @@ export { ScriptRow, SkillRow, VoiceProviderRow, VoiceModelRow }
 export { MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll }
 export { NativePicker }
 export { GitPanelModel, GitFileRow, GitCommitRow }
+export { DiffLayout, DiffWrapped, DiffWrappedLine }
 
 // Draggable vertical divider; reports horizontal drag deltas.
 component Splitter inherits Rectangle {

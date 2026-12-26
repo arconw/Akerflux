@@ -497,6 +497,8 @@ export global Settings {
     in-out property <bool> thinking-expanded: false;
     in-out property <bool> tool-expanded: false;
     in-out property <int> tool-lines: 2;
+    // Long File Diff lines continue on the next row instead of scrolling sideways.
+    in-out property <bool> diff-wrap: false;
     in-out property <int> max-subagents: 10;
 
     callback settings-changed;
@@ -512,6 +514,7 @@ export global Settings {
     changed thinking-expanded => { settings-changed(); }
     changed tool-expanded => { settings-changed(); }
     changed tool-lines => { settings-changed(); }
+    changed diff-wrap => { settings-changed(); }
     changed max-subagents => { settings-changed(); }
 }
 

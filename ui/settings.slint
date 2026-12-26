@@ -114,6 +114,18 @@ component AppearancePage inherits VerticalLayout {
             selected(i) => { Settings.tool-expanded = i == 1; }
         }
     }
+
+    Section { text: "FILE DIFF"; }
+    Row {
+        label: "Long lines";
+        hint: "When a line does not fit the pane";
+        diff-lines := Segmented {
+            y: (parent.height - self.height) / 2;
+            options: ["Wrap lines", "Scroll horizontally"];
+            index: Settings.diff-wrap ? 0 : 1;
+            selected(i) => { Settings.diff-wrap = i == 0; }
+        }
+    }
 }
 
 component GeneralPage inherits VerticalLayout {

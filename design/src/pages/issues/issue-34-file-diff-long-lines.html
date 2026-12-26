@@ -1,0 +1,88 @@
+<!-- @title: File Diff long lines -->
+<style>
+  .long-lines { max-width: 420px; margin-bottom: 14px; border: 1px solid var(--c-border); border-radius: 9px; overflow: hidden; }
+  .long-lines .dl { padding-left: 20px; }
+  .long-lines .code-keyword { color: var(--c-accent); }
+  .long-lines .code-string { color: var(--c-success); }
+  .long-lines .code-name { color: var(--c-info); }
+  .long-lines .dl__code { color: var(--c-text); }
+  .long-lines .dl--hunk .dl__code { color: var(--c-info); }
+  .long-lines .dl__line { display: inline-block; transform: translateX(calc(-1px * var(--shift, 0))); }
+  .long-lines.is-wrapped .dl { height: auto; min-height: 20px; align-items: flex-start; line-height: 20px; }
+  .long-lines.is-wrapped .dl__code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .long-lines.is-wrapped .dl__line { display: inline; }
+  .long-lines__bar { height: 10px; padding: 1px 0; }
+  .long-lines__bar button { display: block; height: 8px; border-radius: 4px; background: var(--c-border-strong); touch-action: none; }
+  .long-lines__bar button:hover { background: var(--c-muted); }
+  .long-lines.is-wrapped .long-lines__bar { visibility: hidden; }
+</style>
+
+<p class="lead">Settings → Appearance gets a File Diff section. The choice applies to every file in File Diff at once, is saved with the other settings, and starts as <b>Scroll horizontally</b>, which keeps one row per line.</p>
+
+<div class="block" style="max-width:640px">
+  <div class="section-label">File Diff</div>
+  <div class="s-row">
+    <div><div class="s-row__label">Long lines</div><div class="s-row__hint">When a line does not fit the pane</div></div>
+    <div class="s-row__control"><div class="segmented" data-segmented data-store="file-diff-lines" data-long-lines-mode>
+      <button type="button" data-value="wrap">Wrap lines</button><button type="button" data-value="scroll" class="is-active">Scroll horizontally</button>
+    </div></div>
+  </div>
+</div>
+
+<section class="diff-pane long-lines" aria-label="File Diff" data-long-lines>
+  <div class="diff-pane-head"><span class="diff-pane-head__title">Changes</span><span class="diff-pane-head__meta">1 file</span><span class="diff-pane-head__branch">main</span></div>
+  <div class="diff-file is-open">
+    <div class="diff-file__head">{{icon:chevron-down}}{{icon:file}}<span class="diff-file__name">src/export.rs</span><span class="git-file__stat" style="color:var(--c-add-fg)">+1</span><span class="git-file__stat" style="color:var(--c-del-fg)">−1</span></div>
+    <div class="dl dl--hunk"><span class="dl__gutter"></span><span class="dl__gutter"></span><span class="dl__marker"></span><code class="dl__code"><span class="dl__line">@@ -40,3 +40,3 @@ impl Export</span></code></div>
+    <div class="dl"><span class="dl__gutter">40</span><span class="dl__gutter">40</span><span class="dl__marker"></span><code class="dl__code"><span class="dl__line"><span class="code-keyword">pub fn</span> <span class="code-name">write</span>(&amp;<span class="code-keyword">self</span>) {</span></code></div>
+    <div class="dl dl--del"><span class="dl__gutter">41</span><span class="dl__gutter"></span><span class="dl__marker">−</span><code class="dl__code"><span class="dl__line">    <span class="code-keyword">let</span> path = <span class="code-keyword">self</span>.folder.join(<span class="code-string">"report.csv"</span>);</span></code></div>
+    <div class="dl dl--add"><span class="dl__gutter"></span><span class="dl__gutter">41</span><span class="dl__marker">+</span><code class="dl__code"><span class="dl__line">    <span class="code-keyword">let</span> path = <span class="code-keyword">self</span>.folder.join(format!(<span class="code-string">"report-{}-{}.csv"</span>, <span class="code-keyword">self</span>.started.format(<span class="code-string">"%Y-%m-%d"</span>), <span class="code-keyword">self</span>.name));</span></code></div>
+    <div class="dl"><span class="dl__gutter">42</span><span class="dl__gutter">42</span><span class="dl__marker"></span><code class="dl__code"><span class="dl__line">}</span></code></div>
+  </div>
+  <div class="long-lines__bar"><button type="button" aria-label="Scroll sideways" data-long-lines-thumb></button></div>
+</section>
+
+<ul class="open-questions">
+  <li><b>Wrap lines:</b> a long line continues on the next row under its own text. The line number and the +/− marker stay on its first row, and the background covers every row. Copying never adds line breaks.</li>
+  <li><b>Scroll horizontally:</b> the code of all files moves together. File headers, line numbers and markers stay in place. The scrollbar shows only when a line does not fit; Shift + wheel and a touchpad swipe work too.</li>
+</ul>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const pane = document.querySelector('[data-long-lines]');
+    const mode = document.querySelector('[data-long-lines-mode]');
+    const thumb = pane.querySelector('[data-long-lines-thumb]');
+    const lines = Array.from(pane.querySelectorAll('.dl__line'));
+    const view = () => lines[0].parentElement.clientWidth - 4;
+    const range = () => Math.max(0, Math.max(...lines.map(line => line.offsetWidth)) - view());
+    let shift = 0;
+    const scrollTo = value => {
+      const track = thumb.parentElement.clientWidth;
+      shift = Math.min(range(), Math.max(0, value));
+      const width = Math.max(24, track * view() / (view() + range()));
+      thumb.style.width = `${width}px`;
+      thumb.style.marginLeft = `${range() ? (track - width) * shift / range() : 0}px`;
+      pane.style.setProperty('--shift', shift);
+    };
+    const sync = () => {
+      const wrap = mode.querySelector('.is-active').dataset.value === 'wrap';
+      pane.classList.toggle('is-wrapped', wrap);
+      if (!wrap) scrollTo(shift);
+    };
+    mode.addEventListener('click', () => requestAnimationFrame(sync));
+    pane.addEventListener('wheel', event => {
+      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      if (!delta || pane.classList.contains('is-wrapped')) return;
+      event.preventDefault();
+      scrollTo(shift + delta);
+    }, { passive: false });
+    thumb.addEventListener('pointerdown', event => {
+      thumb.setPointerCapture(event.pointerId);
+      const [from, start] = [event.clientX, shift];
+      const travel = thumb.parentElement.clientWidth - thumb.clientWidth;
+      thumb.onpointermove = move => scrollTo(start + (move.clientX - from) * range() / Math.max(1, travel));
+      thumb.onpointerup = () => { thumb.onpointermove = null; };
+    });
+    sync();
+  });
+</script>

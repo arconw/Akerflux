@@ -1,6 +1,20 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, DiffFile, DiffLine, DiffBrowserRow } from "theme.slint";
-import { Icon, IconButton, Button, Divider, VerticalScrollbar } from "widgets.slint";
+import { Theme, Settings, DiffFile, DiffLine, DiffToken, DiffBrowserRow } from "theme.slint";
+import { Icon, IconButton, Button, Divider, HorizontalScrollbar, VerticalScrollbar } from "widgets.slint";
+
+// Where one line of a wrapped body is; `height` covers all its rows.
+export struct DiffWrappedLine { row: int, y: length, height: length }
+export struct DiffWrapped { lines: [DiffWrappedLine], line-height: length, target-y: length }
+
+// Implemented in Rust, which can read the line breaks of a TextInput.
+export global DiffLayout {
+    // Body, its text width, visible top and bottom, and a row to locate (-1 for none).
+    callback wrapped(string, length, length, length, int) -> DiffWrapped;
+    // The line at a height. Its row is -1 if there is none.
+    pure callback line-at([DiffWrappedLine], length) -> DiffWrappedLine;
+    // Tokens joined into one wrapping text; the colors are indexed by token kind.
+    pure callback colored([DiffToken], [color]) -> styled-text;
+}
 
 // Gutter + colored text for one line; the text itself is drawn here,
 // selection comes from a transparent TextInput layered on top.
@@ -8,7 +22,12 @@ component DiffRow inherits Rectangle {
     in property <DiffLine> line;
     in property <length> text-x;
     in property <length> gutter-width;
+    in property <length> line-height;
+    in property <length> scroll-x;
+    in property <bool> wrap;
     in property <bool> highlighted;
+    // By token kind.
+    property <[color]> token-colors: [Theme.text, Theme.muted, Theme.success, Theme.accent, Theme.warning, Theme.info];
     background: root.highlighted ? Theme.accent.with-alpha(24%)
         : line.kind == 1 ? Theme.add-bg : line.kind == 2 ? Theme.del-bg : line.kind == 3 ? Theme.hunk-bg : transparent;
 
@@ -20,6 +39,8 @@ component DiffRow inherits Rectangle {
     }
 
     HorizontalLayout {
+        y: 0px;
+        height: root.line-height;
         padding-left: root.gutter-width;
         Text {
             width: 34px;
@@ -51,29 +72,46 @@ component DiffRow inherits Rectangle {
         }
         Rectangle { }
     }
-    if root.line.tokens.length == 0: Text {
+    Rectangle {
         x: root.text-x;
-        y: 0;
-        height: root.height;
-        text: root.line.text;
-        font-family: Theme.font-mono;
-        font-size: Theme.font-size-md;
-        color: root.highlighted ? Theme.text
-            : root.line.kind == 3 ? Theme.info : root.line.kind == 1 ? Theme.add-fg : root.line.kind == 2 ? Theme.del-fg : Theme.text;
-        vertical-alignment: top;
-    }
-    if root.line.tokens.length > 0: HorizontalLayout {
-        x: root.text-x;
+        width: max(0px, parent.width - self.x);
         height: parent.height;
-        alignment: start;
-        width: self.preferred-width;
-        for token in root.line.tokens: Text {
-            text: token.text;
+        clip: true;
+
+        if root.line.tokens.length == 0: Text {
+            x: -root.scroll-x;
+            y: 0;
+            width: root.wrap ? parent.width : self.preferred-width;
+            height: root.height;
+            text: root.line.text;
+            wrap: root.wrap ? word-wrap : no-wrap;
             font-family: Theme.font-mono;
             font-size: Theme.font-size-md;
-            color: token.kind == 1 ? Theme.muted : token.kind == 2 ? Theme.success
-                : token.kind == 3 ? Theme.accent : token.kind == 4 ? Theme.warning
-                : token.kind == 5 ? Theme.info : Theme.text;
+            color: root.highlighted ? Theme.text
+                : root.line.kind == 3 ? Theme.info : root.line.kind == 1 ? Theme.add-fg : root.line.kind == 2 ? Theme.del-fg : Theme.text;
+            vertical-alignment: top;
+        }
+        if root.line.tokens.length > 0 && !root.wrap: HorizontalLayout {
+            x: -root.scroll-x;
+            height: parent.height;
+            alignment: start;
+            width: self.preferred-width;
+            for token in root.line.tokens: Text {
+                text: token.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-md;
+                color: root.token-colors[token.kind];
+            }
+        }
+        if root.line.tokens.length > 0 && root.wrap: StyledText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: DiffLayout.colored(root.line.tokens, root.token-colors);
+            default-font-family: Theme.font-mono;
+            default-font-size: Theme.font-size-md;
+            default-color: Theme.text;
         }
     }
 }
@@ -84,56 +122,104 @@ component DiffBody inherits Rectangle {
     in property <length> visible-start;
     in property <length> visible-end: self.height;
     in property <int> highlight-row: -1;
+    in property <length> scroll-x;
     callback ask-reference(string);
-    out property <length> code-width: root.text-x + text-input.preferred-width;
+    callback scroll-code(length);
+    out property <length> code-width: root.text-x + text-input.preferred-width + 8px;
     out property <bool> has-selection: text-input.has-selection;
     out property <int> selection-start: min(text-input.anchor-position-byte-offset, text-input.cursor-position-byte-offset);
     out property <int> selection-end: max(text-input.anchor-position-byte-offset, text-input.cursor-position-byte-offset);
     property <length> gutter-width: 20px;
     property <length> text-x: 86px + gutter-width;
-    out property <length> row-height: root.height / max(1, root.file.lines.length);
+    property <bool> wrap: Settings.diff-wrap;
+    // Unwrapped rows are equally high. Wrapped ones are measured in the visible part.
+    property <length> row-height: root.height / max(1, root.file.lines.length);
+    property <DiffWrapped> wrapped;
+    property <length> line-height: root.wrap ? root.wrapped.line-height : root.row-height;
+    out property <bool> laid-out: root.line-height > 0px;
+    out property <length> highlight-top: root.wrap ? root.wrapped.target-y : root.highlight-row * root.row-height;
     property <int> first-row: clamp(floor(root.visible-start / max(1px, root.row-height)), 0, root.file.lines.length);
     property <int> row-count: root.shown ? max(0,
         min(root.file.lines.length, ceil(root.visible-end / max(1px, root.row-height))) - root.first-row) : 0;
 
     height: text-input.preferred-height;
 
+    // Set by the parent's init: `changed` ignores the values a component starts with.
+    in property <bool> started;
+    property <bool> measured: root.started && root.wrap && root.shown
+        && (root.highlight-row >= 0 || (root.visible-end > 0px && root.visible-start < root.height));
+    property <length> wrap-width: text-input.width;
+    property <string> body: root.file.body;
+    function measure() {
+        if root.measured {
+            root.wrapped = DiffLayout.wrapped(root.body, root.wrap-width, root.visible-start, root.visible-end, root.highlight-row);
+        }
+    }
+    changed measured => { root.measure(); }
+    changed wrap-width => { root.measure(); }
+    changed body => { root.measure(); }
+    changed height => { root.measure(); }
+    changed visible-start => { root.measure(); }
+    changed visible-end => { root.measure(); }
+    changed highlight-row => { root.measure(); }
+
     row-hover := TouchArea {
-        property <int> hovered-row: self.has-hover && root.row-height > 0px
-            ? floor(self.mouse-y / root.row-height) : -1;
+        property <DiffWrappedLine> hovered-wrapped: self.has-hover && root.wrap
+            ? DiffLayout.line-at(root.wrapped.lines, self.mouse-y) : { row: -1 };
+        property <int> hovered-row: root.wrap ? self.hovered-wrapped.row
+            : self.has-hover && root.row-height > 0px ? floor(self.mouse-y / root.row-height) : -1;
+        property <length> hovered-top: root.wrap ? self.hovered-wrapped.y : self.hovered-row * root.row-height;
         property <DiffLine> hovered-line: self.hovered-row >= 0 && self.hovered-row < root.file.lines.length
             ? root.file.lines[self.hovered-row] : {};
         property <string> line-number: self.hovered-line.new-no != ""
             ? self.hovered-line.new-no : self.hovered-line.old-no;
 
-        for i in root.row-count: DiffRow {
-            y: (root.first-row + i) * root.row-height;
+        for i in (root.wrap ? root.wrapped.lines.length : root.row-count): DiffRow {
+            property <int> line-index: root.wrap ? root.wrapped.lines[i].row : root.first-row + i;
+            y: root.wrap ? root.wrapped.lines[i].y : self.line-index * root.row-height;
             width: parent.width;
-            height: root.row-height;
-            line: root.file.lines[root.first-row + i];
-            highlighted: root.first-row + i == root.highlight-row;
+            height: root.wrap ? root.wrapped.lines[i].height : root.row-height;
+            line-height: root.line-height;
+            wrap: root.wrap;
+            scroll-x: root.scroll-x;
+            line: root.file.lines[self.line-index];
+            highlighted: self.line-index == root.highlight-row;
             text-x: root.text-x;
             gutter-width: root.gutter-width;
         }
-        text-input := TextInput {
+        code := Rectangle {
             x: root.text-x;
-            y: 0;
-            width: max(0px, parent.width - root.text-x);
-            height: self.preferred-height;
-            text: root.shown ? root.file.body : "";
-            single-line: false;
-            read-only: true;
-            wrap: no-wrap;
-            font-family: Theme.font-mono;
-            font-size: Theme.font-size-md;
-            color: transparent;
-            selection-foreground-color: transparent;
-            selection-background-color: Theme.accent.with-alpha(38%);
+            width: max(0px, parent.width - self.x);
+            height: root.height;
+            clip: true;
+            text-input := TextInput {
+                x: -root.scroll-x;
+                y: 0;
+                width: root.wrap ? parent.width : max(parent.width, self.preferred-width);
+                height: self.preferred-height;
+                text: root.shown ? root.file.body : "";
+                single-line: false;
+                read-only: true;
+                wrap: root.wrap ? word-wrap : no-wrap;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-md;
+                color: transparent;
+                selection-foreground-color: transparent;
+                selection-background-color: Theme.accent.with-alpha(38%);
+                // Selecting past an edge brings the rest of the line into view.
+                cursor-position-changed(position) => {
+                    if !root.wrap && position.x < root.scroll-x {
+                        root.scroll-code(position.x);
+                    } else if !root.wrap && position.x > root.scroll-x + code.width {
+                        root.scroll-code(position.x - code.width + 8px);
+                    }
+                }
+            }
         }
         if row-hover.line-number != "": ask-line := IconButton {
             x: 1px;
-            y: (row-hover.hovered-row + 0.5) * root.row-height - self.height / 2;
-            size: min(root.gutter-width - 2px, root.row-height);
+            y: row-hover.hovered-top + (root.line-height - self.height) / 2;
+            size: min(root.gutter-width - 2px, root.line-height);
             icon-size: 11px;
             icon: @image-url("icons/chat.svg");
             accessible-role: button;
@@ -157,6 +243,8 @@ component FileSection inherits Rectangle {
     in property <string> reveal-path;
     in property <int> reveal-token;
     in property <int> reveal-row: -1;
+    in property <length> scroll-x;
+    callback scroll-code(length);
     // UTF-8 byte offsets within the displayed file body.
     callback ask(int, int);
     callback ask-reference(string);
@@ -167,7 +255,9 @@ component FileSection inherits Rectangle {
     property <string> file-path: root.file.path;
     property <int> target-row: root.file-path == root.reveal-path ? root.reveal-row : -1;
     property <length> target-y: root.target-row < 0 ? root.section-y
-        : root.section-y + header.height + root.target-row * body.row-height;
+        : root.section-y + header.height + body.highlight-top;
+    // The widest line, for the shared horizontal scroll range.
+    preferred-width: root.expanded && !root.has-image ? body.code-width : 0px;
     height: header.height + (root.expanded ? body-height + 6px : 0px) + 1px;
     clip: true;
     property <bool> has-image: root.file.has-image-before || root.file.has-image-after;
@@ -180,11 +270,12 @@ component FileSection inherits Rectangle {
     function maybe-reveal() {
         if (root.reveal-request != 0 && !root.file.pending
             && root.reveal-path != "" && root.file-path == root.reveal-path
-            && root.height > 0px && (root.target-row < 0 || (root.expanded && body.row-height > 0px))) {
+            && root.height > 0px && (root.target-row < 0 || (root.expanded && body.laid-out))) {
             root.revealed(root.target-y, root.reveal-request);
         }
     }
     init => {
+        body.started = true;
         root.maybe-reveal();
         if root.source-visible { root.request-source(); }
     }
@@ -211,6 +302,8 @@ component FileSection inherits Rectangle {
                     highlight-row: root.target-row;
                     visible-start: root.view-top - root.section-y - header.height - 60px;
                     visible-end: root.view-bottom - root.section-y - header.height + 60px;
+                    scroll-x: root.scroll-x;
+                    scroll-code(x) => { root.scroll-code(x); }
                     ask-reference(reference) => { root.ask-reference(reference); }
                 }
                 if root.has-image: HorizontalLayout {
@@ -628,20 +721,24 @@ export component DiffPane inherits Rectangle {
             }
 
             file-list := Flickable {
+                x: 0;
+                y: 0;
                 width: max(0px, parent.width - file-scrollbar.width);
-                height: parent.height;
-                content-width: self.width;
+                height: parent.height - (code-scrollbar.visible ? code-scrollbar.height : 0px);
+                // Only the code moves sideways: the sections follow the pane.
+                content-width: Settings.diff-wrap ? self.width : max(self.width, sections.preferred-width);
                 // Every section contributes its height, even when its rows are offscreen.
                 content-height: sections.height;
                 mouse-drag-pan-enabled: false;
 
                 property <int> reveal-request: root.reveal-token;
                 changed reveal-request => {
+                    self.content-x = 0px;
                     if root.reveal-path == "" { self.content-y = 0px; }
                 }
 
                 sections := VerticalLayout {
-                    x: 0;
+                    x: -file-list.content-x;
                     y: 0;
                     width: file-list.width;
                     height: self.preferred-height;
@@ -698,6 +795,10 @@ export component DiffPane inherits Rectangle {
                             reveal-path: root.reveal-path;
                             reveal-token: root.reveal-token;
                             reveal-row: root.reveal-row;
+                            scroll-x: max(0px, -file-list.content-x);
+                            scroll-code(x) => {
+                                file-list.content-x = clamp(-x, code-scrollbar.minimum-offset, 0px);
+                            }
                             ask(from, to) => {
                                 if root.browsing { root.ask-browser(i, from, to); }
                                 else { root.ask(i, from, to); }
@@ -717,9 +818,17 @@ export component DiffPane inherits Rectangle {
 
             file-scrollbar := VerticalScrollbar {
                 x: parent.width - self.width;
-                height: parent.height;
+                y: 0;
+                height: file-list.height;
                 content-height: file-list.content-height;
                 offset <=> file-list.content-y;
+            }
+            code-scrollbar := HorizontalScrollbar {
+                x: 0;
+                y: parent.height - self.height;
+                width: file-list.width;
+                content-width: file-list.content-width;
+                offset <=> file-list.content-x;
             }
         }
     }

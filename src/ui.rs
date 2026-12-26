@@ -33,6 +33,7 @@ use connectors::{
 mod draft;
 mod diff_browser;
 mod diff_actions;
+mod diff_layout;
 mod diff_syntax;
 mod project_settings;
 mod fonts;
@@ -1314,6 +1315,7 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui_settings.set_thinking_expanded(settings.thinking_expanded);
     ui_settings.set_tool_expanded(settings.tool_expanded);
     ui_settings.set_tool_lines(settings.tool_lines as i32);
+    ui_settings.set_diff_wrap(settings.diff_wrap);
     ui_settings.set_max_subagents(max_subagents as i32);
     ui.set_sidebar_width(settings.sidebar_width);
     ui.set_right_visible(settings.right_visible);
@@ -1352,6 +1354,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         thinking_lines: previous.thinking_lines,
         tool_expanded: settings.get_tool_expanded(),
         tool_lines: settings.get_tool_lines().max(1) as usize,
+        diff_wrap: settings.get_diff_wrap(),
     }
 }
 
@@ -1663,6 +1666,7 @@ impl AppBridge {
         attachment_preview::bind(ui, &controller, &view);
         git_panel::attach(ui, &controller, &view);
         diff_browser::bind(ui, &view);
+        diff_layout::bind(ui);
         let check_timer = connectors::bind(ui, controller.clone(), agent_configs.clone(), &view);
         approvals::bind(ui, controller.clone(), view.clone(), Rc::downgrade(&api));
         chat_permissions::bind(ui, &controller, &api);

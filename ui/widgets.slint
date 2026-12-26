@@ -673,6 +673,54 @@ export component VerticalScrollbar inherits Rectangle {
     }
 }
 
+export component HorizontalScrollbar inherits Rectangle {
+    in property <length> content-width;
+    in-out property <length> offset;
+    out property <length> minimum-offset: min(0px, root.width - root.content-width);
+
+    height: 10px;
+    visible: root.minimum-offset < 0px;
+
+    property <length> grab-offset;
+    property <length> travel: root.width - thumb.width;
+
+    thumb := Rectangle {
+        x: root.travel * clamp(root.offset / min(-1px, root.minimum-offset), 0, 1);
+        y: 1px;
+        width: min(root.width, max(24px, root.width * root.width / max(1px, root.content-width)));
+        height: parent.height - 2px;
+        border-radius: self.height / 2;
+        background: track.has-hover || track.pressed ? Theme.muted : Theme.border-strong;
+    }
+
+    track := TouchArea {
+        function seek() {
+            root.offset = clamp((self.mouse-x - root.grab-offset) / max(1px, root.travel), 0, 1) * root.minimum-offset;
+        }
+
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                let within-thumb = self.mouse-x - thumb.x;
+                if within-thumb >= 0px && within-thumb <= thumb.width {
+                    root.grab-offset = within-thumb;
+                } else {
+                    root.grab-offset = thumb.width / 2;
+                    self.seek();
+                }
+            }
+        }
+        moved => {
+            if self.pressed { self.seek(); }
+        }
+        scroll-event(event) => {
+            let delta = event.delta-x != 0px ? event.delta-x : event.delta-y;
+            if delta == 0px || root.minimum-offset == 0px { return reject; }
+            root.offset = clamp(root.offset + delta, root.minimum-offset, 0px);
+            return accept;
+        }
+    }
+}
+
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
     callback toggled(bool);

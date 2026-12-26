@@ -8,6 +8,7 @@ Threads list (left) · Agent chat (center) · Agent, Git, File Diff, and Termina
 The Git tab keeps file lists and history; per-file diffs open in File Diff. File Diff history mode names its commit, branch and subject in Ask references, while working-tree references carry an uncommitted-changes marker.
 
 File Diff highlights supported languages and previews PNG, JPEG, WebP and GIF.
+Settings → Appearance → File Diff chooses what happens to lines wider than the pane: scroll the code sideways (default) or wrap it.
 All files hides unchanged dotfiles until **Show hidden files** is enabled.
 Right-click a file or folder to open it in a system app or file manager. Runnable
 files and folders also offer the embedded and external terminals.

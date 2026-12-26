@@ -706,7 +706,7 @@ pub(super) fn styled_text(markdown: &str) -> slint::StyledText {
 
 /// Escapes literal text as numeric character references, so the Markdown parser
 /// reproduces it byte for byte instead of interpreting user text as syntax.
-fn encode_literal(text: &str, source: &mut String) {
+pub(super) fn encode_literal(text: &str, source: &mut String) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     for character in text.chars() {
         source.push_str("&#x");

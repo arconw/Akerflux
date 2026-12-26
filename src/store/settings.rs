@@ -55,6 +55,8 @@ pub struct UiSettings {
     pub tool_expanded: bool,
     pub thinking_lines: usize,
     pub tool_lines: usize,
+    /// Long File Diff lines wrap. Off, the code scrolls sideways.
+    pub diff_wrap: bool,
 }
 
 impl UiSettings {
@@ -95,6 +97,7 @@ impl Default for UiSettings {
             tool_expanded: false,
             thinking_lines: 3,
             tool_lines: 2,
+            diff_wrap: false,
         }
     }
 }
@@ -122,6 +125,7 @@ struct LegacyUiSettings {
     tool_expanded: bool,
     thinking_lines: usize,
     tool_lines: usize,
+    diff_wrap: bool,
 }
 
 impl Default for LegacyUiSettings {
@@ -148,6 +152,7 @@ impl Default for LegacyUiSettings {
             tool_expanded: ui.tool_expanded,
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
+            diff_wrap: ui.diff_wrap,
         }
     }
 }
@@ -179,6 +184,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             tool_expanded: ui.tool_expanded,
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
+            diff_wrap: ui.diff_wrap,
         }
         .migrate_legacy())
     }

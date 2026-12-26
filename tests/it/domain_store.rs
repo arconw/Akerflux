@@ -871,6 +871,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
         tool_expanded: true,
         thinking_lines: 5,
         tool_lines: 7,
+        diff_wrap: true,
     };
     assert_eq!(ui.theme_index(), 2);
     assert_eq!(UiSettings::theme_name(2), "ember");
@@ -883,11 +884,13 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     let legacy_object = legacy.as_object_mut().unwrap();
     legacy_object.remove("git_manager_enabled");
     legacy_object.remove("text_spacing_percent");
+    legacy_object.remove("diff_wrap");
     legacy_object.remove("right_tab_version");
     legacy_object.insert("right_tab".into(), serde_json::json!(2));
     let loaded: UiSettings = serde_json::from_value(legacy).expect("load older UI settings");
     assert!(!loaded.git_manager_enabled);
     assert_eq!(loaded.text_spacing_percent, 120);
+    assert!(!loaded.diff_wrap, "older profiles keep one row per line");
     assert_eq!(loaded.right_tab, 3, "the old terminal tab stays terminal");
     assert_eq!(
         loaded.right_tab_version,
