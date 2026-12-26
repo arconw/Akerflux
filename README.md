@@ -26,6 +26,7 @@ A native desktop app for **Codex, Claude Code and OpenCode**, built with Rust an
   <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
   <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
   <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 preview ZIP" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-x86_64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
 </p>
 
 [Website](https://arconw.github.io/akerflux/) · [Release notes](https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.1) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS)
@@ -36,6 +37,7 @@ A native desktop app for **Codex, Claude Code and OpenCode**, built with Rust an
 | --- | --- |
 | Ubuntu 24.04+ x64 | `sudo apt install ./akerflux_0.1.0-1_amd64.deb` |
 | Fedora x64 | `sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm` |
+| Linux x64 AppImage (glibc 2.39+) | Run `chmod +x akerflux-0.1.0-x86_64.AppImage`, then `./akerflux-0.1.0-x86_64.AppImage`. Without FUSE, add `--appimage-extract-and-run`. |
 | Windows x64 preview | Extract the archive and run `akerflux.exe`. |
 
 These preview builds are unsigned. The Windows preview is for individual agent chats. The local host API and cross-agent orchestration require Linux or macOS. Prebuilt packages support API dictation and omit local Whisper.

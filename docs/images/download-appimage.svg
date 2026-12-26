@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="52" viewBox="0 0 188 52">
+  <title>Download for Linux · AppImage</title>
+  <rect x=".5" y=".5" width="187" height="51" rx="11" fill="#191921" stroke="#484456"/>
+  <g transform="translate(12 10)">
+    <path fill="#4d5668" d="M16 2c4.4 0 7 3.3 7 7.5 0 4.5 5 8 5 14.5 0 4-5 6-12 6S4 28 4 24C4 17.5 9 14 9 9.5 9 5.3 11.6 2 16 2Z"/>
+    <path fill="#eef0f5" d="M16 13c4 0 7 5 7 10 0 3.5-3 5-7 5s-7-1.5-7-5c0-5 3-10 7-10Z"/>
+    <g fill="#f5b82e">
+      <path d="m12 11 4-2 4 2-4 3.5Z"/>
+      <ellipse cx="9.5" cy="28.5" rx="5" ry="2.5"/>
+      <ellipse cx="22.5" cy="28.5" rx="5" ry="2.5"/>
+    </g>
+    <g fill="#eef0f5">
+      <circle cx="13.5" cy="7.5" r="1.5"/>
+      <circle cx="18.5" cy="7.5" r="1.5"/>
+    </g>
+  </g>
+  <text x="54" y="24" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#f7f6fc">AppImage</text>
+  <text x="54" y="40" font-family="monospace" font-size="12" fill="#bfafff">Linux · x64</text>
+  <path d="M162 16v14m-6-6 6 6 6-6m-15 8v4h18v-4" fill="none" stroke="#bfafff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
