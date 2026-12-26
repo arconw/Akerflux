@@ -41,7 +41,7 @@
     "Leggi il diff di Git accanto alla chat. Fai clic sull’icona della chat accanto a una riga per aggiungere alla richiesta il percorso del file e il numero di riga."
   ],
   "nodes": [
-    "Coordinare la revisione di Cryonet",
+    "Coordinare la revisione del codice",
     "Verificare l’ordine delle conferme",
     "Esaminare il modello della chat",
     "Seguire entrambi i dispositivi"

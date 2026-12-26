@@ -41,7 +41,7 @@
     "Sieh dir den Git-Diff direkt neben dem Chat an. Klicke neben einer Zeile auf das Chatsymbol, um Dateipfad und Zeilennummer in deine Anfrage zu übernehmen."
   ],
   "nodes": [
-    "Cryonet-Review leiten",
+    "Code-Review leiten",
     "Reihenfolge der Bestätigungen prüfen",
     "Chatmodell untersuchen",
     "Beide Geräte nachverfolgen"

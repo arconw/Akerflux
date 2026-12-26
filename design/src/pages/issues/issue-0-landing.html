@@ -238,12 +238,37 @@ html:has(.landing) { overflow-anchor: none; }
   .landing .chapters .toggle { min-width: 24px; }
   .landing dialog[open] { justify-items:center; }
 }
-.landing .locale {
-  position: relative; display: flex; align-items: center; gap: 7px; color: var(--violet);
-  margin-inline-start: auto; padding: 8px; font: 14px var(--mono); direction: ltr;
+.landing header.bar { position: relative; z-index: 2; }
+.landing .locale { position: relative; margin-inline-start: auto; direction: ltr; }
+.landing .locale-toggle {
+  display: flex; align-items: center; gap: 7px; padding: 0 10px; height: 38px;
+  color: var(--violet); font: 500 14px var(--mono); border: 1px solid transparent; border-radius: 10px;
 }
-.landing .locale:focus-within { outline: 2px solid var(--violet); border-radius: 6px; }
-.landing .locale select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; color-scheme: dark; }
+.landing .locale-toggle:is(:hover,[aria-expanded=true]) { background: #211e30; border-color: #51476f; }
+.landing .locale-toggle svg:last-child { width: 15px; transition: transform .18s; }
+.landing .locale-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.landing .locale-list {
+  position: absolute; top: calc(100% + 9px); right: 0; width: 236px; padding: 6px;
+  max-height: min(390px, 100dvh - 92px); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #585169 transparent;
+  background: #16161f; border: 1px solid #3a384b; border-radius: 14px;
+  box-shadow: 0 18px 56px #0009, inset 0 1px #ffffff08;
+}
+.landing .locale-list [role=option] {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  min-height: 42px; padding: 0 12px; color: #dddde9; border-radius: 8px; cursor: pointer;
+}
+.landing .locale-list [role=option]:hover { background: #262631; }
+.landing .locale-list [aria-selected=true] { background: #302948; color: #d3c7ff; }
+.landing .locale-list [aria-selected=true]::after {
+  content: ""; width: 7px; height: 12px; border: solid var(--violet);
+  border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.landing .locale-list :focus-visible { outline-width: 2px; outline-offset: -2px; }
+@media (prefers-reduced-motion:no-preference) {
+  .landing .locale-list:not([hidden]) { animation: reveal-languages .16s ease-out; }
+  @keyframes reveal-languages { from { opacity: 0; transform: translateY(-5px); } }
+}
 .landing :is(h1,h2) { white-space: nowrap; text-wrap: nowrap; }
 .landing .downloads { min-width: 0; }
 .landing .downloads > a {
@@ -278,8 +303,11 @@ html:has(.landing) { overflow-anchor: none; }
   .landing .downloads > a { padding: 14px; gap: 10px; }
 }
 @media (max-width: 650px) {
-  .landing .locale { padding: 4px; }
-  .landing .locale svg { display: none; }
+  .landing .locale { position: static; }
+  .landing .locale-toggle { padding-inline: 5px; gap: 3px; }
+  .landing .locale-toggle svg:first-child { display: none; }
+  .landing .locale-list { top: calc(100% - 6px); width: min(270px, 100%); }
+  .landing .locale-list [role=option] { min-height: 46px; }
   .landing .actions { flex-wrap: wrap; }
   .landing .chapters { justify-content:center; }
   .landing .downloads > a { font-size: 16px; }
@@ -297,10 +325,13 @@ html:has(.landing) { overflow-anchor: none; }
   <header class="wrap bar">
     <a class="wordmark" href="#top"><img src="../assets/akerflux.png" alt="">Akerflux</a>
     <nav aria-label="Main"><a href="#workflow">Workflow</a><a href="#install">Quick start</a><a href="#faq">FAQ</a></nav>
-    <label class="locale">
-      <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
-      <span class="locale-code">EN</span><select aria-label="Language"></select>
-    </label>
+    <div class="locale">
+      <button class="locale-toggle" aria-label="Language" aria-haspopup="listbox" aria-controls="languages" aria-expanded="false">
+        <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.25" ry="10"/><path d="M2 12H22"/></svg>
+        <span class="locale-code">EN</span>{{icon:chevron-down}}
+      </button>
+      <div class="locale-list" role="listbox" id="languages" hidden></div>
+    </div>
     <a class="action" href="https://github.com/arconw/akerflux"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" style="width:14px"><use href="#out"/></svg></a>
   </header>
   <section class="hero">
@@ -346,18 +377,18 @@ html:has(.landing) { overflow-anchor: none; }
     </div>
     <div class="stage" aria-live="polite">
       <div id="team" class="tree">
-        <div class="node">{{icon:branch}}<div><strong>Codex</strong><small>Lead the Cryonet review</small></div></div>
+        <div class="node">{{icon:branch}}<div><strong>Codex</strong><small>Lead the code review</small></div></div>
         <div class="node">{{icon:terminal}}<div><strong>Claude Code</strong><small>Check receipt order</small></div></div>
         <div class="node">{{icon:panel}}<div><strong>OpenCode</strong><small>Read the chat model</small></div></div>
         <div class="node">{{icon:check}}<div><strong>Codex</strong><small>Trace both devices</small></div></div>
       </div>
       <div id="threads" class="sheet" aria-hidden="true">
-        <div class="label">{{icon:chat}} Cryonet</div>
+        <div class="label">{{icon:chat}} Claude Code</div>
         <h3>Can a message become unread?</h3>
         <p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does the older status overwrite the newer one?</p>
       </div>
       <div id="changes" class="sheet" aria-hidden="true">
-        <div class="label">{{icon:check}} Cryonet</div>
+        <div class="label">{{icon:check}} Codex</div>
         <h3>Keep the right status.</h3>
         <p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p>
         <div class="outcome">Laptop reconnects <b>Read</b></div>
@@ -544,7 +575,9 @@ html:has(.landing) { overflow-anchor: none; }
       transition.onfinish = () => { details.open = expanded; transition = null; };
     };
   }
-  const lang = page.querySelector('select');
+  const picker = page.querySelector('.locale');
+  const lang = picker.querySelector('button');
+  const list = picker.querySelector('.locale-list');
   const current = page.querySelector('.locale-code');
   const copy = page.querySelector('.shell button');
   const status = copy.querySelector('span');
@@ -569,7 +602,7 @@ html:has(.landing) { overflow-anchor: none; }
     if (!Object.hasOwn(languages, code)) code = 'en';
     clearTimeout(reset);
     t = languages[code];
-    lang.value = code;
+    for (const option of list.children) option.setAttribute('aria-selected', option.lang === code);
     current.textContent = code === 'zh-TW' ? '繁' : code === 'zh-CN' ? '简' : code.split('-')[0].toUpperCase();
     document.documentElement.lang = code;
     document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
@@ -591,21 +624,61 @@ html:has(.landing) { overflow-anchor: none; }
     status.textContent = t.copy[0];
     zoom.setAttribute('aria-label', t.controls[2]);
     dialog.querySelector('button').setAttribute('aria-label', t.controls[3]);
-    lang.setAttribute('aria-label',t.controls[4]);
+    lang.setAttribute('aria-label', t.controls[4] + ', ' + t.name);
+    list.setAttribute('aria-label', t.controls[4]);
     chapters.forEach((b,i) => { b.dataset.short = t.short[i]; });
     updateControl();
     fitHeadings();
   }
-  for (const [id, data] of Object.entries(languages)) lang.add(new Option(data.name, id));
+  function showLanguages(open, restoreFocus = false) {
+    list.hidden = !open;
+    lang.setAttribute('aria-expanded', open);
+    if (open) list.querySelector('[aria-selected=true]').focus();
+    else if (restoreFocus) lang.focus();
+  }
+  for (const [id, data] of Object.entries(languages)) {
+    const option = document.createElement('div');
+    option.setAttribute('role', 'option');
+    option.tabIndex = -1;
+    option.lang = id;
+    option.textContent = data.name;
+    option.onclick = () => {
+      localize(id);
+      const url = new URL(location.href);
+      url.searchParams.set('lang', id);
+      history.replaceState(null, '', url);
+      showLanguages(false, true);
+    };
+    list.append(option);
+  }
+  lang.onclick = () => showLanguages(list.hidden);
+  picker.addEventListener('keydown', event => {
+    const {key, target} = event;
+    if (list.hidden) {
+      if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+      showLanguages(true);
+    } else if (key === 'Escape') showLanguages(false, true);
+    else if (key === 'ArrowDown') (target.nextElementSibling || list.firstElementChild).focus();
+    else if (key === 'ArrowUp') (target.previousElementSibling || list.lastElementChild).focus();
+    else if (key === 'Home') list.firstElementChild.focus();
+    else if (key === 'End') list.lastElementChild.focus();
+    else if (key === 'Enter' || key === ' ') target.click();
+    else if (key === 'Tab') {
+      showLanguages(false, true);
+      return;
+    } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const match = [...list.children].find(o => o.textContent.toLowerCase().startsWith(key.toLowerCase()) ||
+        o.lang.startsWith(key.toLowerCase()));
+      match?.focus();
+    } else return;
+    event.preventDefault();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!list.hidden && !picker.contains(event.target)) showLanguages(false);
+  });
   localize(params.get('lang'));
   document.fonts.ready.then(fitHeadings);
   addEventListener('resize', fitHeadings);
-  lang.onchange = () => {
-    localize(lang.value);
-    const url = new URL(location.href);
-    url.searchParams.set('lang',lang.value);
-    history.replaceState(null,'',url);
-  };
   copy.onclick = async () => {
     const commands = page.querySelector('pre');
     try {

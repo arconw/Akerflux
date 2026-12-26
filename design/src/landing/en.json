@@ -41,7 +41,7 @@
     "Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt."
   ],
   "nodes": [
-    "Lead the Cryonet review",
+    "Lead the code review",
     "Check receipt order",
     "Read the chat model",
     "Trace both devices"

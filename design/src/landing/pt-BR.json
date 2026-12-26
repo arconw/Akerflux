@@ -41,7 +41,7 @@
     "Confira o diff do Git ao lado do chat. Clique no ícone de conversa ao lado de uma linha para incluir o caminho do arquivo e o número da linha na sua mensagem."
   ],
   "nodes": [
-    "Coordenar a revisão do Cryonet",
+    "Coordenar a revisão de código",
     "Conferir a ordem das confirmações",
     "Examinar o modelo do chat",
     "Rastrear os dois dispositivos"

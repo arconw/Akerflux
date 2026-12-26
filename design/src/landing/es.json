@@ -41,7 +41,7 @@
     "Consulta el diff de Git junto al chat. Pulsa el icono de chat junto a una línea para añadir la ruta del archivo y el número de línea a tu mensaje."
   ],
   "nodes": [
-    "Coordinar la revisión de Cryonet",
+    "Coordinar la revisión de código",
     "Verificar el orden de los avisos",
     "Examinar el modelo del chat",
     "Rastrear ambos dispositivos"
