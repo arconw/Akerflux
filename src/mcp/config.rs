@@ -130,7 +130,9 @@ impl McpConfig {
         let mut operations = Vec::new();
         for pattern in &self.allow {
             for spec in resolve_operations(pattern) {
-                if !seen.insert(spec.id) {
+                // A turn ends with its connection, and an MCP server keeps one
+                // open for the whole session.
+                if spec.id == "jobs.run" || !seen.insert(spec.id) {
                     continue;
                 }
                 operations.push(spec);

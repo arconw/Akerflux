@@ -2,6 +2,7 @@
 //! failure also writes a diagnostic to stderr, and `--json` keeps machine output
 //! to one JSON value per line.
 
+mod jobs;
 mod project;
 mod short;
 pub use short::run_af;
@@ -119,6 +120,11 @@ impl CliError {
 }
 
 pub fn run(args: Vec<OsString>) -> i32 {
+    // Replacing bytes would run another command than the one that was asked for.
+    if args.iter().any(|arg| arg == "run") && args.iter().any(|arg| arg.to_str().is_none()) {
+        report(&Globals::default(), &CliError::Usage("arguments must be UTF-8".into()));
+        return 2;
+    }
     let args = args
         .into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -172,6 +178,11 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
             value if value.starts_with("--grant=") => {
                 globals.grant = Some(value["--grant=".len()..].to_owned());
             }
+            // Everything after `run` belongs to it or to its command.
+            "run" if rest.is_empty() => {
+                rest.extend(args[index..].iter().cloned());
+                break;
+            }
             value => rest.push(value.to_owned()),
         }
         index += 1;
@@ -180,6 +191,9 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
 }
 
 fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
+    if rest.first().is_some_and(|command| command == "run") {
+        return jobs::run(globals, &rest[1..]);
+    }
     if rest.is_empty() {
         print!("{HELP}");
         return Ok(0);
@@ -233,7 +247,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         "projects" => command_projects(globals, &rest[1..]),
         "skill" => command_skill(globals, &rest[1..]),
         "skills" => command_skills(globals, &rest[1..]),
-        name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
+        name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias" | "jobs") => {
             short::command(globals, name, &rest[1..])
         }
         name @ ("role" | "note" | "shared" | "worktree") => {
@@ -2516,6 +2530,8 @@ Global options (before or after the command):
 Short commands for agents, also available as `af` (see `af help`):
   new, models, ls, send, edit, read, wait, stop, rm
                                     Subagents in one call with compact output
+  run COMMAND [ARGUMENT...]         Run a heavy command when it is its turn
+  jobs [limit|rm]                   The queue of heavy commands
   alias [path|cmd|agent|rm]         Short names shared in a project
   role [set|rm], note [add|rm], shared, worktree [rm|clean|protect]
                                     What a project has for its subagents

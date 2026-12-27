@@ -161,6 +161,7 @@ export component AppWindow inherits Window {
     in property <[ConfigOption]> config-options;
     in property <string> context-usage;
     in property <string> chat-activity;
+    in property <string> chat-job-wait;
     in property <bool> transcript-loading;
     in property <string> workspace;
     in property <string> workspace-error;
@@ -475,6 +476,7 @@ export component AppWindow inherits Window {
                 config-options: root.config-options;
                 context-usage: root.context-usage;
                 activity: root.chat-activity;
+                job-wait: root.chat-job-wait;
                 transcript-loading: root.transcript-loading;
                 voice-available: root.voice-available;
                 voice-state: root.voice-state;

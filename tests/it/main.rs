@@ -18,6 +18,7 @@ mod git_diff;
 mod git_panel;
 mod global_skills;
 mod grant_lifetime_spec;
+mod heavy_commands;
 mod host_diagnostics_spec;
 mod import_batch_spec;
 mod main_checkout;

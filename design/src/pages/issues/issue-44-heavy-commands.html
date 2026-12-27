@@ -1,0 +1,62 @@
+<!-- @title: Queue for heavy commands -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .queue-chat { display: flex; align-items: flex-end; justify-content: center; max-width: 660px; height: 72px; margin: 8px 0 16px; padding: 4px; border: 1px solid var(--c-border); border-radius: 8px; }
+  .queue-badge { display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); height: 23px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-sm); }
+  .queue-badge span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+
+<p class="cli__note">Builds and test suites of parallel agents take turns. An agent puts <code>af run</code> before a heavy command. Akerflux only hands out the turns: the command runs in the agent's own shell, with its sandbox, permission checks, environment and Stop.</p>
+
+<h2 class="cli__state">In the chat</h2>
+<div class="queue-chat"><span class="queue-badge"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span><span>Waiting for #48 “Parser”: cargo test</span></span></div>
+<div class="queue-chat"><span class="queue-badge"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span><span>Waiting for blender (4242) to stop: ./install.sh</span></span></div>
+<p class="cli__note">The badge replaces “Working…” while a command of the chat waits. The part after the colon is the command of this chat. The badge stays when the agent ends its turn and the command keeps its place. “Stopping…” still comes first. With several commands ahead it reads “Waiting for #48 “Parser” and 2 more”. A long text is cut at the end.</p>
+
+<h2 class="cli__state">A short wait</h2>
+<div class="code-block cli">$ af run cargo test
+Waiting for #48 “Parser”: cargo build
+   Compiling app v0.1.0
+…</div>
+<p class="cli__note">Lines of the queue go to standard error. The output and the exit code belong to the command.</p>
+
+<h2 class="cli__state">A long wait</h2>
+<div class="code-block cli">$ af run cargo test
+Waiting for #48 “Parser”: cargo build
+Not started yet. Your place in the queue is kept (job 7).
+You can end your turn: an update tells you when it is your turn. Then run the same command again.</div>
+<p class="cli__note">After 20 seconds <code>af run</code> returns with exit code 75, so a long wait never reaches the tool timeout of the agent. <code>--wait SECONDS</code> changes the time. In a terminal outside a chat it waits until its turn.</p>
+
+<h2 class="cli__state">What the agent receives</h2>
+<div class="code-block cli">[Akerflux] It is your turn in the queue for heavy commands:
+- `af run cargo test` in /home/you/projects/app
+Run it again within 2 minutes. After that others go first, but you keep your place.</div>
+<p class="cli__note">Only an idle chat is woken. A chat that the user stopped loses its place and is not woken.</p>
+
+<h2 class="cli__state">Wait for a program to stop</h2>
+<div class="code-block cli">$ af run --unless-running blender ./install.sh
+Waiting for blender (4242) to stop</div>
+<p class="cli__note">Others may pass a command that waits for a program. The program is checked just before the start.</p>
+
+<h2 class="cli__state">Who waits for whom</h2>
+<div class="code-block cli">$ af jobs
+2 at once, 4 threads each, set by #12
+5	running	#48 “Parser”	cargo build
+6	running	#51 “Reviewer”	cargo clippy
+7	waiting	#12 “Orchestrator”	cargo test	for 5, 6
+8	waiting	#50 “Docs”	./install.sh	for 5, 6, 7, blender (4242)
+9	waiting	another project		for 5, 6, 7</div>
+<p class="cli__note">A chat sees names and commands of its own project. The user sees everything.</p>
+
+<h2 class="cli__state">Limits</h2>
+<div class="code-block cli">$ af jobs limit 2 --threads 4
+2 at once, 4 threads each, set by #12</div>
+<p class="cli__note">The user or a chat that is not a subagent sets them, for all projects. They stay after a restart. The default is one command at a time with all threads.</p>
+
+<h2 class="cli__state">Settings, Permissions</h2>
+<div class="row-list" style="max-width: 660px">
+  <div class="row-list__row"><span class="row-list__main">Heavy commands<small style="display:block">jobs.list, jobs.run, jobs.limit, jobs.remove</small></span></div>
+</div>
+<p class="cli__note">A new group next to Shared aliases, with the same choices as the other groups.</p>

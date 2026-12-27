@@ -1924,6 +1924,20 @@ fn working_badge_overlays_transcript() {
     assert_eq!(transcript.size().height, transcript_height);
     assert!(badge.absolute_position().y + badge.size().height <= bottom);
     assert!((0.0..=4.5).contains(&(usage.absolute_position().y - bottom)));
+
+    // A waiting command keeps the badge when the turn has ended, on one line.
+    let mut idle = ui.get_threads().row_data(0).unwrap();
+    idle.running = false;
+    idle.state = "idle".into();
+    ui.set_threads(ModelRc::new(VecModel::from(vec![idle])));
+    let badge = || ElementHandle::find_by_element_id(&ui, "ChatPane::working-badge").next();
+    assert!(badge().is_none());
+    ui.set_chat_job_wait(format!("Waiting for #48: {}", "long ".repeat(200)).into());
+    let badge = badge().expect("badge of the waiting command");
+    let chat = transcript.absolute_position().x + transcript.size().width;
+    assert!(badge.absolute_position().x + badge.size().width < chat);
+    let text = ElementHandle::find_by_element_id(&ui, "ChatPane::working-text").next().unwrap();
+    assert!(text.accessible_label().unwrap().starts_with("Waiting for #48"));
 }
 
 fn tool_details_are_hidden_until_expanded() {

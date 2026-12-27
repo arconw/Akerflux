@@ -46,6 +46,8 @@ af wait 48 49
 af rm 48 49
 ```
 
+Start every build, test suite or other heavy command with `af run COMMAND`, so that it takes turns with other agents (`af run --help`).
+
 `af send` writes to any chat you may write to, not only to subagents. Every
 command below also works as `af ...`, for example `af queue list 48`.
 

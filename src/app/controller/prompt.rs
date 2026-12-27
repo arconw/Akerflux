@@ -503,6 +503,7 @@ impl Controller {
         by: StoppedBy,
         issuer: Option<ThreadId>,
     ) -> Result<bool, String> {
+        self.leave_job_queue(id);
         if self
             .chat
             .thread(id)

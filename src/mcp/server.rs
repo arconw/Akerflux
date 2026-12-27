@@ -107,7 +107,7 @@ impl ServerHandler for AkerfluxMcp {
         let operation =
             if let Some(advertised) = tools.into_iter().find(|entry| entry.tool.name == name) {
                 advertised.operation
-            } else if crate::api::catalog::operation(name).is_some() {
+            } else if name != "jobs.run" && crate::api::catalog::operation(name).is_some() {
                 name
             } else {
                 return Err(McpError::invalid_params(

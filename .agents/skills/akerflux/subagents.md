@@ -18,6 +18,29 @@ Use this workflow only when the user asks for subagents or accepts your suggesti
 - Usage limits: `af limits` shows how much of its subscription each connector of your children has used and when a limit resets. See [Usage limits](#usage-limits).
 - Clean up: `af rm ID...`.
 
+## Heavy commands take turns
+
+Parallel builds and test suites exhaust the memory and make tests flaky. All
+agents of the host share one queue: `af run COMMAND [ARGUMENT...]` waits for its
+turn and then runs the command in your shell, with its output and exit code.
+
+- Set the limits before you start several children: `af jobs limit 2 --threads 4`
+  runs two commands at once with four threads each. They apply to all projects
+  and stay until somebody changes them. The default is one at a time with all
+  threads. Subagents cannot change them.
+- Tell each child in its assignment to start builds and tests with `af run`, and
+  to leave out options like `-j`: they override the limit.
+- `af jobs` shows who runs and who waits for whom. `af jobs rm ID` gives up a
+  place of yours or of your child.
+- Exit code 75 means that the command has not started. The place is kept. End
+  the turn or do other work: an update tells the chat when it is its turn, and
+  then the same command has to be run again within 2 minutes.
+- `af run --unless-running PROGRAM COMMAND` also waits until no program of that
+  name runs, for example to install a program only while it is closed. The name
+  is checked just before the start.
+- A command may start other commands with `af run`: they use the same turn. Do
+  not wait for another chat inside a job, because that chat may need the turn.
+
 ## Project roles and notes
 
 Akerflux keeps these for each project in its own profile, not in the project.

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -37,9 +37,27 @@ impl Ran {
     }
 }
 
+/// A process that ends with its test, also when the test fails.
+pub(crate) struct Started(pub(crate) Option<Child>);
+
+impl Started {
+    pub(crate) fn get(&mut self) -> &mut Child {
+        self.0.as_mut().unwrap()
+    }
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 /// A host in the test process, so a test can also drag chats.
 pub struct Setup {
-    root: tempfile::TempDir,
+    pub root: tempfile::TempDir,
     pub project: PathBuf,
     pub profile: PathBuf,
     server: ApiServer,
@@ -150,7 +168,12 @@ impl Setup {
     }
 
     /// Runs a program with the environment of one chat's adapter.
-    fn run(&mut self, chat: u64, program: &str, args: &[&str], input: &str) -> Ran {
+    pub(crate) fn run(&mut self, chat: u64, program: &str, args: &[&str], input: &str) -> Ran {
+        let child = self.start(chat, program, args, input);
+        self.finish(child)
+    }
+
+    pub(crate) fn start(&mut self, chat: u64, program: &str, args: &[&str], input: &str) -> Started {
         self.until("the adapter to start", |setup| setup.env_file(chat).exists());
         let env = fs::read_to_string(self.env_file(chat)).unwrap();
         let env = env.lines().filter_map(|line| line.split_once('=')).collect::<HashMap<_, _>>();
@@ -167,15 +190,17 @@ impl Setup {
         }
         let mut child = command.spawn().unwrap();
         std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+        Started(Some(child))
+    }
+
+    #[track_caller]
+    pub(crate) fn finish(&mut self, mut started: Started) -> Ran {
         let deadline = Instant::now() + TIMEOUT;
-        while child.try_wait().unwrap().is_none() {
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                panic!("{program} {args:?} did not finish");
-            }
+        while started.get().try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "the command did not finish");
             self.pump();
         }
-        let output = child.wait_with_output().unwrap();
+        let output = started.0.take().unwrap().wait_with_output().unwrap();
         Ran {
             code: output.status.code(),
             out: String::from_utf8(output.stdout).unwrap(),
@@ -237,7 +262,7 @@ fn one_command_starts_a_checked_subagent_with_its_brief() {
     assert_eq!(fields[1..], ["started", "codex", "claude-sonnet", "max", "Review"], "{out}");
     assert_eq!(
         reminder.trim(),
-        "Your Akerflux tools: threads, subagents, aliases, skills, mcp, scripts, queue, workspace. See `af help`."
+        "Your Akerflux tools: threads, subagents, aliases, jobs, skills, mcp, scripts, queue, workspace. See `af help`."
     );
     let first = fields[0];
 
@@ -435,9 +460,8 @@ fn a_command_alias_is_text_and_never_a_way_to_run_it() {
     let project = setup.project.clone();
     let chat = setup.chat(&project);
     setup.af(chat, &["alias", "cmd", "mark", "touch marked"]).ok();
-    for word in ["mark", "run"] {
-        assert_eq!(setup.af(chat, &[word, "mark"]).code, Some(2), "{word}");
-    }
+    assert_eq!(setup.af(chat, &["mark"]).code, Some(2));
+    assert_eq!(setup.af(chat, &["run", "mark"]).code, Some(127), "a name is not its command");
     let expanded = setup.run(chat, "sh", &["-c", "$(af alias mark | cut -f2)"], "");
     assert_ne!(expanded.code, Some(0));
     assert!(!project.join("marked").exists());

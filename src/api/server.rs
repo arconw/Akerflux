@@ -33,6 +33,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod aliases;
+mod jobs;
 mod storage;
 mod local_caller;
 mod project_settings;
@@ -536,6 +537,7 @@ pub struct ApiServer {
     terminal_revision: u64,
     check_tx: Sender<CompletedCheck>,
     check_rx: Receiver<CompletedCheck>,
+    programs: jobs::Programs,
     shutdown: bool,
 }
 
@@ -632,6 +634,7 @@ impl ApiServer {
             terminal_revision: 0,
             check_tx,
             check_rx,
+            programs: jobs::Programs::default(),
             shutdown: false,
         })
     }
@@ -976,6 +979,7 @@ impl ApiServer {
                     || matches!(spec.id, "skills.list" | "skills.show")
                     || subagents::parent_operation(spec)
                     || (matches!(spec.group, "aliases" | "storage" | "worktrees") && !outside)
+                    || spec.group == "jobs"
             }
             Caller::Agent { grant, .. } => self.grants.get(grant).is_some_and(|grant| {
                 // Older standalone grants can also have an operator-maintained
@@ -2039,6 +2043,7 @@ impl ApiServer {
         if let Ok(executable) = std::env::current_exe() {
             controller.open_aliases(&self.profile, &executable);
         }
+        controller.open_jobs(&self.profile);
         let settings = controller.agent_settings();
         let ids = settings
             .ids()
@@ -2219,6 +2224,7 @@ impl ApiServer {
             index += 1;
         }
         self.flush_all();
+        changed |= self.poll_jobs(controller);
         changed | self.deliver_turn_subscriptions(controller)
     }
 
@@ -2476,6 +2482,7 @@ impl ApiServer {
                     }
                     json!({ "subscribed": false })
                 }),
+            "jobs.run" => self.run_job(index, &caller, params, controller),
             _ => self.dispatch(&caller, &method, params, controller),
         };
         if let Some(listing) = batch_listing && let Ok(result) = outcome {
@@ -3086,6 +3093,10 @@ impl ApiServer {
             let prepared = Prepared::Project(call.clone());
             self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
             return storage::dispatch(&spec, &call, &params, controller);
+        }
+        if spec.group == "jobs" {
+            self.require_operation_authority(caller, &spec, &params, &Prepared::None, controller)?;
+            return self.dispatch_jobs(caller, &spec, &params, controller);
         }
         // A symlink destination and connector resolve once here. Authorization,
         // the implicit request and execution all use this prepared input.

@@ -14,7 +14,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 const SETUP_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
-pub(super) struct Process {
+pub(crate) struct Process {
     pub pid: u32,
     pub parent: u32,
     pub age: Duration,
@@ -75,7 +75,7 @@ fn runs_background_work(processes: &[Process], adapter: u32) -> bool {
 }
 
 /// `None` where the process tree cannot be read; the adapter is then kept.
-pub(super) fn processes() -> Option<Vec<Process>> {
+pub(crate) fn processes() -> Option<Vec<Process>> {
     if !cfg!(unix) {
         return None;
     }

@@ -154,6 +154,8 @@ export component ChatPane inherits Rectangle {
     in property <[ConfigOption]> config-options;
     in property <string> context-usage;
     in property <string> activity;
+    // What a heavy command of this chat waits for.
+    in property <string> job-wait;
     in property <bool> voice-available;
     // "idle" | "recording" | "transcribing" | "error"
     in property <string> voice-state;
@@ -854,7 +856,7 @@ export component ChatPane inherits Rectangle {
                         }
                         last: index == root.items.length - 1;
                         streaming: self.last && root.running && root.activity == "" && !root.reply-pending;
-                        last-padding: root.thread.running && root.activity == "" ? 30px : 22px;
+                        last-padding: (root.thread.running || root.job-wait != "") && root.activity == "" ? 30px : 22px;
                         toggle-expanded(kind, expanded) => {
                             root.toggle-expanded(index, kind, expanded);
                             root.schedule-scrollbar-measurement();
@@ -884,10 +886,10 @@ export component ChatPane inherits Rectangle {
                 }
 
             }
-            if (root.thread.running || root.voice-state == "transcribing") && root.activity == "": working-badge := Rectangle {
+            if (root.thread.running || root.voice-state == "transcribing" || root.job-wait != "") && root.activity == "": working-badge := Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: max(0px, parent.height - self.height - 4px);
-                width: working-label.preferred-width;
+                width: min(working-label.preferred-width, parent.width - 32px);
                 height: 23px;
                 border-radius: 6px;
                 background: Theme.surface;
@@ -902,9 +904,11 @@ export component ChatPane inherits Rectangle {
                     }
                     working-text := Text {
                         text: root.voice-state == "transcribing" ? "Transcribing…"
-                            : root.thread.state == "cancelling" ? "Stopping…" : "Working…";
+                            : root.thread.state == "cancelling" ? "Stopping…"
+                            : root.job-wait != "" ? root.job-wait : "Working…";
                         font-size: Theme.font-size-sm;
                         color: Theme.muted;
+                        overflow: elide;
                         vertical-alignment: center;
                     }
                 }

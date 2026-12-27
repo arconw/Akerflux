@@ -1369,6 +1369,57 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "jobs.list",
+            "jobs",
+            "List the queue of heavy commands: who runs, who waits for whom, and the limits.",
+            empty_params(),
+            result(
+                json!({ "limits": object(), "jobs": json!({ "type": "array" }) }),
+                &["limits", "jobs"],
+            ),
+            false,
+            false,
+        ),
+        spec(
+            "jobs.run",
+            "jobs",
+            "Wait for the turn of a heavy command. Only `af run COMMAND` uses it: the turn lasts as long as its connection.",
+            params(
+                json!({
+                    "command": string(),
+                    "folder": string(),
+                    "unless_running": json!({ "type": "array", "items": string() }),
+                    "inside": string(),
+                    "job": int()
+                }),
+                &[],
+            ),
+            result(json!({ "job": int(), "state": string() }), &["job", "state"]),
+            false,
+            false,
+        ),
+        spec(
+            "jobs.limit",
+            "jobs",
+            "Set how many heavy commands run at once and how many threads each gets, 0 for all. The user or a chat that is not a subagent can do this.",
+            params(
+                json!({ "running": int(), "threads": json!({ "type": "integer", "minimum": 0 }) }),
+                &[],
+            ),
+            result(json!({ "limits": object() }), &["limits"]),
+            false,
+            false,
+        ),
+        spec(
+            "jobs.remove",
+            "jobs",
+            "Give up the place of a heavy command that has not started.",
+            params(json!({ "job": int() }), &["job"]),
+            result(json!({ "removed": boolean() }), &["removed"]),
+            false,
+            false,
+        ),
+        spec(
             "storage.list",
             "storage",
             "List the roles, notes and docs that subagents of a project get, and the state of its .akerflux folder.",
@@ -1732,7 +1783,11 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "grant.list"
         | "grant.revoke"
         | "terminal.policy"
-        | "terminal.set" => &[Profile],
+        | "terminal.set"
+        | "jobs.list"
+        | "jobs.run"
+        | "jobs.limit"
+        | "jobs.remove" => &[Profile],
         _ => &[],
     }
 }
@@ -1842,6 +1897,7 @@ pub fn group_label(group: &str) -> &'static str {
         "aliases" => "Shared aliases",
         "storage" => "Project roles and notes",
         "worktrees" => "Worktrees",
+        "jobs" => "Heavy commands",
         "mcp" => "MCP connections",
         "projects" => "Project settings",
         _ => "Other",

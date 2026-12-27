@@ -36,6 +36,7 @@ flowchart LR
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
+| `src/jobs.rs`, `src/cli/jobs.rs` | [Queue for heavy commands](jobs.md): the host hands out turns, `af run` runs the command. |
 | `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, chat Manage/Run surfaces, and verbatim delivery to the desktop workspace terminal. |
 
 Module boundaries follow responsibility. Keep leaf helpers in their owning block and compose use cases in the controller.

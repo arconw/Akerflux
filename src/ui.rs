@@ -813,6 +813,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
             .map_or("", |id| controller.chat_activity(id))
             .into(),
     );
+    ui.set_chat_job_wait(selected.map(|id| controller.job_wait(id)).unwrap_or_default().into());
     if view.current != selected {
         message_select::reset(ui, &view.message_select);
         ui.set_editing_queue("".into());

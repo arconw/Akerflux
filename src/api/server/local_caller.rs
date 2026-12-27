@@ -38,6 +38,17 @@ pub(super) fn verified_independent(stream: &UnixStream) -> bool {
     false
 }
 
+/// The process at the other end and those above it, the nearest first.
+pub(super) fn process_line(stream: &UnixStream) -> Vec<u32> {
+    let mut line = Vec::new();
+    let mut next = peer_credentials(stream).map(|(pid, _)| pid);
+    while let Some(pid) = next.filter(|pid| *pid > 1 && line.len() < 256) {
+        line.push(pid as u32);
+        next = process_parent(pid).map(|(parent, _)| parent);
+    }
+    line
+}
+
 #[cfg(target_os = "linux")]
 fn peer_credentials(stream: &UnixStream) -> Option<(libc::pid_t, libc::uid_t)> {
     // SO_PEERCRED provides credentials recorded by the kernel on connect.

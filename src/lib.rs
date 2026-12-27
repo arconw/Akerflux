@@ -10,6 +10,7 @@ pub mod cli;
 pub mod domain;
 pub mod git_diff;
 pub mod git_panel;
+mod jobs;
 pub mod limits;
 pub mod managed;
 pub mod markdown;

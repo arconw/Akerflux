@@ -18,6 +18,7 @@ mod mcp_connections;
 mod import_batch;
 mod adapter_updates;
 mod arrange;
+mod jobs;
 mod managed_agents;
 mod notices;
 mod persistence;
@@ -242,6 +243,8 @@ pub struct ForkAnchor {
 
 pub use arrange::{DropSpot, MovePlan};
 pub(crate) use child_processes::StartedProcess;
+pub(crate) use idle::{Process, processes};
+pub(crate) use jobs::wait_text;
 pub(crate) use threads::READ_ACTIONS;
 pub use import_batch::{ImportBatchOutcome, ImportRowMark};
 pub(crate) use import_batch::ImportConnection;
@@ -776,6 +779,7 @@ pub struct Controller {
     aliases: aliases::SharedAliases,
     storage: crate::project_storage::ProjectStorage,
     worktrees: worktrees::SharedWorktrees,
+    jobs: crate::jobs::JobQueue,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -953,6 +957,7 @@ impl Controller {
             aliases: aliases::SharedAliases::default(),
             storage: Default::default(),
             worktrees: Default::default(),
+            jobs: crate::jobs::JobQueue::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),

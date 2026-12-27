@@ -145,6 +145,12 @@ impl Profile {
         self.dir.join("p")
     }
 
+    /// The limits of the queue for heavy commands.
+    #[must_use]
+    pub fn jobs_path(&self) -> PathBuf {
+        self.local_path("jobs.json")
+    }
+
     /// Holds the `af` command that agents find in their PATH.
     #[must_use]
     pub fn command_dir(&self) -> PathBuf {

@@ -44,6 +44,14 @@ Shared aliases of the project (they stay until somebody removes them):
   af alias rm NAME...     Remove your own aliases by name, or
   af alias rm --all       all of yours and those of deleted chats
 
+Heavy commands, such as builds and test suites, take turns:
+  af run COMMAND [ARGUMENT...]
+                          Run it when it is its turn (`af run --help`)
+  af jobs                 Who runs and who waits for whom
+  af jobs limit [N] [--threads N|all]
+                          Commands at once and threads of each
+  af jobs rm ID           Give up a place in the queue
+
 Roles, notes and worktrees for subagents: see `af skill show subagents`.
 
 More:
@@ -107,6 +115,7 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
             None => "deleted".into(),
         }),
         "alias" => alias(globals, args),
+        "jobs" => jobs::jobs(globals, args),
         other => Err(CliError::Usage(format!("unknown command {other}"))),
     }
 }
