@@ -50,6 +50,26 @@ af rm 48 49
 `af send` writes to any chat you may write to, not only to subagents. Every
 command below also works as `af ...`, for example `af queue list 48`.
 
+## Save what you would repeat
+
+Do this on your own initiative, as part of the task. When you type a long path or
+command for the second time, or had to work out how something is done here, save
+it before you go on, so that neither you nor the next agent does it again:
+
+- A path or a command: an [alias](#shared-aliases).
+- Several steps, or a command with logic: a script where the project keeps its
+  scripts, with an alias to it. Look for one that you can extend first. Name a
+  new file in your reply. If the project has no place for scripts, ask before you
+  start one.
+- A fact that every agent here needs, such as a flaky test or a build setting:
+  offer the user a line for the instructions of the project, such as `AGENTS.md`.
+  Do not edit those unasked.
+- As a subagent, put such a fact into your final reply. Your parent can save it
+  for the next ones.
+
+Run a command before you save it. Leave out what only this task needs and what
+the project already documents. Correct or remove what turns out to be wrong.
+
 ## Heavy commands take turns
 
 Parallel builds and test suites exhaust the memory and make tests flaky. All

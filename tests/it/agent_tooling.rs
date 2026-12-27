@@ -490,7 +490,7 @@ fn a_command_alias_is_text_and_never_a_way_to_run_it() {
 }
 
 #[test]
-fn every_agent_learns_to_queue_heavy_commands_and_to_read_an_alias_first() {
+fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let lead = setup.chat(&project);
@@ -501,10 +501,16 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_read_an_alias_first() {
         setup.until("the prompt", |setup| !setup.prompts(chat).is_empty());
         let prompt = setup.prompts(chat).remove(0);
         assert!(prompt.contains("heavy command with `af run COMMAND`"), "{prompt}");
+        assert!(prompt.contains("save it for the next time: `af skill show`"), "{prompt}");
     }
 
     let general = setup.af(lead, &["skill", "show"]).ok();
-    for part in ["`af run COMMAND [ARGUMENT...]`", "judge it before you run it", "wrap it in `eval`"] {
+    for part in [
+        "`af run COMMAND [ARGUMENT...]`",
+        "judge it before you run it",
+        "wrap it in `eval`",
+        "## Save what you would repeat",
+    ] {
         assert!(general.contains(part), "{part} is missing in {general}");
     }
     let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();

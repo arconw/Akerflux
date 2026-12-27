@@ -72,8 +72,13 @@ Akerflux keeps these for each project in its own profile, not in the project.
   allows it. The user reviews each file in the project settings, and again after
   each change; until then it is not used. These files come before the profile.
 
-Save roles, groups and notes when the user states a lasting choice or agrees to it, not
-for one task.
+Save on your own initiative what you would otherwise repeat in assignments:
+
+- A note, when a child reports a fact that the next one needs too, or when two
+  children stumble over the same thing. It needs no question to the user.
+- A role or group, when the user states a lasting choice or agrees to it, not for
+  one task. When you are about to create a second child with the same setup and
+  rules, offer to save them as a role.
 
 ## Worktrees
 

@@ -713,7 +713,7 @@ pub(super) fn commands_hint_for(may_delegate: bool, subagent: bool) -> String {
     if subagent {
         hint.push_str("You are a subagent of another chat. When you cannot go on without a decision, put the question at the very end of your reply and end it with a question mark; only a list of the options may follow. Akerflux then shows this chat as waiting for a decision. Do not end a finished report with an optional question. ");
     }
-    hint.push_str("`af help` lists the short Akerflux commands, and `af alias` lists the paths and commands that agents of this project share. Start every build, test suite or other heavy command with `af run COMMAND`: agents take turns, so that parallel ones do not exhaust the memory. If the shell does not find `af`, use `\"$AKERFLUX_CLI\"` instead.");
+    hint.push_str("`af help` lists the short Akerflux commands, and `af alias` lists the paths and commands that agents of this project share. When you repeat a long path or command, or had to work out how something is done here, save it for the next time: `af skill show` says where. Start every build, test suite or other heavy command with `af run COMMAND`: agents take turns, so that parallel ones do not exhaust the memory. If the shell does not find `af`, use `\"$AKERFLUX_CLI\"` instead.");
     hint
 }
 
