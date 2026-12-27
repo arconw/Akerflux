@@ -766,6 +766,7 @@ pub struct Controller {
     skills: SkillsSettings,
     project_settings: Result<crate::store::ProjectSettings, String>,
     launch: LaunchProvider,
+    limits: Arc<crate::limits::Cache>,
     launch_settings: Option<Arc<Mutex<AgentSettings>>>,
     launch_env_defaults: Vec<(OsString, OsString)>,
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
@@ -940,6 +941,7 @@ impl Controller {
             skills,
             project_settings,
             launch,
+            limits: Arc::default(),
             launch_settings: None,
             launch_env_defaults: Vec::new(),
             launch_env: HashMap::new(),
@@ -1511,6 +1513,11 @@ impl Controller {
 
     pub(crate) fn agent_launch_provider(&self) -> LaunchProvider {
         self.launch.clone()
+    }
+
+    /// The window and the API share recent readings.
+    pub(crate) fn usage_limits(&self) -> Arc<crate::limits::Cache> {
+        Arc::clone(&self.limits)
     }
 
     /// Updates a chat's absolute workspace. Relative paths are rejected because

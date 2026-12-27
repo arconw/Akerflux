@@ -33,7 +33,7 @@ flowchart LR
 | `src/ui_scale.rs` | Platform window scaling. The settings store owns the persisted scale value. |
 | `src/ui/terminal.rs`, `ui/terminal.slint` | Terminal tab: `alacritty_terminal` grid and pty, damaged rows rebuilt as Slint text runs and rectangles, key, pointer and mouse-report translation, one shell per workspace. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
-| `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the parent of their chats. |
+| `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
 | `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, chat Manage/Run surfaces, and verbatim delivery to the desktop workspace terminal. |
 
 Module boundaries follow responsibility. Keep leaf helpers in their owning block and compose use cases in the controller.

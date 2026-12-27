@@ -4105,6 +4105,72 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   margin-bottom: 2px;
 }
 
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+.usage__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage__note {
+  font-size: var(--fs-sm);
+  color: var(--c-faint);
+}
+.usage__pool {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-muted);
+}
+.usage__line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-md);
+  color: var(--c-text);
+}
+.usage__name {
+  font-weight: 600;
+}
+.usage__text {
+  font-size: var(--fs-md);
+  color: var(--c-muted);
+  margin: 0;
+}
+.usage__text--failed {
+  color: var(--c-danger);
+}
+
+.meter {
+  --meter: var(--c-accent);
+  height: 6px;
+  margin: 5px 0 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--meter) 18%, transparent);
+}
+.meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--meter);
+}
+.meter--warning {
+  --meter: var(--c-warning);
+}
+.meter--exceeded {
+  --meter: var(--c-danger);
+}
+
 .cfg {
   display: flex;
   flex-direction: column;

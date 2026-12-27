@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { AgentConfig, ConfigOption, Theme } from "theme.slint";
 import { Divider } from "widgets.slint";
 import { McpAgentSection } from "mcp_connections.slint";
+import { UsageLimits } from "usage_limits.slint";
 
 component InfoRow inherits HorizontalLayout {
     in property <string> label;
@@ -42,14 +43,16 @@ export component AgentPane inherits ScrollView {
         padding: 14px;
         spacing: 14px;
 
-        Text {
-            text: root.agent == "" ? "No agent selected" : root.agent;
+        if root.agent != "": UsageLimits { connector: root.agent; }
+        if root.agent == "": Text {
+            text: "No agent selected";
             font-size: Theme.font-size-3xl;
             font-weight: 700;
             color: Theme.text;
             overflow: elide;
         }
 
+        if root.agent != "": Divider { }
         if root.agent != "": VerticalLayout {
             spacing: 8px;
             SectionTitle { text: "Session configuration"; }

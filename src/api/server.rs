@@ -28,7 +28,6 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -534,7 +533,6 @@ pub struct ApiServer {
     fingerprints: Fingerprints,
     published_revision: u64,
     terminal_revision: u64,
-    limits: Arc<crate::limits::Cache>,
     check_tx: Sender<CompletedCheck>,
     check_rx: Receiver<CompletedCheck>,
     shutdown: bool,
@@ -631,7 +629,6 @@ impl ApiServer {
             },
             published_revision: 0,
             terminal_revision: 0,
-            limits: Arc::default(),
             check_tx,
             check_rx,
             shutdown: false,
@@ -2571,7 +2568,7 @@ impl ApiServer {
             })
             .collect::<Vec<_>>();
         let (peer, tx) = (self.peers[index].id, self.check_tx.clone());
-        let (limits, launch) = (Arc::clone(&self.limits), controller.agent_launch_provider());
+        let (limits, launch) = (controller.usage_limits(), controller.agent_launch_provider());
         let error_id = id.clone();
         let read = move |(agent, workspace, mut row): (AgentId, PathBuf, Value)| {
             let reading = match launch(agent) {

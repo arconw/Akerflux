@@ -1,21 +1,23 @@
 # Usage limits of connectors
 
-`af limits` (`subagents.limits`) shows a parent agent how much of each
-subscription its subagents have used. Akerflux only reports: it does not switch
+The Agent tab of the right panel shows how much of its subscription the
+connector of the chat has used. `af limits` (`subagents.limits`) shows a parent
+agent the same for its subagents. Akerflux only reports: it does not switch
 connectors, stop a child or hold a message back.
 
 ```mermaid
 flowchart LR
-    P[Parent: af limits] --> Host[Connectors of its own children]
-    Host --> Cache{Answer from the last minute?}
-    Cache -- yes --> P
+    P[Parent: af limits] --> Cache{Answer from the last minute?}
+    T[Agent tab opens] --> Cache
+    B[Refresh button] --> Kind
+    Cache -- yes --> Out[Limits]
     Cache -- no --> Kind{Connector}
     Kind -- Antigravity --> Usage[Its command: usage --json]
     Kind -- others --> ACP[Short-lived adapter: ACP quota/status]
     ACP -- Claude Code, no answer yet --> Session[Open a session, send no message, ask again]
-    Usage --> P
-    ACP --> P
-    Session --> P
+    Usage --> Out
+    ACP --> Out
+    Session --> Out
 ```
 
 What the connectors report, checked with real accounts on 2026-12-27:
@@ -29,13 +31,14 @@ What the connectors report, checked with real accounts on 2026-12-27:
 
 - `quota/status` is an unstable ACP method, so `src/limits.rs` decodes it
   leniently and skips what it does not know. Older adapters show as "does not
-  report usage limits". That includes the pinned Claude ACP 0.113.0 and Codex
-  ACP 2.12.1, until the user accepts the offered adapter update.
-- The connector starts with its own command, Env and the folder of a child, so
-  the answer belongs to the account that the child uses.
+  report usage limits". That includes Claude ACP 0.113.0 and Codex ACP 2.12.1,
+  which installations made earlier keep until the user accepts the update.
+- The connector starts with its own command, Env and the folder of the chat,
+  so the answer belongs to the account that the chat uses.
 - Akerflux reads no tokens and calls no provider. Account names, plan
   descriptions and links are dropped.
-- Nothing is asked in the background. Google
+- Nothing is asked in the background. The tab reads when it opens or when a chat
+  of another connector is selected, and on its refresh button. Google
   [permits](https://antigravity.google/docs/faq) running the unmodified CLI from
   another harness, but a forum answer
   [advises against](https://discuss.ai.google.dev/t/203283) reading `/usage`

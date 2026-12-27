@@ -1,0 +1,117 @@
+import { Theme } from "theme.slint";
+import { IconButton } from "widgets.slint";
+
+export struct UsageLimitRow {
+    // An allowance that the rows below it belong to.
+    heading: bool,
+    name: string,
+    value: string,
+    note: string,
+    // Used part from 0 to 1, or negative without a percentage.
+    used: float,
+    // "", "warning" or "exceeded".
+    level: string,
+}
+
+export global UsageLimitsModel {
+    in-out property <[UsageLimitRow]> rows;
+    in-out property <string> state;
+    in-out property <string> message;
+    in-out property <bool> failed;
+    in-out property <bool> reading;
+    callback refresh;
+}
+
+component Meter inherits Rectangle {
+    in property <float> used;
+    in property <string> level;
+    property <color> tint: root.level == "exceeded" ? Theme.danger
+        : root.level == "warning" ? Theme.warning : Theme.accent;
+
+    height: 6px;
+    border-radius: 3px;
+    background: root.tint.with-alpha(18%);
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.used, 0, 1);
+        height: parent.height;
+        border-radius: 3px;
+        background: root.tint;
+    }
+}
+
+component Line inherits HorizontalLayout {
+    in property <UsageLimitRow> entry;
+    spacing: 8px;
+    Text {
+        text: root.entry.name;
+        font-size: root.entry.heading ? Theme.font-size-sm : Theme.font-size-md;
+        font-weight: 600;
+        color: root.entry.heading ? Theme.muted : Theme.text;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.entry.value;
+        font-size: root.entry.heading ? Theme.font-size-sm : Theme.font-size-md;
+        color: root.entry.heading ? Theme.muted : Theme.text;
+        horizontal-alignment: right;
+    }
+}
+
+export component UsageLimits inherits VerticalLayout {
+    in property <string> connector;
+    spacing: 10px;
+
+    VerticalLayout {
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.connector;
+                font-size: Theme.font-size-3xl;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            refresh-limits := IconButton {
+                size: 24px;
+                icon-size: 14px;
+                icon: @image-url("icons/refresh.svg");
+                tooltip: "Refresh usage limits";
+                accessible-role: button;
+                accessible-label: "Refresh usage limits";
+                enabled: !UsageLimitsModel.reading;
+                accessible-action-default => { if self.enabled { UsageLimitsModel.refresh(); } }
+                clicked => { UsageLimitsModel.refresh(); }
+            }
+        }
+        Text {
+            text: UsageLimitsModel.state == "" ? "Usage limits" : "Usage limits · " + UsageLimitsModel.state;
+            font-size: Theme.font-size-sm;
+            color: Theme.faint;
+        }
+    }
+    if UsageLimitsModel.message != "": Text {
+        text: UsageLimitsModel.message;
+        font-size: Theme.font-size-md;
+        color: UsageLimitsModel.failed ? Theme.danger : Theme.muted;
+        wrap: word-wrap;
+    }
+    for entry in UsageLimitsModel.rows: VerticalLayout {
+        padding-top: entry.heading ? 4px : 0px;
+        spacing: 4px;
+        Line { entry: entry; }
+        if entry.used >= 0: Meter {
+            used: entry.used;
+            level: entry.level;
+        }
+        if entry.note != "": Text {
+            text: entry.note;
+            font-size: Theme.font-size-sm;
+            color: Theme.faint;
+        }
+    }
+}

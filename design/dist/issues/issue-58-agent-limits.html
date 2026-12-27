@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usage limits in the Agent tab · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Usage limits in the Agent tab</h1></header>
+    <style>
+  .limit-demos { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; max-width: 1000px; margin: 8px 0 18px; align-items: start; }
+  .limit-demo { padding: 14px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .limit-demo__name { padding-bottom: 10px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .limit-note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .limit-state { margin: 24px 0 8px; font-size: var(--fs-md); }
+</style>
+
+<p class="lead">The Agent tab of the right panel starts with the chat's connector and, under its name, the usage limits that the connector reports. Session configuration follows below, unchanged.</p>
+
+<h2 class="limit-state">What each connector reports</h2>
+<div class="limit-demos">
+  <div class="limit-demo">
+    <div class="limit-demo__name">Claude Code</div>
+    <div class="usage__top"><div class="rp-title">Claude Code</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated just now</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Plan usage</span></div>
+      <div><div class="usage__line"><span class="usage__name">5-hour limit</span><span>62% used</span></div><div class="meter"><i style="width:62%"></i></div><div class="usage__note">Resets in 2h 10m</div></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>18% used</span></div><div class="meter"><i style="width:18%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+      <div class="usage__pool"><span>Extra usage</span><span>unavailable</span></div>
+    </div>
+  </div>
+  <div class="limit-demo">
+    <div class="limit-demo__name">Codex, weekly limit reached</div>
+    <div class="usage__top"><div class="rp-title">Codex</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated 4m ago</div>
+    <div class="usage">
+      <div class="usage__pool"><span>codex</span><span>exhausted</span></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>100% used</span></div><div class="meter meter--exceeded"><i style="width:100%"></i></div><div class="usage__note">Limit reached · resets in 1d 3h</div></div>
+      <div class="usage__pool"><span>Credits</span></div>
+      <div><div class="usage__line"><span class="usage__name">Balance</span><span>120 credits left</span></div></div>
+    </div>
+  </div>
+  <div class="limit-demo">
+    <div class="limit-demo__name">Antigravity</div>
+    <div class="usage__top"><div class="rp-title">Antigravity</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated just now</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Gemini Models</span></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly Limit</span><span>40.5% used</span></div><div class="meter"><i style="width:40.5%"></i></div><div class="usage__note">Resets in 3d 1h</div></div>
+      <div><div class="usage__line"><span class="usage__name">Five Hour Limit</span><span>0% used</span></div><div class="meter"><i style="width:0%"></i></div></div>
+      <div class="usage__pool"><span>Claude and GPT models</span></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly Limit</span><span>12% used</span></div><div class="meter"><i style="width:12%"></i></div></div>
+      <div><div class="usage__line"><span class="usage__name">Five Hour Limit</span><span>3% used</span></div><div class="meter"><i style="width:3%"></i></div></div>
+    </div>
+  </div>
+</div>
+<p class="limit-note">Limits stand under the allowance they belong to. A bar shows the used part, so it fills up. Its color is the accent below 80%, the warning color from 80% or when the connector warns, and the danger color once the limit is reached; the text says the same. A limit without a percentage is a line of text without a bar, and a missing reset time is left out.</p>
+
+<h2 class="limit-state">Other states</h2>
+<div class="limit-demos">
+  <div class="limit-demo">
+    <div class="limit-demo__name">First reading</div>
+    <div class="usage__top"><div class="rp-title">Claude Code</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits" disabled><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · reading…</div>
+  </div>
+  <div class="limit-demo">
+    <div class="limit-demo__name">Nothing to report</div>
+    <div class="usage__top"><div class="rp-title">OpenCode</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits</div>
+    <div class="usage">
+      <p class="usage__text">This connector does not report usage limits.</p>
+    </div>
+  </div>
+  <div class="limit-demo">
+    <div class="limit-demo__name">No answer</div>
+    <div class="usage__top"><div class="rp-title">Codex</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits</div>
+    <div class="usage">
+      <p class="usage__text usage__text--failed">Could not read the usage limits. Sign-in required.</p>
+    </div>
+  </div>
+</div>
+<p class="limit-note">Akerflux reads the limits when the tab opens, when another connector's chat is selected while it is open, and when the refresh button is pressed. Nothing runs in the background. Opening the tab again within a minute shows the same answer; the button always asks again. During a refresh the last numbers stay and the button is off.</p>
+
+<h2 class="limit-state">Themes</h2>
+<div class="limit-demos">
+  <div class="limit-demo theme-midnight">
+    <div class="limit-demo__name">Midnight</div>
+    <div class="usage__top"><div class="rp-title">Claude Code</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated just now</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Plan usage</span></div>
+      <div><div class="usage__line"><span class="usage__name">5-hour limit</span><span>86% used</span></div><div class="meter meter--warning"><i style="width:86%"></i></div><div class="usage__note">Almost used up · resets in 48m</div></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>31% used</span></div><div class="meter"><i style="width:31%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+    </div>
+  </div>
+  <div class="limit-demo theme-daylight">
+    <div class="limit-demo__name">Daylight</div>
+    <div class="usage__top"><div class="rp-title">Claude Code</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated just now</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Plan usage</span></div>
+      <div><div class="usage__line"><span class="usage__name">5-hour limit</span><span>86% used</span></div><div class="meter meter--warning"><i style="width:86%"></i></div><div class="usage__note">Almost used up · resets in 48m</div></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>31% used</span></div><div class="meter"><i style="width:31%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+    </div>
+  </div>
+  <div class="limit-demo theme-ember">
+    <div class="limit-demo__name">Ember</div>
+    <div class="usage__top"><div class="rp-title">Claude Code</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg></button></div>
+    <div class="usage__note">Usage limits · updated just now</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Plan usage</span></div>
+      <div><div class="usage__line"><span class="usage__name">5-hour limit</span><span>86% used</span></div><div class="meter meter--warning"><i style="width:86%"></i></div><div class="usage__note">Almost used up · resets in 48m</div></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>31% used</span></div><div class="meter"><i style="width:31%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+    </div>
+  </div>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

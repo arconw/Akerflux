@@ -2,6 +2,7 @@
 //! most. `akerflux` accepts them too.
 
 use super::*;
+use crate::limits::Limit;
 use std::io::Read;
 
 pub(super) const HELP: &str = "\
@@ -171,31 +172,11 @@ pub(super) fn print_limits(value: &Value) {
 }
 
 fn limit_line(limit: &Value, now: chrono::DateTime<chrono::Utc>) -> String {
-    let unit = limit["unit"].as_str().map(|unit| format!(" {unit}")).unwrap_or_default();
-    let mut parts = limit["name"].as_str().map(str::to_owned).into_iter().collect::<Vec<_>>();
-    if let Some(percent) = limit["used_percent"].as_f64() {
-        parts.push(format!("{percent}% used"));
-    }
-    match (limit["used"].as_f64(), limit["limit"].as_f64()) {
-        (Some(used), Some(limit)) => parts.push(format!("{used} of {limit}{unit} used")),
-        (Some(used), None) => parts.push(format!("{used}{unit} used")),
-        (None, Some(limit)) => parts.push(format!("limit {limit}{unit}")),
-        (None, None) => {}
-    }
-    if let Some(remaining) = limit["remaining"].as_f64() {
-        parts.push(format!("{remaining}{unit} left"));
-    }
-    parts.extend(limit["status"].as_str().filter(|status| *status != "ok").map(str::to_owned));
-    let reset = limit["resets_at"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
-    if let Some(reset) = reset {
-        let minutes = (reset.to_utc() - now).num_minutes().max(0);
-        let (days, hours, minutes) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
-        parts.push(match (days, hours) {
-            (0, 0) => format!("resets in {minutes}m"),
-            (0, _) => format!("resets in {hours}h {minutes}m"),
-            _ => format!("resets in {days}d {hours}h"),
-        });
-    }
+    let limit = serde_json::from_value::<Limit>(limit.clone()).unwrap_or_default();
+    let mut parts = limit.name.clone().into_iter().collect::<Vec<_>>();
+    parts.extend(limit.amounts());
+    parts.extend(limit.status.clone().filter(|status| status != "ok"));
+    parts.extend(limit.resets_in(now));
     parts.join("\t")
 }
 

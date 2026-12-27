@@ -52,6 +52,7 @@ mod thread_list;
 mod transcript;
 mod transcript_scroll;
 pub use transcript::TranscriptModel;
+mod usage_limits;
 mod voice;
 pub(crate) mod wheel;
 
@@ -92,6 +93,7 @@ pub struct ViewState {
     diff_syntax: Option<diff_syntax::Job>,
     diff_browser: diff_browser::DiffBrowser,
     mcp_connections: mcp_connections::View,
+    usage_limits: usage_limits::View,
     git: git_panel::GitPanel,
     threads: Rc<VecModel<Thread>>,
     thread_list: thread_list::ThreadList,
@@ -185,6 +187,7 @@ impl ViewState {
             diff_syntax: None,
             diff_browser: diff_browser::DiffBrowser::default(),
             mcp_connections: mcp_connections::View::default(),
+            usage_limits: usage_limits::View::default(),
             git: git_panel::GitPanel::default(),
             threads: Rc::new(VecModel::default()),
             thread_list: thread_list::ThreadList::default(),
@@ -770,6 +773,7 @@ fn refresh_diff_view(ui: &AppWindow, controller: &Controller, view: &mut ViewSta
 
 fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
     mcp_connections::sync(ui, controller, &mut view.mcp_connections);
+    usage_limits::sync(ui, controller, &mut view.usage_limits);
     chat_permissions::sync_selection(ui, controller);
     approvals::sync_chat(ui, controller, &mut view.approvals);
     sync_child_confirm(ui, controller, view);
@@ -1694,6 +1698,7 @@ impl AppBridge {
         approvals::bind(ui, controller.clone(), view.clone(), Rc::downgrade(&api));
         chat_permissions::bind(ui, &controller, &api);
         mcp_connections::bind(ui, &controller, &view);
+        usage_limits::bind(ui, &controller, &view);
         project_settings::bind(ui, &controller);
         thread_drag::attach(ui, &controller, &view);
 
@@ -2831,6 +2836,7 @@ impl AppBridge {
                         refresh(&ui, &controller_guard, &mut state);
                     } else {
                         mcp_connections::sync(&ui, &controller_guard, &mut state.mcp_connections);
+                        usage_limits::sync(&ui, &controller_guard, &mut state.usage_limits);
                         state.git.sync(&ui, &controller_guard);
                         state.sync_diff_browser(&ui);
                     }
@@ -2919,6 +2925,7 @@ impl AppBridge {
         if changed {
             refresh(ui, &controller, &mut view);
         } else {
+            usage_limits::sync(ui, &controller, &mut view.usage_limits);
             view.git.sync(ui, &controller);
             view.sync_diff_browser(ui);
         }

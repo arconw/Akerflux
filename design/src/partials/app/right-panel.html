@@ -8,7 +8,14 @@
     </div>
 
     <div class="right-pane" data-pane="agent">
-      <div class="rp-title">Claude Code (Private)</div>
+      <div class="usage__top"><div class="rp-title">Claude Code (Private)</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh usage limits" data-tip="Refresh usage limits">{{icon:refresh}}</button></div>
+      <div class="usage__note">Usage limits · updated just now</div>
+      <div class="usage">
+        <div class="usage__pool"><span>Plan usage</span></div>
+        <div><div class="usage__line"><span class="usage__name">5-hour limit</span><span>62% used</span></div><div class="meter"><i style="width:62%"></i></div><div class="usage__note">Resets in 2h 10m</div></div>
+        <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>18% used</span></div><div class="meter"><i style="width:18%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+        <div class="usage__pool"><span>Extra usage</span><span>unavailable</span></div>
+      </div>
       <div class="section-label">Session configuration</div>
       <div class="cfg">
         <div class="cfg__row">

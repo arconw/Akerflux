@@ -119,8 +119,8 @@ copy: 1.x cannot open data that only 2.x has written.
   `_session/steering`: a second `session/prompt` steers the running turn, except
   while an approval is open.
 
-A parent agent can read the [usage limits](usage-limits.md) of the connectors its
-subagents use.
+The Agent tab of the right panel shows the [usage limits](usage-limits.md) that the
+connector of the chat reports. A parent agent can read those of its subagents.
 
 ### Antigravity sign-in
 

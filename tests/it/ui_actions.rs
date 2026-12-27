@@ -493,6 +493,79 @@ fn unavailable_media_links_report_the_reason() {
     }
 }
 
+#[test]
+fn the_agent_tab_shows_the_limits_of_the_selected_connector() {
+    use akerflux::ui::UsageLimitsModel;
+
+    i_slint_backend_testing::init_no_event_loop();
+    let dir = scratch();
+    let marker = dir.path().join("calls");
+    let (calls, args) = (marker.clone(), marker.display().to_string());
+    // Only Codex reports limits.
+    let provider: LaunchProvider = Arc::new(move |agent| {
+        let launch = Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--marker-file", &args]);
+        Ok(if agent == AgentId::Codex { launch.args(["--quota", "now"]) } else { launch })
+    });
+    let asked = || {
+        let calls = std::fs::read_to_string(&calls).unwrap_or_default();
+        calls.lines().filter(|line| *line == "quota/status").count()
+    };
+    let mut controller = Controller::load(None, provider);
+    let silent = controller.create_thread(AgentId::OpenCode, dir.path());
+    let codex = controller.create_thread(AgentId::Codex, dir.path());
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1400.0, 900.0));
+    let limits = ui.global::<UsageLimitsModel>();
+    let rows = || {
+        let rows = limits.get_rows();
+        rows.iter().map(|row| format!("{}|{}|{}|{}", row.name, row.value, row.note, row.used)).collect::<Vec<_>>()
+    };
+    let settled = || !limits.get_reading() && limits.get_state() != "";
+
+    ui.set_right_tab(1);
+    for _ in 0..20 {
+        bridge.pump(&ui);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(asked(), 0, "nothing is asked while the tab is closed");
+
+    ui.set_right_tab(0);
+    pump_until(&bridge, &ui, |_| settled());
+    assert_eq!(rows(), [
+        "Plan usage|||-1",
+        "Weekly limit|100% used|Limit reached|1",
+        "Extra usage|unavailable||-1",
+    ]);
+    assert_eq!(limits.get_state(), "updated just now");
+    assert_eq!(asked(), 1);
+
+    // The recent answer is good enough for the tab, but not for the button.
+    ui.set_right_tab(1);
+    bridge.pump(&ui);
+    ui.set_right_tab(0);
+    pump_until(&bridge, &ui, |_| settled());
+    assert_eq!(asked(), 1);
+    ElementHandle::find_by_accessible_label(&ui, "Refresh usage limits")
+        .next()
+        .expect("refresh button")
+        .invoke_accessible_default_action();
+    assert!(limits.get_reading());
+    assert_eq!(rows().len(), 3, "the last numbers stay during a refresh");
+    pump_until(&bridge, &ui, |_| settled());
+    assert_eq!(asked(), 2);
+
+    bridge.controller.borrow_mut().select(silent);
+    bridge.refresh(&ui);
+    assert!(rows().is_empty(), "limits of another connector are gone at once");
+    pump_until(&bridge, &ui, |_| !limits.get_message().is_empty());
+    assert_eq!(limits.get_message(), "This connector does not report usage limits.");
+    assert!(!limits.get_failed());
+    bridge.controller.borrow_mut().select(codex);
+    bridge.refresh(&ui);
+    pump_until(&bridge, &ui, |_| settled());
+    assert_eq!((rows().len(), asked()), (3, 2));
+}
+
 #[cfg(unix)]
 #[test]
 fn child_approvals_follow_rapid_sidebar_selection() {

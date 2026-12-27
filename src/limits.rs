@@ -4,7 +4,8 @@
 
 use crate::acp::{self, Launch};
 use crate::agents::{self, AgentId};
-use serde::Serialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,7 +23,8 @@ const MAX_NAME: usize = 80;
 
 /// One measured limit. Every value is optional, because each connector reports
 /// a different part.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
 pub struct Limit {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,6 +47,40 @@ pub struct Limit {
     /// `ok`, `warning` or `exceeded`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+}
+
+impl Limit {
+    /// What is used and left, in words, such as `62% used`.
+    pub(crate) fn amounts(&self) -> Vec<String> {
+        let unit = self.unit.as_ref().map(|unit| format!(" {unit}")).unwrap_or_default();
+        let mut parts = Vec::new();
+        parts.extend(self.used_percent.map(|percent| format!("{percent}% used")));
+        match (self.used, self.limit) {
+            (Some(used), Some(limit)) => parts.push(format!("{used} of {limit}{unit} used")),
+            (Some(used), None) => parts.push(format!("{used}{unit} used")),
+            (None, Some(limit)) => parts.push(format!("limit {limit}{unit}")),
+            (None, None) => {}
+        }
+        parts.extend(self.remaining.map(|remaining| format!("{remaining}{unit} left")));
+        parts
+    }
+
+    /// Time until the limit starts again, such as `resets in 2h 10m`.
+    pub(crate) fn resets_in(&self, now: DateTime<Utc>) -> Option<String> {
+        let at = DateTime::parse_from_rfc3339(self.resets_at.as_deref()?).ok()?;
+        Some(format!("resets in {}", span((at.to_utc() - now).num_minutes())))
+    }
+}
+
+/// Minutes as `48m`, `2h 10m` or `4d 6h`.
+pub(crate) fn span(minutes: i64) -> String {
+    let minutes = minutes.max(0);
+    let (days, hours, minutes) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
+    match (days, hours) {
+        (0, 0) => format!("{minutes}m"),
+        (0, _) => format!("{hours}h {minutes}m"),
+        _ => format!("{days}d {hours}h"),
+    }
 }
 
 /// Limits that share one allowance, for example those of a model group.
@@ -86,7 +122,7 @@ impl Reading {
             return Self::not_reported("does not report usage limits for this account");
         }
         Self::Reported {
-            read_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            read_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
             pools,
         }
     }
@@ -106,6 +142,12 @@ impl Cache {
         {
             return reading.clone();
         }
+        self.read_again(agent, launch, workspace)
+    }
+
+    /// Like `read`, but asks the connector even when an answer is recent.
+    pub fn read_again(&self, agent: AgentId, launch: Launch, workspace: &Path) -> Reading {
+        let entries = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let reading = read(agent, launch.clone(), workspace);
         if !matches!(reading, Reading::Failed { .. }) {
             entries().insert(agent, (launch, Instant::now(), reading.clone()));

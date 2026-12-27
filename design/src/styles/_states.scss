@@ -258,6 +258,21 @@
 
 // Right panel: agent config, terminal prompt.
 .rp-title { font-size: var(--fs-xl); font-weight: 700; margin-bottom: 2px; }
+// Usage limits under the connector's name (ui/usage_limits.slint).
+.usage { display: flex; flex-direction: column; gap: 10px; padding-top: 8px;
+  &__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  &__note { font-size: var(--fs-sm); color: var(--c-faint); }
+  &__pool { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--c-muted); }
+  &__line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--fs-md); color: var(--c-text); }
+  &__name { font-weight: 600; }
+  &__text { font-size: var(--fs-md); color: var(--c-muted); margin: 0; }
+  &__text--failed { color: var(--c-danger); }
+}
+.meter { --meter: var(--c-accent); height: 6px; margin: 5px 0 4px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--meter) 18%, transparent);
+  > i { display: block; height: 100%; border-radius: 3px; background: var(--meter); }
+  &--warning { --meter: var(--c-warning); }
+  &--exceeded { --meter: var(--c-danger); }
+}
 .cfg { display: flex; flex-direction: column; }
 .cfg__row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--c-border); }
 .cfg__row:first-child { padding-top: 4px; }
