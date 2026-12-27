@@ -67,7 +67,7 @@ pub(super) fn describe(processes: &[StartedProcess]) -> String {
 /// its first tool call, except a restarted agent CLI. A marked process outside
 /// that tree also counts when it is older than the adapter: an earlier adapter
 /// of the same chat left it behind.
-fn started_work<'a>(
+pub(super) fn started_work<'a>(
     processes: &'a [Process],
     marked: &HashSet<u32>,
     adapter: Option<u32>,

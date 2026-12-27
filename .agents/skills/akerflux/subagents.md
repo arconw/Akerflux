@@ -32,6 +32,8 @@ The general skill, `af skill show`, has what every chat needs, with or without s
 
 ## Background jobs
 
+- A restart of Akerflux ends the jobs of a child and wakes the child itself. Do
+  not start its work for it.
 - You get no completion update from a child while its job is unfinished, also
   when it wrote a reply, and `af wait` keeps waiting. The result wakes the child,
   and its next turn brings the update. `af ls` shows `works in the background`.

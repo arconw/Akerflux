@@ -78,8 +78,10 @@ a heavy one when it is its turn. Both name a log file and return at once.
 - End the turn after that. Do not wait or poll. `[Akerflux] Background job
   finished` brings the exit code and the last lines of the log, and wakes the
   chat. A busy chat gets it after its turn.
-- `af jobs rm ID` stops a job. Stop ends all jobs of a chat without an update,
-  and so does closing Akerflux.
+- `af jobs rm ID` stops a job. Stop ends all jobs of a chat without an update.
+- Closing Akerflux ends all jobs. After the next start `[Akerflux] Akerflux was
+  closed and started again` wakes the chat and lists them. Start again what you
+  still need.
 - `ended without a result` can mean that the sandbox of the agent ends all its
   processes with the call. Then use `af run` without `--bg`.
 

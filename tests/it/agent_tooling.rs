@@ -60,7 +60,8 @@ pub struct Setup {
     pub root: tempfile::TempDir,
     pub project: PathBuf,
     pub profile: PathBuf,
-    server: ApiServer,
+    /// `None` only while the host starts again.
+    server: Option<ApiServer>,
     pub controller: Controller,
 }
 
@@ -101,24 +102,41 @@ impl Setup {
         }
         let profile_handle = Profile::new(&profile);
         profile_handle.store().save(&state).unwrap();
-        let server = ApiServer::start(&profile_handle).unwrap();
-        let mut controller = Controller::production(Some(profile_handle.store()));
-        server.apply_launch_environment(&mut controller);
-        // The host runs inside the test binary, which is not the CLI.
-        controller.open_aliases(&profile_handle, Path::new(BIN));
+        let (server, controller) = Self::start_host(&profile);
         Self {
             root,
             project,
             profile,
-            server,
+            server: Some(server),
             controller,
         }
     }
 
+    fn start_host(profile: &Path) -> (ApiServer, Controller) {
+        let profile = Profile::new(profile);
+        let server = ApiServer::start(&profile).unwrap();
+        let mut controller = Controller::production(Some(profile.store()));
+        server.apply_launch_environment(&mut controller);
+        // The host runs inside the test binary, which is not the CLI.
+        controller.open_aliases(&profile, Path::new(BIN));
+        (server, controller)
+    }
+
+    /// Closes the app and starts it again.
+    pub fn restart(&mut self) {
+        self.controller.save().unwrap();
+        self.controller.shutdown();
+        self.server = None;
+        let (server, controller) = Self::start_host(&self.profile);
+        self.server = Some(server);
+        self.controller = controller;
+    }
+
     fn pump(&mut self) {
         let changed = self.controller.poll();
-        if self.server.poll(&mut self.controller) || changed {
-            self.server.publish(&mut self.controller);
+        let server = self.server.as_mut().unwrap();
+        if server.poll(&mut self.controller) || changed {
+            server.publish(&mut self.controller);
         }
         std::thread::sleep(Duration::from_millis(5));
     }

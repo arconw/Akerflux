@@ -73,8 +73,7 @@ flowchart LR
 - `af run COMMAND &` ends together with the shell that started it. Use `--bg`
   instead.
 - `af bg` takes no turn. An `af run` inside it does.
-- An idle chat is woken, a busy one gets the update after its turn. A result
-  is lost when Akerflux closes.
+- An idle chat is woken, a busy one gets the update after its turn.
 - The parent of a subagent gets no completion update while a job of the
   subagent is unfinished, also when the turn ended with a reply. The update
   comes after the turn that the result starts, or when the job has run for 30
@@ -82,6 +81,27 @@ flowchart LR
   reported at once. See
   [Subagents](architecture.md#subagents).
 - The log is a private file in the temporary folder and is not deleted.
+
+## After a restart
+
+Background work ends when Akerflux closes. This is a stopgap until a server
+keeps sessions and jobs running: `src/app/controller/interrupted.rs` can then go.
+
+```mermaid
+flowchart LR
+    J[Unfinished jobs, kept places, undelivered results] --> F[(background-work.json)]
+    C[Commands that idle agents run themselves] -->|after a turn, then every 10 s| F
+    F -->|next start| Q{Chat was in a turn?}
+    Q -- no --> W[Wake it]
+    Q -- yes --> P[Wait in its paused queue]
+```
+
+- The file is always up to date, because the app can also be killed.
+- Commands of an agent are the processes under its adapter since the first tool
+  call. Without a shell among them they count only for Codex: elsewhere they are
+  language servers. Work inside the agent without a process is not seen.
+- A development server also counts, so its chat is woken after each restart.
+- A chat that the user stopped is not told.
 
 ## Permission checks
 

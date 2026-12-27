@@ -146,3 +146,90 @@ fn a_parent_hears_from_a_child_after_its_job() {
     assert_eq!(told[0].matches("turn completed").count(), 1, "{}", told[0]);
     fs::remove_file(log).unwrap();
 }
+
+fn told_after_restart(setup: &Setup, chat: u64) -> Vec<String> {
+    let mut told = host_messages(setup, chat);
+    told.retain(|text| text.starts_with("[Akerflux] Akerflux was closed and started again."));
+    told
+}
+
+fn listed_work(setup: &Setup) -> String {
+    fs::read_to_string(setup.profile.join("background-work.json")).unwrap_or_default()
+}
+
+#[test]
+fn a_restart_wakes_the_chats_whose_jobs_it_ended() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let parent = setup.chat(&project);
+    let child = setup.child(parent, "Child");
+    let other = setup.chat(&project);
+    let running = log_of(&setup.af(child, &["run", "--bg", JOB]).ok());
+    let waiting = log_of(&setup.af(child, &["run", "--bg", "echo never > never"]).ok());
+    assert_eq!(setup.af(other, &["run", "--wait", "0", "echo", "place"]).code, Some(75));
+    setup.af(parent, &["send", &child.to_string(), "Start"]).ok();
+    let idle = |setup: &Setup, chat: u64| {
+        let chat = setup.controller.thread(ThreadId::new(chat)).unwrap();
+        chat.active_turn().is_none() && !chat.completed_turns.is_empty()
+    };
+    setup.until("the turn of the child", |setup| idle(setup, child));
+    // The list is there before the app closes, because it can also be killed.
+    setup.until("the list", |setup| listed_work(setup).contains("place"));
+    assert!(host_messages(&setup, parent).is_empty(), "the child has not finished");
+
+    setup.restart();
+    setup.until("the updates", |setup| {
+        !told_after_restart(setup, child).is_empty()
+            && !told_after_restart(setup, other).is_empty()
+            && !host_messages(setup, parent).is_empty()
+    });
+    let told = told_after_restart(&setup, child).remove(0);
+    assert!(told.contains(&format!("`: interrupted\n  Log: {}\n", running.display())), "{told}");
+    assert!(told.contains(&format!("`: not started\n  Log: {}\n", waiting.display())), "{told}");
+    let told = told_after_restart(&setup, other).remove(0);
+    assert!(told.contains("- `af run echo place` in /"), "{told}");
+    assert!(told.contains("lost its place in the queue"), "{told}");
+    assert!(told_after_restart(&setup, parent).is_empty(), "it had no job");
+    let told = host_messages(&setup, parent).remove(0);
+    assert!(told.contains("turn completed"), "the parent hears from the child: {told}");
+    assert!(!project.join("never").exists());
+
+    setup.until("all turns", |setup| [parent, child, other].iter().all(|chat| idle(setup, *chat)));
+    assert_eq!(listed_work(&setup).trim(), "{}");
+    setup.restart();
+    let mut polls = 0;
+    setup.until("some polls", |_| {
+        polls += 1;
+        polls > 20
+    });
+    assert_eq!(told_after_restart(&setup, child).len(), 1, "it is told once");
+    for log in [running, waiting] {
+        fs::remove_file(log).unwrap();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restart_wakes_a_chat_whose_agent_ran_a_command_itself() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let parent = setup.chat(&project);
+    let (busy, done) = (setup.child(parent, "Busy"), setup.child(parent, "Done"));
+    let file = project.join("end");
+    let wait = format!("i=0; while [ ! -e {} ] && [ $i -lt 3000 ]; do sleep 0.02; i=$((i+1)); done", file.display());
+    setup.af(parent, &["send", &busy.to_string(), &format!("In the background: {wait}")]).ok();
+    setup.af(parent, &["send", &done.to_string(), "In the background: true"]).ok();
+    setup.until("the list", |setup| listed_work(setup).contains("Commands that you ran"));
+    // The first look can still see the command that ends at once.
+    setup.until("the end of the other command", |setup| {
+        let list = listed_work(setup);
+        list.contains(&format!("\"{busy}\"")) && !list.contains(&format!("\"{done}\""))
+    });
+
+    setup.restart();
+    setup.until("the update", |setup| !told_after_restart(setup, busy).is_empty());
+    let told = told_after_restart(&setup, busy).remove(0);
+    assert!(told.contains("\n- Commands that you ran in the background: "), "{told}");
+    assert!(told_after_restart(&setup, done).is_empty());
+    end(&setup);
+}

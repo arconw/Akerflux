@@ -14,6 +14,7 @@ mod connectors;
 mod diff_view;
 mod idle;
 mod import;
+mod interrupted;
 mod mcp_connections;
 mod import_batch;
 mod adapter_updates;
@@ -784,6 +785,7 @@ pub struct Controller {
     worktrees: worktrees::SharedWorktrees,
     jobs: crate::jobs::JobQueue,
     job_reports: jobs::JobReports,
+    interrupted: interrupted::InterruptedWork,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -965,6 +967,7 @@ impl Controller {
             worktrees: Default::default(),
             jobs: crate::jobs::JobQueue::default(),
             job_reports: jobs::JobReports::default(),
+            interrupted: interrupted::InterruptedWork::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),
@@ -1831,6 +1834,7 @@ impl Controller {
             changed |= self.poll_agent_turns();
         }
         changed |= self.poll_child_updates();
+        changed |= self.poll_interrupted_work();
         if changed {
             let _ = self.settle_session_identities();
             self.touch();

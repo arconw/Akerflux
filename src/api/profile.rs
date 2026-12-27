@@ -151,6 +151,12 @@ impl Profile {
         self.local_path("jobs.json")
     }
 
+    /// The background work that chats are told about after a restart.
+    #[must_use]
+    pub fn background_work_path(&self) -> PathBuf {
+        self.local_path("background-work.json")
+    }
+
     /// Holds the `af` command that agents find in their PATH.
     #[must_use]
     pub fn command_dir(&self) -> PathBuf {

@@ -21,6 +21,10 @@ pub(crate) struct Process {
     pub name: String,
 }
 
+pub(super) fn is_shell(process: &Process) -> bool {
+    matches!(process.name.as_str(), "sh" | "bash" | "zsh" | "fish" | "dash")
+}
+
 /// Parses `ps` elapsed time, `[[days-]hours:]minutes:seconds`.
 fn elapsed(text: &str) -> Option<Duration> {
     let (days, clock) = match text.split_once('-') {
@@ -64,8 +68,7 @@ fn runs_background_work(processes: &[Process], adapter: u32) -> bool {
     let mut parents = vec![adapter];
     while let Some(parent) = parents.pop() {
         for child in processes.iter().filter(|process| process.parent == parent) {
-            let shell = matches!(child.name.as_str(), "sh" | "bash" | "zsh" | "fish" | "dash");
-            if shell || root.age.saturating_sub(child.age) > SETUP_WINDOW {
+            if is_shell(child) || root.age.saturating_sub(child.age) > SETUP_WINDOW {
                 return true;
             }
             parents.push(child.pid);

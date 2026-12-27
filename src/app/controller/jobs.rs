@@ -12,13 +12,15 @@ const MAX_TAIL: usize = 2000;
 #[derive(Default)]
 pub(super) struct JobReports {
     /// Results that wait until their chats can be woken.
-    finished: Vec<(ThreadId, String)>,
+    pub(super) finished: Vec<(ThreadId, String)>,
 }
 
 impl Controller {
-    /// Keeps the limits of the queue in the profile from now on.
+    /// Keeps the limits of the queue and the unfinished work in the profile from
+    /// now on.
     pub(crate) fn open_jobs(&mut self, profile: &crate::api::Profile) {
         self.jobs.open(&profile.jobs_path());
+        self.open_interrupted_work(profile.background_work_path());
     }
 
     pub(crate) fn jobs(&self) -> &JobQueue {

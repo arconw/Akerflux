@@ -24,6 +24,8 @@ const GOOGLE_AUTH_STUCK_MODE: &str = "google-auth-stuck";
 const PROMPT_STEER_MODE: &str = "prompt-steer";
 /// The same, but the second prompt is refused.
 const PROMPT_STEER_REFUSED_MODE: &str = "prompt-steer-refused";
+/// A subagent leaves the shell script after it running when its turn ends.
+const BACKGROUND_PROMPT: &str = "In the background: ";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -994,6 +996,10 @@ fn main() {
                     );
                     pending_prompt = id;
                     continue;
+                }
+                let background = prompt.lines().find_map(|line| line.strip_prefix(BACKGROUND_PROMPT));
+                if let Some(script) = background.filter(|_| mode == "subagent-child") {
+                    send_background_command(&mut writer, &active_session, script);
                 }
                 if matches!(mode.as_str(), "launch-auth" | "subagent-child") {
                     let caller = std::env::var("AKERFLUX_CALLER").unwrap_or_default();
@@ -2705,6 +2711,25 @@ fn send_update_for(writer: &mut impl Write, session_id: &str, text: &str) {
     let mut value = update(text);
     value["params"]["sessionId"] = json!(session_id);
     write_value(writer, &value);
+}
+
+fn send_background_command(writer: &mut impl Write, session_id: &str, script: &str) {
+    let mut value = update("");
+    value["params"]["sessionId"] = json!(session_id);
+    value["params"]["update"] = json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "background",
+        "title": "Background command",
+        "kind": "execute",
+        "status": "completed"
+    });
+    write_value(writer, &value);
+    std::process::Command::new("sh")
+        .args(["-c", script])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("background command");
 }
 
 fn send_framed_updates(writer: &mut impl Write) {

@@ -12,7 +12,7 @@
 
 use super::child_git::GitLookup;
 use super::child_processes::{WorkLookup, describe};
-use super::idle::Process;
+use super::idle::{Process, is_shell};
 use super::updates::SubagentOutcome;
 use super::*;
 use crate::domain::TurnId;
@@ -137,10 +137,7 @@ impl ChildUpdates {
 
 /// Names what still runs. A shell only says something when it is alone.
 fn running_line(work: &[Process]) -> String {
-    let shell = |process: &&Process| {
-        matches!(process.name.as_str(), "sh" | "bash" | "zsh" | "fish" | "dash")
-    };
-    let mut named = work.iter().filter(|process| !shell(process)).collect::<Vec<_>>();
+    let mut named = work.iter().filter(|process| !is_shell(process)).collect::<Vec<_>>();
     if named.is_empty() {
         named = work.iter().collect();
     }

@@ -1,0 +1,24 @@
+<!-- @title: Background work after a restart -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__note a { color: var(--c-accent); }
+</style>
+
+<p class="cli__note">Closing Akerflux ends <a href="issue-47-background-jobs.html">background jobs</a>. A chat that waited for one is told so after the next start and goes on by itself. The user has to do nothing. This is a stopgap until a server keeps sessions and jobs running.</p>
+
+<h2 class="cli__state">What the agent receives</h2>
+<div class="code-block cli">[Akerflux] Akerflux was closed and started again. Your background work:
+- Job `cargo test`: interrupted
+  Log: /tmp/af-job-k3Xz9a.log
+- Job `cargo clippy`: not started
+  Log: /tmp/af-job-Qe71mT.log
+- `af run cargo build` in /home/me/parser: lost its place in the queue
+- Commands that you ran in the background: npm (81234)
+Nothing else will report on it. Look at the logs and at what may still run, start again what you still need, and continue your task.</div>
+<p class="cli__note">The last line of the list is for commands that the agent started with its own tools, without <code>af</code>. A result that had arrived but was not delivered yet comes along too.</p>
+
+<h2 class="cli__state">In the window</h2>
+<p class="cli__note">The chat shows “Working…” soon after the start, as after any other wake-up. The update itself is hidden, like every host update. The parent of a subagent gets the usual update when the turn of the subagent ends.</p>
+<p class="cli__note">A chat whose turn was cut off by the restart is not started. Its queue is paused as before, and the update waits there until the user goes on. A chat that the user stopped gets no update.</p>

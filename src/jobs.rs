@@ -129,7 +129,7 @@ impl Job {
     }
 
     /// Whether its chat waits for it without a turn of its own.
-    fn outlives_turn(&self) -> bool {
+    pub fn outlives_turn(&self) -> bool {
         self.background || (self.clients.is_empty() && self.state != JobState::Running)
     }
 }

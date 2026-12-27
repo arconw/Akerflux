@@ -101,7 +101,7 @@ flowchart TD
     H -- 10 min --> D
 ```
 
-A turn that the adapter started itself ends after a few seconds of silence, so a silent one also waits out the 30 seconds without any process. Held updates are not saved: a restart ends the turns and processes they are about.
+A turn that the adapter started itself ends after a few seconds of silence, so a silent one also waits out the 30 seconds without any process. Held updates are not saved: a restart ends the turns and processes they are about, and [wakes the child](jobs.md#after-a-restart).
 
 The same module tells the parent about a running child that may be stalled. The last event of the child's adapter counts as its last sign of life. A child that waits for an approval is left out.
 
