@@ -923,7 +923,7 @@ html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-ic
 
 .sb-row {
   position: relative;
-  height: 52px;
+  height: max(30px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -938,8 +938,14 @@ html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-ic
   background: var(--c-selected);
 }
 .sb-row--sub {
-  height: 42px;
+  height: max(28px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
   margin-left: 16px;
+}
+.sb-row:has(.sb-row__meta) {
+  height: 52px;
+}
+.sb-row--sub:has(.sb-row__meta) {
+  height: 42px;
 }
 .sb-row__body {
   flex: 1;
@@ -1001,6 +1007,71 @@ html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-ic
 .sb-children {
   display: flex;
   flex-direction: column;
+}
+
+.sb-mark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-danger);
+}
+.sb-mark--approval {
+  background: var(--c-warning);
+  animation: sb-mark 1.08s steps(1) infinite;
+}
+
+@keyframes sb-mark {
+  50% {
+    opacity: 0.35;
+  }
+}
+.sb-tip {
+  width: max-content;
+  max-width: 360px;
+  padding: 8px 10px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 4px;
+  background: var(--c-elevated);
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+}
+.sb-tip.is-floating {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+.sb-tip__title {
+  margin-bottom: 4px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sb-tip__line {
+  display: flex;
+  gap: 8px;
+  line-height: 1.6;
+}
+.sb-tip__line span:first-child {
+  width: 40px;
+  flex: none;
+  color: var(--c-faint);
+}
+.sb-tip__line span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sb-tip .is-run {
+  color: var(--c-success);
+}
+.sb-tip .is-warn {
+  color: var(--c-warning);
+}
+.sb-tip .is-fail {
+  color: var(--c-danger);
+}
+.sb-tip .is-muted {
+  color: var(--c-muted);
 }
 
 .app__main {
@@ -3670,6 +3741,10 @@ html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-ic
 
 .sb-row:hover .sb-actions {
   display: flex;
+}
+
+.sb-row:has(.sb-mark) .sb-actions {
+  right: 32px;
 }
 
 .sb-row:hover .orbit-loader {

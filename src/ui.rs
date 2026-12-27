@@ -218,7 +218,7 @@ fn thread_row(
         agent: agent_name.into(),
         agent_id: thread.agent.as_str().as_ref().into(),
         agent_template: thread.agent.display_name().into(),
-        time: "".into(),
+        folder: thread.workspace.display().to_string().into(),
         running: matches!(state, "running" | "cancelling"),
         subagent: thread.subagent.is_some(),
         has_active_subagents: false,

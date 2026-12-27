@@ -409,7 +409,7 @@ export component AppWindow inherits Window {
     changed scale-percent => { root.scale-changed(root.scale-percent); }
 
     property <Thread> active-thread: root.current-thread >= 0 && root.current-thread < root.threads.length
-        ? root.threads[root.current-thread] : { id: "", title: "No thread", agent: "", time: "", running: false, state: "idle", stopped-by: "" };
+        ? root.threads[root.current-thread] : { id: "", title: "No thread", agent: "", running: false, state: "idle", stopped-by: "" };
 
     // Std widgets (scrollbars) follow the app theme.
     property <bool> dark: Theme.dark;

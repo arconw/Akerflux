@@ -549,7 +549,7 @@ fn thread_snapshots_update_changed_rows_only() {
         id: "thread-1".into(),
         title: "One".into(),
         agent: "OpenCode".into(),
-        time: "".into(),
+        folder: "".into(),
         running: false,
         workspace_editable: false,
         state: "idle".into(),
@@ -2514,7 +2514,7 @@ fn sidebar_thread(id: &str, title: &str, subagent: bool, state: &str) -> Thread 
         agent: "OpenCode".into(),
         agent_id: "opencode".into(),
         agent_template: "OpenCode".into(),
-        time: "12:00".into(),
+        folder: "/home/you/projects/website".into(),
         running: matches!(state, "running" | "cancelling"),
         subagent,
         state: state.into(),
@@ -2774,6 +2774,178 @@ fn sidebar_subagent_pill_reports_the_family_and_toggles_it() {
 }
 
 #[test]
+fn sidebar_rows_are_one_line_and_tooltips_carry_the_details() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use std::time::Duration;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    ui.on_select_thread(|_| {});
+    let threads = Rc::new(VecModel::from(vec![
+        sidebar_thread("parent", "Parent chat", false, "idle"),
+        sidebar_thread("child-1", "Failed child", true, "failed"),
+        Thread {
+            stopped_by: "user".into(),
+            ..sidebar_thread("child-2", "Stopped child", true, "idle")
+        },
+        Thread {
+            needs_approval: true,
+            ..sidebar_thread("waiting", "Waiting chat", false, "running")
+        },
+        sidebar_thread("gone", "Lost chat", false, "disconnected"),
+    ]));
+    ui.set_threads(ModelRc::from(threads.clone()));
+    let folder = "/home/you/projects/website";
+    ui.set_thread_groups(ModelRc::new(VecModel::from(vec![ThreadGroup {
+        key: "folder:website".into(),
+        title: "Website".into(),
+        path: folder.into(),
+        collapsed: false,
+        rows: ModelRc::new(VecModel::from(vec![0, 3, 4])),
+    }])));
+    ui.set_thread_children(sidebar_children(&[1, 2], 5));
+    ui.set_current_thread(0);
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
+    ui.show().unwrap();
+    mock_elapsed_time(Duration::from_millis(100));
+
+    let element = |label: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .find(|element| element.size().width > 100.0)
+            .unwrap_or_else(|| panic!("no row {label}"))
+    };
+    let move_to = |x: f32, y: f32| {
+        let position = slint::LogicalPosition::new(x, y);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        mock_elapsed_time(Duration::from_millis(5));
+        position
+    };
+    let hover = |label: &str| {
+        let at = element(label).absolute_position();
+        move_to(at.x + 60.0, at.y + 12.0)
+    };
+    // An open popup whose row is gone is still drawn, but no element search finds it.
+    let popups = || {
+        i_slint_core::window::WindowInner::from_pub(ui.window())
+            .active_popups()
+            .len()
+    };
+    let tooltip = || {
+        ElementHandle::find_by_element_type_name(&ui, "SidebarTip")
+            .flat_map(|tip| {
+                tip.query_descendants().match_type_name("Text").find_all()
+            })
+            .filter_map(|text| text.accessible_label())
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+
+    for (label, height) in [
+        ("Website", 28.0),
+        ("Parent chat", 30.0 + 24.0),
+        ("Failed child", 28.0),
+        ("Waiting chat", 30.0),
+    ] {
+        assert_eq!(element(label).size().height, height, "{label}");
+    }
+    assert_eq!(
+        element("Parent chat").accessible_description().as_deref(),
+        Some("Idle, OpenCode")
+    );
+
+    // Without the status line a dot is the only sign of a problem.
+    assert_eq!(ElementHandle::find_by_accessible_label(&ui, "Action required").count(), 1);
+    let problems: Vec<_> = ElementHandle::find_by_element_id(&ui, "ThreadRow::problem-mark")
+        .filter_map(|mark| mark.accessible_label())
+        .collect();
+    assert_eq!(problems, ["Failed", "Disconnected"]);
+
+    for (title, status) in [
+        ("Parent chat", "Idle"),
+        ("Failed child", "Failed"),
+        ("Stopped child", "Stopped by user"),
+        ("Waiting chat", "Needs approval"),
+        ("Lost chat", "Disconnected"),
+    ] {
+        hover(title);
+        assert_eq!(popups(), 0, "a tooltip waits before it opens");
+        mock_elapsed_time(Duration::from_millis(600));
+        assert_eq!(
+            tooltip(),
+            [title, "Status", status, "Agent", "OpenCode", "Folder", folder]
+        );
+    }
+
+    // The hover buttons open next to a dot and never slide under the pointer.
+    let marks = || {
+        ["ThreadRow::approval-alert", "ThreadRow::problem-mark"]
+            .into_iter()
+            .flat_map(|id| ElementHandle::find_by_element_id(&ui, id))
+            .map(|mark| mark.absolute_position())
+            .collect::<Vec<_>>()
+    };
+    move_to(600.0, 300.0);
+    let places = marks();
+    assert_eq!(places.len(), 3);
+    for place in &places {
+        move_to(place.x + 5.0, place.y + 6.0);
+        assert_eq!(marks(), places);
+    }
+
+    hover("Website");
+    mock_elapsed_time(Duration::from_millis(600));
+    assert_eq!(tooltip(), ["Website", "Folder", folder]);
+    move_to(600.0, 300.0);
+    assert_eq!(popups(), 0);
+
+    // A drag shows its own label instead.
+    let position = hover("Lost chat");
+    mock_elapsed_time(Duration::from_millis(600));
+    assert!(!tooltip().is_empty());
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    let position = move_to(position.x + 9.0, position.y);
+    assert!(ui.global::<ThreadDrag>().get_active());
+    assert_eq!(popups(), 0, "no tooltip next to the label of a dragged chat");
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    move_to(600.0, 300.0);
+
+    // The tooltip of a deleted chat goes with its row.
+    hover("Lost chat");
+    mock_elapsed_time(Duration::from_millis(600));
+    assert!(!tooltip().is_empty());
+    ui.set_thread_groups(ModelRc::new(VecModel::from(vec![ThreadGroup {
+        rows: ModelRc::new(VecModel::from(vec![0, 3])),
+        ..ui.get_thread_groups().row_data(0).unwrap()
+    }])));
+    threads.remove(4);
+    mock_elapsed_time(Duration::from_millis(50));
+    assert_eq!(popups(), 0, "a removed row takes its tooltip along");
+
+    // A long title and path wrap instead of widening the tooltip.
+    threads.set_row_data(
+        0,
+        Thread {
+            title: "A chat title that is much too long for one line of its own tooltip".into(),
+            folder: format!("{folder}/{}", "long-folder-name/".repeat(6)).into(),
+            ..sidebar_thread("parent", "", false, "idle")
+        },
+    );
+    hover("A chat title that is much too long for one line of its own tooltip");
+    mock_elapsed_time(Duration::from_millis(600));
+    let tip = ElementHandle::find_by_element_type_name(&ui, "SidebarTip").next().unwrap();
+    let window = i_slint_core::window::WindowInner::from_pub(ui.window());
+    let popup = window.active_popups()[0].component.clone();
+    let popup = i_slint_core::item_tree::ItemTreeRc::borrow_pin(&popup).as_ref().item_geometry(0);
+    assert_eq!(tip.size().width, 360.0);
+    assert_eq!((popup.size.width, popup.size.height), (360.0, tip.size().height));
+    assert!(tip.size().height > 90.0, "the title and the path wrap");
+}
+
+#[test]
 fn running_rows_show_pixel_indicators_with_expected_geometry() {
     use i_slint_backend_testing::ElementHandle;
     use std::time::Duration;
@@ -2838,7 +3010,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         "the grid fits the old 8px dot box"
     );
 
-    for (label, main_height, row_center) in [("Parent chat", 52.0, 26.0), ("Child one", 42.0, 21.0)]
+    for (label, main_height, row_center) in [("Parent chat", 30.0, 15.0), ("Child one", 28.0, 14.0)]
     {
         let row = row(label);
         let top = row.absolute_position().y;
@@ -2855,7 +3027,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         let ratio = column.size().height / main_height;
         assert!(
             (0.7..=0.9).contains(&ratio),
-            "{label} column is about 80% of the main area: {ratio}"
+            "{label} column is up to 80% of the main area: {ratio}"
         );
         assert_eq!(column.size().width, 5.0, "two 2px cells plus a 1px gap");
     }
@@ -2865,7 +3037,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         .dispatch_event(slint::platform::WindowEvent::PointerMoved {
             position: slint::LogicalPosition::new(
                 parent.absolute_position().x + parent.size().width / 2.0,
-                parent.absolute_position().y + 26.0,
+                parent.absolute_position().y + 15.0,
             ),
         });
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(1));

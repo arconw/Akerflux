@@ -352,6 +352,45 @@
     badge.style.setProperty('--c', row.dataset.color);
   }
 
+  // Details of the chat or project under the pointer (ui/sidebar.slint, SidebarTip).
+  const STATE_CLASS = { 'Running…': 'is-run', 'Stopping…': 'is-warn', 'Needs approval': 'is-warn', Failed: 'is-fail', Disconnected: 'is-fail' };
+  let tip = null;
+  let tipOwner = null;
+  let tipTimer = 0;
+  let tipPoint = [0, 0];
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tip) tip.remove();
+    tip = null;
+  }
+  function showTip(owner) {
+    const { title, state, agent, path } = owner.dataset;
+    tip = document.createElement('div');
+    tip.className = 'sb-tip is-floating';
+    const head = tip.appendChild(document.createElement('div'));
+    head.className = 'sb-tip__title';
+    head.textContent = title;
+    [['Status', state], ['Agent', agent], ['Folder', path]].filter(([, value]) => value).forEach(([label, value]) => {
+      const line = tip.appendChild(document.createElement('div'));
+      line.className = 'sb-tip__line';
+      line.appendChild(document.createElement('span')).textContent = label;
+      const text = line.appendChild(document.createElement('span'));
+      text.textContent = value;
+      if (label === 'Status') text.className = STATE_CLASS[value] || 'is-muted';
+    });
+    document.body.appendChild(tip);
+    tip.style.left = `${Math.min(tipPoint[0], innerWidth - tip.offsetWidth)}px`;
+    tip.style.top = `${Math.min(tipPoint[1] + 8, innerHeight - tip.offsetHeight)}px`;
+  }
+  document.addEventListener('pointermove', (e) => {
+    tipPoint = [e.clientX, e.clientY];
+    const owner = e.target.closest('.sb-row[data-title], .sb-group[data-title]');
+    if (owner === tipOwner) return;
+    tipOwner = owner;
+    hideTip();
+    if (owner) tipTimer = setTimeout(() => showTip(owner), 500);
+  });
+
   // Git pane: Changes | History.
   function setView(root, view) {
     root.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('is-active', b.dataset.view === view));

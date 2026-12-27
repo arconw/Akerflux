@@ -50,7 +50,8 @@
 .sb-project-settings { margin-inline-start: auto; flex: none; align-self: center; }
 .sb-row {
   position: relative;
-  height: 52px;
+  // One line. A larger provider logo makes the row taller.
+  height: max(30px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -59,7 +60,10 @@
   cursor: pointer;
   &:hover { background: var(--c-hover); }
   &.is-selected { background: var(--c-selected); }
-  &--sub { height: 42px; margin-left: 16px; }
+  &--sub { height: max(28px, 6px + round(nearest, 26px * var(--logo-scale), 1px)); margin-left: 16px; }
+  // Two-line rows of earlier issue pages.
+  &:has(.sb-row__meta) { height: 52px; }
+  &--sub:has(.sb-row__meta) { height: 42px; }
   &__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   &__title { font-size: var(--fs-lg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   &.is-selected &__title, &--sub &__title { font-weight: 600; }
@@ -78,6 +82,36 @@
   font-size: calc(var(--fs-md) * var(--logo-scale));
 }
 .sb-children { display: flex; flex-direction: column; }
+// The only sign in a row that a chat waits for the user or failed.
+.sb-mark {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-danger);
+  &--approval { background: var(--c-warning); animation: sb-mark 1.08s steps(1) infinite; }
+}
+@keyframes sb-mark { 50% { opacity: .35; } }
+// Hover details of a chat or project.
+.sb-tip {
+  width: max-content;
+  max-width: 360px;
+  padding: 8px 10px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 4px;
+  background: var(--c-elevated);
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+  &.is-floating { position: fixed; z-index: 60; pointer-events: none; }
+  &__title { margin-bottom: 4px; font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+  &__line { display: flex; gap: 8px; line-height: 1.6; }
+  &__line span:first-child { width: 40px; flex: none; color: var(--c-faint); }
+  &__line span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .is-run { color: var(--c-success); }
+  .is-warn { color: var(--c-warning); }
+  .is-fail { color: var(--c-danger); }
+  .is-muted { color: var(--c-muted); }
+}
 
 // Chat main: ui/chat.slint
 .app__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }

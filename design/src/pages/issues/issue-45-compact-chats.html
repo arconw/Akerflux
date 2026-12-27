@@ -1,0 +1,63 @@
+<!-- @title: Compact chat list -->
+<style>
+  .chat-demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; max-width: 900px; margin-bottom: 18px; align-items: start; }
+  .chat-demo { padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .chat-demo__name { padding: 2px 10px 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .chat-tips { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+  .chat-tips figure { margin: 0; }
+  .chat-tips figcaption { margin-bottom: 6px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .chat-states { max-width: 760px; margin-bottom: 18px; }
+</style>
+
+<p class="lead">Chats and projects take one line. The second line moves into a tooltip: status, agent and folder.</p>
+
+<div class="chat-demos">
+  <div class="chat-demo">
+    <div class="chat-demo__name">Before</div>
+    <div class="sb-group"><span class="sb-group__name">Website</span><span class="sb-group__path">/home/you/projects/website</span></div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-family"><span class="pill">3 subagents {{icon:chevron-up}}</span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta is-run">Running…</div></div><span class="orbit-loader" style="--tint:var(--agent-codex)">{{cells:22}}</span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta is-fail">Failed</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Compare the drafts</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta is-warn">Needs approval</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta is-run">Running…</div></div><span class="orbit-loader" style="--tint:var(--agent-codex)">{{cells:28}}</span></div>
+  </div>
+  <div class="chat-demo">
+    <div class="chat-demo__name">Now: hover a chat or the project for half a second</div>
+    <div class="sb-group" data-title="Website" data-path="/home/you/projects/website"><span class="sb-group__name">Website</span></div>
+    <div class="sb-row is-selected" data-title="Review the release notes" data-state="Idle" data-agent="Claude Code" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename">{{icon:pencil}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+    <div class="sb-family"><span class="pill">3 subagents {{icon:chevron-up}}</span></div>
+    <div class="sb-row sb-row--sub" data-title="Check the test plan" data-state="Running…" data-agent="Codex" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div></div><span class="orbit-loader" style="--tint:var(--agent-codex)">{{cells:14}}</span><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+    <div class="sb-row sb-row--sub" data-title="Find the setup guide" data-state="Failed" data-agent="OpenCode" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div></div><span class="sb-mark"></span><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+    <div class="sb-row sb-row--sub" data-title="Compare the drafts" data-state="Idle" data-agent="Claude Code" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Compare the drafts</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+    <div class="sb-row" data-title="Plan the settings page" data-state="Needs approval" data-agent="Antigravity" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div></div><span class="sb-mark sb-mark--approval"></span><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename">{{icon:pencil}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+    <div class="sb-row" data-title="Fix the import dialog" data-state="Running…" data-agent="Codex" data-path="/home/you/projects/website"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div></div><span class="orbit-loader" style="--tint:var(--agent-codex)">{{cells:16}}</span><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename">{{icon:pencil}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button></span></div>
+  </div>
+</div>
+
+<h2 class="section-label">Tooltip</h2>
+<div class="chat-tips">
+  <figure><figcaption>Chat</figcaption><div class="sb-tip"><div class="sb-tip__title">Review the release notes</div><div class="sb-tip__line"><span>Status</span><span class="is-muted">Idle</span></div><div class="sb-tip__line"><span>Agent</span><span>Claude Code</span></div><div class="sb-tip__line"><span>Folder</span><span>/home/you/projects/website</span></div></div></figure>
+  <figure><figcaption>Project</figcaption><div class="sb-tip"><div class="sb-tip__title">Website</div><div class="sb-tip__line"><span>Folder</span><span>/home/you/projects/website</span></div></div></figure>
+</div>
+<ul class="open-questions" style="margin-bottom:22px">
+  <li><b>Title:</b> in full, because the row cuts a long one.</li>
+  <li><b>Agent:</b> the name of the connector from Settings → Agents, so two accounts of one provider stay apart.</li>
+  <li><b>Folder:</b> the folder of this chat. Long paths wrap at 360 px.</li>
+  <li><b>While dragging</b> there is no tooltip, only the label of the dragged chat.</li>
+</ul>
+
+<h2 class="section-label">What stays visible in the row</h2>
+<div class="row-list chat-states">
+  <div class="row-list__row"><span class="row-list__main">Needs approval</span><span class="sb-mark sb-mark--approval"></span><span class="row-list__meta">Blinking dot, as before</span></div>
+  <div class="row-list__row"><span class="row-list__main">Failed, Disconnected</span><span class="sb-mark"></span><span class="row-list__meta">Red dot instead of the red text; new for top-level chats, which showed nothing</span></div>
+  <div class="row-list__row"><span class="row-list__main">Running…, Stopping…</span><span class="row-list__meta">Animation on the right</span></div>
+  <div class="row-list__row"><span class="row-list__main">Idle, Stopped by user, Stopped by agent</span><span class="row-list__meta">Tooltip only</span></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Dots stay in place</b> when the pointer is over the row. The buttons to rename and delete open to their left, so a click on a dot always opens the chat.</li>
+  <li><b>Row height:</b> 30 px for a chat (was 52), 28 px for a subagent (was 42) and for a project (was 40). Provider logos above 90% make the chat rows taller.</li>
+  <li><b>Animation:</b> same squares, fewer of them: 2 × 8 in a chat (was 2 × 14) and 2 × 7 in a subagent (was 2 × 11).</li>
+</ul>
