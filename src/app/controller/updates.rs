@@ -1385,6 +1385,36 @@ impl Controller {
         self.deliver_subagent_update(parent_id, &line);
     }
 
+    /// Tells the parent that a running child has been silent for `minutes`.
+    /// Returns whether the parent was told.
+    pub(super) fn notify_parent_stalled(&mut self, child: ThreadId, minutes: u64, in_command: bool) -> bool {
+        let Some(thread) = self.chat.thread(child) else {
+            return false;
+        };
+        // The same parents hear about finished turns.
+        let Some(parent) = thread
+            .subagent
+            .as_ref()
+            .and_then(|subagent| self.chat.thread(subagent.parent))
+            .filter(|parent| {
+                parent.subagent.is_none()
+                    && !parent.agent_created
+                    && !self.agents.is_missing(parent.agent)
+            })
+        else {
+            return false;
+        };
+        let line = format!(
+            "- #{} \"{}\" ({}): no output for {minutes} minutes{}, and its turn still runs. It may be stalled. Akerflux did not stop it.",
+            child.get(),
+            child_title(thread),
+            thread.agent.as_str(),
+            if in_command { " while it runs a command" } else { "" },
+        );
+        self.deliver_subagent_update(parent.id, &line);
+        true
+    }
+
     /// Tells the owner of a child that its own queued message may or may not
     /// have reached the running turn. The child's queue waits for the owner.
     pub(super) fn notify_parent_unclear_delivery(&mut self, child: ThreadId, entry: QueueEntryId) {

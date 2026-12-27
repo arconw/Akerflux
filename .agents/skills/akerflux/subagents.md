@@ -88,12 +88,18 @@ otherwise ask the user and pass the answer on. `af ls`, `af wait` and `af read`
 show the state `waiting_for_decision`, and the user sees it in the chat list.
 Children are told to end a reply this way only when they cannot go on.
 
+`no output for 15 minutes` in an update means that a running child may be stalled.
+While it runs a command, the notice comes after 45 minutes. Akerflux only tells
+you, once for each silence, and does not stop the child. Look at it with
+`af read ID --list --all`. If it is stuck, stop it with `af stop ID` and send it
+a message to go on. If a long command explains the silence, keep waiting.
+
 An update also carries what changed in Git since the turn began: new commits and
 whether they are pushed, and uncommitted files. No `Git` line means that there is
-nothing new, unless you may not read the child, so do not check it by hand. Akerflux looks at the folder of the
-child and at worktrees of the same repository that its tool calls name. The facts
-are about folders: when several chats work in one folder, the commits and files
-of the others show up too. `pushed` is as of the last fetch or push. Files that
+nothing new, unless you may not read the child, so do not check it by hand.
+Akerflux looks at the folder of the child and at worktrees of the same repository
+that its tool calls name. The facts are about folders: when several chats work in
+one folder, the commits and files of the others show up too. `pushed` is as of the last fetch or push. Files that
 were uncommitted before the child's first turn since Akerflux started are left
 out until they change. A clone elsewhere is not looked at.
 

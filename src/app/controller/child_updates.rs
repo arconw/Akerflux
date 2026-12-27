@@ -22,6 +22,12 @@ const CHECK_EVERY: Duration = Duration::from_secs(5);
 /// An update does not wait longer for a slow look at the machine.
 const LOOKUP_LIMIT: Duration = Duration::from_secs(10);
 
+/// How long a running child may be silent before its parent is told.
+const STALLED: Duration = Duration::from_secs(15 * 60);
+/// A command, such as a test suite, may be silent for longer.
+const STALLED_IN_COMMAND: Duration = Duration::from_secs(45 * 60);
+const STALL_CHECK: Duration = Duration::from_secs(30);
+
 /// A finished child turn, as the update to the parent describes it.
 #[derive(Clone, Debug)]
 pub(super) struct ChildTurn {
@@ -67,6 +73,9 @@ pub(super) struct ChildUpdates {
     pending: Vec<Pending>,
     /// Processes that outlasted a held update. They hold no other one.
     outlasted: HashMap<ThreadId, HashSet<u32>>,
+    /// The last sign of life that a notice about a silent child was for.
+    stalled: HashMap<ThreadId, Instant>,
+    next_stall_check: Instant,
     next: u64,
     tx: Sender<Found>,
     rx: Receiver<Found>,
@@ -81,6 +90,8 @@ impl Default for ChildUpdates {
         Self {
             pending: Vec::new(),
             outlasted: HashMap::new(),
+            stalled: HashMap::new(),
+            next_stall_check: Instant::now(),
             next: 0,
             tx,
             rx,
@@ -95,6 +106,7 @@ impl ChildUpdates {
     pub(super) fn forget(&mut self, child: ThreadId) {
         self.pending.retain(|pending| pending.finished.child != child);
         self.outlasted.remove(&child);
+        self.stalled.remove(&child);
     }
 
     /// Looks at the machine on another thread, because the caller is the UI.
@@ -146,6 +158,10 @@ impl Controller {
     pub(super) fn note_turn_start(&mut self, child: ThreadId, turn: TurnId) {
         if let Some(thread) = self.chat.thread(child).filter(|thread| thread.subagent.is_some()) {
             self.child_git.begin(thread, turn);
+            let segment = thread.active_segment;
+            if let Some(worker) = segment.and_then(|segment| self.workers.get_mut(&segment)) {
+                worker.last_active = Instant::now();
+            }
         }
     }
 
@@ -228,9 +244,54 @@ impl Controller {
         });
     }
 
+    /// Tells parents about running children that have been silent for long.
+    /// It only looks at the clock and never stops a child.
+    fn report_stalled_children(&mut self, now: Instant) -> bool {
+        if now < self.child_updates.next_stall_check {
+            return false;
+        }
+        self.child_updates.next_stall_check = now + STALL_CHECK;
+        let mut stalled = Vec::new();
+        let mut asking = Vec::new();
+        for thread in &self.chat.threads {
+            let worker = thread.active_segment.and_then(|segment| self.workers.get(&segment));
+            let (Some(_), Some(worker), ThreadStatus::Running) =
+                (&thread.subagent, worker, thread.status)
+            else {
+                continue;
+            };
+            if self.permissions.iter().any(|pending| pending.view.thread == thread.id) {
+                asking.extend(thread.active_segment);
+                continue;
+            }
+            let silence = now.saturating_duration_since(worker.last_active);
+            if silence < STALLED
+                || self.child_updates.stalled.get(&thread.id) == Some(&worker.last_active)
+            {
+                continue;
+            }
+            let in_command = thread.runs_a_tool();
+            if !in_command || silence >= STALLED_IN_COMMAND {
+                stalled.push((thread.id, worker.last_active, silence.as_secs() / 60, in_command));
+            }
+        }
+        // The time until the user answers is not the child's silence.
+        for segment in asking {
+            if let Some(worker) = self.workers.get_mut(&segment) {
+                worker.last_active = now;
+            }
+        }
+        let mut changed = false;
+        for (child, last_active, minutes, in_command) in stalled {
+            self.child_updates.stalled.insert(child, last_active);
+            changed |= self.notify_parent_stalled(child, minutes, in_command);
+        }
+        changed
+    }
+
     pub(super) fn poll_child_updates(&mut self) -> bool {
         let now = Instant::now();
-        let mut changed = false;
+        let mut changed = self.report_stalled_children(now);
         while let Ok(found) = self.child_updates.rx.try_recv() {
             let position = self.child_updates.pending.iter().position(|pending| {
                 pending.lookup.as_ref().is_some_and(|lookup| lookup.id == found.id)
@@ -542,5 +603,57 @@ mod tests {
         family.controller.stop_subagent(family.child, family.parent).expect("stop");
         assert!(!family.controller.waits_for_background_work(family.child));
         let _ = command.wait();
+    }
+
+    #[test]
+    fn a_silent_running_child_is_reported_once_for_each_silence() {
+        use super::super::tests::attach_worker;
+
+        let mut family = Family::new();
+        let child = family.child;
+        let ChatState { threads, ids, .. } = &mut family.controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == child).unwrap();
+        let segment = thread.active_segment.unwrap();
+        thread.send(ids, "work");
+        let ticket = thread.active_ticket().unwrap();
+        let _worker = attach_worker(&mut family.controller, segment);
+        // The clock moves instead of the last sign of life.
+        let start = Instant::now();
+        let at = |family: &mut Family, minutes: u64| {
+            let now = start + Duration::from_secs(minutes * 60);
+            family.controller.report_stalled_children(now);
+            let updates = family.updates();
+            family.controller.chat.thread_mut(family.parent).unwrap().queue.clear();
+            updates
+        };
+        family.controller.workers.get_mut(&segment).unwrap().last_active = start;
+        assert_eq!(at(&mut family, 14), "");
+        let text = at(&mut family, 16);
+        assert!(text.contains("no output for 16 minutes, and its turn still runs"), "{text}");
+        assert_eq!(at(&mut family, 60), "", "one notice is enough");
+
+        let ChatState { threads, ids, .. } = &mut family.controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == child).unwrap();
+        let update = ToolUpdate {
+            title: Some("Run the tests".into()),
+            status: Some(crate::domain::ToolStatus::Running),
+            text: None,
+            raw_input: None,
+            raw_output: None,
+        };
+        thread.apply_tool(ids, ticket, "tool", update);
+        family.controller.workers.get_mut(&segment).unwrap().last_active =
+            start + Duration::from_secs(60 * 60);
+        assert_eq!(at(&mut family, 100), "", "a command may take longer");
+        let text = at(&mut family, 106);
+        assert!(text.contains("no output for 46 minutes while it runs a command"), "{text}");
+        assert_eq!(family.controller.thread_state(child), "running", "nothing is stopped");
+
+        family.controller.workers.get_mut(&segment).unwrap().last_active =
+            start + Duration::from_secs(110 * 60);
+        let ChatState { threads, ids, .. } = &mut family.controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == child).unwrap();
+        thread.finish_turn(ids, ticket, TurnOutcome::Completed);
+        assert_eq!(at(&mut family, 300), "", "an idle child is not stalled");
     }
 }

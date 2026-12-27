@@ -1864,6 +1864,16 @@ impl Thread {
             })
     }
 
+    /// Whether a tool call of the running turn has not finished.
+    pub(crate) fn runs_a_tool(&self) -> bool {
+        let Some(turn) = self.active_turn().map(|turn| turn.id) else {
+            return false;
+        };
+        self.messages.iter().rev().take_while(|message| message.turn.is_none_or(|id| id == turn)).any(
+            |message| message.tool.as_ref().is_some_and(|tool| tool.status == super::ToolStatus::Running),
+        )
+    }
+
     /// Whether the agent started a finished turn by itself, without a prompt.
     pub(crate) fn began_by_itself(&self, turn: TurnId) -> bool {
         let prompt = self.completed_turns.iter().rfind(|done| done.id == turn).map(|done| done.prompt);

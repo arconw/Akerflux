@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stalled subagents · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Stalled subagents</h1></header>
+    <style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__table { max-width: 760px; margin-bottom: 18px; }
+</style>
+
+<p class="lead">A running subagent that shows no sign of life for 15 minutes may be stalled. Its parent gets a notice. Akerflux does not stop or restart anything.</p>
+
+<h2 class="section-label">What the parent agent receives</h2>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Parser" (codex): no output for 15 minutes, and its turn still runs. It may be stalled. Akerflux did not stop it.
+Read more with …</div>
+<p>While a command runs:</p>
+<div class="code-block cli">- #12 "Parser" (codex): no output for 45 minutes while it runs a command, and its turn still runs. It may be stalled. Akerflux did not stop it.</div>
+
+<h2 class="section-label">When the notice comes</h2>
+<div class="row-list cli__table">
+  <div class="row-list__row"><span class="row-list__main">The agent thinks, or does nothing</span><span class="row-list__meta">After 15 minutes without output</span></div>
+  <div class="row-list__row"><span class="row-list__main">A command of the subagent runs</span><span class="row-list__meta">After 45 minutes without output</span></div>
+  <div class="row-list__row"><span class="row-list__main">It waits for an approval</span><span class="row-list__meta">Never, the user is asked already</span></div>
+  <div class="row-list__row"><span class="row-list__main">It goes on and falls silent again</span><span class="row-list__meta">Again, once for each silence</span></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Output</b> is everything the connector reports: text, thinking, plans, tool calls and their progress.</li>
+  <li><b>The chat list does not change.</b> The subagent stays "Running…".</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
