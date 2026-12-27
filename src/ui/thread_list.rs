@@ -1,13 +1,24 @@
-use super::{AppWindow, ThreadChildren, ThreadGroup};
+use super::{AppWindow, ThreadChildren, ThreadDrag, ThreadGroup};
 use crate::agents::AgentId;
 use crate::app::Controller;
 use crate::domain::{Thread, ThreadId};
 use crate::store::{ProjectSettings, ThreadListSettings, ThreadSortBy};
 use chrono::{DateTime, Utc};
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The folder name of a project, capitalized.
+pub(super) fn project_title(folder: &Path) -> String {
+    let title = folder.file_name().map_or_else(
+        || folder.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    title.chars().next().map_or_else(String::new, |initial| {
+        initial.to_uppercase().chain(title.chars().skip(1)).collect()
+    })
+}
 
 #[derive(PartialEq, Eq)]
 struct Entry {
@@ -44,6 +55,10 @@ pub(super) struct ThreadList {
 
 impl ThreadList {
     pub(super) fn sync(&mut self, ui: &AppWindow, controller: &Controller) {
+        // New rows would replace the one that holds the pointer.
+        if ui.global::<ThreadDrag>().get_active() {
+            return;
+        }
         let ui_settings = controller.ui_settings();
         let settings = ui_settings.thread_list;
         let collapsed = &ui_settings.collapsed_thread_groups;
@@ -81,6 +96,12 @@ impl ThreadList {
                 children.entry(parent).or_default().push(index as i32);
             }
         }
+        if settings.sort_by != ThreadSortBy::Custom {
+            // Subagents keep the order they were created in.
+            for rows in children.values_mut() {
+                rows.sort_by_key(|index| entries[*index as usize].id);
+            }
+        }
         let mut children_model = Vec::with_capacity(entries.len());
         let mut groups = BTreeMap::<PathBuf, Vec<(usize, String)>>::new();
         for (index, entry) in entries.iter().enumerate() {
@@ -107,6 +128,7 @@ impl ThreadList {
             .map(|(group, mut rows)| {
                 rows.sort_by(|(left, left_title), (right, right_title)| {
                     let order = match settings.sort_by {
+                        ThreadSortBy::Custom => return left.cmp(right),
                         ThreadSortBy::ChatName => left_title.cmp(right_title),
                         ThreadSortBy::Date => {
                             match (entries[*left].updated_at, entries[*right].updated_at) {
@@ -125,16 +147,11 @@ impl ThreadList {
                     order.then_with(|| left.cmp(right))
                 });
                 let path = group.display().to_string();
-                let title = group.file_name().map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.clone());
                 let key = format!("folder:{path}");
-                let title = title.chars().next().map_or_else(String::new, |initial| {
-                    initial.to_uppercase().chain(title.chars().skip(1)).collect()
-                });
                 ThreadGroup {
                     collapsed: collapsed.contains(&key),
                     key: key.into(),
-                    title: title.into(),
+                    title: project_title(&group).into(),
                     path: path.into(),
                     rows: ModelRc::new(VecModel::from(
                         rows.into_iter()

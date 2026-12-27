@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-/// All threads in sidebar order. The selected row is a stable ID, so inserting
-/// or deleting another row never retargets an action.
+/// All threads in the custom sidebar order: chats from the top down, and the
+/// subagents of one parent from the bottom up, because new threads go first.
+/// The selected row is a stable ID, so inserting or deleting another row never
+/// retargets an action.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChatState {
     pub threads: Vec<Thread>,
@@ -89,6 +91,31 @@ impl ChatState {
     #[must_use]
     pub fn index_of(&self, id: ThreadId) -> Option<usize> {
         self.threads.iter().position(|thread| thread.id == id)
+    }
+
+    /// Moves a thread directly in front of or behind `anchor` in the stored
+    /// order, or to the front without one.
+    pub(crate) fn place_thread(&mut self, id: ThreadId, anchor: Option<ThreadId>, behind: bool) {
+        if anchor == Some(id) {
+            return;
+        }
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
+        let thread = self.threads.remove(index);
+        let index = anchor
+            .and_then(|anchor| self.index_of(anchor))
+            .map_or(0, |index| index + usize::from(behind));
+        self.threads.insert(index, thread);
+    }
+
+    /// Starts the custom order of an older store from its default sort, newest
+    /// activity first. Subagents keep the order they were created in.
+    pub(crate) fn order_by_date(&mut self) {
+        self.threads.sort_by_key(|thread| {
+            let chat = thread.subagent.is_none();
+            (!chat, std::cmp::Reverse(thread.updated_at.filter(|_| chat)))
+        });
     }
 
     /// Removes a thread and moves the selection to the next row, then the

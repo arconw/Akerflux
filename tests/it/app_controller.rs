@@ -5745,6 +5745,73 @@ fn idle_chat_releases_its_adapter_and_reopens_the_same_session_with_its_settings
     controller.shutdown();
 }
 
+#[test]
+fn a_chat_moved_to_another_project_continues_there_in_a_new_session() {
+    let dir = temp_dir();
+    let marker = dir.path().join("move.marker");
+    let mut controller = Controller::load(
+        Some(Store::new(dir.path().join("state.json"))),
+        fixture_with_marker("subagent-child", marker.clone()),
+    );
+    controller.set_handoff_directory(dir.path().join("handoffs"));
+    let (from, to) = (workspace(&dir, "move-from"), workspace(&dir, "move-to"));
+    let chat = controller.create_thread(AgentId::Codex, from.clone());
+    controller.connect(chat).expect("connect");
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.session_config(chat).options.len() == 5
+    });
+    assert!(controller.configure_from_user(
+        chat,
+        "model",
+        ConfigSelection::Value("claude-sonnet".into()),
+    ));
+    assert!(controller.send(chat, "first"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        outcomes(controller, chat).len() == 1
+            && config_current(controller, chat, "model").as_deref() == Some("claude-sonnet")
+    });
+    let transcript = controller.thread(chat).expect("chat").messages.clone();
+    let old_segment = active_segment_id(&controller, chat);
+
+    let spot = akerflux::app::DropSpot::Project(to.clone());
+    let plan = controller.plan_move(chat, spot.clone()).expect("allowed").expect("a change");
+    assert!(plan.new_session, "the user is asked first");
+    assert!(controller.move_thread(chat, spot).expect("move"));
+    let thread = controller.thread(chat).expect("chat");
+    assert_eq!(thread.workspace, to);
+    assert_eq!(thread.messages, transcript, "the transcript stays");
+    assert_ne!(thread.active_segment, Some(old_segment));
+    assert!(thread.handoff.as_ref().is_some_and(|handoff| handoff.pending));
+
+    // The move survives a restart before the next message.
+    assert!(controller.save().expect("save"));
+    controller.shutdown();
+    let mut controller = Controller::load(
+        Some(Store::new(dir.path().join("state.json"))),
+        fixture_with_marker("subagent-child", marker.clone()),
+    );
+    controller.set_handoff_directory(dir.path().join("handoffs"));
+    assert!(controller.send(chat, "second"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        outcomes(controller, chat).len() == 2
+    });
+    let log = std::fs::read_to_string(&marker).expect("fixture marker");
+    let folders = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("new-session-cwd:"))
+        .collect::<Vec<_>>();
+    assert_eq!(folders, [from.to_str().unwrap(), to.to_str().unwrap()], "{log}");
+    assert!(!log.contains("session/resume") && !log.contains("session/load"), "{log}");
+    assert!(log.contains("prompt-handoff:"), "{log}");
+    assert!(controller.thread(chat).expect("chat").handoff.is_none(), "delivered once");
+    assert_eq!(
+        config_current(&controller, chat, "model").as_deref(),
+        Some("claude-sonnet"),
+        "the new session keeps the chosen model"
+    );
+    controller.shutdown();
+}
+
 fn small_screenshot() -> Screenshot {
     use image::ImageEncoder as _;
     let mut png = Vec::new();

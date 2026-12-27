@@ -17,7 +17,7 @@ Chat links to audio and video files in the workspace open in the system player, 
 
 ## Features
 
-- **Threads:** import from agent CLIs, rename, fork from local or imported history, and compact. The sidebar can group chats by folder, activity date, or harness and sort within each group by name or date. Each row shows the [official icon of its provider](provider-icons.md).
+- **Threads:** import from agent CLIs, rename, fork from local or imported history, and compact. The sidebar groups chats by project folder. Custom, the default sort, keeps the order chats are dragged into; the others sort by name or date. In every sort a chat can be dragged under another chat, to the top level or to another project ([rules](architecture.md#chat-order-and-moves)). Each row shows the [official icon of its provider](provider-icons.md).
 - **Thinking:** the first line sits beside the heading. The chevron opens the full thought.
 - **Session warnings:** ACP notices stay visible in the transcript. Repeated instruction-budget and model-resume warnings appear once per distinct warning.
 - **Tool calls:** first 2 lines shown, rest collapsed; expand/collapse.

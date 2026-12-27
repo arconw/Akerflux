@@ -11,7 +11,8 @@ export { AdapterUpdatesModel, AdapterUpdateRow } from "adapter_updates.slint";
 export { McpConnectionsModel, McpConnectionRow } from "mcp_connections.slint";
 export { DiffBrowserRow } from "theme.slint";
 export { ChatPermissionsModel, ChatCapabilityAction, ChatCapabilityGroup, ChatCapabilityGrant } from "approvals.slint";
-import { DraftAttachment, DraftSelection, ThreadChildren } from "theme.slint";
+import { DraftAttachment, DraftSelection, ThreadChildren, ThreadDrag } from "theme.slint";
+export { ThreadDrag, ThreadDrop, ThreadDropKind, ThreadDropPlan } from "theme.slint";
 import { AgentPane } from "agent.slint";
 import { Sidebar } from "sidebar.slint";
 import { ChatPane, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat.slint";
@@ -19,7 +20,7 @@ import { GitPane, GitConfirmation, GitPanelModel, GitFileRow, GitCommitRow } fro
 import { DiffPane, DiffLayout, DiffWrapped, DiffWrappedLine } from "diff.slint";
 import { SettingsDialog } from "settings.slint";
 import { ImportDialog } from "import.slint";
-import { NewThreadDialog, ThreadDialog, ForkDialog } from "edit.slint";
+import { NewThreadDialog, ThreadDialog, ForkDialog, ThreadMoveDialog } from "edit.slint";
 import { AttachmentPreviewDialog } from "attachment_preview.slint";
 import { WorkspaceRelocateDialog } from "workspace_relocate.slint";
 import { TerminalPane } from "terminal.slint";
@@ -99,7 +100,7 @@ export component AppWindow inherits Window {
         || root.attachment-preview-open || root.workspace-relocate-open
         || root.scripts-manage-open || root.scripts-run-open
         || root.child-confirm-open || AdapterUpdatesModel.open
-        || GitPanelModel.dialog-title != "";
+        || GitPanelModel.dialog-title != "" || ThreadDrag.confirm-title != "";
     out property <string> file-drop-target: root.thread-dialog-open || root.active-thread.subagent ? "" : root.active-thread.id;
     in property <string> compact-disabled-reason;
     // Chat scripts for the active workspace.
@@ -667,6 +668,11 @@ export component AppWindow inherits Window {
         }
 
         if GitPanelModel.dialog-title != "": GitConfirmation {
+            width: 100%;
+            height: 100%;
+        }
+
+        if ThreadDrag.confirm-title != "": ThreadMoveDialog {
             width: 100%;
             height: 100%;
         }

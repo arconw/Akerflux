@@ -178,17 +178,7 @@ impl Controller {
             return Err("The parent chat is unavailable.".into());
         }
         let limit = self.policy.max_subagents;
-        let children = self
-            .chat
-            .threads
-            .iter()
-            .filter(|thread| {
-                thread
-                    .subagent
-                    .as_ref()
-                    .is_some_and(|child| child.parent == parent)
-            })
-            .count();
+        let children = self.subagent_count(parent);
         if children >= limit {
             return Err(format!(
                 "This chat already has {children} subagents (limit {limit}). Delete finished subagents with `subagents delete` before creating more."
@@ -773,7 +763,7 @@ impl Controller {
     }
 
     /// The thread and its child chats, breadth first.
-    fn deletion_subtree(&self, id: ThreadId) -> Vec<ThreadId> {
+    pub(super) fn deletion_subtree(&self, id: ThreadId) -> Vec<ThreadId> {
         let mut subtree = vec![id];
         let mut next = 0;
         while next < subtree.len() {

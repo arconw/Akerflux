@@ -486,7 +486,8 @@ export global Theme {
 export global Settings {
     in-out property <int> scale-percent: 100;
     in property <float> content-zoom: 1;
-    in-out property <int> thread-sort-by: 1;
+    // 0 Custom, 1 Chat Name, 2 Date.
+    in-out property <int> thread-sort-by: 0;
     in-out property <bool> thread-sort-ascending: false;
     in-out property <length> chat-font: Theme.font-size-lg;
     in-out property <length> input-font: Theme.font-size-xl;
@@ -516,6 +517,71 @@ export global Settings {
     changed tool-lines => { settings-changed(); }
     changed diff-wrap => { settings-changed(); }
     changed max-subagents => { settings-changed(); }
+}
+
+export enum ThreadDropKind { none, before, after, under, project }
+
+// `row` is a thread index for before, after and under; `path` a project folder.
+export struct ThreadDrop {
+    kind: ThreadDropKind,
+    row: int,
+    path: string,
+}
+
+export struct ThreadDropPlan {
+    // Where the chat lands, or kind none when a release here changes nothing.
+    landing: ThreadDrop,
+    note: string,
+    refused: bool,
+}
+
+// The sidebar chat being dragged. Rows report the place under the pointer and
+// Rust answers what a release there does.
+export global ThreadDrag {
+    out property <bool> active: root.row >= 0;
+    out property <int> row: -1;
+    // Pointer position in the window.
+    out property <length> x;
+    out property <length> y;
+    out property <ThreadDrop> over;
+    out property <ThreadDropPlan> plan;
+    callback plan-drop(int, ThreadDrop) -> ThreadDropPlan;
+    // Also reports a cancelled drag, with kind none.
+    callback finished(int, ThreadDrop);
+
+    // Confirmation before a conversation moves to another project.
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-error;
+    callback confirm;
+    callback cancel;
+
+    public function move(row: int, x: length, y: length) {
+        root.x = x;
+        root.y = y;
+        root.row = row;
+    }
+    public function hover(drop: ThreadDrop) {
+        if root.active && drop != root.over {
+            root.over = drop;
+            root.plan = root.plan-drop(root.row, drop);
+        }
+    }
+    public function leave(drop: ThreadDrop) {
+        if drop == root.over {
+            root.hover({});
+        }
+    }
+    public function finish(drop: bool) {
+        if root.active {
+            let row = root.row;
+            let over = drop ? root.over : { kind: ThreadDropKind.none, row: 0, path: "" };
+            root.row = -1;
+            root.over = {};
+            root.plan = {};
+            root.finished(row, over);
+        }
+    }
 }
 
 // Shared low-rate animation phase. Rust advances it only while a running

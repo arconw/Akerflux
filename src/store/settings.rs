@@ -14,8 +14,10 @@ pub const MAX_MAX_SUBAGENTS: usize = 50;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadSortBy {
-    ChatName,
+    /// The order the user dragged the chats into.
     #[default]
+    Custom,
+    ChatName,
     Date,
 }
 
@@ -35,6 +37,8 @@ pub struct UiSettings {
     pub theme: String,
     pub sidebar_width: f32,
     pub thread_list: ThreadListSettings,
+    /// Older stores omitted it and used Date, descending, as the default sort.
+    pub thread_sort_version: u8,
     pub collapsed_thread_groups: BTreeSet<String>,
     pub right_visible: bool,
     /// 0 Agent, 1 Git, 2 File Diff, 3 Terminal (alpha).
@@ -61,8 +65,15 @@ pub struct UiSettings {
 
 impl UiSettings {
     pub const CURRENT_RIGHT_TAB_VERSION: u8 = 2;
+    pub const CURRENT_THREAD_SORT_VERSION: u8 = 1;
 
     fn migrate_legacy(mut self) -> Self {
+        if self.thread_sort_version < Self::CURRENT_THREAD_SORT_VERSION {
+            if self.thread_list.sort_by == ThreadSortBy::Date && !self.thread_list.ascending {
+                self.thread_list.sort_by = ThreadSortBy::Custom;
+            }
+            self.thread_sort_version = Self::CURRENT_THREAD_SORT_VERSION;
+        }
         if self.right_tab_version < Self::CURRENT_RIGHT_TAB_VERSION {
             self.right_tab = match self.right_tab {
                 2 => 3,
@@ -82,6 +93,7 @@ impl Default for UiSettings {
             theme: "midnight".into(),
             sidebar_width: 272.0,
             thread_list: ThreadListSettings::default(),
+            thread_sort_version: Self::CURRENT_THREAD_SORT_VERSION,
             collapsed_thread_groups: BTreeSet::new(),
             right_visible: true,
             right_tab: 1,
@@ -110,6 +122,7 @@ struct LegacyUiSettings {
     theme: String,
     sidebar_width: f32,
     thread_list: ThreadListSettings,
+    thread_sort_version: u8,
     collapsed_thread_groups: BTreeSet<String>,
     right_visible: bool,
     right_tab: i32,
@@ -137,6 +150,7 @@ impl Default for LegacyUiSettings {
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
+            thread_sort_version: 0,
             collapsed_thread_groups: ui.collapsed_thread_groups,
             right_visible: ui.right_visible,
             right_tab: ui.right_tab,
@@ -169,6 +183,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
+            thread_sort_version: ui.thread_sort_version,
             collapsed_thread_groups: ui.collapsed_thread_groups,
             right_visible: ui.right_visible,
             right_tab: ui.right_tab,

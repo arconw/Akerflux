@@ -77,7 +77,7 @@ A child thread carries `Subagent { parent, model, effort, stopped_by }`. `stoppe
 
 Stopping a parent cancels only its current turn. Its children keep running, and their coalesced host notices stay in the parent's paused queue until an explicit send resumes dispatch. An agent stop does not notify the owner that issued it. `subagents wait` blocks inside the parent's turn instead and returns as soon as the child stops.
 
-Stop and delete also end the processes a subagent started (`controller/child_processes.rs`). Its adapter gets an `AKERFLUX_CHAT` environment marker, unique per host run and chat, that its commands inherit.
+Stop and delete also end the processes a subagent started (`controller/child_processes.rs`). Every adapter gets an `AKERFLUX_CHAT` environment marker, unique per host run and chat, that its commands inherit.
 
 ```mermaid
 flowchart LR
@@ -89,6 +89,28 @@ flowchart LR
 ```
 
 The adapter, its agent CLI and MCP servers started before the first tool call stay. Only Linux exposes the marker, so on macOS a command that detached from the adapter is not found. Processes of an earlier host run are not found either.
+
+## Chat order and moves
+
+`ChatState::threads` is the custom sidebar order, so a deleted chat leaves no entry behind. Chats are stored from the top down and the subagents of one parent from the bottom up, because new threads go to the front. Sorting by name or date only changes the view. A store from before Custom that used the old default sort switches to Custom and starts from its date order.
+
+`Controller::plan_move` checks a drop and `move_thread` carries it out (`controller/arrange.rs`):
+
+```mermaid
+flowchart TD
+    drop[Drop] --> parent{New parent?}
+    parent -- "chat has subagents, parent is full or agent-created" --> refused[Refused, nothing changes]
+    parent -- yes --> link[Set or clear the subagent link, keep the session]
+    parent -- no --> project
+    link --> project{New project?}
+    project -- "running or queued work" --> refused
+    project -- yes --> session[New workspace, new session, transcript handoff]
+    project -- no --> place[Store the new place]
+    session --> place
+```
+
+- A subagent dropped at the top level becomes a user-created chat. A chat dropped under another one becomes a real subagent of it, with everything that means for reading, stopping and completion updates.
+- An ACP session is tied to its folder, so another project always means a new session. It keeps the model and mode, and gets the transcript with the next prompt through the same handoff as a CLI change. Subagents move with their parent.
 
 ## Peer send
 

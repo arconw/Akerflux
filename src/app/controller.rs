@@ -14,6 +14,7 @@ mod import;
 mod mcp_connections;
 mod import_batch;
 mod adapter_updates;
+mod arrange;
 mod managed_agents;
 mod notices;
 mod persistence;
@@ -57,7 +58,7 @@ use crate::api::approvals::{
 };
 use crate::domain::attachment::{PromptPart, prompt_parts};
 use crate::domain::{
-    Attachment, AttachmentContent, ChatState, ContextHandoff, FinishOutcome, HistoryEntry,
+    Attachment, AttachmentContent, ChatState, FinishOutcome, HistoryEntry,
     HostPromptOutcome, IdGenerator, Message, MessageKind, MessageOrigin, PeerDirection,
     PeerMessage, PeerNotice, PeerStatus, QueueEntryId, Screenshot, SegmentId, SendNowOutcome,
     SendOutcome, StopOutcome, StoppedBy, Thread, ThreadId, ThreadStatus, ToolStatus, ToolUpdate,
@@ -233,6 +234,7 @@ pub struct ForkAnchor {
     pub label: String,
 }
 
+pub use arrange::{DropSpot, MovePlan};
 pub(crate) use child_processes::StartedProcess;
 pub(crate) use threads::READ_ACTIONS;
 pub use import_batch::{ImportBatchOutcome, ImportRowMark};
@@ -1938,8 +1940,9 @@ impl Controller {
             }
         }
         let subagent = thread.and_then(|thread| thread.subagent.clone());
-        if let Some(child) = thread_id.filter(|_| subagent.is_some()) {
-            let marker = self.chat_marker(child);
+        // Every chat has it, because any chat can become a subagent later.
+        if let Some(id) = thread_id {
+            let marker = self.chat_marker(id);
             extra_env.push((child_processes::CHAT_MARKER.into(), marker.into()));
         }
         self.first_tools.remove(&segment);
@@ -1964,9 +1967,10 @@ impl Controller {
             prompt.mcp_hint = self.mcp_description_hint_for(thread, &mcp_servers);
         }
         self.released.remove(&segment);
+        // A chat moved to another project has a new session but keeps its settings.
         let restore = thread_id
-            .filter(|_| existing.is_some())
             .and_then(|id| self.chat.thread(id)?.segment(segment))
+            .filter(|segment| existing.is_some() || segment.session_id.is_none())
             .map(|segment| segment.settings.clone())
             .unwrap_or_default();
         let setup = WorkerSetup {

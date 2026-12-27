@@ -651,6 +651,19 @@ impl Thread {
         Some(thread)
     }
 
+    /// Carries this chat's own conversation into its next agent session. `None`
+    /// when there is nothing to carry.
+    #[must_use]
+    pub(crate) fn own_handoff(&self) -> Option<ContextHandoff> {
+        self.messages
+            .iter()
+            .any(|message| {
+                matches!(message.kind, MessageKind::User | MessageKind::Agent)
+                    && message.has_content()
+            })
+            .then(|| ContextHandoff::pending(self.id, self.latest_anchor()))
+    }
+
     /// Records a handoff file for an outstanding delivery attempt.
     pub fn materialize_handoff(&mut self, file: PathBuf) -> Option<PathBuf> {
         let handoff = self.handoff.as_mut()?;

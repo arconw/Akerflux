@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drag chats and Custom sort · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Drag chats and Custom sort</h1></header>
+    <style>
+  .drag-demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); gap: 14px; max-width: 900px; margin-bottom: 18px; }
+  .drag-demo { position: relative; margin: 0; padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .drag-demo figcaption { padding: 2px 8px 6px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .drag-demo .sb-row.is-dragged { opacity: .4; }
+  .drag-demo .is-drop { background: var(--c-accent-soft); box-shadow: inset 0 0 0 1px var(--c-accent); border-radius: 7px; }
+  .drop-line { position: relative; z-index: 1; height: 2px; margin: -1px 6px; border-radius: 1px; background: var(--c-accent); }
+  .drop-line--sub { margin-left: 24px; }
+  .drag-ghost { position: absolute; z-index: 2; display: flex; align-items: center; gap: 8px; max-width: 205px; padding: 6px 10px 6px 8px; border: 1px solid var(--c-border-strong); border-radius: 8px; background: var(--c-elevated); box-shadow: 0 6px 18px #00000066; font-size: var(--fs-md); }
+  .drag-ghost b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drag-ghost > span:last-child { min-width: 0; }
+  .drag-ghost small { display: block; font-size: var(--fs-sm); color: var(--c-accent); }
+  .drag-ghost.is-refused small { color: var(--c-danger); }
+  .sort-menus { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
+  .sort-menu { position: static; min-width: 0; width: 218px; padding: 6px 8px; box-shadow: none; }
+  .sort-menu__head { display: flex; align-items: center; justify-content: space-between; height: 35px; font-size: var(--fs-sm); font-weight: 700; color: var(--c-faint); }
+  .sort-menu__option { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 5px; font-size: var(--fs-md); }
+  .sort-menu__option i { display: grid; place-items: center; width: 13px; height: 13px; border: 1px solid var(--c-faint); border-radius: 50%; }
+  .sort-menu__option.is-on i { border-color: var(--c-accent); }
+  .sort-menu__option.is-on i::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--c-accent); }
+</style>
+
+<p class="lead">Chats in the list can be dragged. <b>Custom</b> is a new sort mode and the default: it keeps the order people drag chats into.</p>
+
+<h2 class="section-label">Sort menu</h2>
+<div class="sort-menus">
+  <div class="menu sort-menu">
+    <div class="sort-menu__head">Sort By</div>
+    <div class="sort-menu__option is-on"><i></i>Custom</div>
+    <div class="sort-menu__option"><i></i>Chat Name</div>
+    <div class="sort-menu__option"><i></i>Date</div>
+  </div>
+  <div class="menu sort-menu">
+    <div class="sort-menu__head">Sort By <span class="segmented"><button type="button">ASC</button><button type="button" class="is-active">DESC</button></span></div>
+    <div class="sort-menu__option"><i></i>Custom</div>
+    <div class="sort-menu__option"><i></i>Chat Name</div>
+    <div class="sort-menu__option is-on"><i></i>Date</div>
+  </div>
+</div>
+
+<h2 class="section-label">While dragging</h2>
+<div class="drag-demos">
+  <figure class="drag-demo">
+    <figcaption>Custom: change the order</figcaption>
+    <div class="sb-group"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="drop-line"></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-row is-dragged"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta">Codex</div></div></div>
+    <div class="drag-ghost" style="top:52px;left:60px"><span class="provider-icon provider-icon--codex" aria-hidden="true"></span><span><b>Fix the import dialog</b></span></div>
+  </figure>
+  <figure class="drag-demo">
+    <figcaption>Any sort: put a chat under another chat</figcaption>
+    <div class="sb-group"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="sb-row is-drop"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-row is-dragged"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta">Codex</div></div></div>
+    <div class="drag-ghost" style="top:90px;left:60px"><span class="provider-icon provider-icon--codex" aria-hidden="true"></span><span><b>Fix the import dialog</b><small>Subagent of Design</small></span></div>
+  </figure>
+  <figure class="drag-demo">
+    <figcaption>Custom: a subagent to the top level</figcaption>
+    <div class="sb-group"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-family"><span class="pill">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub is-dragged"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Architect</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Reviewer</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="drop-line"></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="drag-ghost" style="top:236px;left:60px"><span class="provider-icon provider-icon--codex" aria-hidden="true"></span><span><b>Architect</b><small>Top level in Akerflux</small></span></div>
+  </figure>
+  <figure class="drag-demo">
+    <figcaption>Chat Name or Date: to the top level</figcaption>
+    <div class="sb-group is-drop"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-family"><span class="pill">1 subagent <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub is-dragged"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Architect</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="drag-ghost" style="top:52px;left:60px"><span class="provider-icon provider-icon--codex" aria-hidden="true"></span><span><b>Architect</b><small>Top level in Akerflux</small></span></div>
+  </figure>
+  <figure class="drag-demo">
+    <figcaption>To another project</figcaption>
+    <div class="sb-group"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="sb-row is-dragged"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-group"><span class="sb-group__name">Cryoping</span><span class="sb-group__path">/home/arcon/dev/cryoping</span></div>
+    <div class="drop-line"></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Relay queue</div><div class="sb-row__meta">Codex</div></div></div>
+    <div class="drag-ghost" style="top:205px;left:60px"><span class="provider-icon provider-icon--claude" aria-hidden="true"></span><span><b>Design</b><small>To Cryoping, new session</small></span></div>
+  </figure>
+  <figure class="drag-demo">
+    <figcaption>Not allowed</figcaption>
+    <div class="sb-group"><span class="sb-group__name">Akerflux</span><span class="sb-group__path">/home/arcon/dev/akerflux</span></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Design</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row is-dragged"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Orchestrator</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-family"><span class="pill">1 subagent <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Architect</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="drag-ghost is-refused" style="top:84px;left:60px"><span class="provider-icon provider-icon--opencode" aria-hidden="true"></span><span><b>Orchestrator</b><small>Move its subagents out first</small></span></div>
+  </figure>
+</div>
+
+<h2 class="section-label">Moving a conversation to another project</h2>
+<div class="dialog" style="width:405px;margin-bottom:18px">
+  <div class="dialog__head"><div><h3>Move to Cryoping?</h3></div></div>
+  <div class="dialog__body"><p style="margin:0;color:var(--c-muted)">“Design” continues in a new agent session in /home/arcon/dev/cryoping. Its transcript stays here and goes to the agent with your next message. No files are moved.</p></div>
+  <div class="dialog__foot"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Move</button></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Where a drop lands:</b> the top or bottom edge of a chat puts the dragged chat before or after it. The middle puts it under that chat. A project header puts it at the top level of that project. Releasing outside the list cancels.</li>
+  <li><b>Chat Name and Date</b> choose the position themselves, so a drop there only changes the parent or the project. Custom has no ASC and DESC.</li>
+  <li><b>New chats</b> start at the top in Custom, new subagents at the end of their family. A deleted chat leaves no entry in the saved order.</li>
+  <li><b>After the update</b> lists that still used the old default (Date, DESC) switch to Custom. The first Custom order is the date order people see today. Any other saved sort stays.</li>
+  <li><b>Under another chat</b> means a real subagent: the parent agent can read, message and stop it, and gets its results. At the top level it is an ordinary chat again. The session and the transcript stay.</li>
+  <li><b>A chat with subagents</b> cannot go under another chat, because subagents have one level. Nothing is flattened silently. It can still be reordered and moved to another project, and its subagents go with it.</li>
+  <li><b>Also refused:</b> a parent that already has the maximum number of subagents, and a parent that was created by an agent.</li>
+  <li><b>Another project</b> changes the workspace. A session is tied to its folder, so the agent starts a new one there with the same model and mode, and the transcript is handed over as when changing the CLI. The dialog appears only when there is a conversation to hand over.</li>
+  <li><b>A running chat</b>, or one with queued messages, cannot change project. It can still be reordered or change parent.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

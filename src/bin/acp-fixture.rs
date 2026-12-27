@@ -130,6 +130,9 @@ fn main() {
             }
             "session/new" => {
                 mark(marker, "session/new");
+                if let Some(cwd) = message.pointer("/params/cwd").and_then(Value::as_str) {
+                    mark(marker, &format!("new-session-cwd:{cwd}"));
+                }
                 if let Some(servers) = message.pointer("/params/mcpServers") {
                     mark(
                         marker,

@@ -3,7 +3,7 @@ use crate::agents::AgentId;
 use crate::api::HostStartError;
 use crate::api::{ApiServer, Profile};
 use crate::app::{
-    ConfigControl, ConfigSelection, Controller, DiffSnapshot, ImportRowMark, PermissionId,
+    ConfigControl, ConfigSelection, Controller, DiffSnapshot, DropSpot, ImportRowMark, PermissionId,
     SessionConfigState, WorkspaceTarget,
 };
 use crate::domain::{MessageKind, MessageOrigin, QueueEntry, QueuedPeerMetadata, ThreadId, TurnId};
@@ -47,6 +47,7 @@ mod scripts;
 pub(crate) mod shortcuts;
 mod skills;
 mod terminal;
+mod thread_drag;
 mod thread_list;
 mod transcript;
 mod transcript_scroll;
@@ -65,6 +66,8 @@ pub struct ViewState {
     /// When to lay out the messages of a just selected chat that opens slowly.
     pending_transcript: Option<Instant>,
     child_confirm: Option<PendingChildSend>,
+    /// A drop to another project that waits for the user's confirmation.
+    pending_move: Option<(ThreadId, DropSpot)>,
     permission: Option<PermissionId>,
     // Last permission model contents, so a poll that changes nothing visible
     // does not replace the option delegates under the pointer.
@@ -159,6 +162,7 @@ impl ViewState {
             pending_connection: None,
             pending_transcript: None,
             child_confirm: None,
+            pending_move: None,
             permission: None,
             shown_permission: None,
             permission_title: String::new(),
@@ -669,13 +673,16 @@ fn refresh(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
             row
         })
         .collect();
-    view.ids = controller
-        .threads()
-        .iter()
-        .map(|thread| thread.id)
-        .collect();
-    sync_rows(&view.threads, rows);
-    view.thread_list.sync(ui, controller);
+    // Drag state refers to rows, so they stay in place until the drag ends.
+    if !ui.global::<ThreadDrag>().get_active() {
+        view.ids = controller
+            .threads()
+            .iter()
+            .map(|thread| thread.id)
+            .collect();
+        sync_rows(&view.threads, rows);
+        view.thread_list.sync(ui, controller);
+    }
     refresh_selected_chat(ui, controller, view);
     view.git.sync(ui, controller);
     refresh_diff_view(ui, controller, view);
@@ -1332,11 +1339,12 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         theme: UiSettings::theme_name(theme).into(),
         sidebar_width: ui.get_sidebar_width(),
         collapsed_thread_groups: previous.collapsed_thread_groups.clone(),
+        thread_sort_version: UiSettings::CURRENT_THREAD_SORT_VERSION,
         thread_list: ThreadListSettings {
-            sort_by: if settings.get_thread_sort_by() == 0 {
-                ThreadSortBy::ChatName
-            } else {
-                ThreadSortBy::Date
+            sort_by: match settings.get_thread_sort_by() {
+                1 => ThreadSortBy::ChatName,
+                2 => ThreadSortBy::Date,
+                _ => ThreadSortBy::Custom,
             },
             ascending: settings.get_thread_sort_ascending(),
         },
@@ -1672,6 +1680,7 @@ impl AppBridge {
         chat_permissions::bind(ui, &controller, &api);
         mcp_connections::bind(ui, &controller, &view);
         project_settings::bind(ui, &controller);
+        thread_drag::attach(ui, &controller, &view);
 
         {
             ui.set_threads(ModelRc::from(view.borrow().threads.clone()));

@@ -167,22 +167,7 @@ impl Controller {
                             return false;
                         }
                         thread.agent = agent;
-                        thread.handoff = carry_context
-                            .then(|| {
-                                thread
-                                    .messages
-                                    .iter()
-                                    .any(|message| {
-                                        matches!(
-                                            message.kind,
-                                            MessageKind::User | MessageKind::Agent
-                                        ) && message.has_content()
-                                    })
-                                    .then(|| {
-                                        ContextHandoff::pending(thread_id, thread.latest_anchor())
-                                    })
-                            })
-                            .flatten();
+                        thread.handoff = carry_context.then(|| thread.own_handoff()).flatten();
                         true
                     });
                     if committed {

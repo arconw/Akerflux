@@ -857,6 +857,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
             sort_by: akerflux::store::ThreadSortBy::ChatName,
             ascending: true,
         },
+        thread_sort_version: UiSettings::CURRENT_THREAD_SORT_VERSION,
         right_visible: false,
         right_tab: 0,
         right_tab_version: UiSettings::CURRENT_RIGHT_TAB_VERSION,

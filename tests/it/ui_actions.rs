@@ -11,7 +11,7 @@ use akerflux::domain::{MessageKind, ThreadId, TurnOutcome};
 use akerflux::store::{AgentSetting, PersistedState, Store, UiSettings};
 use akerflux::ui::{
     AgentConfig, AppBridge, AppWindow, ChatItem, ConfigOption, DiffFile, DiffLine, GitPanelModel,
-    ItemKind, MarkdownBlock, NativePicker, Settings, Thread,
+    ItemKind, MarkdownBlock, NativePicker, Settings, Thread, ThreadDrag, ThreadDropKind,
 };
 use akerflux::voice::{VoiceProvider, VoiceProviderKind, VoiceSettings};
 use i_slint_backend_testing::ElementHandle;
@@ -193,6 +193,7 @@ fn slint_callbacks_cover_persistence_queue_edit_handoff_fork_and_diff() {
     voice_input_layout_and_shortcut();
     right_panel_fills_the_window();
     sidebar_groups_and_sorts_threads();
+    dragging_chats_in_the_sidebar();
     persistence_and_rename();
     queue_edit_send_now_cancel_and_stop();
     queue_steer_button_respects_opt_in_and_capability();
@@ -1143,7 +1144,8 @@ fn sidebar_groups_and_sorts_threads() {
     };
     assert_eq!(
         groups(),
-        [("Alpha".into(), "Zebra, apple".into()), ("Beta".into(), "Middle, Legacy".into())]
+        [("Alpha".into(), "apple, Zebra".into()), ("Beta".into(), "Legacy, Middle".into())],
+        "Custom is the default and puts new chats first"
     );
     ElementHandle::find_by_element_id(&ui, "Sidebar::organize-button")
         .next()
@@ -1156,6 +1158,14 @@ fn sidebar_groups_and_sorts_threads() {
             .mock_single_click(PointerEventButton::Left);
         settle_transcript(&ui, &bridge);
     };
+    let directions = || ElementHandle::find_by_element_id(&ui, "Sidebar::sort-direction").count();
+    assert_eq!(directions(), 0, "a custom order has no direction");
+    choose("Date");
+    assert_eq!(
+        groups(),
+        [("Alpha".into(), "Zebra, apple".into()), ("Beta".into(), "Middle, Legacy".into())]
+    );
+    assert_eq!(directions(), 1);
     choose("Chat Name");
     assert_eq!(groups()[0], ("Alpha".into(), "Zebra, apple".into()));
     ElementHandle::find_by_element_id(&ui, "Sidebar::sort-direction")
@@ -1233,6 +1243,183 @@ fn sidebar_groups_and_sorts_threads() {
     assert!(!ui.get_thread_groups().row_data(1).unwrap().collapsed);
     bridge.save().unwrap();
     assert!(store.load().unwrap().ui.collapsed_thread_groups.is_empty());
+}
+
+fn dragging_chats_in_the_sidebar() {
+    let dir = scratch();
+    let (alpha, beta) = (dir.path().join("alpha"), dir.path().join("beta"));
+    std::fs::create_dir_all(&alpha).unwrap();
+    std::fs::create_dir_all(&beta).unwrap();
+    let store = Store::new(dir.path().join("drag.json"));
+    let mut controller = Controller::load(Some(store.clone()), fixture());
+    let far = controller.create_thread(AgentId::Codex, &beta);
+    let third = controller.create_thread(AgentId::Codex, &alpha);
+    let second = controller.create_thread(AgentId::Codex, &alpha);
+    let first = controller.create_thread(AgentId::Codex, &alpha);
+    for (id, title) in [(first, "First"), (second, "Second"), (third, "Third"), (far, "Far")] {
+        assert!(controller.rename(id, title));
+    }
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1480.0, 900.0));
+    settle_transcript(&ui, &bridge);
+
+    let order = || {
+        let controller = bridge.controller.borrow();
+        let threads = controller.threads().iter();
+        threads.map(|thread| thread.title.clone()).collect::<Vec<_>>().join(" ")
+    };
+    let parent = |id| {
+        let controller = bridge.controller.borrow();
+        controller.thread(id).unwrap().subagent.as_ref().map(|child| child.parent)
+    };
+    // A point in a row or project header, at a share of its height.
+    let point = |label: &str, share: f32| {
+        let element = ElementHandle::find_by_accessible_label(&ui, label)
+            .find(|element| element.size().width > 100.0)
+            .unwrap_or_else(|| panic!("no row {label}"));
+        let (at, size) = (element.absolute_position(), element.size());
+        LogicalPosition::new(at.x + 60.0, at.y + size.height * share)
+    };
+    let move_to = |position| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(5));
+    };
+    let grab = |label: &str| {
+        let position = point(label, 0.4);
+        move_to(position);
+        let button = PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        move_to(LogicalPosition::new(position.x + 3.0, position.y));
+        assert!(!ui.global::<ThreadDrag>().get_active(), "a small move is still a click");
+        move_to(LogicalPosition::new(position.x + 9.0, position.y));
+        assert!(ui.global::<ThreadDrag>().get_active());
+    };
+    let release = |position| {
+        let button = PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(5));
+        assert!(!ui.global::<ThreadDrag>().get_active());
+    };
+    let drag = |label: &str, position| {
+        grab(label);
+        move_to(position);
+        let plan = ui.global::<ThreadDrag>().get_plan();
+        release(position);
+        (plan.landing.kind, plan.note.to_string(), plan.refused)
+    };
+    let shown = |id: &str| ElementHandle::find_by_element_id(&ui, id).count();
+    let selected = bridge.controller.borrow().selection();
+    assert_eq!(order(), "First Second Third Far");
+
+    // Custom: the edges of a row are places next to it.
+    let landed = drag("Third", point("First", 0.1));
+    assert_eq!(landed, (ThreadDropKind::Before, "".into(), false));
+    assert_eq!(order(), "Third First Second Far");
+    let landed = drag("Third", point("Second", 0.9));
+    assert_eq!(landed.0, ThreadDropKind::After);
+    assert_eq!(order(), "First Second Third Far");
+    assert_eq!(bridge.controller.borrow().selection(), selected, "a drag does not select");
+
+    // The middle of a row makes a subagent, and its label names the parent.
+    grab("Third");
+    let target = point("First", 0.5);
+    move_to(target);
+    assert_eq!(shown("Sidebar::drag-label"), 1);
+    assert_eq!(ui.global::<ThreadDrag>().get_plan().note, "Subagent of First");
+    // The list waits while the pointer holds a row.
+    bridge.controller.borrow_mut().rename(far, "Renamed");
+    bridge.refresh(&ui);
+    assert!(ui.global::<ThreadDrag>().get_active());
+    assert_eq!(ui.get_threads().row_data(3).unwrap().title, "Far");
+    release(target);
+    assert_eq!(ui.get_threads().iter().filter(|thread| thread.title == "Renamed").count(), 1);
+    assert_eq!(parent(third), Some(first));
+    assert_eq!(shown("Sidebar::drag-label"), 0);
+
+    // A parent is refused under another chat and stays where it is.
+    let landed = drag("First", point("Second", 0.5));
+    assert_eq!(landed, (ThreadDropKind::None, "Move its subagents out first".into(), true));
+    assert_eq!(parent(first), None);
+    // So is a release outside the list.
+    let landed = drag("Third", LogicalPosition::new(900.0, 400.0));
+    assert_eq!(landed, (ThreadDropKind::None, "".into(), false));
+    assert_eq!(parent(third), Some(first));
+
+    // Sorted: only the parent changes, here through the project header.
+    ui.global::<Settings>().set_thread_sort_by(1);
+    settle_transcript(&ui, &bridge);
+    let before = order();
+    assert_eq!(drag("Second", point("First", 0.05)).0, ThreadDropKind::None);
+    assert_eq!(order(), before, "a sorted list has no places to choose");
+    let landed = drag("Third", point("Alpha", 0.5));
+    assert_eq!(landed, (ThreadDropKind::Project, "Top level in Alpha".into(), false));
+    assert_eq!(parent(third), None);
+    ui.global::<Settings>().set_thread_sort_by(0);
+    settle_transcript(&ui, &bridge);
+
+    // A chat without a conversation changes project at once.
+    let landed = drag("Third", point("Beta", 0.5));
+    assert_eq!(landed, (ThreadDropKind::Project, "To Beta".into(), false));
+    assert_eq!(bridge.controller.borrow().thread(third).unwrap().workspace, beta);
+
+    // One with a conversation asks first.
+    {
+        let mut controller = bridge.controller.borrow_mut();
+        controller.select(first);
+        assert!(controller.send(first, "cancel this turn"));
+    }
+    pump_until(&bridge, &ui, |controller| controller.thread_state(first) == "running");
+    let landed = drag("First", point("Beta", 0.5));
+    assert_eq!(landed, (ThreadDropKind::None, "Stop the running turn first".into(), true));
+    assert!(bridge.controller.borrow_mut().stop(first));
+    pump_until(&bridge, &ui, |controller| controller.thread_state(first) == "idle");
+    let title = || ui.global::<ThreadDrag>().get_confirm_title().to_string();
+    let workspace = || bridge.controller.borrow().thread(first).unwrap().workspace.clone();
+    let landed = drag("First", point("Beta", 0.5));
+    assert_eq!(landed.1, "To Beta, new session");
+    assert_eq!((title().as_str(), workspace()), ("Move to Beta?", alpha.clone()));
+    ui.global::<ThreadDrag>().invoke_cancel();
+    assert_eq!((title().as_str(), workspace()), ("", alpha.clone()));
+    drag("First", point("Beta", 0.5));
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(5));
+    ElementHandle::find_by_element_id(&ui, "ThreadMoveDialog::move-button")
+        .next()
+        .expect("the dialog offers Move")
+        .mock_single_click(PointerEventButton::Left);
+    assert_eq!((title().as_str(), workspace()), ("", beta.clone()));
+    pump_until(&bridge, &ui, |controller| {
+        let thread = controller.thread(first).unwrap();
+        thread.current_segment().is_some_and(|segment| segment.session_id.is_some())
+    });
+
+    // Holding a chat at the edge of a long list scrolls it.
+    for _ in 0..20 {
+        bridge.controller.borrow_mut().create_thread(AgentId::Codex, &beta);
+    }
+    bridge.refresh(&ui);
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(5));
+    let top = || point("Alpha", 0.0).y;
+    let start = top();
+    grab("Second");
+    let frames = || {
+        for _ in 0..5 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+        }
+    };
+    move_to(LogicalPosition::new(80.0, 840.0));
+    frames();
+    let scrolled = top();
+    assert!(scrolled < start - 20.0, "{start} -> {scrolled}");
+    move_to(LogicalPosition::new(900.0, 840.0));
+    frames();
+    assert_eq!(top(), scrolled, "it stops outside the list");
+    release(LogicalPosition::new(900.0, 840.0));
+
+    let kept = order();
+    bridge.save().unwrap();
+    let saved = store.load().unwrap();
+    let titles = saved.threads.iter().map(|thread| thread.title.as_str()).collect::<Vec<_>>();
+    assert_eq!(titles.join(" "), kept);
 }
 
 fn composer_keyboard_shortcuts() {

@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Thread, ThreadGroup, ThreadChildren, Settings, Logic, Motion } from "theme.slint";
+import { Theme, Thread, ThreadGroup, ThreadChildren, Settings, Logic, Motion, ThreadDrag, ThreadDrop, ThreadDropKind } from "theme.slint";
 import { Icon, IconButton, Divider, Segmented, SingleLineInput, PixelActivity, Badge } from "widgets.slint";
 
 export global AgentColors {
@@ -45,7 +45,22 @@ component ProviderIcon inherits Rectangle {
     }
 }
 
+// Marks the place between two chats where a dragged chat lands.
+component DropLine inherits Rectangle {
+    height: 2px;
+    Rectangle {
+        x: 6px;
+        width: parent.width - 12px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+}
+
 component ThreadRow inherits Rectangle {
+    // Index in the thread model.
+    in property <int> index;
+    // The pointer is dragging a chat over the visible list.
+    in property <bool> drop-active;
     in property <Thread> thread;
     in property <bool> selected;
     // Parents with children render a family pill under the agent line.
@@ -58,7 +73,28 @@ component ThreadRow inherits Rectangle {
     callback toggle-children;
 
     property <bool> has-family: !root.thread.subagent && root.subagent-count > 0;
-    property <bool> row-hover: ta.has-hover;
+    property <bool> row-hover: ta.has-hover && !ThreadDrag.active;
+    property <length> drag-y: ThreadDrag.y - root.absolute-position.y;
+    // The edges of a chat are places next to it, its middle is a place under
+    // it. A subagent has no level below, so it only has edges.
+    property <float> drop-edge: root.thread.subagent ? 0.5 : 0.28;
+    property <ThreadDropKind> drop-zone: !root.drop-active || ThreadDrag.row == root.index
+        || root.drag-y < 0px || root.drag-y >= root.height ? ThreadDropKind.none
+        : root.drag-y < root.height * root.drop-edge ? ThreadDropKind.before
+        : root.drag-y >= root.height * (1 - root.drop-edge) ? ThreadDropKind.after
+        : ThreadDropKind.under;
+    property <ThreadDrop> drop-place: { kind: root.drop-zone, row: root.index, path: "" };
+    property <ThreadDrop> last-place;
+    changed drop-place => {
+        if root.drop-zone == ThreadDropKind.none {
+            ThreadDrag.leave(root.last-place);
+        } else {
+            root.last-place = root.drop-place;
+            ThreadDrag.hover(root.drop-place);
+        }
+    }
+    property <ThreadDrop> landing: ThreadDrag.plan.landing;
+    property <bool> landing-under: root.landing.kind == ThreadDropKind.under && root.landing.row == root.index;
     property <length> main-height: root.thread.subagent ? 42px : 52px;
     property <length> activity-cell: 2px;
     // About 80% of the row's main area, with a 1px gap between cells.
@@ -77,7 +113,11 @@ component ThreadRow inherits Rectangle {
 
     height: root.main-height + (root.has-family ? 24px : 0px);
     border-radius: 7px;
-    background: selected ? Theme.selected : root.row-hover ? Theme.hover : transparent;
+    background: root.landing-under ? Theme.accent.with-alpha(16%)
+        : selected ? Theme.selected : root.row-hover ? Theme.hover : transparent;
+    border-width: root.landing-under ? 1px : 0px;
+    border-color: Theme.accent;
+    opacity: ThreadDrag.row == root.index ? 0.4 : 1;
     animate background { duration: 90ms; }
 
     accessible-role: button;
@@ -92,9 +132,22 @@ component ThreadRow inherits Rectangle {
 
             // Keep the row hovered while either action handles the pointer.
             ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.select(); }
-                double-clicked => { root.edit(); }
+                mouse-cursor: !ThreadDrag.active ? pointer : ThreadDrag.plan.refused ? no-drop : grabbing;
+                // A release that ends a drag is not a click.
+                clicked => { if !ThreadDrag.active { root.select(); } }
+                double-clicked => { if !ThreadDrag.active { root.edit(); } }
+                moved => {
+                    if ThreadDrag.active || (self.pressed
+                        && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) > 5px) {
+                        ThreadDrag.move(root.index, self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
+                    }
+                }
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                        ThreadDrag.finish(event.kind == PointerEventKind.up);
+                    }
+                }
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -173,7 +226,7 @@ component ThreadRow inherits Rectangle {
                         tint: AgentColors.of(root.thread.agent-template);
                     }
 
-                    if ta.has-hover: HorizontalLayout {
+                    if root.row-hover: HorizontalLayout {
                         alignment: center;
                         spacing: 0;
                         if !root.thread.subagent: IconButton {
@@ -249,6 +302,11 @@ component ThreadRow inherits Rectangle {
             }
         }
     }
+
+    if root.landing.kind == ThreadDropKind.before && root.landing.row == root.index: DropLine { y: -1px; }
+    // The line behind a parent goes below its subagents, see `thread-family`.
+    if root.landing.kind == ThreadDropKind.after && root.landing.row == root.index
+        && root.thread.subagent: DropLine { y: parent.height - 1px; }
 }
 
 component ListOption inherits Rectangle {
@@ -310,6 +368,8 @@ export component Sidebar inherits Rectangle {
     callback new-thread;
     callback import-from(int);
     callback open-settings;
+
+    property <length> drag-x: ThreadDrag.x - root.absolute-position.x;
 
     in-out property <string> query;
     changed query => { thread-scroll.content-y = 0px; }
@@ -393,7 +453,7 @@ export component Sidebar inherits Rectangle {
             organize-button := IconButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/more.svg");
-                active: organize-menu.is-open || Settings.thread-sort-by != 1 || Settings.thread-sort-ascending;
+                active: organize-menu.is-open || Settings.thread-sort-by != 0;
                 accessible-role: button;
                 accessible-label: "Sort chats";
                 accessible-action-default => { organize-menu.show(); }
@@ -407,6 +467,20 @@ export component Sidebar inherits Rectangle {
             content-height: thread-list.preferred-height;
             property <length> min-offset: min(0px, self.visible-height - self.content-height);
             changed min-offset => { self.content-y = clamp(self.content-y, self.min-offset, 0px); }
+            property <length> drag-y: ThreadDrag.y - self.absolute-position.y;
+            property <bool> drop-active: ThreadDrag.active && root.drag-x >= 0px && root.drag-x < root.width
+                && self.drag-y >= 0px && self.drag-y < self.height;
+            // Dragging near an edge scrolls the list.
+            property <length> drag-scroll: !self.drop-active ? 0px : self.drag-y < 28px ? 6px
+                : self.drag-y > self.height - 28px ? -6px : 0px;
+            Timer {
+                interval: 16ms;
+                running: thread-scroll.drag-scroll != 0px;
+                triggered => {
+                    thread-scroll.content-y = clamp(thread-scroll.content-y + thread-scroll.drag-scroll,
+                        thread-scroll.min-offset, 0px);
+                }
+            }
             thread-list := VerticalLayout {
                 x: 0;
                 y: 0;
@@ -422,7 +496,17 @@ export component Sidebar inherits Rectangle {
                     if group.title != "": group-header := Rectangle {
                         height: group.path == "" ? 28px : 40px;
                         border-radius: 6px;
-                        background: group-ta.has-hover ? Theme.hover : transparent;
+                        property <length> drag-y: ThreadDrag.y - self.absolute-position.y;
+                        property <bool> drop-over: thread-scroll.drop-active && self.drag-y >= 0px && self.drag-y < self.height;
+                        property <ThreadDrop> drop-place: { kind: ThreadDropKind.project, row: 0, path: group.path };
+                        changed drop-over => {
+                            if self.drop-over { ThreadDrag.hover(self.drop-place); } else { ThreadDrag.leave(self.drop-place); }
+                        }
+                        property <bool> landing: ThreadDrag.plan.landing.kind == ThreadDropKind.project
+                            && ThreadDrag.plan.landing.path == group.path;
+                        background: self.landing ? Theme.accent.with-alpha(16%) : group-ta.has-hover ? Theme.hover : transparent;
+                        border-width: self.landing ? 1px : 0px;
+                        border-color: Theme.accent;
                         accessible-role: button;
                         accessible-label: group.title;
                         accessible-expanded: !group.collapsed;
@@ -473,6 +557,8 @@ export component Sidebar inherits Rectangle {
                         property <[int]> child-rows: index < root.children.length ? root.children[index].rows : [];
                         property <bool> subagents-running: index < root.threads.length && root.threads[index].subagents-running;
                         ThreadRow {
+                            index: index;
+                            drop-active: thread-scroll.drop-active;
                             thread: root.threads[index];
                             selected: index == root.current;
                             subagent-count: thread-family.child-rows.length;
@@ -492,11 +578,18 @@ export component Sidebar inherits Rectangle {
                             subagent-row := ThreadRow {
                                 x: 25px;
                                 width: parent.width - self.x;
+                                index: child;
+                                drop-active: thread-scroll.drop-active;
                                 thread: root.threads[child];
                                 selected: child == root.current;
                                 select => { root.select(child); }
                                 remove => { root.remove(child); }
                             }
+                        }
+                        if ThreadDrag.plan.landing.kind == ThreadDropKind.after
+                            && ThreadDrag.plan.landing.row == index: Rectangle {
+                            height: 0px;
+                            DropLine { y: -1px; }
                         }
                     }
                 }
@@ -549,11 +642,54 @@ export component Sidebar inherits Rectangle {
         }
     }
 
+    if ThreadDrag.active: drag-label := Rectangle {
+        property <Thread> thread: root.threads[ThreadDrag.row];
+        x: clamp(root.drag-x + 12px, 4px, root.width - self.width - 4px);
+        y: clamp(ThreadDrag.y - root.absolute-position.y + 14px, 0px, root.height - self.height - 4px);
+        width: min(label-row.preferred-width, root.width - 8px);
+        height: label-row.preferred-height;
+        border-radius: 8px;
+        background: Theme.elevated;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000066;
+        label-row := HorizontalLayout {
+            padding: 6px;
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 8px;
+            ProviderIcon {
+                y: (parent.height - self.height) / 2;
+                provider: drag-label.thread.agent-template;
+                connector: drag-label.thread.agent;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: drag-label.thread.title;
+                    font-size: Theme.font-size-md;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                if ThreadDrag.plan.note != "": drag-note := Text {
+                    text: ThreadDrag.plan.note;
+                    font-size: Theme.font-size-sm;
+                    color: ThreadDrag.plan.refused ? Theme.danger : Theme.accent;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
     organize-menu := PopupWindow {
         x: max(0px, root.width - self.width - 10px);
         y: 80px;
         width: 218px;
-        height: 112px;
+        height: 138px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -577,14 +713,14 @@ export component Sidebar inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    sort-direction := Segmented {
+                    if Settings.thread-sort-by != 0: sort-direction := Segmented {
                         y: (parent.height - self.height) / 2;
                         options: ["ASC", "DESC"];
                         index: Settings.thread-sort-ascending ? 0 : 1;
                         selected(index) => { Settings.thread-sort-ascending = index == 0; }
                     }
                 }
-                for name[i] in ["Chat Name", "Date"]: ListOption {
+                for name[i] in ["Custom", "Chat Name", "Date"]: ListOption {
                     text: name;
                     checked: Settings.thread-sort-by == i;
                     chosen => { Settings.thread-sort-by = i; }

@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { Theme, ThreadDrag } from "theme.slint";
 import { Button, Divider, Dropdown, Field, IconButton, PathPicker, Switch } from "widgets.slint";
 
 component DialogFrame inherits Rectangle {
@@ -350,6 +350,57 @@ export component ForkDialog inherits DialogFrame {
             text: "Fork";
             primary: true;
             clicked => { if !root.busy { root.submit(); } }
+        }
+    }
+}
+
+// Asks before a conversation continues in a new session of another project.
+export component ThreadMoveDialog inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { clicked => { ThreadDrag.cancel(); } }
+    FocusScope {
+        width: min(parent.width - 32px, 405px);
+        height: content.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ThreadDrag.cancel();
+                return accept;
+            }
+            if event.text == Key.Return {
+                ThreadDrag.confirm();
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            background: Theme.elevated;
+            border-radius: 9px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000066;
+            TouchArea { }
+            content := VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text { text: ThreadDrag.confirm-title; color: Theme.text; font-size: Theme.font-size-3xl; font-weight: 700; wrap: word-wrap; }
+                Text { text: ThreadDrag.confirm-text; color: Theme.muted; font-size: Theme.font-size-md; wrap: word-wrap; }
+                if ThreadDrag.confirm-error != "": Text {
+                    text: ThreadDrag.confirm-error;
+                    font-size: Theme.font-size-sm;
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Cancel"; subtle: true; clicked => { ThreadDrag.cancel(); } }
+                    move-button := Button { text: "Move"; primary: true; clicked => { ThreadDrag.confirm(); } }
+                }
+            }
         }
     }
 }

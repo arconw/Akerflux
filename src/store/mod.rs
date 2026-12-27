@@ -323,6 +323,7 @@ impl Store {
                 supported: CURRENT_VERSION,
             });
         }
+        let had_custom_order = value.pointer("/ui/thread_sort_version").is_some();
         let state: PersistedState =
             serde_json::from_value(value).map_err(|error| StoreError::Invalid {
                 path: self.path.clone(),
@@ -347,6 +348,9 @@ impl Store {
         } = state;
         let mut chat = ChatState::from_parts(threads, selection, ids);
         chat.restore_after_load();
+        if !had_custom_order {
+            chat.order_by_date();
+        }
         Ok(PersistedState {
             version: CURRENT_VERSION,
             threads: chat.threads,
