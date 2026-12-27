@@ -115,6 +115,36 @@ Use one when children change the same repository at the same time.
 - Do not run `git worktree remove` or `git worktree prune` for these, and leave
   worktrees alone that `af worktree` does not list.
 
+## Issues
+
+When a project tracks its work as issues, `af issue` lists them by status. The
+user sees the same list in the Issues tab. The first `af issue new` turns the tab
+on. Use issues for orchestrated work with several tasks, unless `af issue` says
+that they are turned off: that is a no from the user, so do not offer them again.
+
+```sh
+af issue                                   # --category NAME, --all for folded statuses
+af issue new "Title" "Text" --category Parser
+af issue read 12
+af issue move 12 "In progress" --chat 48   # chat 48 does the work
+af issue reply 12 --chat 48 --commit HASH "What changed and how it was checked"
+af issue reply 12 --ask "A question to the user"
+af issue board                             # statuses and categories; -f FILE changes them
+af issue on --folder FOLDER                # keeps issues there and moves the present ones
+```
+
+- "To do" is not an order. Start an issue when the user says so. The user can also
+  name a category to start all of its issues.
+- Keep statuses current yourself: move an issue when work on it starts, goes to a
+  test, or ends. Give it to the child with `--chat`; the child can then reply in it.
+- The text of an issue belongs to the user. Put results and questions in replies.
+- Statuses and categories are yours to shape for the work. If `af issue board`
+  says that the user set them by hand, or the user chose the folder or turned
+  issues off, ask first. With "Allow all" on, nothing stops you, so ask in the chat.
+- Issues live in the Akerflux profile. Use a folder in the project only when the
+  user wants that.
+- A child reads all issues, but cannot create or move them.
+
 ## Hierarchy
 
 Depth is at most 1: children cannot create their own subagents (enforced in `create_subagent`). The parent keeps orchestration; never delegate orchestration to a child.

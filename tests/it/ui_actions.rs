@@ -1772,7 +1772,7 @@ fn voice_input_layout_and_shortcut() {
     let voice = ElementHandle::find_by_element_id(&ui, "ChatPane::voice-action")
         .next()
         .expect("recording action");
-    let activity = ElementHandle::find_by_element_id(&ui, "ChatPane::voice-recording-activity")
+    let activity = ElementHandle::find_by_element_id(&ui, "VoiceButton::voice-recording-activity")
         .next()
         .expect("recording activity");
     assert!(activity.size().width > 0.0);
@@ -2568,7 +2568,7 @@ fn clipboard_file_and_screenshot_attachments() {
     shortcut(&ui, 'v', false);
     assert_eq!(ui.get_draft_attachments().row_count(), 2);
     assert!(ui.get_draft_text().ends_with("[image 2] "));
-    ElementHandle::find_by_element_id(&ui, "ChatPane::remove-attachment")
+    ElementHandle::find_by_element_id(&ui, "AttachmentStrip::remove-attachment")
         .nth(1)
         .expect("Remove image button")
         .mock_single_click(PointerEventButton::Left);

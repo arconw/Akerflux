@@ -34,6 +34,7 @@ flowchart LR
 | `src/ui/terminal.rs`, `ui/terminal.slint` | Terminal tab: `alacritty_terminal` grid and pty, damaged rows rebuilt as Slint text runs and rectangles, key, pointer and mouse-report translation, one shell per workspace. |
 | `src/project_storage.rs`, `src/cli/project.rs` | [Roles, notes and the `.akerflux` folder](project-storage.md) of a project. |
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
+| `src/issues.rs`, `src/ui/issues.rs`, `ui/issues.slint` | [Issues](issues.md) of a project: files, the tab and its dialog. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
 | `src/jobs.rs`, `src/cli/jobs.rs`, `src/cli/jobs/` | [Heavy commands and background jobs](jobs.md): the host hands out turns and wakes chats, `af run` and `af bg` run the commands. |
@@ -244,7 +245,7 @@ Use the adapter's advertised list, load, resume, fork, configuration, commands, 
 
 ## Build channels
 
-The right tabs persist as 0 Agent, 1 Git, 2 File Diff, 3 Terminal. When loading an older store without `right_tab_version`, the terminal index 2 migrates to 3 and the old Git Manager switch is ignored. The `alpha` Cargo feature and the installer flag are compatibility aliases.
+The right tabs persist as 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues. A project without issues shows Git instead of 4. When loading an older store without `right_tab_version`, the terminal index 2 migrates to 3 and the old Git Manager switch is ignored. The `alpha` Cargo feature and the installer flag are compatibility aliases.
 
 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) · [OpenCode ACP](https://opencode.ai/docs/cli/acp/) · [Codex adapter](https://github.com/agentclientprotocol/codex-acp) · [Claude Code adapter](https://github.com/agentclientprotocol/claude-agent-acp) · [ACP registry](https://github.com/agentclientprotocol/registry) (Antigravity)
 

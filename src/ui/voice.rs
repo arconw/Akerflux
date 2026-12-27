@@ -1079,7 +1079,9 @@ pub(super) fn tick(ui: &AppWindow, controller: &Controller, view: &Shared<ViewSt
         (changed, state.voice.take_transcript())
     };
     let had_text = text.is_some();
-    if let Some(text) = text {
+    if let Some(text) = text
+        && !super::issues::insert_voice(ui, &mut view.borrow_mut().issues, &text)
+    {
         ui.invoke_insert_voice_text(text.into());
     }
     if changed {

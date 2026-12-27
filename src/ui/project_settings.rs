@@ -1,7 +1,8 @@
+use super::issues;
 use super::project_storage::{self, NOTES, ROLES, SHARED};
 use super::worktrees::{self, WORKTREES};
 use super::{
-    AppWindow, ChatCapabilityAction, ChatCapabilityGroup, ProjectItem, ProjectSettingsModel, Shared,
+    AppWindow, ChatCapabilityAction, ChatCapabilityGroup, IssuesModel, ProjectItem, ProjectSettingsModel, Shared,
 };
 use crate::aliases::{Alias, AliasValue};
 use crate::app::{Controller, SettingsScope};
@@ -13,11 +14,14 @@ use crate::store::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 /// The tab after Access, MCP and Skills.
 const ALIASES: i32 = 3;
+
+/// The tab after Worktrees.
+const ISSUES: i32 = 8;
 
 const RULES: [PermissionRule; 4] = [
     PermissionRule::Default,
@@ -153,6 +157,10 @@ fn refresh(
                 })
                 .collect(),
         )),
+        ISSUES => {
+            target.set_items(ModelRc::default());
+            issues::show_settings(ui, control, &issues_project(scope)?)?;
+        }
         ROLES | NOTES | SHARED => {
             target.set_items(model(project_storage::rows(&target, control, scope)?));
         }
@@ -204,6 +212,20 @@ fn aliases<'a>(control: &'a Controller, scope: &SettingsScope) -> Vec<&'a Alias>
             .chat_place_of(*id)
             .map(|place| control.aliases().visible(&place))
             .unwrap_or_default(),
+    }
+}
+
+/// Starts with a folded editor that shows the saved statuses.
+fn forget_statuses(ui: &AppWindow) {
+    let issues = ui.global::<IssuesModel>();
+    issues.set_statuses_edited(false);
+    issues.set_statuses_open(false);
+}
+
+fn issues_project(scope: &SettingsScope) -> Result<PathBuf, String> {
+    match scope {
+        SettingsScope::Folder(folder) => Ok(ProjectSettings::workspace_key(folder)),
+        _ => Err("Issues belong to a project.".into()),
     }
 }
 
@@ -283,6 +305,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
             target.set_title(title.into());
             target.set_path(path.into());
             target.set_inheritance_label(inheritance.into());
+            forget_statuses(&ui);
             target.set_tab(tab);
             target.set_editor(false);
             target.set_saving_preset(false);
@@ -349,6 +372,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
     });
     target.on_select_tab({
         let apply = handler();
+        let window = ui.as_weak();
         move |tab| {
             apply(&|ui, control, _| {
                 if tab == ALIASES {
@@ -357,10 +381,43 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 if tab == WORKTREES {
                     control.check_worktrees();
                 }
+                if let Some(window) = window.upgrade() {
+                    forget_statuses(&window);
+                }
                 ui.set_tab(tab);
                 ui.set_editor(false);
                 ui.set_delete_id("".into());
                 Ok(())
+            })
+        }
+    });
+    let issues = ui.global::<IssuesModel>();
+    issues.on_enable({
+        let apply = handler();
+        move |enabled| {
+            apply(&|_, control, scope| {
+                let project = issues_project(scope)?;
+                control.change_issues(|store| store.configure(&project, Some(enabled), None, true))
+            })
+        }
+    });
+    issues.on_set_folder({
+        let apply = handler();
+        move |folder| {
+            apply(&|_, control, scope| {
+                let project = issues_project(scope)?;
+                let folder = Path::new(folder.trim());
+                control.change_issues(|store| store.configure(&project, None, Some(folder), true))
+            })
+        }
+    });
+    issues.on_board_action({
+        let apply = handler();
+        let weak = ui.as_weak();
+        move |action, row| {
+            apply(&|_, control, scope| {
+                let Some(ui) = weak.upgrade() else { return Ok(()) };
+                issues::board_action(&ui, control, &issues_project(scope)?, &action, row)
             })
         }
     });

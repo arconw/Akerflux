@@ -1,0 +1,223 @@
+<!-- @title: Issues tab -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .issue-panels { display: flex; flex-wrap: wrap; gap: 14px; }
+  .issue-panel { width: 420px; max-width: 100%; margin: 0; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); overflow: hidden; }
+  .issue-panel figcaption { padding: 8px 14px 0; font-size: var(--fs-sm); color: var(--c-faint); }
+  .issue-panel .right-tabs { padding-bottom: 10px; border-bottom: 1px solid var(--c-border); }
+  .issue-panel .segmented button { padding: 0 6px; }
+  .issue-list { padding: 10px 10px 12px; }
+  .issue-list__bar { display: flex; align-items: center; gap: 8px; padding: 0 4px 6px; }
+  .issue-list__bar .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .issue-status { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 4px; border-radius: 6px; font-size: var(--fs-md); font-weight: 600; color: var(--c-text); text-align: left; }
+  .issue-status svg { width: 12px; height: 12px; color: var(--c-faint); }
+  .issue-status span { color: var(--c-faint); font-weight: 400; }
+  .issue-status:hover, .issue-row:hover { background: var(--c-hover); }
+  .issue-category { padding: 4px 4px 2px 22px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .issue-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 5px 8px 5px 22px; border-radius: 6px; font-size: var(--fs-md); color: var(--c-text); text-align: left; }
+  .issue-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .issue-dialog { position: static; display: flex; flex-direction: column; width: min(720px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .issue-dialog .dialog__head { align-items: center; justify-content: space-between; }
+  .issue-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .issue-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .issue-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .issue-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+  .issue-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .issue-fields .input { flex: 1; }
+  .issue-dialog .composer { margin: 0; }
+  .issue-dialog .composer__input { display: block; width: 100%; min-height: 110px; border: 0; background: none; color: var(--c-text); resize: none; }
+  .issue-cards { display: flex; gap: 8px; margin-bottom: 10px; }
+  .issue-card { position: relative; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px; border-radius: 6px; background: var(--c-panel); font-size: var(--fs-xs, 11px); }
+  .issue-card svg { width: 12px; height: 12px; color: var(--c-muted); }
+  .issue-card--image { flex-direction: column; align-items: stretch; width: 88px; height: 64px; padding: 0 0 2px; gap: 2px; }
+  .issue-card--image i { flex: 1; border-radius: 6px 6px 0 0; background: linear-gradient(135deg, var(--c-accent-soft), var(--c-selected)); }
+  .issue-card--image span { padding: 0 6px; }
+  .issue-replies { display: grid; gap: 10px; }
+  .issue-reply { padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); font-size: var(--fs-md); }
+  .issue-reply__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--c-muted); font-size: var(--fs-sm); }
+  .issue-reply__head b { flex: 1; min-width: 0; color: var(--c-text); font-weight: 600; }
+  .issue-reply p { margin: 0; }
+  .issue-move { color: var(--c-faint); font-size: var(--fs-sm); }
+  .status-row { display: flex; align-items: center; gap: 6px; }
+  .status-row .input { flex: 1; }
+  .status-head { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; text-align: left; }
+  .status-head svg { width: 12px; height: 12px; }
+</style>
+
+<p class="lead">A project that uses issues gets a fifth tab: its issues by status. Issues start with orchestration, with the switch in the project settings, or when the user accepts the offer of a single agent. Agents add issues, reply and move them. The user reads and edits them.</p>
+
+<h2 class="cli__state">Right panel</h2>
+<div class="issue-panels">
+  <figure class="issue-panel">
+    <figcaption>Until a project uses issues: no tab</figcaption>
+    <div class="right-tabs"><div class="segmented segmented--block"><button type="button">Agent</button><button type="button" class="is-active">Git 3</button><button type="button">File Diff</button><button type="button">Terminal</button></div></div>
+  </figure>
+  <figure class="issue-panel">
+    <figcaption>After an agent created the first issue</figcaption>
+    <div class="right-tabs"><div class="segmented segmented--block"><button type="button">Agent</button><button type="button">Git 3</button><button type="button">File Diff</button><button type="button">Terminal</button><button type="button" class="is-active">Issues 1</button></div></div>
+    <div class="issue-list">
+      <div class="issue-list__bar"><span class="hint">Akerflux profile</span><button class="btn btn--subtle" type="button">{{icon:plus}}New issue</button></div>
+      <button class="issue-status" type="button">{{icon:chevron-down}}To do <span>3</span></button>
+      <div class="issue-category">Parser</div>
+      <button class="issue-row" type="button"><span>Keep comments when a file is formatted</span></button>
+      <button class="issue-row" type="button"><span>Report the line of a broken table</span></button>
+      <div class="issue-category">No category</div>
+      <button class="issue-row" type="button"><span>Shorter first page in the manual</span></button>
+      <button class="issue-status" type="button">{{icon:chevron-down}}In progress <span>1</span></button>
+      <button class="issue-row" type="button"><span>Search in all open files</span><span class="badge badge--warn">Waiting for you</span></button>
+      <button class="issue-status" type="button">{{icon:chevron-down}}Test <span>1</span></button>
+      <button class="issue-row" type="button"><span>Undo after a rename</span></button>
+      <button class="issue-status" type="button">{{icon:chevron-right}}Archive <span>14</span></button>
+    </div>
+  </figure>
+</div>
+<p class="cli__note">A row is only the title. A click on a status folds it. Archive starts folded. A status without issues is not shown. Category names appear only in a status that has issues with a category. An agent that needs an answer marks its issue, and the tab counts the marks. A project without issues shows “No issues yet.” The rows follow the files while the tab is open.</p>
+
+<h2 class="cli__state">An issue</h2>
+<section class="dialog issue-dialog" aria-label="Issue 12">
+  <div class="dialog__head">
+    <div><h3>Issue 12</h3></div>
+    <button class="icon-btn" type="button" aria-label="Close issue">{{icon:close}}</button>
+  </div>
+  <div class="dialog__body">
+    <div class="issue-fields">
+      <input class="input" type="text" value="Search in all open files" aria-label="Title">
+      <button class="dropdown__btn" type="button" aria-label="Status"><span>In progress</span>{{icon:chevron-down}}</button>
+    </div>
+    <div class="issue-fields"><input class="input" type="text" value="Editor" placeholder="Category (optional)" aria-label="Category"></div>
+    <div class="composer">
+      <div class="issue-cards">
+        <div class="issue-card issue-card--image"><i></i><span>image-1</span></div>
+        <div class="issue-card"><span>search.rs</span>{{icon:close}}</div>
+      </div>
+      <textarea class="composer__input" aria-label="Description">The search field looks only in the current file. I want one list for all open files, like on the picture.
+
+![image-1](files/image-1.png)
+[search.rs](src/search.rs)</textarea>
+      <div class="composer__bar">
+        <button class="icon-btn" type="button" aria-label="Attach files">{{icon:paperclip}}</button>
+        <span class="composer__spacer"></span>
+        <button class="icon-btn" type="button" aria-label="Dictate">{{icon:mic}}</button>
+      </div>
+    </div>
+    <div class="issue-replies">
+      <div class="section-label">Replies</div>
+      <div class="issue-move">Dec 27, 14:02 · Orchestrator moved it from To do to In progress for <button class="btn btn--subtle" type="button">Search developer</button></div>
+      <div class="issue-reply">
+        <div class="issue-reply__head"><b>Orchestrator</b>Dec 27, 14:40<button class="btn btn--subtle" type="button">Search developer</button><button class="btn btn--subtle" type="button">Diff a1b2c3d</button></div>
+        <p>One list for all open files, grouped by file. Unsaved files are included.</p>
+      </div>
+      <div class="issue-reply">
+        <div class="issue-reply__head"><b>Orchestrator</b>Dec 27, 14:41</div>
+        <p>Should closed files of the project be searched too?</p>
+      </div>
+      <div class="issue-fields"><span class="badge badge--warn">Waiting for you</span></div>
+      <textarea class="textarea" rows="2" style="min-height:56px" placeholder="Your answer" aria-label="Your answer"></textarea>
+      <div class="issue-fields" style="justify-content:flex-end"><button class="btn btn--primary" type="button">Answer</button></div>
+    </div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button" style="margin-right:auto">Delete</button><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Save</button></div>
+</section>
+<p class="cli__note">The description is the user's text. Agents cannot change it, they reply below. It takes files, pictures from the clipboard, dropped files and dictation like the chat input, and shows them as cards. A file stays where it is and gets a link. A pasted picture is saved next to the issue. A click on a card opens the preview.</p>
+<p class="cli__note">A reply has a button with the name of the chat that did the work, which opens it. This is the subagent that the reply names, or else the chat that replied. <b>Diff</b> opens the commit that the reply names, or without one the current changes of that chat. A deleted chat leaves only its name.</p>
+<p class="cli__note">The answer field is there while the issue waits for the user. An answer goes below the replies and removes the mark. So does a new reply of the agent, for example when the user answered in the chat.</p>
+<p class="cli__note">Save writes only what the user changed, so a status that an agent set meanwhile stays. If the description changed on the disk, Save asks to open the issue again. Closing with unsaved text asks “Discard your changes?”. Delete asks “Delete this issue and its pictures?”.</p>
+
+<h2 class="cli__state">New issue</h2>
+<section class="dialog issue-dialog" aria-label="New issue">
+  <div class="dialog__head"><div><h3>New issue</h3></div><button class="icon-btn" type="button" aria-label="Close issue">{{icon:close}}</button></div>
+  <div class="dialog__body">
+    <div class="issue-fields"><input class="input" type="text" placeholder="Title" aria-label="Title"><button class="dropdown__btn" type="button" aria-label="Status"><span>To do</span>{{icon:chevron-down}}</button></div>
+    <div class="issue-fields"><input class="input" type="text" placeholder="Category (optional)" aria-label="Category"></div>
+    <div class="composer">
+      <textarea class="composer__input" aria-label="Description" placeholder="Describe the issue. Paste pictures, attach files or dictate."></textarea>
+      <div class="composer__bar"><button class="icon-btn" type="button" aria-label="Attach files">{{icon:paperclip}}</button><span class="composer__spacer"></span><button class="icon-btn" type="button" aria-label="Dictate">{{icon:mic}}</button></div>
+    </div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Create</button></div>
+</section>
+
+<h2 class="cli__state">Project settings, Issues</h2>
+<section class="dialog issue-dialog" aria-label="Project settings, Issues">
+  <div class="dialog__head"><div><h3>app settings</h3><p>~/projects/app</p></div><button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button></div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle is-active" type="button">Issues</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="row-list__row"><span class="row-list__main">Show the Issues tab<small>Agents of this project then keep their work there.</small></span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Show the Issues tab"></button></div>
+    <div class="status-row"><input class="input" type="text" placeholder="Folder in the project. Empty: Akerflux profile" aria-label="Folder"><button class="btn" type="button">Save</button></div>
+    <button class="status-head" type="button">{{icon:chevron-right}}Statuses</button>
+  </div>
+</section>
+<p class="cli__note">Without a folder the issues are in the project's folder of the Akerflux profile and nothing is written into the project. The user can put it into the project, or tell an agent to. The issues move along with the folder. The folder must be inside the project. Existing issues are not moved. Statuses starts folded:</p>
+<section class="dialog issue-dialog" aria-label="Statuses">
+  <div class="dialog__body">
+    <button class="status-head" type="button">{{icon:chevron-down}}Statuses</button>
+    <div class="status-row"><input class="input" type="text" value="To do" aria-label="Status 1"><button class="icon-btn" type="button" aria-label="Move up" disabled>{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><span class="hint">Folded</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Folded"></button><button class="icon-btn" type="button" aria-label="Remove status">{{icon:close}}</button></div>
+    <div class="status-row"><input class="input" type="text" value="In progress" aria-label="Status 2"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><span class="hint">Folded</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Folded"></button><button class="icon-btn" type="button" aria-label="Remove status">{{icon:close}}</button></div>
+    <div class="status-row"><input class="input" type="text" value="Test" aria-label="Status 3"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><span class="hint">Folded</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Folded"></button><button class="icon-btn" type="button" aria-label="Remove status">{{icon:close}}</button></div>
+    <div class="status-row"><input class="input" type="text" value="Done" aria-label="Status 4"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><span class="hint">Folded</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Folded"></button><button class="icon-btn" type="button" aria-label="Remove status">{{icon:close}}</button></div>
+    <div class="status-row"><input class="input" type="text" value="Archive" aria-label="Status 5"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down" disabled>{{icon:chevron-down}}</button><span class="hint">Folded</span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Folded"></button><button class="icon-btn" type="button" aria-label="Remove status">{{icon:close}}</button></div>
+    <div class="status-row"><button class="btn" type="button">{{icon:plus}}Add status</button><span style="flex:1"></span><button class="btn" type="button">Reset to default</button><button class="btn btn--primary" type="button">Save statuses</button></div>
+  </div>
+</section>
+<p class="cli__note">A renamed status takes its issues along. A status that still has issues cannot be removed: “2 issues are in Test. Move them first.”</p>
+
+<h2 class="cli__state">What an agent types</h2>
+<div class="code-block cli">$ af issue new "Search in all open files" --category Editor -f brief.md
+12	To do	Search in all open files
+$ af issue
+To do
+  9	Parser	Keep comments when a file is formatted
+In progress
+  12	Editor	Search in all open files	(Waiting for you)
+Archive	14 issues
+$ af issue --category Editor
+$ af issue move 12 "In progress" --chat 48
+12	In progress	Editor
+$ af issue reply 12 --chat 48 --commit a1b2c3d "One list for all open files."
+12	replied
+$ af issue reply 12 --ask "Should closed files be searched too?"
+12	replied
+$ af issue read 12</div>
+<p class="cli__note">A single agent that gets more than two tasks asks once: “Shall I keep these as issues in a tab on the right?” After a no it runs <code>af issue off</code>, and no agent offers it again in that project.</p>
+<p class="cli__note">The first <code>af issue new</code> in a project turns the tab on, unless issues are off. An agent can also use <code>af issue on --folder docs/issues</code> and <code>af issue off</code>. An issue in To do is not an order: agents take one, or a whole category, when the user says so.</p>
+<div class="code-block cli">$ af issue board
+To do		Wait until the user says which ones
+In progress	One agent for each issue
+Test		A tester who did not write the change
+Done
+Archive	folded
+Categories: Editor, Parser
+Mark for `reply --ask`: Waiting for you
+$ af issue board -f board.json</div>
+<p class="cli__note">The order of the statuses is the pipeline. Each can have a rule that tells agents what happens there. Subagents read all issues and reply in the ones they were given with <code>--chat</code>. Every other chat of the project also creates and moves them, and changes the board, the switch and the folder.</p>
+<p class="cli__note">What the user set by hand in the project settings, an agent changes only after asking. The commands say so, and without Allow all the change waits for an approval:</p>
+<div class="row-list" style="max-width: 660px">
+  <div class="row-list__row"><span class="row-list__main">Set the issues of the project: on, in docs/issues.<small>Orchestrator · Issues</small></span><button class="btn" type="button">Deny</button><button class="btn btn--primary" type="button">Approve</button></div>
+</div>
+<p class="cli__note">Pictures and files are links, so an agent opens them from the text.</p>
+
+<h2 class="cli__state">Files</h2>
+<div class="code-block cli">~/.akerflux/p/app/
+  issues.json            tab on or off, and the folder
+  issues/                or a folder in the project
+    board.json           statuses with rules, categories, the mark
+    12/
+      issue.md           title, status, category and the user's text
+      replies.jsonl      replies and moves, only added to
+      files/image-1.png  pasted pictures</div>
+<div class="code-block cli">---
+title: Search in all open files
+status: In progress
+category: Editor
+waiting: true
+---
+The search field looks only in the current file.</div>
+<p class="cli__note">The switch and the folder are in the profile, so a cloned repository cannot turn the tab on. Links in the folder that lead elsewhere are not followed.</p>

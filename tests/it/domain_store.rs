@@ -909,9 +909,9 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     let loaded: UiSettings = serde_json::from_value(new_file_diff).unwrap();
     assert_eq!(loaded.right_tab, 2, "the new File Diff tab stays at index 2");
     let mut invalid_tab = UiSettings::default();
-    invalid_tab.right_tab = 3;
-    assert!(invalid_tab.validate().is_ok(), "terminal index is valid");
     invalid_tab.right_tab = 4;
+    assert!(invalid_tab.validate().is_ok(), "the Issues index is valid");
+    invalid_tab.right_tab = 5;
     assert!(invalid_tab.validate().is_err());
 
     for (percent, valid) in [(50, true), (150, true), (45, false), (155, false), (72, false)] {

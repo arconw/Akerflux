@@ -262,7 +262,7 @@ fn one_command_starts_a_checked_subagent_with_its_brief() {
     assert_eq!(fields[1..], ["started", "codex", "claude-sonnet", "max", "Review"], "{out}");
     assert_eq!(
         reminder.trim(),
-        "Your Akerflux tools: threads, subagents, aliases, jobs, skills, mcp, scripts, queue, workspace. See `af help`."
+        "Your Akerflux tools: threads, subagents, issues, aliases, jobs, skills, mcp, scripts, queue, workspace. See `af help`."
     );
     let first = fields[0];
 

@@ -23,8 +23,8 @@ const PASTED_TEXT_DIR: &str = "pasted-text";
 static PASTED_TEXT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub(super) struct NewAttachment {
-    content: AttachmentContent,
-    preview: Option<Image>,
+    pub(super) content: AttachmentContent,
+    pub(super) preview: Option<Image>,
 }
 
 impl NewAttachment {
@@ -65,10 +65,10 @@ pub(super) fn files(paths: Vec<PathBuf>) -> Result<Vec<NewAttachment>, &'static 
         .collect()
 }
 
-pub(super) fn paste(
+/// The files or the picture in the clipboard, if it has any.
+pub(super) fn clipboard_files(
     ui: &AppWindow,
-    paste_dir: Option<&Path>,
-) -> Result<Vec<NewAttachment>, &'static str> {
+) -> Result<Option<Vec<NewAttachment>>, &'static str> {
     use slint::winit_030::WinitWindowAccessor;
 
     // Without a real window, as in tests, the system clipboard is not ours.
@@ -78,11 +78,21 @@ pub(super) fn paste(
         if let Ok(paths) = clipboard.get().file_list()
             && !paths.is_empty()
         {
-            return files(paths);
+            return files(paths).map(Some);
         }
         if let Some(image) = screenshots::read_clipboard(&mut clipboard)? {
-            return Ok(vec![NewAttachment::image(image)]);
+            return Ok(Some(vec![NewAttachment::image(image)]));
         }
+    }
+    Ok(None)
+}
+
+pub(super) fn paste(
+    ui: &AppWindow,
+    paste_dir: Option<&Path>,
+) -> Result<Vec<NewAttachment>, &'static str> {
+    if let Some(items) = clipboard_files(ui)? {
+        return Ok(items);
     }
     let text = WindowInner::from_pub(ui.window())
         .context()

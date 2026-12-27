@@ -18,6 +18,7 @@ mod mcp_connections;
 mod import_batch;
 mod adapter_updates;
 mod arrange;
+mod issues;
 mod jobs;
 mod managed_agents;
 mod notices;
@@ -776,6 +777,8 @@ pub struct Controller {
     launch_settings: Option<Arc<Mutex<AgentSettings>>>,
     launch_env_defaults: Vec<(OsString, OsString)>,
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
+    issues: crate::issues::IssueStore,
+    issues_revision: u64,
     aliases: aliases::SharedAliases,
     storage: crate::project_storage::ProjectStorage,
     worktrees: worktrees::SharedWorktrees,
@@ -955,6 +958,8 @@ impl Controller {
             launch_settings: None,
             launch_env_defaults: Vec::new(),
             launch_env: HashMap::new(),
+            issues: Default::default(),
+            issues_revision: 0,
             aliases: aliases::SharedAliases::default(),
             storage: Default::default(),
             worktrees: Default::default(),

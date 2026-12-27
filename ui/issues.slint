@@ -1,0 +1,614 @@
+import { ScrollView } from "std-widgets.slint";
+import { DraftAttachment, Settings, Theme } from "theme.slint";
+import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea, VerticalScrollbar } from "widgets.slint";
+import { AttachmentStrip, VoiceButton } from "composer.slint";
+
+// A line of the list: "status", "category" or "issue".
+export struct IssueRow { kind: string, id: int, text: string, count: int, folded: bool, waiting: bool }
+
+// A reply, or with an empty text a move to another status.
+export struct IssueReply {
+    author: string, time: string, text: string, move: string,
+    // The chat to open, if it still exists.
+    chat: int, chat-title: string,
+    // What the diff button opens. Without a commit it is the changes of the chat.
+    commit: string, diff: bool,
+}
+
+export struct IssueStatus { name: string, was: string, rule: string, folded: bool }
+
+export global IssuesModel {
+    // Whether the project of the selected chat has issues.
+    in-out property <bool> available;
+    in-out property <int> waiting-count;
+    in-out property <string> place;
+    in-out property <string> error;
+    in-out property <string> mark;
+    in-out property <[IssueRow]> rows;
+    callback fold(string, bool);
+    callback open-issue(int);
+    callback new-issue;
+
+    // The dialog. Issue 0 is a new one.
+    in-out property <bool> open;
+    in-out property <int> number;
+    in-out property <string> title;
+    in-out property <string> category;
+    in-out property <string> text;
+    in-out property <[string]> statuses;
+    in-out property <int> status;
+    in-out property <[DraftAttachment]> cards;
+    in-out property <[IssueReply]> replies;
+    in-out property <bool> waiting;
+    in-out property <string> answer;
+    in-out property <string> problem;
+    // "" | "discard" | "delete"
+    in-out property <string> question;
+    // The caret of the description. A new token moves the input there.
+    in-out property <int> anchor;
+    in-out property <int> cursor;
+    in-out property <int> caret-token;
+    callback edited;
+    callback paste() -> bool;
+    callback attach;
+    callback drop-files(data-transfer) -> bool;
+    callback remove-card(int);
+    callback preview-card(int);
+    callback voice-toggle;
+    callback save;
+    callback close(bool);
+    callback delete;
+    callback send-answer;
+    callback open-chat(int);
+    callback open-diff(int, string);
+
+    // Project settings.
+    in-out property <bool> enabled;
+    in-out property <string> folder;
+    in-out property <bool> statuses-open;
+    in-out property <bool> statuses-edited;
+    in-out property <[IssueStatus]> board;
+    callback enable(bool);
+    callback set-folder(string);
+    // "add" | "reset" | "save" | "up" | "down" | "remove" with the row
+    callback board-action(string, int);
+}
+
+component IssueLine inherits Rectangle {
+    in property <IssueRow> entry;
+    property <bool> heading: root.entry.kind == "status";
+    height: 28px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.text;
+    accessible-expandable: root.heading;
+    accessible-expanded: root.heading && !root.entry.folded;
+    accessible-action-default => { root.activate(); }
+
+    function activate() {
+        if root.heading { IssuesModel.fold(root.entry.text, !root.entry.folded); }
+        else { IssuesModel.open-issue(root.entry.id); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.heading ? 4px : 22px;
+        padding-right: 8px;
+        spacing: 6px;
+        if root.heading: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.entry.folded ? @image-url("icons/chevron-right.svg") : @image-url("icons/chevron-down.svg");
+            size: 12px;
+            colorize: Theme.faint;
+        }
+        Text {
+            text: root.entry.text;
+            color: Theme.text;
+            font-size: Theme.font-size-md;
+            font-weight: root.heading ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: root.heading ? 0 : 1;
+        }
+        if root.heading: Text {
+            text: root.entry.count;
+            color: Theme.faint;
+            font-size: Theme.font-size-md;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.entry.waiting: VerticalLayout {
+            alignment: center;
+            Badge { text: IssuesModel.mark; fg: Theme.warning; bg: Theme.warning.with-alpha(12%); }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+export component IssuesPane inherits Rectangle {
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: IssuesModel.place;
+                color: Theme.faint;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "New issue";
+                has-icon: true;
+                icon: @image-url("icons/plus.svg");
+                subtle: true;
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { self.clicked(); }
+                clicked => { IssuesModel.new-issue(); }
+            }
+        }
+        if IssuesModel.error != "": Text { text: IssuesModel.error; color: Theme.danger; font-size: Theme.font-size-md; wrap: word-wrap; }
+        if IssuesModel.error == "" && IssuesModel.rows.length == 0: Text {
+            text: "No issues yet.";
+            color: Theme.muted;
+            font-size: Theme.font-size-md;
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding-right: 6px;
+                for entry in IssuesModel.rows: VerticalLayout {
+                    if entry.kind == "category": HorizontalLayout {
+                        height: 22px;
+                        padding-left: 22px;
+                        Text {
+                            text: entry.text;
+                            color: Theme.faint;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    if entry.kind != "category": IssueLine { entry: entry; }
+                }
+            }
+        }
+    }
+}
+
+component ReplyRow inherits Rectangle {
+    in property <IssueReply> reply;
+    border-radius: 8px;
+    border-width: root.reply.text == "" ? 0px : 1px;
+    border-color: Theme.border;
+    background: root.reply.text == "" ? transparent : Theme.panel;
+
+    VerticalLayout {
+        padding-left: root.reply.text == "" ? 0px : 10px;
+        padding-right: 10px;
+        padding-top: root.reply.text == "" ? 0px : 6px;
+        padding-bottom: root.reply.text == "" ? 0px : 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            height: 26px;
+            spacing: 8px;
+            Text {
+                text: root.reply.text == ""
+                    ? root.reply.time + " · " + root.reply.author + " " + root.reply.move : root.reply.author;
+                color: root.reply.text == "" ? Theme.faint : Theme.text;
+                font-size: root.reply.text == "" ? Theme.font-size-sm : Theme.font-size-md;
+                font-weight: root.reply.text == "" ? 400 : 600;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if root.reply.text != "": Text {
+                text: root.reply.time;
+                color: Theme.faint;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+            }
+            if root.reply.chat > 0: open-chat := Button {
+                y: (parent.height - self.height) / 2;
+                height: 24px;
+                max-width: 180px;
+                subtle: true;
+                text: root.reply.chat-title;
+                accessible-role: button;
+                accessible-label: "Open chat " + root.reply.chat-title;
+                accessible-action-default => { self.clicked(); }
+                clicked => { IssuesModel.open-chat(root.reply.chat); }
+            }
+            if root.reply.chat == 0 && root.reply.chat-title != "": Text {
+                text: root.reply.chat-title;
+                color: Theme.faint;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.reply.diff: open-diff := Button {
+                y: (parent.height - self.height) / 2;
+                height: 24px;
+                subtle: true;
+                text: root.reply.commit == "" ? "Diff" : "Diff " + root.reply.commit;
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { self.clicked(); }
+                clicked => { IssuesModel.open-diff(root.reply.chat, root.reply.commit); }
+            }
+        }
+        if root.reply.text != "": TextInput {
+            height: self.preferred-height;
+            text: root.reply.text;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            font-size: Theme.font-size-md;
+            color: Theme.text;
+            selection-background-color: Theme.selection-bg;
+            selection-foreground-color: Theme.selection-fg;
+        }
+    }
+}
+
+export component IssueDialog inherits Rectangle {
+    in property <bool> voice-available;
+    in property <string> voice-state;
+    in property <int> voice-seconds;
+    in property <string> voice-error;
+    in property <bool> file-hover;
+    callback voice-cancel;
+
+    background: Theme.scrim;
+    TouchArea {
+        scroll-event(_) => { return accept; }
+    }
+
+    function escape() {
+        if root.voice-state == "recording" || root.voice-state == "transcribing" { root.voice-cancel(); }
+        else if IssuesModel.question != "" { IssuesModel.question = ""; }
+        else { IssuesModel.close(false); }
+    }
+
+    FocusScope {
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape { root.escape(); return accept; }
+            if (event.modifiers.control || event.modifiers.meta) && event.text == Key.Return {
+                IssuesModel.save();
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            width: min(720px, parent.width - 30px);
+            height: min(IssuesModel.number == 0 ? 460px : 720px, parent.height - 30px);
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.surface;
+            TouchArea { scroll-event(_) => { return accept; } }
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Text {
+                        text: IssuesModel.number == 0 ? "New issue" : "Issue " + IssuesModel.number;
+                        color: Theme.text;
+                        font-weight: 700;
+                        font-size: Theme.font-size-lg;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        icon: @image-url("icons/close.svg");
+                        accessible-role: button;
+                        accessible-label: "Close issue";
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { IssuesModel.close(false); }
+                    }
+                }
+                Divider { }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            title := Field {
+                                horizontal-stretch: 1;
+                                text <=> IssuesModel.title;
+                                placeholder: "Title";
+                                init => { if IssuesModel.number == 0 { self.focus-field(); } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Dropdown {
+                                    options: IssuesModel.statuses;
+                                    index: IssuesModel.status;
+                                    opens-down: true;
+                                    accessible-role: button;
+                                    accessible-label: "Status";
+                                    selected(index) => { IssuesModel.status = index; }
+                                }
+                            }
+                        }
+                        Field { text <=> IssuesModel.category; placeholder: "Category (optional)"; }
+
+                        composer := Rectangle {
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: root.file-hover || input.has-focus ? Theme.accent : Theme.border;
+                            background: Theme.bg;
+                            VerticalLayout {
+                                padding: 10px;
+                                padding-bottom: 6px;
+                                spacing: 8px;
+                                if IssuesModel.cards.length > 0: AttachmentStrip {
+                                    attachments: IssuesModel.cards;
+                                    can-preview: true;
+                                    remove(index, _) => { IssuesModel.remove-card(index); }
+                                    preview(index) => { IssuesModel.preview-card(index); }
+                                }
+                                input-area := Rectangle {
+                                    height: clamp(input.preferred-height, Settings.input-font * 7, Settings.input-font * 18);
+                                    clip: true;
+                                    input-scroll := Flickable {
+                                        width: 100%;
+                                        height: 100%;
+                                        content-width: self.width;
+                                        content-height: max(self.height, input.height);
+                                        mouse-drag-pan-enabled: false;
+                                        input := TextInput {
+                                            property <int> caret-token: IssuesModel.caret-token;
+                                            property <length> line-height: (self.font-metrics.ascent
+                                                - self.font-metrics.descent) * self.line-height-factor;
+                                            x: 0;
+                                            y: 0;
+                                            width: max(40px, input-area.width - 12px);
+                                            height: max(self.preferred-height, input-area.height);
+                                            text <=> IssuesModel.text;
+                                            single-line: false;
+                                            wrap: word-wrap;
+                                            font-size: Settings.input-font;
+                                            line-height-factor: Settings.text-spacing;
+                                            page-height: input-scroll.height;
+                                            color: Theme.text;
+                                            selection-background-color: Theme.selection-bg;
+                                            selection-foreground-color: Theme.selection-fg;
+                                            accessible-label: "Issue description";
+                                            init => {
+                                                if IssuesModel.number != 0 {
+                                                    // The focus moves the caret to the start.
+                                                    let end = IssuesModel.cursor;
+                                                    self.focus();
+                                                    self.set-selection-offsets(end, end);
+                                                }
+                                            }
+                                            changed caret-token => {
+                                                self.focus();
+                                                self.set-selection-offsets(IssuesModel.cursor, IssuesModel.cursor);
+                                            }
+                                            edited => { IssuesModel.edited(); }
+                                            cursor-position-changed(position) => {
+                                                IssuesModel.anchor = self.anchor-position-byte-offset;
+                                                IssuesModel.cursor = self.cursor-position-byte-offset;
+                                                scrollbar.reveal(position.y, position.y + self.line-height);
+                                            }
+                                            key-pressed(event) => {
+                                                if event.modifiers.control || event.modifiers.meta {
+                                                    if event.modifiers.shift && event.text == " " && root.voice-available {
+                                                        IssuesModel.voice-toggle();
+                                                        return accept;
+                                                    }
+                                                    if !event.modifiers.shift && !event.modifiers.alt
+                                                        && (event.text == "v" || event.text == "V") && IssuesModel.paste() {
+                                                        return accept;
+                                                    }
+                                                }
+                                                return reject;
+                                            }
+                                        }
+                                    }
+                                    scrollbar := VerticalScrollbar {
+                                        x: parent.width - self.width;
+                                        height: parent.height;
+                                        content-height: input-scroll.content-height;
+                                        offset <=> input-scroll.content-y;
+                                    }
+                                    if IssuesModel.text == "": Text {
+                                        x: 0;
+                                        y: 0;
+                                        width: max(40px, input-area.width - 12px);
+                                        text: "Describe the issue. Paste pictures, attach files or dictate.";
+                                        font-size: Settings.input-font;
+                                        color: Theme.faint;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                if root.voice-state == "error" && root.voice-error != "": Text {
+                                    text: root.voice-error;
+                                    color: Theme.danger;
+                                    font-size: Theme.font-size-sm;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    IconButton {
+                                        icon: @image-url("icons/paperclip.svg");
+                                        accessible-role: button;
+                                        accessible-label: "Attach files to the issue";
+                                        accessible-action-default => { self.clicked(); }
+                                        clicked => { IssuesModel.attach(); }
+                                    }
+                                    Text {
+                                        text: root.voice-state == "transcribing" ? "Transcribing…" : "";
+                                        color: Theme.faint;
+                                        font-size: Theme.font-size-sm;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        horizontal-stretch: 1;
+                                    }
+                                    if root.voice-available: VoiceButton {
+                                        state: root.voice-state;
+                                        seconds: root.voice-seconds;
+                                        error: root.voice-error;
+                                        toggle => { IssuesModel.voice-toggle(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        if IssuesModel.replies.length > 0: Text {
+                            text: "Replies";
+                            color: Theme.faint;
+                            font-size: Theme.font-size-sm;
+                            font-weight: 700;
+                        }
+                        for reply in IssuesModel.replies: ReplyRow { reply: reply; }
+                        if IssuesModel.waiting: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: start;
+                                Badge { text: IssuesModel.mark; fg: Theme.warning; bg: Theme.warning.with-alpha(12%); }
+                            }
+                            TextArea { text <=> IssuesModel.answer; height: 64px; placeholder: "Your answer"; }
+                            HorizontalLayout {
+                                alignment: end;
+                                Button {
+                                    text: "Answer";
+                                    primary: true;
+                                    enabled: IssuesModel.answer != "";
+                                    accessible-role: button;
+                                    accessible-label: "Send the answer";
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { IssuesModel.send-answer(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                Divider { }
+                if IssuesModel.problem != "": Text { text: IssuesModel.problem; color: Theme.danger; font-size: Theme.font-size-md; wrap: word-wrap; }
+                if IssuesModel.question != "": HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: IssuesModel.question == "delete" ? "Delete this issue and its pictures?" : "Discard your changes?";
+                        color: Theme.text;
+                        font-size: Theme.font-size-md;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: IssuesModel.question == "delete" ? "Delete" : "Discard";
+                        accessible-role: button;
+                        accessible-label: "Confirm: " + self.text;
+                        accessible-action-default => { self.clicked(); }
+                        clicked => {
+                            if IssuesModel.question == "delete" { IssuesModel.delete(); }
+                            else { IssuesModel.close(true); }
+                        }
+                    }
+                    Button { text: "Keep"; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.question = ""; } }
+                }
+                if IssuesModel.question == "": HorizontalLayout {
+                    spacing: 8px;
+                    if IssuesModel.number != 0: Button { text: "Delete"; accessible-role: button; accessible-label: "Delete issue"; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.question = "delete"; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Cancel"; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.close(false); } }
+                    Button {
+                        text: IssuesModel.number == 0 ? "Create" : "Save";
+                        primary: true;
+                        enabled: IssuesModel.title != "";
+                        accessible-role: button;
+                        accessible-label: IssuesModel.number == 0 ? "Create issue" : "Save issue";
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { IssuesModel.save(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The Issues tab of the project settings.
+export component IssuesSettings inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text { text: "Show the Issues tab"; font-weight: 600; color: Theme.text; }
+            Text { text: "Agents of this project then keep their work there."; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                checked: IssuesModel.enabled;
+                accessible-role: checkbox;
+                accessible-label: "Show the Issues tab";
+                accessible-checked: self.checked;
+                toggled(value) => { IssuesModel.enable(value); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Field { horizontal-stretch: 1; text <=> IssuesModel.folder; placeholder: "Folder in the project. Empty: Akerflux profile"; }
+        Button { text: "Save"; accessible-role: button; accessible-label: "Save the issues folder"; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.set-folder(IssuesModel.folder); } }
+    }
+    Button {
+        text: "Statuses";
+        subtle: true;
+        left-aligned: true;
+        has-icon: true;
+        icon: IssuesModel.statuses-open ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron-right.svg");
+        accessible-role: button;
+        accessible-label: self.text;
+        accessible-expandable: true;
+        accessible-expanded: IssuesModel.statuses-open;
+        accessible-action-default => { self.clicked(); }
+        clicked => { IssuesModel.statuses-open = !IssuesModel.statuses-open; }
+    }
+    if IssuesModel.statuses-open: VerticalLayout {
+        spacing: 6px;
+        for status[index] in IssuesModel.board: HorizontalLayout {
+            spacing: 6px;
+            Field {
+                horizontal-stretch: 1;
+                text: status.name;
+                placeholder: "Name";
+                edited(text) => { status.name = text; IssuesModel.statuses-edited = true; }
+            }
+            IconButton { icon: @image-url("icons/chevron-up.svg"); enabled: index > 0; accessible-role: button; accessible-label: "Move status " + (index + 1) + " up"; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("up", index); } }
+            IconButton { icon: @image-url("icons/chevron-down.svg"); enabled: index + 1 < IssuesModel.board.length; accessible-role: button; accessible-label: "Move status " + (index + 1) + " down"; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("down", index); } }
+            Text { text: "Folded"; color: Theme.muted; font-size: Theme.font-size-sm; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    checked: status.folded;
+                    accessible-role: checkbox;
+                    accessible-label: "Fold status " + (index + 1);
+                    accessible-checked: self.checked;
+                    toggled(value) => { status.folded = value; IssuesModel.statuses-edited = true; }
+                }
+            }
+            IconButton { icon: @image-url("icons/close.svg"); accessible-role: button; accessible-label: "Remove status " + (index + 1); accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("remove", index); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Add status"; has-icon: true; icon: @image-url("icons/plus.svg"); accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("add", 0); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Reset to default"; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("reset", 0); } }
+            Button { text: "Save statuses"; primary: true; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("save", 0); } }
+        }
+    }
+}

@@ -25,6 +25,8 @@ import { NewThreadDialog, ThreadDialog, ForkDialog, ThreadMoveDialog } from "edi
 import { AttachmentPreviewDialog } from "attachment_preview.slint";
 import { WorkspaceRelocateDialog } from "workspace_relocate.slint";
 import { TerminalPane } from "terminal.slint";
+import { IssuesModel, IssuesPane, IssueDialog } from "issues.slint";
+export { IssuesModel, IssueRow, IssueReply, IssueStatus } from "issues.slint";
 import { ScriptsManageDialog, ScriptEditorDialog } from "scripts.slint";
 import { Divider, NativePicker, Segmented } from "widgets.slint";
 
@@ -101,9 +103,10 @@ export component AppWindow inherits Window {
         || root.edit-open || root.fork-open
         || root.attachment-preview-open || root.workspace-relocate-open
         || root.scripts-manage-open || root.scripts-run-open
-        || root.child-confirm-open || AdapterUpdatesModel.open
+        || root.child-confirm-open || AdapterUpdatesModel.open || IssuesModel.open
         || GitPanelModel.dialog-title != "" || ThreadDrag.confirm-title != "";
-    out property <string> file-drop-target: root.thread-dialog-open || root.active-thread.subagent ? "" : root.active-thread.id;
+    out property <string> file-drop-target: IssuesModel.open && !root.attachment-preview-open ? "issue"
+        : root.thread-dialog-open || root.active-thread.subagent ? "" : root.active-thread.id;
     in property <string> compact-disabled-reason;
     // Chat scripts for the active workspace.
     in property <[ScriptRow]> manage-scripts;
@@ -326,10 +329,14 @@ export component AppWindow inherits Window {
     callback layout-changed;
 
     in-out property <bool> right-visible: true;
-    // 0 Agent, 1 Git, 2 File Diff, 3 Terminal.
+    // 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues. The last one is there
+    // only for a project that has issues.
     in-out property <int> right-tab: 1;
     pure function git-tab-label() -> string {
         return GitPanelModel.change-count > 0 ? "Git  " + GitPanelModel.change-count : "Git";
+    }
+    pure function issues-tab-label() -> string {
+        return IssuesModel.waiting-count > 0 ? "Issues  " + IssuesModel.waiting-count : "Issues";
     }
     in-out property <length> right-width: 420px;
     in-out property <length> sidebar-width: 272px;
@@ -387,13 +394,14 @@ export component AppWindow inherits Window {
 
     public function receive-file-drop(data: data-transfer) -> bool {
         if root.file-drop-target == "" { return false; }
+        if IssuesModel.open { return IssuesModel.drop-files(data); }
         return chat.receive-file-drop(data);
     }
 
     public function scroll-chat-wheel(x: length, y: length, delta: length) -> bool {
         return !root.thread-dialog-open && !root.settings-open && !ChatPermissionsModel.open
             && !root.scripts-manage-open && !root.scripts-editor-open
-            && !McpConnectionsModel.editor && !ProjectSettingsModel.open
+            && !McpConnectionsModel.editor && !ProjectSettingsModel.open && !IssuesModel.open
             && root.active-thread.id != "" && chat.scroll-wheel(x, y, delta);
     }
 
@@ -500,7 +508,7 @@ export component AppWindow inherits Window {
                 reply-pending: root.reply-pending;
                 draft-attachments: root.draft-attachments;
                 draft-text <=> root.draft-text;
-                file-hover: root.file-drop-target != "" && (file-drop.has-drag || root.native-file-hover);
+                file-hover: root.file-drop-target != "" && !IssuesModel.open && (file-drop.has-drag || root.native-file-hover);
                 compact-disabled-reason: root.compact-disabled-reason;
                 run-scripts: root.run-scripts;
                 scripts-available: root.scripts-available;
@@ -573,7 +581,9 @@ export component AppWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             fit-width: true;
                             horizontal-stretch: 1;
-                            options: ["Agent", root.git-tab-label(), "File Diff", "Terminal"];
+                            options: IssuesModel.available
+                                ? ["Agent", root.git-tab-label(), "File Diff", "Terminal", root.issues-tab-label()]
+                                : ["Agent", root.git-tab-label(), "File Diff", "Terminal"];
                             index <=> root.right-tab;
                         }
                     }
@@ -642,6 +652,10 @@ export component AppWindow inherits Window {
                                 let annotated = root.diff-annotate-reference(reference);
                                 if annotated != "" { chat.append-draft(annotated); }
                             }
+                        }
+                        if root.right-tab == 4: IssuesPane {
+                            width: parent.width;
+                            height: parent.height;
                         }
                         if root.right-tab == 3: TerminalPane {
                             width: parent.width;
@@ -860,6 +874,17 @@ export component AppWindow inherits Window {
             error: root.fork-error;
             close => { root.fork-close(); }
             submit => { root.fork-submit(); }
+        }
+
+        if IssuesModel.open: IssueDialog {
+            width: 100%;
+            height: 100%;
+            voice-available: root.voice-available;
+            voice-state: root.voice-state;
+            voice-seconds: root.voice-seconds;
+            voice-error: root.voice-error;
+            file-hover: root.file-drop-target == "issue" && (file-drop.has-drag || root.native-file-hover);
+            voice-cancel => { root.voice-cancel(); }
         }
 
         if root.attachment-preview-open: AttachmentPreviewDialog {

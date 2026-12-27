@@ -2,6 +2,7 @@
 //! failure also writes a diagnostic to stderr, and `--json` keeps machine output
 //! to one JSON value per line.
 
+mod issue;
 mod jobs;
 mod project;
 mod short;
@@ -250,6 +251,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias" | "jobs") => {
             short::command(globals, name, &rest[1..])
         }
+        "issue" => issue::command(globals, rest[1..].to_vec()),
         name @ ("role" | "note" | "shared" | "worktree") => {
             project::command(globals, name, rest[1..].to_vec())
         }
@@ -2534,6 +2536,8 @@ Short commands for agents, also available as `af` (see `af help`):
   bg COMMAND [ARGUMENT...]          Run a command in the background
   jobs [limit|rm]                   Heavy commands and background jobs
   alias [path|cmd|agent|rm]         Short names shared in a project
+  issue [new|read|move|reply|board|on|off]
+                                    The task list of a project
   role [set|rm], note [add|rm], shared, worktree [rm|clean|protect]
                                     What a project has for its subagents
 

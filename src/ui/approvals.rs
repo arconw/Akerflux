@@ -183,7 +183,7 @@ fn target_text(capability: &str, target: &str) -> String {
         },
         Some(BindingShape::Agent) => format!("Agent {raw}"),
         Some(BindingShape::Alias) => alias_text(target),
-        Some(BindingShape::Project) => project_text(target),
+        Some(BindingShape::Project) => project_text(capability, target),
         Some(BindingShape::Session) => format!("Session {raw}"),
         _ => raw,
     }
@@ -203,7 +203,7 @@ fn alias_text(target: &str) -> String {
     }
 }
 
-fn project_text(target: &str) -> String {
+fn project_text(capability: &str, target: &str) -> String {
     let parts = target
         .strip_prefix("project:")
         .and_then(|parts| serde_json::from_str::<Vec<String>>(parts).ok());
@@ -220,6 +220,10 @@ fn project_text(target: &str) -> String {
             safe_raw(&format!("{action} build folders unused for {days} days"), 240)
         }
         Some([kind, state]) if kind == "main checkout" => format!("Main checkout: {state}"),
+        Some([kind, action, text]) if kind == "issue" => {
+            safe_raw(&format!("Issues, {}: {text}", action.replace('_', " ")), 600)
+        }
+        Some([]) if capability.starts_with("issues.") => "Issues of the project".into(),
         Some([]) => "Roles, notes and worktrees of the project".into(),
         _ => safe_raw(target, 600),
     }

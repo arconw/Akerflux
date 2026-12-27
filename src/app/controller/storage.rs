@@ -18,6 +18,7 @@ impl Controller {
             Err(error) => eprintln!("[storage] {error}"),
         }
         self.open_worktrees(root);
+        self.open_issues(root);
     }
 
     /// The roles, notes and skills that a project has now.

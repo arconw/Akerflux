@@ -112,6 +112,8 @@ pub(super) struct GitPanel {
     file_link: Option<FileLinkRequest>,
     pending_tab: Option<i32>,
     workspace_refresh: Option<Context>,
+    /// A commit to open in File Diff once the history is there.
+    pending_commit: Option<(ThreadId, String)>,
 }
 
 impl GitPanel {
@@ -344,7 +346,7 @@ impl GitPanel {
             }
         }
         if ui.get_right_visible()
-            && ui.get_right_tab() == 1
+            && (ui.get_right_tab() == 1 || self.pending_commit.is_some())
             && self.reload
             && self.read.is_none()
             && self.action.is_none()
@@ -356,6 +358,43 @@ impl GitPanel {
                 Repository::open(&workspace)?.snapshot()
             }));
             model.set_loading(true);
+        }
+        self.open_pending_commit(&model);
+    }
+
+    /// Shows a commit of the selected chat's repository in File Diff, or its
+    /// current changes when there is no commit.
+    pub(super) fn show_changes(&mut self, ui: &AppWindow, controller: &Controller, commit: &str) {
+        ui.set_right_visible(true);
+        if commit.is_empty() {
+            let model = ui.global::<GitPanelModel>();
+            self.clear_history(&model);
+            self.reveal(&model, None);
+            self.pending_tab = Some(2);
+            return;
+        }
+        self.pending_commit = controller.selection().map(|chat| (chat, commit.to_owned()));
+        // The commit can be newer than the history.
+        self.reload = true;
+        self.sync(ui, controller);
+    }
+
+    fn open_pending_commit(&mut self, model: &GitPanelModel<'_>) {
+        let Some((chat, hash)) = self.pending_commit.clone() else { return };
+        if self.context.as_ref().is_none_or(|context| context.thread != chat) {
+            self.pending_commit = None;
+            return;
+        }
+        let known = self.snapshot.as_ref().and_then(|snapshot| {
+            snapshot.commits.iter().find(|commit| commit.id.starts_with(&hash))
+        });
+        if let Some(id) = known.map(|commit| commit.id.clone()) {
+            self.pending_commit = None;
+            self.open_history(model, &id, None);
+        } else if self.read.is_none() && !self.reload {
+            self.pending_commit = None;
+            self.pending_tab = Some(1);
+            self.notice(model, format!("The commit {hash} is not in the recent history."), true);
         }
     }
 

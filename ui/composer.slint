@@ -1,0 +1,241 @@
+import { DraftAttachment, Motion, Theme } from "theme.slint";
+import { Icon, IconButton } from "widgets.slint";
+
+// Cards of the files and pictures in a draft, scrolled sideways.
+export component AttachmentStrip inherits Rectangle {
+    in property <[DraftAttachment]> attachments;
+    // Whether a click on a card opens its preview.
+    in property <bool> can-preview;
+    callback remove(int, string);
+    callback preview(int);
+
+    property <bool> overflow: attachment-cards.preferred-width > self.width;
+    property <length> gutter: self.overflow ? 26px : 0px;
+    property <length> min-offset: min(0px, attachment-view.width - attachment-view.content-width);
+    property <int> attachment-count: root.attachments.length;
+    height: self.overflow ? 72px : 64px;
+
+    function pan(delta: length) {
+        attachment-view.content-x = clamp(attachment-view.content-x + delta, self.min-offset, 0px);
+    }
+
+    changed min-offset => {
+        attachment-view.content-x = clamp(attachment-view.content-x, self.min-offset, 0px);
+    }
+    changed attachment-count => {
+        if self.attachment-count > self.previous-count {
+            attachment-reveal.restart();
+        }
+        self.previous-count = self.attachment-count;
+    }
+    property <int> previous-count;
+    init => { self.previous-count = self.attachment-count; }
+    attachment-reveal := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.stop();
+            attachment-view.content-x = root.min-offset;
+        }
+    }
+
+    if root.overflow: IconButton {
+        y: 20px;
+        size: 24px;
+        icon: @image-url("icons/chevron-left.svg");
+        enabled: attachment-view.content-x < -1px;
+        accessible-role: button;
+        accessible-label: "Scroll to earlier attachments";
+        accessible-enabled: self.enabled;
+        accessible-action-default => { if self.enabled { root.pan(attachment-view.width); } }
+        clicked => { root.pan(attachment-view.width); }
+    }
+    if root.overflow: IconButton {
+        x: parent.width - self.width;
+        y: 20px;
+        size: 24px;
+        icon: @image-url("icons/chevron-right.svg");
+        enabled: attachment-view.content-x > root.min-offset + 1px;
+        accessible-role: button;
+        accessible-label: "Scroll to later attachments";
+        accessible-enabled: self.enabled;
+        accessible-action-default => { if self.enabled { root.pan(-attachment-view.width); } }
+        clicked => { root.pan(-attachment-view.width); }
+    }
+
+    attachment-view := Flickable {
+        x: root.gutter;
+        width: max(0px, parent.width - 2 * root.gutter);
+        height: 64px;
+        content-width: max(self.width, attachment-cards.preferred-width);
+        content-height: self.height;
+        mouse-drag-pan-enabled: false;
+        animate content-x { duration: 130ms; easing: ease-out; }
+
+        attachment-cards := HorizontalLayout {
+            x: 0px;
+            width: self.preferred-width;
+            height: parent.height;
+            spacing: 8px;
+            for item[index] in root.attachments: draft-attachment := Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: item.is-image ? 88px : 138px;
+                height: item.is-image ? 64px : 34px;
+                border-radius: 6px;
+                clip: true;
+                background: Theme.panel;
+                if root.can-preview: TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: "Preview " + item.marker;
+                    accessible-action-default => { self.clicked(); }
+                    clicked => { root.preview(index); }
+                }
+                if item.is-image: Image {
+                    width: parent.width;
+                    height: parent.height - 17px;
+                    source: item.preview;
+                    image-fit: contain;
+                    accessible-role: image;
+                    accessible-label: "Attached screenshot";
+                }
+                Text {
+                    x: 6px;
+                    y: item.is-image ? parent.height - 17px : 0px;
+                    width: parent.width - (item.is-image ? 12px : 34px);
+                    height: item.is-image ? 17px : parent.height;
+                    vertical-alignment: center;
+                    text: item.marker;
+                    color: Theme.text;
+                    font-size: Theme.font-size-xs;
+                    overflow: elide;
+                }
+                remove-attachment := IconButton {
+                    x: parent.width - self.width - 2px;
+                    y: item.is-image ? 2px : (parent.height - self.height) / 2;
+                    size: 20px;
+                    icon-size: 12px;
+                    icon: @image-url("icons/close.svg");
+                    accessible-role: button;
+                    accessible-label: "Remove " + item.marker;
+                    clicked => { root.remove(index, item.marker); }
+                }
+            }
+        }
+    }
+
+    if root.overflow: attachment-scrollbar := Rectangle {
+        x: attachment-view.x;
+        y: attachment-view.height;
+        width: attachment-view.width;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.bg;
+        property <length> thumb-width: min(self.width,
+            max(24px, self.width * self.width / max(1px, attachment-view.content-width)));
+        property <length> thumb-x: (self.width - self.thumb-width)
+            * attachment-view.content-x / min(-1px, root.min-offset);
+        Rectangle {
+            x: attachment-scrollbar.thumb-x;
+            y: 2px;
+            width: attachment-scrollbar.thumb-width;
+            height: 4px;
+            border-radius: 2px;
+            background: scroll-thumb.has-hover || scroll-thumb.pressed ? Theme.muted : Theme.border-strong;
+        }
+        scroll-thumb := TouchArea {
+            property <length> grab-offset;
+            function seek() {
+                let fraction = clamp((self.mouse-x - self.grab-offset)
+                    / max(1px, attachment-scrollbar.width - attachment-scrollbar.thumb-width), 0, 1);
+                attachment-view.content-x = fraction * root.min-offset;
+            }
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    let local = self.mouse-x - attachment-scrollbar.thumb-x;
+                    if local >= 0px && local <= attachment-scrollbar.thumb-width {
+                        self.grab-offset = local;
+                    } else {
+                        self.grab-offset = attachment-scrollbar.thumb-width / 2;
+                        self.seek();
+                    }
+                }
+            }
+            moved => { if self.pressed { self.seek(); } }
+        }
+    }
+}
+
+// Microphone, recording time or transcription state of dictation.
+export component VoiceButton inherits Rectangle {
+    // "idle" | "recording" | "transcribing" | "error"
+    in property <string> state;
+    in property <int> seconds;
+    in property <string> error;
+    callback toggle;
+
+    // Elapsed recording time, formatted as M:SS.
+    pure function elapsed() -> string {
+        let seconds = mod(root.seconds, 60);
+        return floor(root.seconds / 60) + ":" + (seconds < 10 ? "0" : "") + seconds;
+    }
+
+    pure function hint() -> string {
+        return root.state == "error" && root.error != ""
+            ? root.error
+            : root.state == "recording" ? "Stop dictation (Esc cancels)"
+            : root.state == "transcribing" ? "Transcribing..."
+            : "Dictate (Ctrl+Shift+Space)";
+    }
+
+    width: root.state == "recording" ? 58px : 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: root.state == "recording"
+        ? Theme.danger.with-alpha(18%)
+        : voice-ta.has-hover && root.state != "transcribing" ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.state == "recording"
+        ? "Stop dictation" : "Dictate a message";
+    if root.state == "recording": HorizontalLayout {
+        height: parent.height;
+        padding-left: 6px;
+        padding-right: 6px;
+        alignment: center;
+        spacing: 5px;
+        // A round recording light, centered on the digits.
+        VerticalLayout {
+            alignment: center;
+            voice-recording-activity := Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: Theme.danger;
+                opacity: mod(Motion.phase, 12) < 7 ? 1.0 : 0.25;
+            }
+        }
+        voice-elapsed-label := Text {
+            text: root.elapsed();
+            font-size: Theme.font-size-sm;
+            font-weight: 600;
+            color: Theme.danger;
+            vertical-alignment: center;
+        }
+    }
+    // Transcription progress shows in the working badge
+    // above the composer; the button stays a dimmed mic.
+    if root.state != "recording": Icon {
+        source: @image-url("icons/mic.svg");
+        size: 15px;
+        colorize: root.state == "error" ? Theme.danger
+            : root.state == "transcribing" ? Theme.faint
+            : voice-ta.has-hover ? Theme.text : Theme.muted;
+    }
+    voice-ta := TouchArea {
+        mouse-cursor: root.state == "transcribing" ? default : pointer;
+        clicked => { root.toggle(); }
+    }
+    Tooltip {
+        text: @markdown("\{root.hint()}");
+    }
+}

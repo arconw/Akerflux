@@ -1,0 +1,463 @@
+//! Issues of a project: the `af issue` commands, who may do what, the tab and
+//! its dialog, and the project settings.
+
+use crate::agent_tooling::Setup;
+use crate::support::scratch;
+use akerflux::acp::Launch;
+use akerflux::agents::AgentId;
+use akerflux::api::Profile;
+use akerflux::app::Controller;
+use akerflux::domain::ThreadId;
+use akerflux::issues::{Author, Change, Entry};
+use akerflux::ui::{
+    AppBridge, AppWindow, GitPanelModel, IssuesModel, ProjectSettingsModel,
+};
+use akerflux::voice::{VoiceProvider, VoiceProviderKind, VoiceSettings};
+use i_slint_backend_testing::ElementHandle;
+use serde_json::json;
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle, DataTransfer, Model, ModelRc, VecModel};
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const ISSUES_TAB: i32 = 4;
+const SETTINGS_TAB: i32 = 8;
+
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or_default()
+}
+
+#[test]
+fn a_no_to_the_offer_of_issues_is_kept_for_every_chat_of_the_project() {
+    let mut setup = Setup::with_approvals(true);
+    let project = setup.project.clone();
+    let single = setup.chat(&project);
+    let guide = setup.af(single, &["skill", "show"]).ok();
+    assert!(guide.contains("more than two tasks"), "{guide}");
+    assert!(setup.af(single, &["issue"]).ok().contains("were never used"));
+    setup.af(single, &["issue", "off"]).ok();
+    let later = setup.chat(&project);
+    assert!(setup.af(later, &["issue"]).ok().contains("Do not offer them again"));
+    assert_ne!(setup.af(later, &["issue", "new", "One"]).code, Some(0));
+    // The user can change their mind.
+    setup.af(later, &["issue", "on"]).ok();
+    setup.af(later, &["issue", "new", "One"]).ok();
+    assert!(setup.controller.issues().enabled(&project));
+}
+
+#[test]
+fn agents_share_a_board_and_a_subagent_replies_only_in_its_own_issue() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    assert!(setup.af(lead, &["issue"]).ok().contains("were never used"));
+    assert!(!setup.controller.issues().enabled(&project));
+
+    let made = setup.af(lead, &["issue", "new", "Fix the parser", "It drops `;`", "--category", "Parser"]);
+    assert_eq!(made.ok(), "1\tTo do\tFix the parser\n");
+    setup.af(lead, &["issue", "new", "Old thing", "--status", "archive"]).ok();
+    assert!(setup.controller.issues().enabled(&project), "the first issue turns them on");
+    assert!(!project.join("issues").exists(), "nothing is written into the project");
+    let list = setup.af(lead, &["issue"]).ok();
+    assert_eq!(list, "To do\n  1\tParser\tFix the parser\nArchive\t1 hidden, --all shows them\n");
+    assert!(setup.af(lead, &["issue", "--all"]).ok().contains("  2\tOld thing"));
+    let parser = setup.af(lead, &["issue", "--category", "parser", "--all"]).ok();
+    assert!(parser.contains("Fix the parser") && !parser.contains("Old thing"), "{parser}");
+
+    let child = setup.child(lead, "Developer");
+    assert!(setup.af(child, &["issue", "read", "1"]).ok().contains("It drops `;`"));
+    let early = setup.af(child, &["issue", "reply", "1", "Mine now"]);
+    assert_ne!(early.code, Some(0));
+    assert!(early.err.contains("subagent"), "{}", early.err);
+
+    let id = child.to_string();
+    let moved = setup.af(lead, &["issue", "move", "1", "in progress", "--chat", &id]).ok();
+    assert_eq!(moved, "1\tIn progress\tParser\n");
+    setup.af(child, &["issue", "reply", "1", "--commit", "a1b2c3d", "Fixed and tested"]).ok();
+    for args in [
+        &["issue", "reply", "2", "Not mine"][..],
+        &["issue", "reply", "1", "--ask", "May I?"],
+        &["issue", "move", "1", "Done"],
+        &["issue", "new", "Another"],
+        &["issue", "off"],
+        &["issue", "board", "{}"],
+    ] {
+        assert_ne!(setup.af(child, args).code, Some(0), "{args:?}");
+    }
+
+    setup.af(lead, &["issue", "reply", "1", "--ask", "Which release?"]).ok();
+    assert!(setup.af(lead, &["issue"]).ok().contains("Fix the parser\t(Waiting for you)"));
+    let read = setup.af(lead, &["issue", "read", "1"]).ok();
+    for part in ["To do -> In progress, work of #", "Developer, commit a1b2c3d\nFixed and tested", "Which release?"] {
+        assert!(read.contains(part), "{part} is missing in {read}");
+    }
+    let text = fs::read_to_string(
+        setup.controller.issues().read(&project, 1).unwrap().folder.join("issue.md"),
+    );
+    assert!(text.unwrap().ends_with("---\nIt drops `;`\n"), "replies leave the text alone");
+    // An agent has no command for the text, and the operation is the owner's.
+    let delete = setup.af(lead, &["call", "issues.delete", r#"{"issue":1}"#]);
+    assert_eq!(delete.code, Some(4), "{}{}", delete.out, delete.err);
+    setup.owner("issues.delete", json!({ "workspace": project, "issue": 2 }));
+    assert!(!setup.af(lead, &["issue", "--all"]).ok().contains("Old thing"));
+
+    // Another project has its own list, and its chats cannot be named here.
+    let other = setup.project.join("docs");
+    let stranger = setup.chat(&other);
+    assert!(setup.af(stranger, &["issue"]).ok().contains("were never used"));
+    let foreign = setup.af(lead, &["issue", "move", "1", "Test", "--chat", &stranger.to_string()]);
+    assert_ne!(foreign.code, Some(0));
+}
+
+#[test]
+fn an_agent_shapes_the_board_and_asks_before_it_changes_what_the_user_set() {
+    let mut setup = Setup::with_approvals(true);
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let board = |names: &[&str]| {
+        let statuses = names.iter().map(|name| json!({ "name": name })).collect::<Vec<_>>();
+        json!({ "statuses": statuses, "categories": ["Parser"] }).to_string()
+    };
+    // Its own project needs no approval, also without "Allow all".
+    setup.af(lead, &["issue", "new", "One"]).ok();
+    setup.af(lead, &["issue", "board", &board(&["To do", "Review"])]).ok();
+    let shown = setup.af(lead, &["issue", "board"]).ok();
+    assert!(shown.starts_with("To do\nReview\nCategories: Parser\n"), "{shown}");
+    assert!(!shown.contains("by hand"), "{shown}");
+    let used = setup.af(lead, &["issue", "board", &board(&["Review"])]);
+    assert!(used.err.contains("Move it first"), "{}", used.err);
+
+    let user = serde_json::from_str::<serde_json::Value>(&board(&["To do", "Mine"])).unwrap();
+    setup.owner("issues.set_board", json!({ "workspace": project, "board": user }));
+    setup.owner("issues.configure", json!({ "workspace": project, "folder": "tracker" }));
+    assert!(project.join("tracker/1/issue.md").is_file(), "the issues moved along");
+    assert!(setup.af(lead, &["issue", "board"]).ok().contains("Ask before you change it"));
+
+    let wanted = board(&["To do", "Theirs"]);
+    assert_eq!(setup.af(lead, &["issue", "board", &wanted]).code, Some(4));
+    assert_eq!(setup.af(lead, &["issue", "off"]).code, Some(4));
+    setup.af(lead, &["issue", "move", "1", "Mine"]).ok();
+    setup.af(lead, &["issue", "move", "1", "To do"]).ok();
+
+    let pending = setup.owner("permissions.pending", json!({}));
+    let requests = pending["requests"].as_array().unwrap();
+    let request = requests.iter().find(|request| request["capability"] == "issues.set_board");
+    let request = request.unwrap_or_else(|| panic!("{pending}"));
+    let decision = json!({ "request_id": request["id"], "scope": request["scope"] });
+    setup.owner("permissions.approve", decision);
+    // The approval covers that board and no other.
+    assert_eq!(setup.af(lead, &["issue", "board", &board(&["To do", "Else"])]).code, Some(4));
+    setup.af(lead, &["issue", "board", &wanted]).ok();
+    assert!(setup.af(lead, &["issue", "board"]).ok().contains("Theirs"));
+}
+
+#[test]
+fn allow_all_does_not_stop_an_agent_and_an_explicit_off_stays() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    setup.owner("issues.configure", json!({ "workspace": project, "enabled": false }));
+    let refused = setup.af(lead, &["issue", "new", "One"]);
+    assert_ne!(refused.code, Some(0));
+    assert!(refused.err.contains("Ask the user first"), "{}", refused.err);
+    assert_eq!(first_line(&setup.af(lead, &["issue", "on"]).ok()), "on\tAkerflux profile");
+    setup.af(lead, &["issue", "new", "One"]).ok();
+    let outside = setup.af(lead, &["issue", "on", "--folder", "../elsewhere"]);
+    assert_ne!(outside.code, Some(0));
+}
+
+struct Window {
+    root: tempfile::TempDir,
+    project: PathBuf,
+    chat: ThreadId,
+    controller: Rc<RefCell<Controller>>,
+    ui: AppWindow,
+    bridge: AppBridge,
+}
+
+impl Window {
+    fn new() -> Self {
+        i_slint_backend_testing::init_no_event_loop();
+        let root = scratch();
+        let project = root.path().canonicalize().unwrap().join("project");
+        fs::create_dir(&project).unwrap();
+        let launch = Arc::new(|_| {
+            Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--mode", "cancel"]))
+        });
+        let mut controller = Controller::load(None, launch);
+        let profile = Profile::new(root.path().join("profile"));
+        controller.open_aliases(&profile, Path::new(env!("CARGO_BIN_EXE_akerflux")));
+        let mut voice = VoiceSettings::default();
+        voice.providers.push(VoiceProvider {
+            id: "voice-1".into(),
+            name: "Fixture API".into(),
+            kind: VoiceProviderKind::Api {
+                base_url: "http://127.0.0.1:9".into(),
+                model: "whisper-1".into(),
+                key_file: None,
+                keyring: false,
+            },
+        });
+        voice.default = Some("voice-1".into());
+        assert!(controller.set_voice_settings(voice));
+        let chat = controller.create_thread(AgentId::OpenCode, project.clone());
+        controller.select(chat);
+        let controller = Rc::new(RefCell::new(controller));
+        let ui = AppWindow::new().unwrap();
+        ui.window().set_size(slint::LogicalSize::new(1280.0, 900.0));
+        let configs = Rc::new(VecModel::default());
+        ui.set_agent_configs(ModelRc::from(configs.clone()));
+        let bridge = AppBridge::attach(&ui, controller.clone(), configs);
+        bridge.refresh(&ui);
+        Self { root, project, chat, controller, ui, bridge }
+    }
+
+    fn model(&self) -> IssuesModel<'_> {
+        self.ui.global::<IssuesModel>()
+    }
+
+    /// The first issue of the project, with a reply of the chat.
+    fn issue(&self, text: &str, commit: Option<String>) {
+        let change = Change {
+            title: Some("Fix the parser".into()),
+            text: Some(text.into()),
+            category: Some("Parser".into()),
+            ..Default::default()
+        };
+        let work = Author { chat: self.chat, title: "Developer".into() };
+        let entry = Entry {
+            author: Some(work.clone()),
+            text: "Which release?".into(),
+            work: Some(work),
+            commit,
+            ..Default::default()
+        };
+        self.controller
+            .borrow_mut()
+            .change_issues(|store| {
+                store.configure(&self.project, Some(true), None, false)?;
+                store.create(&self.project, &change)?;
+                store.reply(&self.project, 1, entry, true)
+            })
+            .unwrap();
+        self.bridge.refresh(&self.ui);
+    }
+
+    fn saved(&self, id: u64) -> akerflux::issues::Details {
+        self.controller.borrow().issues().read(&self.project, id).unwrap()
+    }
+
+    #[track_caller]
+    fn until(&self, what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out: {what}");
+            self.bridge.pump(&self.ui);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn element(&self, label: &str) -> Option<ElementHandle> {
+        ElementHandle::find_by_accessible_label(&self.ui, label).next()
+    }
+}
+
+#[test]
+fn the_tab_comes_with_the_first_issue_and_shows_only_titles() {
+    let window = Window::new();
+    let model = window.model();
+    assert!(!model.get_available());
+    window.issue("The text", None);
+    assert!(model.get_available());
+    assert_eq!(model.get_waiting_count(), 1);
+    window.ui.set_right_tab(ISSUES_TAB);
+    window.bridge.refresh(&window.ui);
+    let rows = || model.get_rows().iter().map(|row| row.text.to_string()).collect::<Vec<_>>();
+    assert_eq!(rows(), ["To do", "Parser", "Fix the parser"]);
+    assert!(window.element("New issue").is_some(), "the tab is on the screen");
+    window.element("To do").unwrap().invoke_accessible_default_action();
+    assert_eq!(rows(), ["To do"]);
+    assert!(model.get_rows().row_data(0).unwrap().waiting, "a folded status shows the mark");
+    model.invoke_fold("To do".into(), false);
+
+    // A file that somebody else changed.
+    let file = window.saved(1).folder.join("issue.md");
+    let content = fs::read_to_string(&file).unwrap().replace("Fix the parser", "Fix the lexer");
+    fs::write(&file, content).unwrap();
+    window.until("the open tab to follow the file", || rows().contains(&"Fix the lexer".into()));
+
+    // A project without issues has no such tab, and coming back opens it again.
+    let other = window.root.path().canonicalize().unwrap().join("other");
+    fs::create_dir(&other).unwrap();
+    let elsewhere = window.controller.borrow_mut().create_thread(AgentId::OpenCode, other);
+    window.controller.borrow_mut().select(elsewhere);
+    window.bridge.refresh(&window.ui);
+    assert!(!model.get_available() && model.get_rows().row_count() == 0);
+    assert_eq!(window.ui.get_right_tab(), 1);
+    window.controller.borrow_mut().select(window.chat);
+    window.bridge.refresh(&window.ui);
+    assert_eq!(window.ui.get_right_tab(), ISSUES_TAB);
+}
+
+#[test]
+fn the_user_edits_an_issue_with_files_and_voice_and_answers_below_it() {
+    let window = Window::new();
+    let model = window.model();
+    window.issue("See ![shot](files/none.png)", None);
+    model.invoke_open_issue(1);
+    assert!(model.get_open());
+    assert_eq!((model.get_title().as_str(), model.get_category().as_str()), ("Fix the parser", "Parser"));
+    assert_eq!(model.get_cards().row_count(), 1);
+    let reply = model.get_replies().row_data(0).unwrap();
+    assert_eq!((reply.text.as_str(), reply.chat), ("Which release?", window.chat.get() as i32));
+    let input = window.element("Issue description").unwrap();
+    window.ui.window().dispatch_event(WindowEvent::KeyPressed { text: "!".into() });
+    assert_eq!(input.accessible_value().unwrap(), "See ![shot](files/none.png)!", "typing goes on at the end");
+
+    // Dropped files become links in the text.
+    let picture = window.project.join("red.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255])).save(&picture).unwrap();
+    let notes = window.project.join("my notes.md");
+    fs::write(&notes, "notes").unwrap();
+    let mut data = DataTransfer::default();
+    data.set_file_paths([picture, notes]);
+    assert!(model.invoke_drop_files(data));
+    let text = model.get_text().to_string();
+    assert!(text.contains("[my notes.md](<my notes.md>)"), "{text}");
+    assert_eq!(model.get_cards().row_count(), 3);
+    assert!(model.get_cards().row_data(1).unwrap().is_image);
+
+    // Dictation goes to the issue, not to the chat.
+    window.bridge.set_voice_test_input(vec![0.2f32; 48_000], 48_000, 2, "dictated text");
+    model.invoke_voice_toggle();
+    assert_eq!(window.ui.get_voice_state(), "recording");
+    model.invoke_voice_toggle();
+    window.until("the transcript", || window.ui.get_voice_state() == "idle");
+    assert!(model.get_text().contains("dictated text"), "{}", model.get_text());
+    assert_eq!(window.ui.get_draft_text(), "");
+
+    model.invoke_close(false);
+    assert!(model.get_open() && model.get_question() == "discard", "edits are not lost silently");
+    model.set_question("".into());
+    model.invoke_remove_card(0);
+    model.set_title("Fix the lexer".into());
+    model.set_status(1);
+    // An agent replies while the user edits.
+    let entry = Entry { text: "Meanwhile".into(), ..Default::default() };
+    let project = window.project.clone();
+    window.controller.borrow_mut().change_issues(|store| store.reply(&project, 1, entry, true)).unwrap();
+    window.bridge.refresh(&window.ui);
+    assert_eq!(model.get_replies().row_count(), 2);
+    assert_eq!(model.get_title(), "Fix the lexer");
+
+    model.set_answer("The next one".into());
+    model.invoke_send_answer();
+    assert_eq!(model.get_problem(), "");
+    assert!(model.get_open() && !model.get_waiting() && model.get_answer().is_empty());
+    model.invoke_save();
+    assert_eq!(model.get_problem(), "");
+    assert!(!model.get_open());
+    let saved = window.saved(1);
+    assert_eq!((saved.issue.title.as_str(), saved.issue.status.as_str()), ("Fix the lexer", "In progress"));
+    assert!(!saved.issue.waiting);
+    assert!(!saved.text.contains("none.png") && saved.text.contains("dictated text"), "{}", saved.text);
+    let answer = saved.entries.iter().find(|entry| entry.text == "The next one").unwrap();
+    assert!(answer.author.is_none());
+
+    model.invoke_new_issue();
+    assert!(model.get_open() && model.get_number() == 0 && model.get_replies().row_count() == 0);
+    model.set_title("Second".into());
+    model.invoke_save();
+    assert_eq!(window.saved(2).issue.title, "Second");
+    model.invoke_open_issue(2);
+    model.invoke_delete();
+    assert!(!model.get_open());
+    assert!(window.controller.borrow().issues().read(&project, 2).is_err());
+}
+
+fn git(folder: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["-c", "user.name=Tester", "-c", "user.email=tester@example.test"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn a_reply_opens_its_commit_in_file_diff_and_its_chat() {
+    let window = Window::new();
+    git(&window.project, &["init", "-q"]);
+    for text in ["one", "two"] {
+        fs::write(window.project.join("a.txt"), text).unwrap();
+        git(&window.project, &["add", "."]);
+        git(&window.project, &["commit", "-q", "-m", text]);
+    }
+    let commit = git(&window.project, &["rev-parse", "HEAD~1"]);
+    window.issue("", Some(commit[..10].to_owned()));
+    let model = window.model();
+    model.invoke_open_issue(1);
+    let reply = model.get_replies().row_data(0).unwrap();
+    assert!(reply.diff);
+    model.invoke_open_diff(reply.chat, reply.commit);
+    assert!(!model.get_open());
+    window.until("the commit in File Diff", || window.ui.get_right_tab() == 2);
+    let panel = window.ui.global::<GitPanelModel>();
+    assert_eq!(panel.get_diff_history_commit(), commit);
+
+    let other = window.controller.borrow_mut().create_thread(AgentId::OpenCode, window.project.clone());
+    window.controller.borrow_mut().select(other);
+    window.bridge.refresh(&window.ui);
+    model.invoke_open_issue(1);
+    model.invoke_open_chat(window.chat.get() as i32);
+    assert_eq!(window.controller.borrow().selection(), Some(window.chat));
+}
+
+#[test]
+fn the_project_settings_have_the_switch_the_folder_and_folded_statuses() {
+    let window = Window::new();
+    let (model, settings) = (window.model(), window.ui.global::<ProjectSettingsModel>());
+    settings.invoke_open_scope(window.project.to_str().unwrap().into());
+    settings.invoke_select_tab(SETTINGS_TAB);
+    assert_eq!(settings.get_error(), "");
+    assert!(!model.get_enabled() && !model.get_statuses_open());
+    let top = |label: &str| window.element(label).unwrap().absolute_position().y;
+    let gap = top("Save the issues folder") - top("Show the Issues tab");
+    assert!((20.0..80.0).contains(&gap), "the rows are close together: {gap}");
+    let names = || model.get_board().iter().map(|status| status.name.to_string()).collect::<Vec<_>>();
+    assert_eq!(names(), ["To do", "In progress", "Test", "Done", "Archive"]);
+
+    model.invoke_enable(true);
+    assert_eq!(settings.get_error(), "");
+    assert!(model.get_enabled());
+    window.bridge.refresh(&window.ui);
+    assert!(model.get_available());
+    model.invoke_set_folder("../out".into());
+    assert!(settings.get_error().contains("inside the project"), "{}", settings.get_error());
+    model.invoke_set_folder("tracker".into());
+    assert_eq!(settings.get_error(), "");
+    assert_eq!(model.get_folder(), "tracker");
+
+    model.set_statuses_open(true);
+    let mut first = model.get_board().row_data(0).unwrap();
+    first.name = "Backlog".into();
+    model.get_board().set_row_data(0, first);
+    model.invoke_board_action("remove".into(), 2);
+    model.invoke_board_action("up".into(), 1);
+    assert!(model.get_statuses_edited());
+    model.invoke_board_action("save".into(), 0);
+    assert_eq!(settings.get_error(), "");
+    assert_eq!(names(), ["In progress", "Backlog", "Done", "Archive"]);
+    let controller = window.controller.borrow();
+    let by_user = controller.issues().settings(&window.project).set_by_user;
+    assert!(by_user.settings && by_user.board);
+    assert!(window.project.join("tracker/board.json").is_file());
+}

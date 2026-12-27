@@ -1,6 +1,6 @@
 use super::{AppWindow, Shared, ViewState, screenshots};
 use crate::app::Controller;
-use crate::domain::{Attachment, AttachmentContent, MessageId};
+use crate::domain::{Attachment, AttachmentContent, MessageId, Screenshot};
 use slint::{ComponentHandle, Image};
 use std::path::Path;
 
@@ -90,6 +90,20 @@ fn show(ui: &AppWindow, attachment: &Attachment) {
         }
     }
     ui.set_attachment_preview_open(true);
+}
+
+pub(super) fn show_picture(ui: &AppWindow, marker: &str, picture: &Screenshot) {
+    let content = AttachmentContent::Image(picture.clone());
+    show(ui, &Attachment { marker: marker.into(), content });
+}
+
+pub(super) fn show_file(ui: &AppWindow, path: &Path) {
+    let content = AttachmentContent::File(path.to_owned());
+    show(ui, &Attachment { marker: String::new(), content });
+    if let Some(image) = screenshots::file_display(path) {
+        ui.set_attachment_preview_kind("image".into());
+        ui.set_attachment_preview_image(image);
+    }
 }
 
 fn message(controller: &Controller, message_id: &str) -> Option<crate::domain::Message> {

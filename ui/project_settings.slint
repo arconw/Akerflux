@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Button, Divider, Dropdown, Field, IconButton, Switch, TextArea } from "widgets.slint";
 import { ChatCapabilityGroup } from "approvals.slint";
+import { IssuesSettings } from "issues.slint";
 
 export struct ProjectItem {
     id: string, name: string, description: string, origin: string, enabled: bool, local: bool,
@@ -110,7 +111,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
                 for label[index] in ProjectSettingsModel.folder-scope
-                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Worktrees"]
+                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Worktrees", "Issues"]
                     : ["Access", "MCP", "Skills", "Aliases"]: Button {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
@@ -293,6 +294,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                         text: "The folder has no files yet.";
                         color: Theme.muted;
                     }
+                    if ProjectSettingsModel.tab == 8: IssuesSettings { }
                     if ProjectSettingsModel.tab > 0: VerticalLayout {
                         spacing: 8px;
                         if ProjectSettingsModel.tab < 3: HorizontalLayout {

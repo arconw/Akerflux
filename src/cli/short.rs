@@ -44,6 +44,27 @@ Shared aliases of the project (they stay until somebody removes them):
   af alias rm NAME...     Remove your own aliases by name, or
   af alias rm --all       all of yours and those of deleted chats
 
+Issues of the project:
+  af issue [--category C] [--all]
+                          List them by status. --all shows hidden ones
+  af issue read NUMBER    The text of the user and the replies
+  af issue new \"TITLE\" [--status S] [--category C] [TEXT]
+                          Create one. The first one shows the Issues tab
+  af issue move NUMBER [\"STATUS\"] [--category C] [--chat ID]
+                          Keep the status current yourself. --chat gives the
+                          issue to a subagent, which can then reply in it
+  af issue reply NUMBER [--chat ID] [--commit HASH] [--ask] TEXT
+                          ID is who did the work. --ask marks the issue as
+                          waiting for the user until the next reply
+  af issue board [-f FILE]
+                          Statuses with rules, and categories. FILE is JSON:
+                          {\"statuses\": [{\"name\": \"To do\", \"rule\": \"\"}], \"categories\": []}
+  af issue on [--folder FOLDER]
+  af issue off            Show or hide the tab. FOLDER is in the project
+An issue in To do is not an order: take it when the user says so. Ask the user
+before you change a board, switch or folder that they set by hand.
+A subagent only reads issues and replies in the ones it was given.
+
 Heavy commands, such as builds and test suites, take turns:
   af run COMMAND [ARGUMENT...]
                           Run it when it is its turn (`af run --help`)

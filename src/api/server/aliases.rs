@@ -329,9 +329,9 @@ impl ApiServer {
 
     /// One line with the tool groups this chat may use.
     pub(super) fn tool_reminder(&self, controller: &Controller, chat: ThreadId) -> String {
-        const GROUPS: [&str; 9] = [
-            "threads", "subagents", "aliases", "jobs", "skills", "mcp", "scripts", "queue",
-            "workspace",
+        const GROUPS: [&str; 10] = [
+            "threads", "subagents", "issues", "aliases", "jobs", "skills", "mcp", "scripts",
+            "queue", "workspace",
         ];
         let child = controller.thread(chat).is_some_and(|chat| chat.subagent.is_some());
         let usable = GROUPS

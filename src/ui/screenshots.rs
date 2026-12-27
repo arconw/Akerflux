@@ -3,9 +3,11 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::{DynamicImage, ImageEncoder, ImageFormat, ImageReader, RgbaImage};
 use slint::{Image, SharedPixelBuffer};
 use std::io::Cursor;
+use std::path::Path;
 
 const MAX_DIMENSION: u32 = 4096;
 const PREVIEW_SIZE: u32 = 320;
+const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 pub(super) struct DraftScreenshot {
     pub image: Screenshot,
@@ -63,14 +65,23 @@ pub(super) fn preview(screenshot: &Screenshot) -> Option<Image> {
 }
 
 pub(super) fn display(screenshot: &Screenshot) -> Option<Image> {
-    decode(screenshot).map(|image| {
-        let pixels = image.to_rgba8();
-        Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
-            &pixels,
-            pixels.width(),
-            pixels.height(),
-        ))
-    })
+    decode(screenshot).map(|image| full(&image))
+}
+
+fn full(image: &DynamicImage) -> Image {
+    let pixels = image.to_rgba8();
+    Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
+        &pixels,
+        pixels.width(),
+        pixels.height(),
+    ))
+}
+
+fn limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits
 }
 
 fn decode(screenshot: &Screenshot) -> Option<DynamicImage> {
@@ -79,10 +90,27 @@ fn decode(screenshot: &Screenshot) -> Option<DynamicImage> {
     }
     let png = STANDARD.decode(screenshot.base64()).ok()?;
     let mut reader = ImageReader::with_format(Cursor::new(png), ImageFormat::Png);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_DIMENSION);
-    limits.max_image_height = Some(MAX_DIMENSION);
-    reader.limits(limits);
+    reader.limits(limits());
+    reader.decode().ok()
+}
+
+/// A small picture of an image file.
+pub(super) fn file_preview(path: &Path) -> Option<Image> {
+    read_image(path).map(|image| thumbnail(&image))
+}
+
+pub(super) fn file_display(path: &Path) -> Option<Image> {
+    read_image(path).map(|image| full(&image))
+}
+
+fn read_image(path: &Path) -> Option<DynamicImage> {
+    ImageFormat::from_path(path).ok()?;
+    let found = std::fs::metadata(path).ok()?;
+    if !found.is_file() || found.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    reader.limits(limits());
     reader.decode().ok()
 }
 

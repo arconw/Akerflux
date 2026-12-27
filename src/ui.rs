@@ -40,6 +40,7 @@ mod project_storage;
 mod worktrees;
 mod fonts;
 mod git_panel;
+mod issues;
 mod markdown_selection;
 mod mcp_connections;
 mod message_select;
@@ -97,6 +98,7 @@ pub struct ViewState {
     mcp_connections: mcp_connections::View,
     usage_limits: usage_limits::View,
     git: git_panel::GitPanel,
+    issues: issues::IssuesUi,
     threads: Rc<VecModel<Thread>>,
     thread_list: thread_list::ThreadList,
     transcript: Rc<TranscriptModel>,
@@ -188,6 +190,7 @@ impl ViewState {
             diff_files: Rc::new(VecModel::default()),
             diff_syntax: None,
             diff_browser: diff_browser::DiffBrowser::default(),
+            issues: issues::IssuesUi::default(),
             mcp_connections: mcp_connections::View::default(),
             usage_limits: usage_limits::View::default(),
             git: git_panel::GitPanel::default(),
@@ -709,6 +712,7 @@ fn refresh(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
     }
     refresh_selected_chat(ui, controller, view);
     view.git.sync(ui, controller);
+    issues::sync(ui, controller, &mut view.issues);
     refresh_diff_view(ui, controller, view);
     view.sync_diff_browser(ui);
     skills::refresh_skills(ui, controller, view);
@@ -2805,6 +2809,7 @@ impl AppBridge {
         skills::bind(ui, &controller, &view);
         scripts::bind(ui, &controller, &view);
         voice::bind(ui, controller.clone(), &view);
+        issues::bind(ui, &controller, &view);
 
         let poll_timer = Timer::default();
         let terminal_timer = Rc::new(Timer::default());
@@ -2863,6 +2868,7 @@ impl AppBridge {
                         mcp_connections::sync(&ui, &controller_guard, &mut state.mcp_connections);
                         usage_limits::sync(&ui, &controller_guard, &mut state.usage_limits);
                         state.git.sync(&ui, &controller_guard);
+                        issues::sync(&ui, &controller_guard, &mut state.issues);
                         state.sync_diff_browser(&ui);
                     }
                     let pending_tab = state.git.take_pending_tab();
@@ -2952,6 +2958,7 @@ impl AppBridge {
         } else {
             usage_limits::sync(ui, &controller, &mut view.usage_limits);
             view.git.sync(ui, &controller);
+            issues::sync(ui, &controller, &mut view.issues);
             view.sync_diff_browser(ui);
         }
         let pending_tab = view.git.take_pending_tab();

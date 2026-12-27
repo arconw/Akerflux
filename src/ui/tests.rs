@@ -3520,9 +3520,9 @@ fn attachment_arrow_moves_one_visible_page() {
     ui.window().set_size(slint::LogicalSize::new(900.0, 620.0));
     ui.show().unwrap();
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(150));
-    let viewport = ElementHandle::find_by_element_id(&ui, "ChatPane::attachment-view")
+    let viewport = ElementHandle::find_by_element_id(&ui, "AttachmentStrip::attachment-view")
         .next().expect("attachment viewport");
-    let first = ElementHandle::find_by_element_id(&ui, "ChatPane::draft-attachment")
+    let first = ElementHandle::find_by_element_id(&ui, "AttachmentStrip::draft-attachment")
         .next().expect("first attachment");
     let next = ElementHandle::find_by_accessible_label(&ui, "Scroll to later attachments")
         .next().expect("next page arrow");

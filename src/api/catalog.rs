@@ -1524,6 +1524,111 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "issues.list",
+            "issues",
+            "List the issues of a project with their statuses, and the board: statuses in the order of the pipeline, their rules and the categories. An agent asks the user before it changes what set_by_user names. turned_off is a no from the user: do not offer issues again.",
+            params(json!({ "workspace": string() }), &[]),
+            result(
+                json!({ "enabled": boolean(), "turned_off": boolean(), "folder": json!({ "type": ["string", "null"] }), "board": object(), "issues": json!({ "type": "array" }), "set_by_user": object() }),
+                &["enabled", "turned_off", "folder", "board", "issues", "set_by_user"],
+            ),
+            false,
+            false,
+        ),
+        spec(
+            "issues.read",
+            "issues",
+            "Read one issue: the text of the user, the replies, and its folder. Links that start with files/ are in that folder, other relative ones in the project.",
+            params(json!({ "issue": int(), "workspace": string() }), &["issue"]),
+            result(
+                json!({ "issue": object(), "text": string(), "replies": json!({ "type": "array" }), "folder": string() }),
+                &["issue", "text", "replies", "folder"],
+            ),
+            false,
+            false,
+        ),
+        spec(
+            "issues.create",
+            "issues",
+            "Create an issue. The first one of an agent turns the Issues tab on. Without a status it gets the first one.",
+            params(
+                json!({ "title": string(), "text": string(), "status": string(), "category": string(), "workspace": string() }),
+                &["title"],
+            ),
+            result(json!({ "issue": object() }), &["issue"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.move",
+            "issues",
+            "Move an issue to another status or category, or give it to a chat, which can then reply in it. An empty category removes it.",
+            params(
+                json!({ "issue": int(), "status": string(), "category": string(), "chat": int(), "workspace": string() }),
+                &["issue"],
+            ),
+            result(json!({ "issue": object() }), &["issue"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.reply",
+            "issues",
+            "Reply below an issue. chat names the chat that did the work, commit the change to show. ask marks the issue as waiting for the user, another reply removes the mark.",
+            params(
+                json!({ "issue": int(), "text": string(), "chat": int(), "commit": string(), "ask": boolean(), "workspace": string() }),
+                &["issue", "text"],
+            ),
+            result(json!({ "replied": boolean() }), &["replied"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.set_board",
+            "issues",
+            "Replace the statuses and categories. The order is the pipeline. A status has name, and optionally folded, rule and was with its earlier name. mark is the text for issues that wait for the user, or null.",
+            params(json!({ "board": object(), "workspace": string() }), &["board"]),
+            result(json!({ "board": object() }), &["board"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.configure",
+            "issues",
+            "Turn the issues of a project on or off, or choose their folder in the project. An empty folder means the profile.",
+            params(
+                json!({ "enabled": boolean(), "folder": string(), "workspace": string() }),
+                &[],
+            ),
+            result(
+                json!({ "enabled": boolean(), "folder": json!({ "type": ["string", "null"] }) }),
+                &["enabled", "folder"],
+            ),
+            false,
+            false,
+        ),
+        spec(
+            "issues.edit",
+            "issues",
+            "Change the title, text, status or category of an issue. The text belongs to the user.",
+            params(
+                json!({ "issue": int(), "title": string(), "text": string(), "status": string(), "category": string(), "workspace": string() }),
+                &["issue"],
+            ),
+            result(json!({ "issue": object() }), &["issue"]),
+            false,
+            true,
+        ),
+        spec(
+            "issues.delete",
+            "issues",
+            "Delete an issue with its replies and pictures.",
+            params(json!({ "issue": int(), "workspace": string() }), &["issue"]),
+            result(json!({ "removed": boolean() }), &["removed"]),
+            false,
+            true,
+        ),
+        spec(
             "scripts.list",
             "scripts",
             "List global scripts and, when given a canonical folder, scripts stored for that exact folder.",
@@ -1689,7 +1794,7 @@ pub enum BindingShape {
     WorkspaceScript,
     /// A shared alias, or the alias list, with an exact project scope.
     Alias,
-    /// A role, note or worktree, or the list of them, with an exact project scope.
+    /// A role, note, worktree or issue, or the list of them, with an exact project scope.
     Project,
     /// Two or more ascending thread IDs, joined by commas, with scope `team`.
     Team,
@@ -1748,7 +1853,9 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         "aliases.list" | "aliases.set" | "aliases.remove" => &[Alias],
         "storage.list" | "storage.set_role" | "storage.remove_role" | "storage.add_note"
         | "storage.remove_note" | "storage.allow" | "storage.approve" | "worktrees.list"
-        | "worktrees.remove" | "worktrees.clean" | "worktrees.protect" => &[Project],
+        | "worktrees.remove" | "worktrees.clean" | "worktrees.protect" | "issues.list"
+        | "issues.read" | "issues.create" | "issues.move" | "issues.reply" | "issues.set_board" | "issues.configure"
+        | "issues.edit" | "issues.delete" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],
@@ -1899,6 +2006,7 @@ pub fn group_label(group: &str) -> &'static str {
         "events" => "Events",
         "permissions" => "Approvals",
         "scripts" => "Scripts",
+        "issues" => "Issues",
         "aliases" => "Shared aliases",
         "storage" => "Project roles and notes",
         "worktrees" => "Worktrees",

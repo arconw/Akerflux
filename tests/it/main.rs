@@ -22,6 +22,7 @@ mod grant_lifetime_spec;
 mod heavy_commands;
 mod host_diagnostics_spec;
 mod import_batch_spec;
+mod issues;
 mod main_checkout;
 mod managed_connections;
 mod mcp_connections;

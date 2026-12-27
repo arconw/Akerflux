@@ -33,6 +33,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod aliases;
+mod issues;
 mod jobs;
 mod storage;
 mod local_caller;
@@ -933,7 +934,11 @@ impl ApiServer {
         }
         // A path outside the project is shown to the user once. Without that, an
         // agent that may read its alias folder could be led to any file.
-        let outside = matches!(prepared, Prepared::Alias(call) if call.outside);
+        let outside = match prepared {
+            Prepared::Alias(call) => call.outside,
+            Prepared::Project(call) => call.set_by_user,
+            _ => false,
+        };
         if matches!(caller, Caller::Local) && !outside {
             return Ok(());
         }
@@ -978,7 +983,7 @@ impl ApiServer {
                     || matches!(spec.id, "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show")
                     || matches!(spec.id, "skills.list" | "skills.show")
                     || subagents::parent_operation(spec)
-                    || (matches!(spec.group, "aliases" | "storage" | "worktrees") && !outside)
+                    || (matches!(spec.group, "aliases" | "storage" | "worktrees" | "issues") && !outside)
                     || spec.group == "jobs"
             }
             Caller::Agent { grant, .. } => self.grants.get(grant).is_some_and(|grant| {
@@ -991,7 +996,7 @@ impl ApiServer {
         };
         let configured = matches!(caller, Caller::Parent { thread, .. }
             if self.chat_rule(controller, *thread, spec.id) == PermissionRule::Allow)
-            && (matches!(spec.group, "workspace" | "projects" | "aliases" | "storage" | "worktrees")
+            && (matches!(spec.group, "workspace" | "projects" | "aliases" | "storage" | "worktrees" | "issues")
                 || spec.group == "scripts" && attempt.scope.starts_with("workspace:") || matches!(
                 spec.id, "skills.list" | "skills.show" | "mcp.connections.list"
             ) || self.profile_operation_allowed(caller, spec.id, controller));
@@ -3087,6 +3092,12 @@ impl ApiServer {
             let prepared = Prepared::Alias(call.clone());
             self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
             return aliases::dispatch(&spec, call, &params, controller);
+        }
+        if spec.group == "issues" {
+            let call = issues::prepare(caller, &spec, &params, controller)?;
+            let prepared = Prepared::Project(call.clone());
+            self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
+            return issues::dispatch(&spec, &call, caller, &params, controller);
         }
         if matches!(spec.group, "storage" | "worktrees") {
             let call = storage::prepare(caller, &spec, &params, controller)?;
@@ -5274,7 +5285,7 @@ enum Prepared {
     },
     /// Any `aliases` operation.
     Alias(aliases::AliasCall),
-    /// Any `storage` or `worktrees` operation.
+    /// Any `storage`, `worktrees` or `issues` operation.
     Project(storage::ProjectCall),
 }
 

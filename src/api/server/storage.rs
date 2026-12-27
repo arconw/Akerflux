@@ -12,9 +12,15 @@ pub(super) struct ProjectCall {
     /// Names what is changed, so an approval never covers a later change.
     pub(super) target: String,
     pub(super) reason: String,
+    /// Changes what the user set by hand, so it needs the user's permission.
+    pub(super) set_by_user: bool,
 }
 
 impl ProjectCall {
+    pub(super) fn new(project: PathBuf, target: String, reason: String) -> Self {
+        Self { project, target, reason, set_by_user: false }
+    }
+
     pub(super) fn project(&self) -> &Path {
         &self.project
     }
@@ -112,7 +118,7 @@ pub(super) fn prepare(
     if target.len() > 512 {
         return Err(ApiError::invalid_params("the text is too long"));
     }
-    Ok(ProjectCall { project, target, reason })
+    Ok(ProjectCall::new(project, target, reason))
 }
 
 fn switched_on(params: &Params) -> Result<bool, ApiError> {

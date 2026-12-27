@@ -9,6 +9,7 @@ Akerflux exposes its typed application operations through the `akerflux` CLI.
 Agents that Akerflux started have it as `af`, a command with short forms for
 daily work. If the shell does not find `af`, use `"$AKERFLUX_CLI"` instead.
 When explicitly asked to use subagents, run `af skill show subagents` before creating any.
+When the user gives you, a chat that is not a subagent, more than two tasks and `af issue` says that issues were never used here, ask once whether to keep the tasks as issues in a tab on the right: after a yes use `af issue new` (see `af help`), after a no run `af issue off` and never offer it again in this project.
 An ACP-launched agent receives a scoped terminal grant in the environment.
 Use that inherited authority; never try to become the owner.
 
