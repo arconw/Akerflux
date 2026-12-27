@@ -119,6 +119,7 @@ export component ProjectSettingsDialog inherits Rectangle {
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
+                    alignment: start;
                     spacing: 8px;
                     padding-right: 6px;
                     if ProjectSettingsModel.tab == 0: VerticalLayout {
@@ -282,7 +283,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 Text { text: item.name; font-weight: 600; color: Theme.text; overflow: ProjectSettingsModel.tab == 5 ? clip : elide; wrap: ProjectSettingsModel.tab == 5 ? word-wrap : no-wrap; }
-                                Text { text: ProjectSettingsModel.tab == 5 ? item.origin : ProjectSettingsModel.tab == 6 ? item.description : item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                                Text { text: ProjectSettingsModel.tab == 5 ? item.origin : ProjectSettingsModel.tab == 6 ? item.description : item.origin + " · " + item.description; color: ProjectSettingsModel.tab == 6 && !item.enabled ? Theme.danger : Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
                             }
                             if ProjectSettingsModel.tab < 3: Text { text: item.enabled ? "On" : "Off"; color: Theme.muted; vertical-alignment: center; }
                             if ProjectSettingsModel.tab < 3: Switch {
@@ -298,6 +299,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                             if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.delete-id = item.id; } }
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
+                            spacing: 6px;
                             Text { text: ProjectSettingsModel.tab == 7 ? ProjectSettingsModel.content : ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
                             Button { text: ProjectSettingsModel.tab == 7 ? "Remove" : "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
