@@ -9,7 +9,7 @@ pub(super) const HELP: &str = "\
 af, short Akerflux commands for agents
 
 Subagents:
-  af new CONNECTOR \"TITLE\" [--model M] [--effort E] [BRIEF]
+  af new CONNECTOR \"TITLE\" [--model M] [--effort E] [--worktree NAME] [BRIEF]
                           Create a subagent, check its setup and send the brief
   af models CONNECTOR [MODEL]
                           List model IDs, and effort IDs for a model
@@ -44,7 +44,7 @@ Shared aliases of the project (they stay until somebody removes them):
   af alias rm NAME...     Remove your own aliases by name, or
   af alias rm --all       all of yours and those of deleted chats
 
-Roles and notes for subagents: see `af skill show subagents`.
+Roles, notes and worktrees for subagents: see `af skill show subagents`.
 
 More:
   af skill show [subagents|NAME]
@@ -102,7 +102,10 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
             Ok(0)
         }
         "stop" => each(globals, &args, "subagents.stop", |value| text(value, "status")),
-        "rm" => each(globals, &args, "subagents.delete", |_| "deleted".into()),
+        "rm" => each(globals, &args, "subagents.delete", |value| match value["worktree"].as_str() {
+            Some(name) => format!("deleted\tworktree {name} goes away once it is merged and clean"),
+            None => "deleted".into(),
+        }),
         "alias" => alias(globals, args),
         other => Err(CliError::Usage(format!("unknown command {other}"))),
     }
@@ -340,6 +343,7 @@ struct Setup {
     effort: Option<String>,
     /// The project role that this setup comes from.
     role: Option<String>,
+    worktree: Option<String>,
 }
 
 /// Finds the connector for a short word. An exact connector always comes
@@ -379,6 +383,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             model: value("model"),
             effort: value("effort"),
             role: Some(word.to_owned()),
+            worktree: None,
         });
     }
     if found.is_empty()
@@ -392,6 +397,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             model: value("model"),
             effort: value("effort"),
             role: None,
+            worktree: None,
         });
     }
     if found.is_empty() {
@@ -405,6 +411,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             model: None,
             effort: None,
             role: None,
+            worktree: None,
         });
     }
     let problem = if found.is_empty() { "No connector, role or agent alias" } else { "Several connectors" };
@@ -434,6 +441,7 @@ fn create(client: &mut Client, title: &str, setup: &Setup) -> Result<Value, CliE
         ("model", &setup.model),
         ("effort", &setup.effort),
         ("role", &setup.role),
+        ("worktree", &setup.worktree),
     ];
     for (key, value) in options {
         if let Some(value) = value {
@@ -481,6 +489,7 @@ fn last_error(client: &mut Client, id: &Value) -> Option<String> {
 fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let model = take_value(&mut args, "--model")?;
     let effort = take_value(&mut args, "--effort")?;
+    let worktree = take_value(&mut args, "--worktree")?;
     let word = take_positional(&mut args, "connector")?;
     let title = take_positional(&mut args, "title")?;
     let brief = take_message(args)?;
@@ -492,6 +501,7 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     }
     setup.model = model.or(setup.model);
     setup.effort = effort.or(setup.effort);
+    setup.worktree = worktree;
     let mut created = create(&mut client, &title, &setup)?;
     if let Some(brief) = brief {
         let id = created["thread"]["id"].clone();
@@ -505,6 +515,10 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     }
     show(globals, &created, |value| {
         println!("{}", chat_line(&value["thread"]));
+        let worktree = &value["thread"]["worktree"];
+        if let Some(name) = worktree["name"].as_str() {
+            println!("worktree {name}\tbranch {name}\t{}", text(worktree, "folder"));
+        }
         if value["ready"] == false {
             println!("The connector is still starting. You get an update if it fails.");
         }

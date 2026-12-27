@@ -14,7 +14,7 @@ use super::{Attachment, attachment::expanded_text};
 use crate::agents::AgentId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The chat state machine from the architecture document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +333,10 @@ pub struct Thread {
     #[serde(default)]
     pub title_edited: bool,
     pub workspace: PathBuf,
+    /// Where the agent works when that is a Git worktree of its own. The chat
+    /// still belongs to the project in `workspace`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<crate::worktrees::ChatWorktree>,
     /// The project role whose rules this subagent got.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -395,6 +399,7 @@ impl Thread {
             title: title.into(),
             title_edited: false,
             workspace: workspace.into(),
+            worktree: None,
             role: None,
             relocated_from: None,
             agent,
@@ -432,6 +437,12 @@ impl Thread {
 
     pub(crate) fn needs_adapter_title(&self) -> bool {
         !self.title_edited && self.title == Self::DEFAULT_TITLE
+    }
+
+    /// The folder the agent works in: its worktree or the project folder.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        self.worktree.as_ref().map_or(&*self.workspace, |worktree| &*worktree.folder)
     }
 
     /// Updates the workspace a new session will use. The path is explicit and

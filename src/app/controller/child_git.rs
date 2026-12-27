@@ -73,9 +73,9 @@ impl ChildGit {
         let entry = self
             .watches
             .entry(thread.id)
-            .or_insert_with(|| (thread.workspace.clone(), Arc::default()));
-        if entry.0 != thread.workspace {
-            *entry = (thread.workspace.clone(), Arc::default());
+            .or_insert_with(|| (thread.folder().to_owned(), Arc::default()));
+        if entry.0 != thread.folder() {
+            *entry = (thread.folder().to_owned(), Arc::default());
         }
         let (workspace, watch) = (entry.0.clone(), Arc::clone(&entry.1));
         thread::spawn(move || {

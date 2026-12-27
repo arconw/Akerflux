@@ -59,6 +59,7 @@ project, named after it (`src/project_folders.rs`):
     project.json         the project path; a second "app" becomes app-2
     aliases.json         aliases of this project
     roles/, notes.md     see project-storage.md
+    w/, worktrees.json   see worktrees.md
     48/spec.md           links that chat 48 sees
 ```
 

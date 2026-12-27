@@ -1,5 +1,5 @@
-//! What a project gives its subagents: roles, notes and the `.akerflux`
-//! folder. `skill show subagents` prints all of it after the guide, so
+//! What a project gives its subagents: roles, notes, the `.akerflux` folder
+//! and worktrees. `skill show subagents` prints all of it after the guide, so
 //! an agent meets it only when it starts to work with subagents.
 
 use super::short::{rejected, rows, show, take_message, text};
@@ -18,7 +18,8 @@ pub(super) fn command(globals: &Globals, name: &str, args: Vec<String>) -> Resul
     match name {
         "role" => role(globals, args),
         "note" => note(globals, args),
-        _ => shared(globals, args),
+        "shared" => shared(globals, args),
+        _ => worktree(globals, args),
     }
 }
 
@@ -164,6 +165,103 @@ fn review(file: &Value) -> String {
     }
 }
 
+fn worktree_line(row: &Value) -> String {
+    let chat = match row["title"].as_str() {
+        Some(title) => format!("#{} {title}", row["chat"]),
+        None => "chat deleted".into(),
+    };
+    format!("{}\t{}\t{chat}\t{}", text(row, "name"), text(row, "status"), text(row, "path"))
+}
+
+/// Asks for the list until the host has finished what it was told to do.
+fn settled(
+    client: &mut Client,
+    params: &Value,
+    mut value: Value,
+    busy: impl Fn(&Value) -> bool,
+) -> Result<Value, CliError> {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while busy(&value) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(150));
+        value = client.call("worktrees.list", params.clone()).map_err(CliError::from_rpc)?;
+    }
+    Ok(value)
+}
+
+fn worktree(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    let base = project_params(globals);
+    let mut params = base.clone();
+    let action = if args.is_empty() { "list".into() } else { args.remove(0) };
+    match action.as_str() {
+        "list" => {
+            ensure_positional(&args, 0, "worktree list takes no arguments")?;
+            let mut client = open_client(globals)?;
+            params["check"] = json!(true);
+            let value = client.call("worktrees.list", params).map_err(CliError::from_rpc)?;
+            let value = settled(&mut client, &base, value, |value| value["checking"] == true)?;
+            show(globals, &value, |value| {
+                rows(value, "worktrees").for_each(|row| println!("{}", worktree_line(row)));
+            });
+        }
+        "rm" => {
+            let name = take_positional(&mut args, "worktree name")?;
+            ensure_positional(&args, 0, "worktree rm takes one name")?;
+            params["name"] = json!(name);
+            let mut client = open_client(globals)?;
+            let value = client.call("worktrees.remove", params).map_err(CliError::from_rpc)?;
+            let is_it = |row: &&Value| row["name"] == name.as_str();
+            let value = settled(&mut client, &base, value, |value| {
+                rows(value, "worktrees").find(is_it).is_some_and(|row| row["busy"] == true)
+            })?;
+            let left = rows(&value, "worktrees").find(is_it);
+            if let Some(problem) = left.and_then(|row| row["problem"].as_str()) {
+                return Err(rejected(problem.to_owned()));
+            }
+            show(globals, &value, |_| println!("{name}\tremoved"));
+        }
+        "clean" => {
+            let remove = take_switch(&mut args, "--remove");
+            if let Some(days) = take_value(&mut args, "--days")? {
+                params["days"] = json!(parse_u64(&days, "days")?);
+            }
+            ensure_positional(&args, 0, "worktree clean takes --days N and --remove")?;
+            params["remove"] = json!(remove);
+            let mut client = open_client(globals)?;
+            let value = client.call("worktrees.clean", params).map_err(CliError::from_rpc)?;
+            let busy = |value: &Value| value["cleaning"]["busy"] == true;
+            let value = settled(&mut client, &base, value, busy)?;
+            show(globals, &value["cleaning"], |cleaning| print_cleaning(cleaning));
+        }
+        _ => return Err(CliError::Usage("worktree takes rm NAME or clean".into())),
+    }
+    Ok(0)
+}
+
+fn print_cleaning(cleaning: &Value) {
+    let removed = cleaning["removed"] == true;
+    let mut total = 0;
+    for folder in rows(cleaning, "folders") {
+        let bytes = folder["bytes"].as_u64().unwrap_or(0);
+        total += bytes;
+        println!(
+            "{}\t{}\tunused for {} days",
+            text(folder, "path"),
+            crate::worktrees::size_text(bytes),
+            folder["unused_days"]
+        );
+    }
+    let count = rows(cleaning, "folders").count();
+    let (days, size) = (&cleaning["days"], crate::worktrees::size_text(total));
+    match (count, removed) {
+        (0, _) => println!("No build folder is unused for {days} days."),
+        (_, true) => println!("{size} removed"),
+        (_, false) => println!("{size} in total. Nothing was removed. Add --remove to delete them."),
+    }
+    if let Some(problem) = cleaning["problem"].as_str() {
+        println!("{problem}");
+    }
+}
+
 /// What the project of the calling chat has for subagents. Without a host the
 /// guide is still useful, so this stays silent about failures.
 pub(super) fn overview(globals: &Globals) -> String {
@@ -174,7 +272,7 @@ pub(super) fn overview(globals: &Globals) -> String {
         return String::new();
     };
     let mut ask = |operation| client.call(operation, json!({})).unwrap_or_default();
-    let (stored, aliases) = (ask("storage.list"), ask("aliases.list"));
+    let (stored, aliases, worktrees) = (ask("storage.list"), ask("aliases.list"), ask("worktrees.list"));
     let mut parts = Vec::new();
     let mut add = |title: &str, lines: Vec<String>| {
         if !lines.is_empty() {
@@ -207,6 +305,8 @@ pub(super) fn overview(globals: &Globals) -> String {
         lines.extend(waiting.map(|file| format!("- {}: not in use, see `af shared`", text(file, "file"))));
         add("Shared folder:", lines);
     }
+    let trees = rows(&worktrees, "worktrees").map(|row| format!("- {}", worktree_line(row).replace('\t', ", ")));
+    add("Worktrees:", trees.collect());
     if parts.is_empty() {
         return "\n# This project\n\nIt has no roles, notes or shared paths yet.\n".into();
     }

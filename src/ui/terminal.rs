@@ -1183,7 +1183,7 @@ impl TerminalUi {
         let workspaces = controller
             .threads()
             .iter()
-            .map(|thread| thread.workspace.clone())
+            .flat_map(|thread| [thread.workspace.clone(), thread.folder().to_owned()])
             .collect::<HashSet<_>>();
         self.slots.retain(|path, _| workspaces.contains(path));
     }
@@ -1213,7 +1213,7 @@ impl TerminalUi {
             return;
         };
         self.empty_message_shown = false;
-        let workspace = thread.workspace.clone();
+        let workspace = thread.folder().to_owned();
         self.prune(controller);
 
         let geometry = self.geometry(ui);

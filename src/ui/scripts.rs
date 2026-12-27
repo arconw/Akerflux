@@ -523,7 +523,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 let workspace = controller
                     .selection()
                     .and_then(|id| controller.thread(id))
-                    .map(|thread| thread.workspace.clone());
+                    .map(|thread| thread.folder().to_owned());
                 let view = view.borrow();
                 let entry = view.scripts.runnable.iter().find(|entry| {
                     entry.scope.label() == scope.as_str()

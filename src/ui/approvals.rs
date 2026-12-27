@@ -215,7 +215,11 @@ fn project_text(target: &str) -> String {
         }
         Some([kind, name]) if kind == "role" => safe_raw(&format!("Role {name}"), 240),
         Some([kind, text]) if kind == "note" => safe_raw(&format!("Note: {text}"), 600),
-        Some([]) => "Roles and notes of the project".into(),
+        Some([kind, name]) if kind == "worktree" => safe_raw(&format!("Worktree {name}"), 240),
+        Some([kind, action, days]) if kind == "builds" => {
+            safe_raw(&format!("{action} build folders unused for {days} days"), 240)
+        }
+        Some([]) => "Roles, notes and worktrees of the project".into(),
         _ => safe_raw(target, 600),
     }
 }

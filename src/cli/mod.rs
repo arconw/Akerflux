@@ -236,7 +236,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
             short::command(globals, name, &rest[1..])
         }
-        name @ ("role" | "note" | "shared") => {
+        name @ ("role" | "note" | "shared" | "worktree") => {
             project::command(globals, name, rest[1..].to_vec())
         }
         command => Err(CliError::Usage(format!(
@@ -2517,7 +2517,7 @@ Short commands for agents, also available as `af` (see `af help`):
   new, models, ls, send, edit, read, wait, stop, rm
                                     Subagents in one call with compact output
   alias [path|cmd|agent|rm]         Short names shared in a project
-  role [set|rm], note [add|rm], shared
+  role [set|rm], note [add|rm], shared, worktree [rm|clean]
                                     What a project has for its subagents
 
 Commands:

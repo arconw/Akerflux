@@ -209,6 +209,7 @@ pub(super) fn dispatch(
                 .map_err(ApiError::invalid_params)?;
             let place = crate::app::ChildPlace {
                 role: params.optional_str("role")?.map(ToOwned::to_owned),
+                worktree: params.optional_str("worktree")?.map(ToOwned::to_owned),
             };
             let id = controller
                 .create_configured_subagent(parent, agent, title, model, effort, settings, place)
@@ -347,9 +348,10 @@ pub(super) fn dispatch(
         }
         "subagents.delete" => {
             let id = thread_id(params)?;
-            subagent_thread(controller, id)?;
+            let worktree = subagent_thread(controller, id)?.worktree.clone();
             Ok(json!({
-                "deleted": controller.delete_checked(id).map_err(ApiError::store)?
+                "deleted": controller.delete_checked(id).map_err(ApiError::store)?,
+                "worktree": worktree.map(|worktree| worktree.name)
             }))
         }
         _ => Err(ApiError::method_not_found()),

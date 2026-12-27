@@ -8,6 +8,7 @@ use crate::store::ProjectSettings;
 #[derive(Default)]
 pub(crate) struct ChildPlace {
     pub(crate) role: Option<String>,
+    pub(crate) worktree: Option<String>,
 }
 
 impl Controller {
@@ -16,6 +17,7 @@ impl Controller {
             Ok(storage) => self.storage = storage,
             Err(error) => eprintln!("[storage] {error}"),
         }
+        self.open_worktrees(root);
     }
 
     /// The roles, notes and skills that a project has now.
@@ -50,6 +52,8 @@ impl Controller {
     /// What a new session of a subagent hears first.
     pub(super) fn introduction(&self, thread: &Thread) -> Option<String> {
         thread.subagent.as_ref()?;
-        self.project_contents(&thread.workspace).introduction(thread.role.as_deref())
+        let text = self.project_contents(&thread.workspace).introduction(thread.role.as_deref());
+        let parts = text.into_iter().chain(worktrees::introduction(thread)).collect::<Vec<_>>();
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
 }

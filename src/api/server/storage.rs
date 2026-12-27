@@ -1,4 +1,4 @@
-//! Roles and notes of a project for the chat that leads its
+//! Roles, notes and worktrees of a project for the chat that leads its
 //! subagents, and for the user.
 
 use super::aliases::caller_project;
@@ -43,7 +43,7 @@ pub(super) fn prepare(
         return Err(owner_action_required(spec.id));
     }
     let (project, chat) = caller_project(caller, params, controller)?;
-    let reads = spec.id == "storage.list";
+    let reads = matches!(spec.id, "storage.list" | "worktrees.list");
     let child = chat
         .and_then(|id| controller.thread(id))
         .is_some_and(|chat| chat.subagent.is_some());
@@ -78,6 +78,22 @@ pub(super) fn prepare(
             let note = text("text")?;
             (vec!["note".into(), note.clone()], format!("Remove the project note “{note}”."))
         }
+        "worktrees.remove" => {
+            if params.optional_str("accept")?.is_some() && !caller.is_owner() {
+                return Err(owner_action_required(spec.id));
+            }
+            let name = text("name")?;
+            (vec!["worktree".into(), name.clone()], format!("Remove the worktree “{name}”."))
+        }
+        "worktrees.clean" => {
+            let days = clean_days(params)?;
+            let remove = params.optional_bool("remove")? == Some(true);
+            let verb = if remove { "Delete" } else { "List" };
+            (
+                vec!["builds".into(), verb.to_lowercase(), days.to_string()],
+                format!("{verb} build folders in worktrees that are unused for {days} days."),
+            )
+        }
         _ => (Vec::new(), "List what the project shares with its subagents.".into()),
     };
     let target = format!("project:{}", json!(parts));
@@ -85,6 +101,13 @@ pub(super) fn prepare(
         return Err(ApiError::invalid_params("the text is too long"));
     }
     Ok(ProjectCall { project, target, reason })
+}
+
+fn clean_days(params: &Params) -> Result<u64, ApiError> {
+    match params.optional_u64("days")?.unwrap_or(crate::worktrees::CLEAN_AFTER_DAYS) {
+        0 => Err(ApiError::invalid_params("days must be at least 1")),
+        days => Ok(days),
+    }
 }
 
 fn contents_json(controller: &Controller, project: &Path) -> Value {
@@ -107,6 +130,33 @@ fn contents_json(controller: &Controller, project: &Path) -> Value {
         "docs": contents.docs,
         "folder": { "allowed": contents.allowed, "files": files }
     })
+}
+
+fn worktrees_json(controller: &Controller, project: &Path) -> Result<Value, ApiError> {
+    let store = controller.worktrees().map_err(ApiError::store)?;
+    let rows = controller
+        .project_worktrees(project)
+        .into_iter()
+        .map(|(row, chat)| {
+            Ok(json!({
+                "name": row.name,
+                "branch": row.name,
+                "path": store.path(project, &row.name).map_err(ApiError::store)?,
+                "chat": row.chat,
+                "title": chat.map(|chat| chat.title.as_str()),
+                "used_at": chat.and_then(|chat| chat.updated_at),
+                "status": row.status(),
+                "busy": row.is_busy(),
+                "problem": row.problem(),
+                "risk": row.risk()
+            }))
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(json!({
+        "worktrees": rows,
+        "checking": controller.checking_worktrees(),
+        "cleaning": store.cleaning(project)
+    }))
 }
 
 pub(super) fn dispatch(
@@ -147,6 +197,25 @@ pub(super) fn dispatch(
             .project_storage()
             .approve(project, params.required_str("file")?, params.required_str("hash")?)
             .map_err(ApiError::invalid_params)?,
+        "worktrees.list" => {
+            if params.optional_bool("check")? == Some(true) {
+                controller.check_worktrees();
+            }
+            return worktrees_json(controller, project);
+        }
+        "worktrees.remove" => {
+            let accepted = params.optional_str("accept")?.map(ToOwned::to_owned);
+            controller
+                .remove_worktree(project, params.required_str("name")?, accepted)
+                .map_err(ApiError::invalid_state)?;
+            return worktrees_json(controller, project);
+        }
+        "worktrees.clean" => {
+            let remove = params.optional_bool("remove")? == Some(true);
+            let store = controller.worktrees().map_err(ApiError::store)?;
+            store.clean(project, clean_days(params)?, remove);
+            return worktrees_json(controller, project);
+        }
         _ => return Err(ApiError::method_not_found()),
     }
     Ok(contents_json(controller, project))

@@ -687,11 +687,13 @@ pub(super) fn worker_main(
         subagent,
         introduction,
         commands_hint,
+        worktree,
         mcp_servers,
         stop,
         restore,
     } = setup;
-    let outcome = match setup_connection(
+    let made = worktree.map_or(Ok(()), |(worktrees, own)| worktrees.create(&own));
+    let outcome = match made.map_err(SetupError::from).and_then(|()| setup_connection(
         agent,
         &workspace,
         existing.as_ref(),
@@ -700,7 +702,7 @@ pub(super) fn worker_main(
         &mcp_servers,
         &stop,
         &commands,
-    ) {
+    )) {
         Ok(outcome) => outcome,
         Err(error) => {
             let _ = send_worker_event(

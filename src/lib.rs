@@ -23,3 +23,4 @@ pub mod store;
 pub mod ui;
 pub mod ui_scale;
 pub mod voice;
+pub mod worktrees;

@@ -121,7 +121,7 @@ impl GitPanel {
         let context = controller.selection().and_then(|id| {
             controller.thread(id).map(|thread| Context {
                 thread: id,
-                workspace: thread.workspace.clone(),
+                workspace: thread.folder().to_owned(),
             })
         });
         if self.context != context {
@@ -370,7 +370,7 @@ impl GitPanel {
         };
         controller
             .thread(context.thread)
-            .is_some_and(|thread| thread.workspace == context.workspace)
+            .is_some_and(|thread| thread.folder() == context.workspace)
             && controller.note_workspace_change(context.thread)
     }
 
@@ -897,7 +897,7 @@ impl GitPanel {
             controller.selection() == Some(context.thread)
                 && controller
                     .thread(context.thread)
-                    .is_some_and(|thread| thread.workspace == context.workspace)
+                    .is_some_and(|thread| thread.folder() == context.workspace)
         })
     }
 

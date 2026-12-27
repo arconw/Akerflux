@@ -32,3 +32,4 @@ mod support;
 mod terminal_skill;
 mod ui_actions;
 mod voice;
+mod worktrees;

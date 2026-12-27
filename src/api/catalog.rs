@@ -523,9 +523,9 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "subagents.create",
             "subagents",
-            "Start a child chat with an enabled connector and optional model and reasoning effort IDs. With role it gets the standing rules of that project role.",
+            "Start a child chat with an enabled connector and optional model and reasoning effort IDs. With role it gets the standing rules of that project role. With worktree it works in a new Git worktree of this name.",
             params(
-                json!({"agent": string(), "title": string(), "model": string(), "effort": string(), "role": string(), "configuration": object()}),
+                json!({"agent": string(), "title": string(), "model": string(), "effort": string(), "role": string(), "worktree": string(), "configuration": object()}),
                 &["agent", "title"],
             ),
             result(json!({"thread": object()}), &["thread"]),
@@ -637,7 +637,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "subagents",
             "Stop and delete one of the caller's child chats.",
             params(json!({"thread": int()}), &["thread"]),
-            result(json!({"deleted": boolean()}), &["deleted"]),
+            result(json!({"deleted": boolean(), "worktree": json!({ "type": ["string", "null"] })}), &["deleted"]),
             false,
             false,
         ),
@@ -1432,6 +1432,33 @@ pub fn operations() -> Vec<OperationSpec> {
             true,
         ),
         spec(
+            "worktrees.list",
+            "worktrees",
+            "List the Git worktrees that Akerflux made for subagents. check looks at them again in the background.",
+            params(json!({ "check": boolean(), "workspace": string() }), &[]),
+            result(json!({ "worktrees": json!({ "type": "array" }), "checking": boolean(), "cleaning": object() }), &["worktrees", "checking", "cleaning"]),
+            false,
+            false,
+        ),
+        spec(
+            "worktrees.remove",
+            "worktrees",
+            "Remove a worktree and its branch in the background. One with unmerged or uncommitted work needs the user, who passes its risk as accept.",
+            params(json!({ "name": string(), "accept": string(), "workspace": string() }), &["name"]),
+            result(json!({ "worktrees": json!({ "type": "array" }), "checking": boolean(), "cleaning": object() }), &["worktrees", "checking", "cleaning"]),
+            false,
+            false,
+        ),
+        spec(
+            "worktrees.clean",
+            "worktrees",
+            "Look for build folders in worktrees that are unused for some days, 14 by default. They are only listed unless remove is set.",
+            params(json!({ "days": int(), "remove": boolean(), "workspace": string() }), &[]),
+            result(json!({ "worktrees": json!({ "type": "array" }), "checking": boolean(), "cleaning": object() }), &["worktrees", "checking", "cleaning"]),
+            false,
+            false,
+        ),
+        spec(
             "scripts.list",
             "scripts",
             "List global scripts and, when given a canonical folder, scripts stored for that exact folder.",
@@ -1597,7 +1624,7 @@ pub enum BindingShape {
     WorkspaceScript,
     /// A shared alias, or the alias list, with an exact project scope.
     Alias,
-    /// A role or note, or the list of them, with an exact project scope.
+    /// A role, note or worktree, or the list of them, with an exact project scope.
     Project,
     /// Two or more ascending thread IDs, joined by commas, with scope `team`.
     Team,
@@ -1655,7 +1682,8 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         "scripts.run" => &[WorkspaceScript],
         "aliases.list" | "aliases.set" | "aliases.remove" => &[Alias],
         "storage.list" | "storage.set_role" | "storage.remove_role" | "storage.add_note"
-        | "storage.remove_note" | "storage.allow" | "storage.approve" => &[Project],
+        | "storage.remove_note" | "storage.allow" | "storage.approve" | "worktrees.list"
+        | "worktrees.remove" | "worktrees.clean" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],
@@ -1804,6 +1832,7 @@ pub fn group_label(group: &str) -> &'static str {
         "scripts" => "Scripts",
         "aliases" => "Shared aliases",
         "storage" => "Project roles and notes",
+        "worktrees" => "Worktrees",
         "mcp" => "MCP connections",
         "projects" => "Project settings",
         _ => "Other",

@@ -130,7 +130,7 @@ impl Controller {
             })
             && !self.chat.threads.iter().any(|thread| {
                 (thread.status != ThreadStatus::Idle || thread.active_turn().is_some())
-                    && trees_overlap(&canonical(&thread.workspace), folder)
+                    && trees_overlap(&canonical(thread.folder()), folder)
             })
     }
 
@@ -156,7 +156,7 @@ impl Controller {
     }
 
     fn workspace_folder(&self, id: ThreadId) -> Option<PathBuf> {
-        self.chat.thread(id).map(|thread| canonical(&thread.workspace))
+        self.chat.thread(id).map(|thread| canonical(thread.folder()))
     }
 
     /// The folder whose diff the chat shows.
@@ -258,7 +258,7 @@ impl Controller {
     pub fn full_diff(&self, id: ThreadId) -> Option<DiffSnapshot> {
         let mut snapshot = self.diff_snapshot(id)?.clone();
         if snapshot.summary_only {
-            let diff = crate::git_diff::read(&self.thread(id)?.workspace);
+            let diff = crate::git_diff::read(self.thread(id)?.folder());
             snapshot.branch = diff.branch;
             snapshot.files = diff.files;
             snapshot.error = diff.error;

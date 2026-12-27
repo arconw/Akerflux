@@ -30,6 +30,7 @@ mod threads;
 mod updates;
 mod worker;
 mod workspace;
+mod worktrees;
 pub(crate) use storage::ChildPlace;
 
 #[cfg(test)]
@@ -774,6 +775,7 @@ pub struct Controller {
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
     aliases: aliases::SharedAliases,
     storage: crate::project_storage::ProjectStorage,
+    worktrees: worktrees::SharedWorktrees,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -950,6 +952,7 @@ impl Controller {
             launch_env: HashMap::new(),
             aliases: aliases::SharedAliases::default(),
             storage: Default::default(),
+            worktrees: Default::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),
@@ -1821,6 +1824,7 @@ impl Controller {
             self.touch();
         }
         self.poll_aliases();
+        self.poll_worktrees();
         changed
     }
 
@@ -1967,6 +1971,13 @@ impl Controller {
             .find(|(key, _)| key == "AKERFLUX_GRANT")
             .map(|(_, value)| value.to_string_lossy().into_owned());
         extra_env.retain(|(key, _)| key != "AKERFLUX_GRANT");
+        // The agent works in its worktree, which the worker makes if needed.
+        let worktree = thread.and_then(|thread| thread.worktree.clone());
+        let worktree = match worktree {
+            Some(worktree) => Some((self.worktrees()?.clone(), worktree)),
+            None => None,
+        };
+        let workspace = worktree.as_ref().map_or(workspace, |(_, own)| own.folder.clone());
         let introduction = thread
             .filter(|thread| existing.is_none() || thread.completed_turns.is_empty())
             .and_then(|thread| self.introduction(thread));
@@ -2034,6 +2045,7 @@ impl Controller {
             subagent,
             introduction,
             commands_hint,
+            worktree,
             mcp_servers: mcp_servers.clone(),
             stop: Arc::clone(&stop),
         };
@@ -2124,7 +2136,7 @@ impl Controller {
         };
         if let Some(worker) = self.workers.get(&segment) {
             let _ = worker.tx.send(WorkerCommand::ReadTitle {
-                workspace: thread.workspace.clone(),
+                workspace: thread.folder().to_owned(),
             });
         }
     }

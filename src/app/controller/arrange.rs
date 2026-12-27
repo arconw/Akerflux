@@ -108,6 +108,9 @@ impl Controller {
                 if !thread.queue.is_empty() {
                     return Err("Send or remove queued messages first".into());
                 }
+                if let Some(worktree) = &thread.worktree {
+                    return Err(format!("Works in the worktree {} of its project", worktree.name));
+                }
                 if self.pending_cli.contains_key(&moved) {
                     return Err("A CLI change is in progress".into());
                 }

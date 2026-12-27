@@ -61,6 +61,7 @@ pub(super) struct WorkerSetup {
     /// The role rules and project notes of a new subagent.
     pub(super) introduction: Option<String>,
     pub(super) commands_hint: Option<String>,
+    pub(super) worktree: Option<(crate::worktrees::Worktrees, crate::worktrees::ChatWorktree)>,
     pub(super) mcp_servers: Vec<crate::acp::wire::McpServer>,
     pub(super) stop: Arc<AtomicBool>,
 }

@@ -228,7 +228,7 @@ fn validate_binding(attempt: &ApprovalAttempt, inspect: bool) -> Result<(), Appr
                 Ok(())
             } else {
                 Err(ApprovalError::Invalid(
-                    "target must name a role or note of the project".into(),
+                    "target must name a role, note or worktree of the project".into(),
                 ))
             }
         }

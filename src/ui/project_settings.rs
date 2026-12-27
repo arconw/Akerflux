@@ -1,4 +1,5 @@
 use super::project_storage::{self, NOTES, ROLES, SHARED};
+use super::worktrees::{self, WORKTREES};
 use super::{
     AppWindow, ChatCapabilityAction, ChatCapabilityGroup, ProjectItem, ProjectSettingsModel, Shared,
 };
@@ -155,6 +156,7 @@ fn refresh(
         ROLES | NOTES | SHARED => {
             target.set_items(model(project_storage::rows(&target, control, scope)?));
         }
+        WORKTREES => target.set_items(model(worktrees::rows(&target, control, scope)?)),
         _ => {
             let shared = control.shared_skills(scope);
             target.set_items(model(
@@ -352,6 +354,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 if tab == ALIASES {
                     control.refresh_aliases();
                 }
+                if tab == WORKTREES {
+                    control.check_worktrees();
+                }
                 ui.set_tab(tab);
                 ui.set_editor(false);
                 ui.set_delete_id("".into());
@@ -397,6 +402,24 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 ui.set_editor(false);
                 project_storage::allow(control, scope, allowed)
             })
+        }
+    });
+    target.on_clean_builds({
+        let apply = handler();
+        move |remove| apply(&|_, control, scope| worktrees::clean(control, scope, remove))
+    });
+    target.on_refresh_worktrees({
+        let (weak, control, scope) = (ui.as_weak(), control.clone(), scope.clone());
+        // Git works in the background, so the list changes by itself. An error
+        // of the last action stays on screen.
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let target = ui.global::<ProjectSettingsModel>();
+            if let Ok(rows) = worktrees::rows(&target, &control.borrow(), &scope.borrow())
+                && !target.get_items().iter().eq(rows.iter().cloned())
+            {
+                target.set_items(model(rows));
+            }
         }
     });
     target.on_rule({
@@ -547,6 +570,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id: SharedString| {
             apply(&|ui, control, scope| {
+                if ui.get_tab() == WORKTREES {
+                    return worktrees::ask(ui, control, scope, &id);
+                }
                 if ui.get_tab() >= ROLES {
                     return project_storage::edit(ui, control, scope, &id);
                 }
@@ -665,6 +691,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id| {
             apply(&|ui, control, scope| {
+                if ui.get_tab() == WORKTREES {
+                    return worktrees::remove(ui, control, scope, &id);
+                }
                 if ui.get_tab() >= ROLES {
                     return project_storage::remove(ui, control, scope, &id);
                 }

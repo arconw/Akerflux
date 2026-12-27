@@ -190,7 +190,8 @@ or in Settings → Skills.
 
 The sidebar uses the chat's workspace directory as its project. The project
 gear opens Access, MCP, Skills, [Aliases](aliases.md), and
-[Roles, Notes and .akerflux](project-storage.md) for new subagents. Global, folder
+[Roles, Notes and .akerflux](project-storage.md) for new subagents, and
+[Worktrees](worktrees.md). Global, folder
 and agent settings resolve in that order. A folder or agent can override each MCP connection or skill
 independently. An off entry stays in the settings catalog and is omitted from
 the MCP session configuration and skill prompt hints. Configure a new chat

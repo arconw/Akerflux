@@ -10,7 +10,7 @@ pub(super) const ROLES: i32 = 4;
 pub(super) const NOTES: i32 = 5;
 pub(super) const SHARED: i32 = 6;
 
-fn project(scope: &SettingsScope) -> Result<PathBuf, String> {
+pub(super) fn project(scope: &SettingsScope) -> Result<PathBuf, String> {
     match scope {
         SettingsScope::Folder(folder) => Ok(ProjectSettings::workspace_key(folder)),
         _ => Err("Only a folder has roles and notes.".into()),

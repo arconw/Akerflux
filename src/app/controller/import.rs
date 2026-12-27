@@ -570,7 +570,7 @@ impl Controller {
             .threads
             .iter()
             .filter(|thread| {
-                canonical_workspace(&thread.workspace).as_ref() == Some(&session.workspace)
+                canonical_workspace(thread.folder()).as_ref() == Some(&session.workspace)
                     && thread.segments.iter().any(|segment| {
                         segment.agent == session.agent
                             && segment.session_id.as_deref() == Some(session.session_id.as_str())
@@ -581,7 +581,7 @@ impl Controller {
             return Err("This ACP session ID matches multiple chats; no chat was selected.".into());
         }
         if let Some(existing) = self.chat.threads.iter_mut().find(|thread| {
-            canonical_workspace(&thread.workspace).as_ref() == Some(&session.workspace)
+            canonical_workspace(thread.folder()).as_ref() == Some(&session.workspace)
                 && thread.segments.iter().any(|segment| {
                     segment.agent == session.agent
                         && segment.session_id.as_deref() == Some(session.session_id.as_str())

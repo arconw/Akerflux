@@ -37,6 +37,7 @@ mod diff_layout;
 mod diff_syntax;
 mod project_settings;
 mod project_storage;
+mod worktrees;
 mod fonts;
 mod git_panel;
 mod markdown_selection;
@@ -901,10 +902,10 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     let workspace_changed = view
         .workspace
         .as_ref()
-        .is_none_or(|(_, path)| *path != thread.workspace);
-    view.workspace = Some((id, thread.workspace.clone()));
+        .is_none_or(|(_, path)| path != thread.folder());
+    view.workspace = Some((id, thread.folder().to_owned()));
     if workspace_changed {
-        ui.set_workspace(thread.workspace.display().to_string().into());
+        ui.set_workspace(thread.folder().display().to_string().into());
         view.diff_key = None;
         view.diff_syntax = None;
         view.diff_files.set_vec(Vec::new());
@@ -1684,7 +1685,7 @@ impl AppBridge {
                         let is_selected = {
                             let controller = controller.borrow();
                             controller.selection().and_then(|id| controller.thread(id))
-                                .is_some_and(|thread| thread.workspace == workspace)
+                                .is_some_and(|thread| thread.folder() == workspace)
                         };
                         if is_selected {
                             scripts::focus_terminal(&ui);

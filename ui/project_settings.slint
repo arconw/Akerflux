@@ -40,7 +40,11 @@ export global ProjectSettingsModel {
     in-out property <string> effort;
     in-out property <bool> shared-allowed;
     in-out property <string> review-hash;
+    in-out property <string> builds-text;
+    in-out property <string> builds-size;
     callback allow-shared(bool);
+    callback clean-builds(bool);
+    callback refresh-worktrees;
     callback open-scope(string);
     callback select-tab(int);
     callback inherit(bool);
@@ -95,11 +99,16 @@ export component ProjectSettingsDialog inherits Rectangle {
                 }
             }
             Divider { }
+            Timer {
+                interval: 1s;
+                running: ProjectSettingsModel.tab == 7;
+                triggered => { ProjectSettingsModel.refresh-worktrees(); }
+            }
             if !ProjectSettingsModel.global-scope: HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
                 for label[index] in ProjectSettingsModel.folder-scope
-                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux"]
+                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Worktrees"]
                     : ["Access", "MCP", "Skills", "Aliases"]: Button {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
@@ -226,6 +235,11 @@ export component ProjectSettingsDialog inherits Rectangle {
                             clicked => { ProjectSettingsModel.edit(""); }
                         }
                     }
+                    if ProjectSettingsModel.tab == 7: Text {
+                        text: ProjectSettingsModel.items.length == 0 ? "No worktrees." : "Git worktrees that Akerflux made for subagents.";
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
                     if ProjectSettingsModel.tab == 6: HorizontalLayout {
                         spacing: 8px;
                         VerticalLayout {
@@ -280,12 +294,24 @@ export component ProjectSettingsDialog inherits Rectangle {
                             }
                             if item.local && (ProjectSettingsModel.tab < 3 || ProjectSettingsModel.tab == 4): Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if ProjectSettingsModel.tab == 6 && item.enabled: Button { text: "Review"; clicked => { ProjectSettingsModel.edit(item.id); } }
+                            if ProjectSettingsModel.tab == 7: Button { text: "Remove"; enabled: item.enabled; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.delete-id = item.id; } }
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
-                            Text { text: ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; }
-                            Button { text: "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
+                            Text { text: ProjectSettingsModel.tab == 7 ? ProjectSettingsModel.content : ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
+                            Button { text: ProjectSettingsModel.tab == 7 ? "Remove" : "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
+                        }
+                        if ProjectSettingsModel.tab == 7 && ProjectSettingsModel.items.length > 0: VerticalLayout {
+                            spacing: 6px;
+                            Divider { }
+                            Text { text: ProjectSettingsModel.builds-text; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Button { text: "Find old build folders"; clicked => { ProjectSettingsModel.clean-builds(false); } }
+                                if ProjectSettingsModel.builds-size != "": Button { text: "Delete " + ProjectSettingsModel.builds-size; clicked => { ProjectSettingsModel.clean-builds(true); } }
+                            }
                         }
                         if ProjectSettingsModel.editor && ProjectSettingsModel.tab > 3: VerticalLayout {
                             spacing: 6px;

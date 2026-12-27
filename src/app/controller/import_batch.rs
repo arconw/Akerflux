@@ -60,7 +60,7 @@ impl Controller {
                 segment.agent == session.agent
                     && segment.session_id.as_deref() == Some(session.session_id.as_str())
             }) && canonical_workspace(&session.workspace)
-                .is_some_and(|workspace| canonical_workspace(&thread.workspace) == Some(workspace))
+                .is_some_and(|workspace| canonical_workspace(thread.folder()) == Some(workspace))
         })
     }
 

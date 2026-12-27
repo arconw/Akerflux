@@ -203,7 +203,9 @@ impl Controller {
         let id = self.chat.ids.thread();
         let root = self.thread(parent).ok_or("The parent chat is unavailable.")?;
         self.check_role(root, &place)?;
+        let worktree = self.place_child(root, id, &place)?;
         let mut thread = Thread::new(id, title, workspace, agent);
+        thread.worktree = worktree;
         thread.role = place.role;
         thread.scoped_settings = settings;
         thread.title_edited = true;
@@ -775,6 +777,7 @@ impl Controller {
             self.refresh_diff(selected);
         }
         self.touch();
+        self.check_worktrees();
         self.settle_pending_deletions()?;
         Ok(DeleteOutcome::Removed)
     }

@@ -1,0 +1,72 @@
+<!-- @title: Worktrees of subagents -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .settings-dialog { position: static; display: flex; flex-direction: column; width: min(660px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .settings-dialog .dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .settings-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .settings-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .settings-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .settings-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+  .settings-dialog .editor { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--c-border); }
+  .settings-dialog .editor__buttons { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .settings-dialog .warn { color: var(--c-danger); }
+</style>
+
+<p class="cli__note">A subagent can get a Git worktree of its own. Akerflux creates it in the profile, under a short name, and removes it when the work is merged and the folder is clean. Everything else waits for the user.</p>
+
+<h2 class="cli__state">Create a subagent with a worktree</h2>
+<div class="code-block cli">$ af new developer "Parser" --worktree parser "Fix issue 12"
+48	started	codex	gpt-5	high	Parser
+worktree parser	branch parser	~/.akerflux/p/app/w/parser</div>
+<p class="cli__note">The branch has the name of the worktree and starts at the commit that the parent has checked out. A branch that already exists is refused.</p>
+
+<h2 class="cli__state">Delete the subagent</h2>
+<div class="code-block cli">$ af rm 48
+48	deleted	worktree parser goes away once it is merged and clean
+
+$ af worktree
+parser	merged, clean	#48 Parser	~/.akerflux/p/app/w/parser
+lexer	2 commits not merged	chat deleted	~/.akerflux/p/app/w/lexer</div>
+<p class="cli__note">Merged means that the branch it started from, or its upstream, has every commit. <code>af worktree rm lexer</code> refuses here: only the user can throw work away.</p>
+
+<h2 class="cli__state">Project settings, Worktrees</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, Worktrees">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle" type="button">.akerflux</button>
+    <button class="btn btn--subtle is-active" type="button">Worktrees</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="dialog__head" style="padding: 0; border: 0"><p>Git worktrees that Akerflux made for subagents.</p></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">parser<small>#48 Parser · merged, clean · last used today</small></span><button class="btn" type="button">Remove</button></div>
+      <div class="row-list__row"><span class="row-list__main">lexer<small>chat deleted · 2 commits not merged, 1 changed file</small></span><button class="btn" type="button">Remove</button></div>
+    </div>
+    <div class="row-list__row"><span class="row-list__main warn">Remove lexer and lose 2 commits not merged, 1 changed file?</span><button class="btn" type="button">Remove</button><button class="btn" type="button">Cancel</button></div>
+    <div class="editor">
+      <small>~/.akerflux/p/app/w/parser/target · 14.2 GB · unused for 21 days</small>
+      <div class="editor__buttons" style="justify-content: flex-start"><button class="btn" type="button">Find old build folders</button><button class="btn" type="button">Delete 14.2 GB</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">A worktree without work to lose asks “Remove parser?”. A chat that still exists gets a new worktree of the same name when it continues. If the state changed after the question was shown, nothing is removed and the list shows the new state. A project without worktrees shows “No worktrees.”</p>
+
+<h2 class="cli__state">Clean old build folders</h2>
+<div class="code-block cli">$ af worktree clean
+~/.akerflux/p/app/w/parser/target	14.2 GB	unused for 21 days
+14.2 GB in total. Nothing was removed. Add --remove to delete them.</div>
+<p class="cli__note">Most of the disk space is in build folders, so an old worktree keeps its files and loses only those. A build folder is found by its content: it has the <code>CACHEDIR.TAG</code> file that build tools write, Git ignores all of it, and nothing in it changed for 14 days (<code>--days N</code>). Before the first search the tab explains this in one line. Without a result it shows “No build folder is unused for 14 days.”</p>
+
+<h2 class="cli__state">Cleanup without a question</h2>
+<p class="cli__note">Akerflux checks every hour, and when a chat is deleted. It removes a worktree by itself only when its chat is deleted, all its commits are merged and it has no changed files. Files that Git ignores go with it. Akerflux only touches worktrees that it created itself, never one made by hand.</p>

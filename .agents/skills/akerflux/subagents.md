@@ -6,7 +6,7 @@ Use this workflow only when the user asks for subagents or accepts your suggesti
 
 `CONNECTOR` is a connector ID, its unique beginning, a name, a project role, or an agent alias. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
 
-- Spawn and brief: `af new CONNECTOR "Role" --model MODEL --effort EFFORT "Assignment"`. It waits until the session took the model and effort, sends the assignment and prints ID, state, connector, model, effort and title. If the setup fails, it says why and leaves no subagent behind.
+- Spawn and brief: `af new CONNECTOR "Role" --model MODEL --effort EFFORT "Assignment"`, with `--worktree NAME` for a folder of its own. It waits until the session took the model and effort, sends the assignment and prints ID, state, connector, model, effort and title. If the setup fails, it says why and leaves no subagent behind.
 - List: `af ls`.
 - Delegate: `af send ID TEXT`. It prints `started`, or `queued` with the queue entry.
 - Correct a waiting message: `af edit ID ENTRY TEXT` replaces a message you sent to your own child while it is still queued. A delivered message cannot be edited.
@@ -42,6 +42,29 @@ Akerflux keeps these for each project in its own profile, not in the project.
 
 Save roles and notes when the user states a lasting choice or agrees to it, not
 for one task.
+
+## Worktrees
+
+Use one when children change the same repository at the same time.
+
+- `af new CONNECTOR "Title" --worktree NAME "Assignment"` gives the child a Git
+  worktree and a branch, both called NAME, in the Akerflux profile. It starts at
+  the commit you have checked out, so commit first what the child needs. The
+  output has the path. The child is told to commit there. A branch that exists
+  already is refused.
+- `af worktree` lists them with what is not merged yet. Merge the branch, then
+  `af rm ID`. Akerflux removes the worktree and its branch once its chat is
+  deleted, every commit is in the branch it started from (or its upstream) and no
+  file is changed. Files that Git ignores go with it. `af worktree rm NAME` does
+  the same at once.
+- Only the user can discard unmerged or uncommitted work, in the project
+  settings. A new child with the same `--worktree NAME` goes on with the
+  worktree of a deleted one.
+- `af worktree clean` lists build folders in worktrees that are unused for 14
+  days (`--days N`). It deletes them only with `--remove`. This frees most of the
+  disk space without touching any work.
+- Do not run `git worktree remove` or `git worktree prune` for these, and leave
+  worktrees alone that `af worktree` does not list.
 
 ## Hierarchy
 
