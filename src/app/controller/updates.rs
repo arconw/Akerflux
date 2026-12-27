@@ -8,6 +8,8 @@ use crate::domain::{REPLY_QUOTE, TurnId};
 const MAX_REPLY: usize = 4000;
 /// Bytes of undelivered updates after which further replies are only named.
 const MAX_PENDING_REPLIES: usize = 40_000;
+/// Characters of a child's question that are repeated above its reply.
+const MAX_QUESTION: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SubagentOutcome {
@@ -1247,10 +1249,7 @@ impl Controller {
         }
         let mut lines = format!("\n  Reply (message {number}):");
         let shown = text.chars().take(MAX_REPLY).collect::<String>();
-        for line in shown.lines() {
-            lines.push('\n');
-            lines.push_str(format!("{REPLY_QUOTE}{line}").trim_end());
-        }
+        push_quoted(&mut lines, &shown);
         if length > MAX_REPLY {
             lines.push_str(&format!(
                 "\n  Truncated to {MAX_REPLY} of {length} characters. Full reply: `{full}`"
@@ -1336,6 +1335,12 @@ impl Controller {
         if outcome == SubagentOutcome::Completed && child_thread.only_used_tools(turn) {
             line.push_str(" without a reply");
         }
+        let question = child_thread
+            .open_question()
+            .filter(|_| child_thread.completed_turns.last().is_some_and(|last| last.id == turn));
+        if question.is_some() {
+            line.push_str(", waiting for a decision");
+        }
         if outcome == SubagentOutcome::StoppedByUser {
             line.push_str(". Wait for the user's instructions before resuming the child.");
         } else if outcome == SubagentOutcome::StoppedByAgent {
@@ -1360,6 +1365,13 @@ impl Controller {
         }
         if user_started {
             line.push_str("; started by the user directly.");
+        }
+        // Above the reply, where a long one cannot cut it off.
+        if let Some(question) = question
+            && self.may_receive_reply(parent_id, child)
+        {
+            line.push_str("\n  Question:");
+            push_quoted(&mut line, &question.chars().take(MAX_QUESTION).collect::<String>());
         }
         line.push_str(facts);
         if !git.is_empty() && self.may_receive_reply(parent_id, child) {
@@ -1605,6 +1617,13 @@ fn user_started_child_turn(thread: &Thread) -> bool {
                 message.id == turn.prompt && message.origin == Some(MessageOrigin::User)
             })
         })
+}
+
+fn push_quoted(lines: &mut String, text: &str) {
+    for line in text.lines() {
+        lines.push('\n');
+        lines.push_str(format!("{REPLY_QUOTE}{line}").trim_end());
+    }
 }
 
 fn child_title(thread: &Thread) -> String {
@@ -2111,6 +2130,45 @@ mod tests {
             second.get()
         )));
         assert_eq!(text.matches("turn completed").count(), 2);
+    }
+
+    #[test]
+    fn a_closing_question_is_a_status_until_the_next_message() {
+        let (mut controller, parent, child) = family();
+        complete_turn(&mut controller, child, "Done.");
+        assert_eq!(controller.thread_state(child), "idle");
+        controller.chat.thread_mut(parent).unwrap().queue.clear();
+
+        let report = "x".repeat(MAX_REPLY);
+        complete_turn(&mut controller, child, &format!("{report}\n\nWhich one?\n1. Old\n2. New"));
+        assert_eq!(controller.thread_state(child), "waiting_for_decision");
+        let text = queued(&controller, parent);
+        assert!(
+            text.contains("turn completed, waiting for a decision\n  Question:\n  > Which one?\n  > 1. Old\n  > 2. New\n  Reply"),
+            "{text}"
+        );
+        controller.set_limited_readers(HashSet::from([parent]));
+        controller.chat.thread_mut(parent).unwrap().queue.clear();
+        complete_turn(&mut controller, child, "Which one?");
+        let text = queued(&controller, parent);
+        assert!(text.contains("waiting for a decision") && !text.contains("Which"), "{text}");
+
+        let ChatState { threads, ids, .. } = &mut controller.chat;
+        threads.iter_mut().find(|thread| thread.id == child).unwrap().send(ids, "The new one");
+        assert_eq!(controller.thread_state(child), "running");
+        complete_turn_of_parent(&mut controller, parent);
+        assert_eq!(controller.thread_state(parent), "idle", "only a subagent waits");
+    }
+
+    fn complete_turn_of_parent(controller: &mut Controller, parent: ThreadId) {
+        let ChatState { threads, ids, .. } = &mut controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == parent).unwrap();
+        thread.queue.clear();
+        thread.dispatch_paused = false;
+        thread.send(ids, "work");
+        let ticket = thread.active_ticket().unwrap();
+        thread.append_stream(ids, ticket, MessageKind::Agent, None, "Anything else?");
+        thread.finish_turn(ids, ticket, TurnOutcome::Completed);
     }
 
     #[test]

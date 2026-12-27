@@ -377,7 +377,7 @@
   }
 
   // Details of the chat or project under the pointer (ui/sidebar.slint, SidebarTip).
-  const STATE_CLASS = { 'Running…': 'is-run', 'Stopping…': 'is-warn', 'Needs approval': 'is-warn', Failed: 'is-fail', Disconnected: 'is-fail' };
+  const STATE_CLASS = { 'Running…': 'is-run', 'Stopping…': 'is-warn', 'Needs approval': 'is-warn', 'Waiting for a decision': 'is-decision', Failed: 'is-fail', Disconnected: 'is-fail' };
   let tip = null;
   let tipOwner = null;
   let tipTimer = 0;

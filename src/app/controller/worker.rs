@@ -657,10 +657,13 @@ fn restore_settings(
 }
 
 /// Tells a new session about the Akerflux commands it can run.
-pub(super) fn commands_hint_for(may_delegate: bool) -> String {
+pub(super) fn commands_hint_for(may_delegate: bool, subagent: bool) -> String {
     let mut hint = String::new();
     if may_delegate {
         hint.push_str("Akerflux supports subagents across connectors. Use them when the user asks; for large tasks, suggest them to the user first. Before using them, run `af skill show subagents`. ");
+    }
+    if subagent {
+        hint.push_str("You are a subagent of another chat. When you cannot go on without a decision, put the question at the very end of your reply and end it with a question mark; only a list of the options may follow. Akerflux then shows this chat as waiting for a decision. Do not end a finished report with an optional question. ");
     }
     hint.push_str("`af help` lists the short Akerflux commands, and `af alias` lists the paths and commands that agents of this project share. If the shell does not find `af`, use `\"$AKERFLUX_CLI\"` instead.");
     hint

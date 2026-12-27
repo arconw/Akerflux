@@ -2803,6 +2803,57 @@ fn connector_cards_draw_provider_logos_at_a_fixed_size() {
 }
 
 #[test]
+fn a_subagent_question_shows_in_its_row_and_on_the_family_pill() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use std::time::Duration;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    ui.on_select_thread(|_| {});
+    let threads = Rc::new(VecModel::from(vec![
+        Thread {
+            child_questions: 1,
+            ..sidebar_thread("parent", "Parent chat", false, "idle")
+        },
+        sidebar_thread("child-1", "Asking child", true, "waiting_for_decision"),
+        sidebar_thread("child-2", "Idle child", true, "idle"),
+    ]));
+    ui.set_threads(ModelRc::from(threads.clone()));
+    ui.set_thread_groups(ModelRc::new(VecModel::from(vec![ThreadGroup {
+        rows: ModelRc::new(VecModel::from(vec![0])),
+        ..Default::default()
+    }])));
+    ui.set_thread_children(sidebar_children(&[1, 2], 3));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
+    ui.show().unwrap();
+    mock_elapsed_time(Duration::from_millis(100));
+
+    let marks = || {
+        ElementHandle::find_by_element_id(&ui, "ThreadRow::question-mark")
+            .filter_map(|mark| mark.accessible_label())
+            .collect::<Vec<_>>()
+    };
+    let pill = || {
+        ElementHandle::find_by_element_id(&ui, "ThreadRow::subagent-pill")
+            .next()
+            .and_then(|pill| pill.accessible_label())
+    };
+    assert_eq!(marks(), ["Waiting for a decision"]);
+    assert_eq!(pill().as_deref(), Some("2 subagents · 1 question"));
+
+    threads.set_row_data(1, Thread {
+        needs_approval: true,
+        ..sidebar_thread("child-1", "Asking child", true, "waiting_for_decision")
+    });
+    threads.set_row_data(0, sidebar_thread("parent", "Parent chat", false, "idle"));
+    mock_elapsed_time(Duration::from_millis(100));
+    assert!(marks().is_empty(), "an approval comes first");
+    assert_eq!(pill().as_deref(), Some("2 subagents"));
+}
+
+#[test]
 fn sidebar_subagent_pill_reports_the_family_and_toggles_it() {
     use i_slint_backend_testing::ElementHandle;
     use std::time::Duration;

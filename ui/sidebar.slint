@@ -158,17 +158,22 @@ component ThreadRow inherits Rectangle {
     property <length> activity-cell: 2px;
     // Up to 80% of the row's main area, with a 1px gap between cells.
     property <int> activity-rows: max(4, floor((root.main-height * 0.8 + 1px) / (root.activity-cell + 1px)));
-    property <string> pill-label: root.subagent-count == 1 ? "1 subagent" : root.subagent-count + " subagents";
+    property <int> questions: root.thread.child-questions;
+    property <string> pill-label: (root.subagent-count == 1 ? "1 subagent" : root.subagent-count + " subagents")
+        + (root.questions == 0 ? "" : root.questions == 1 ? " · 1 question" : " · " + root.questions + " questions");
+    property <bool> asks: root.thread.state == "waiting_for_decision" && !root.thread.needs-approval;
     property <bool> broken: root.thread.state == "failed" || root.thread.state == "disconnected";
     property <string> status: root.thread.needs-approval ? "Needs approval"
         : root.thread.state == "running" ? "Running…"
         : root.thread.state == "cancelling" ? "Stopping…"
         : root.thread.state == "failed" ? "Failed"
         : root.thread.state == "disconnected" ? "Disconnected"
+        : root.asks ? "Waiting for a decision"
         : root.thread.state == "idle" && root.thread.stopped-by == "user" ? "Stopped by user"
         : root.thread.state == "idle" && root.thread.stopped-by == "agent" ? "Stopped by agent" : "Idle";
     property <color> status-color: root.thread.needs-approval || root.thread.state == "cancelling" ? Theme.warning
         : root.thread.state == "running" ? Theme.success
+        : root.asks ? Theme.accent
         : root.broken ? Theme.danger : Theme.muted;
 
     height: root.main-height + (root.has-family ? 24px : 0px);
@@ -281,6 +286,21 @@ component ThreadRow inherits Rectangle {
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => { root.select(); }
+                        }
+                    }
+                    if root.asks: question-mark := Rectangle {
+                        y: (parent.height - self.height) / 2;
+                        width: 14px;
+                        height: 14px;
+                        border-radius: 7px;
+                        background: Theme.accent;
+                        accessible-role: image;
+                        accessible-label: root.status;
+                        Text {
+                            text: "?";
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: Theme.accent-fg;
                         }
                     }
                     if root.broken && !root.thread.needs-approval: problem-mark := Rectangle {

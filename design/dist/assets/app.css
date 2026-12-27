@@ -1462,6 +1462,16 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   background: var(--c-warning);
   animation: sb-mark 1.08s steps(1) infinite;
 }
+.sb-mark--decision {
+  width: 14px;
+  height: 14px;
+  background: var(--c-accent);
+  color: var(--c-accent-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
 
 @keyframes sb-mark {
   50% {
@@ -1511,6 +1521,9 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
 }
 .sb-tip .is-fail {
   color: var(--c-danger);
+}
+.sb-tip .is-decision {
+  color: var(--c-accent);
 }
 .sb-tip .is-muted {
   color: var(--c-muted);

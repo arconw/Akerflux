@@ -1824,6 +1824,20 @@ impl Thread {
         })
     }
 
+    /// The question a subagent waits on: its last turn ended with one and
+    /// nobody has written to it since.
+    #[must_use]
+    pub fn open_question(&self) -> Option<&str> {
+        let last = self.completed_turns.last()?;
+        if self.subagent.is_none()
+            || self.status != ThreadStatus::Idle
+            || last.outcome != TurnOutcome::Completed
+        {
+            return None;
+        }
+        super::closing_question(&self.final_reply(last.id)?.text)
+    }
+
     /// Whether a turn left something to read besides its prompt. Thinking, plans
     /// and a compaction marker are not a result.
     pub(crate) fn has_result(&self, turn: TurnId) -> bool {

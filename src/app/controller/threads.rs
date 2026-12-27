@@ -34,6 +34,8 @@ impl Controller {
                     turn.outcome == TurnOutcome::Failed && thread.recovered_turn != Some(turn.id)
                 }) {
                     "failed"
+                } else if thread.open_question().is_some() {
+                    "waiting_for_decision"
                 } else {
                     "idle"
                 }

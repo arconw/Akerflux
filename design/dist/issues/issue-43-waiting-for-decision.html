@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subagent waits for a decision · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Subagent waits for a decision</h1></header>
+    <style>
+  .chat-demos { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+  .chat-demo { width: 300px; padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .chat-demo__name { padding: 2px 10px 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__table { max-width: 760px; margin-bottom: 18px; }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+</style>
+
+<p class="lead">A subagent that ends its reply with a question waits for a decision. That is a status of its own now, in the chat list and for the parent.</p>
+
+<h2 class="section-label">Chat list</h2>
+<div class="chat-demos">
+  <div class="chat-demo">
+    <div class="chat-demo__name">Subagents shown</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div></div></div>
+    <div class="sb-family"><span class="pill">3 subagents · 1 question <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div></div><span class="sb-mark sb-mark--decision" role="img" aria-label="Waiting for a decision">?</span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div></div><span class="sb-mark"></span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Compare the drafts</div></div></div>
+  </div>
+  <div class="chat-demo">
+    <div class="chat-demo__name">Subagents hidden</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div></div></div>
+    <div class="sb-family"><span class="pill">3 subagents · 1 question <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></div>
+  </div>
+  <div class="sb-tip"><div class="sb-tip__title">Check the test plan</div><div class="sb-tip__line"><span>Status</span><span class="is-decision">Waiting for a decision</span></div><div class="sb-tip__line"><span>Agent</span><span>Codex</span></div><div class="sb-tip__line"><span>Folder</span><span>/home/you/projects/website</span></div></div>
+</div>
+
+<h2 class="section-label">What the parent agent receives</h2>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Check the test plan" (codex): turn completed, waiting for a decision
+  Question:
+  &gt; Which database should the tests use?
+  &gt; 1. SQLite
+  &gt; 2. Postgres
+  Reply (message 345):
+  &gt; The plan covers the parser and the importer. …
+Read more with …</div>
+<p class="cli__note">The question stands above the reply, so a long reply cannot cut it off. <code>af ls</code>, <code>af wait</code> and <code>af read</code> show the state too:</p>
+<div class="code-block cli">$ af ls
+12	waiting_for_decision	codex	gpt-5	high	Check the test plan</div>
+
+<h2 class="section-label">When a subagent waits</h2>
+<div class="row-list cli__table">
+  <div class="row-list__row"><span class="row-list__main">The last line of its reply is a question</span><span class="row-list__meta">Waits</span></div>
+  <div class="row-list__row"><span class="row-list__main">A question, then only a list of options</span><span class="row-list__meta">Waits</span></div>
+  <div class="row-list__row"><span class="row-list__main">A question in the middle of the report</span><span class="row-list__meta">Idle</span></div>
+  <div class="row-list__row"><span class="row-list__main">The next message to it</span><span class="row-list__meta">Ends the status</span></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Subagents are told</b> with their first message to end the reply with the question when they need a decision, and not to add an optional question to a finished report.</li>
+  <li><b>Only subagents</b> have the status. A chat of the user's own shows its question right there.</li>
+  <li><b>The parent chat</b> does not show the update, so the chat list is where the user sees that a subagent waits.</li>
+  <li><b>Needs approval</b> comes first when both apply.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

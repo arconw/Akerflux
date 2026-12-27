@@ -90,6 +90,7 @@
   border-radius: 50%;
   background: var(--c-danger);
   &--approval { background: var(--c-warning); animation: sb-mark 1.08s steps(1) infinite; }
+  &--decision { width: 14px; height: 14px; background: var(--c-accent); color: var(--c-accent-fg); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; }
 }
 @keyframes sb-mark { 50% { opacity: .35; } }
 // Hover details of a chat or project.
@@ -110,6 +111,7 @@
   .is-run { color: var(--c-success); }
   .is-warn { color: var(--c-warning); }
   .is-fail { color: var(--c-danger); }
+  .is-decision { color: var(--c-accent); }
   .is-muted { color: var(--c-muted); }
 }
 

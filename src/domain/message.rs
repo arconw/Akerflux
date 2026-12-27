@@ -225,6 +225,44 @@ impl HistoryEntry {
 /// cannot imitate a host line.
 pub(crate) const REPLY_QUOTE: &str = "  > ";
 
+/// The question that ends a reply, with the options listed below it.
+///
+/// Akerflux asks subagents to end a reply with their question, so nothing but
+/// a list may follow it.
+pub(crate) fn closing_question(text: &str) -> Option<&str> {
+    let text = text.trim_end();
+    let mut end = text.len();
+    let mut question = None;
+    loop {
+        let start = text[..end].rfind('\n').map_or(0, |index| index + 1);
+        let line = &text[start..end];
+        let words = line.trim_end_matches(|last: char| {
+            last.is_whitespace() || matches!(last, '*' | '_' | '`' | '"' | '\'' | ')' | '»' | '”' | '’')
+        });
+        let below = is_list_line(line);
+        if words.ends_with(['?', '？', '؟']) || question.is_some() && !line.trim().is_empty() {
+            question = Some(start);
+        }
+        // A question inside a list brings the lines above it along.
+        let done = if question.is_some() { !below } else { !below && !line.trim().is_empty() };
+        if start == 0 || done {
+            return question.map(|start| text[start..].trim());
+        }
+        end = start - 1;
+    }
+}
+
+fn is_list_line(line: &str) -> bool {
+    let item = line.trim_start();
+    let number = item.trim_start_matches(|first: char| first.is_ascii_digit());
+    let letter = item.strip_prefix(|first: char| first.is_ascii_alphabetic());
+    let marked = |rest: &str, marks: &[&str]| marks.iter().any(|mark| rest.starts_with(mark));
+    marked(item, &["- ", "* ", "+ ", "• "])
+        || number.len() < item.len() && marked(number, &[". ", ") "])
+        || letter.is_some_and(|rest| marked(rest, &[". ", ") "]))
+        || !item.is_empty() && (line.starts_with("  ") || line.starts_with('\t'))
+}
+
 impl Message {
     pub(crate) fn images(&self) -> impl Iterator<Item = &Screenshot> {
         self.attachments
@@ -266,5 +304,40 @@ impl Message {
     #[must_use]
     pub fn user(id: MessageId, turn: TurnId, text: String) -> Self {
         Self::new(id, Some(turn), MessageKind::User, text)
+    }
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::closing_question;
+
+    #[test]
+    fn a_question_at_the_end_of_a_reply_is_found() {
+        for (reply, question) in [
+            ("Done.\n\nShould I push it?", "Should I push it?"),
+            ("**Which database?**\n", "**Which database?**"),
+            ("Report\nWhich one?\n\n1. SQLite\n2. Postgres,\n   as before", "Which one?\n\n1. SQLite\n2. Postgres,\n   as before"),
+            ("Which one?\n- a) old\n- b) new", "Which one?\n- a) old\n- b) new"),
+            ("Two things:\n- Push it?\n- Tag it?", "Two things:\n- Push it?\n- Tag it?"),
+            ("どちらにしますか？", "どちらにしますか？"),
+        ] {
+            assert_eq!(closing_question(reply), Some(question), "{reply}");
+        }
+    }
+
+    #[test]
+    fn other_replies_have_no_closing_question() {
+        for reply in [
+            "",
+            "Done.",
+            "Why did it fail? The path was wrong.",
+            "Why did it fail?\nThe path was wrong.",
+            "What changed?\n\n- the parser\n\nAll tests pass.",
+            "- the parser\n- the tests",
+            "Should it?\nOK. Done",
+            "```\nmatch?\n```",
+        ] {
+            assert_eq!(closing_question(reply), None, "{reply}");
+        }
     }
 }

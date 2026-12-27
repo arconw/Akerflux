@@ -81,6 +81,13 @@ does not end, for example a development server. `af ls` shows such a child as
 a status in the meantime. `Still running in the background` in an update names
 the processes of the child that were running when its turn ended.
 
+`waiting for a decision` in an update means that the child ended its reply with a
+question and stays idle until somebody writes to it. The question stands above
+the reply. Answer it with `af send ID TEXT` if you can decide it yourself,
+otherwise ask the user and pass the answer on. `af ls`, `af wait` and `af read`
+show the state `waiting_for_decision`, and the user sees it in the chat list.
+Children are told to end a reply this way only when they cannot go on.
+
 An update also carries what changed in Git since the turn began: new commits and
 whether they are pushed, and uncommitted files. No `Git` line means that there is
 nothing new, unless you may not read the child, so do not check it by hand. Akerflux looks at the folder of the

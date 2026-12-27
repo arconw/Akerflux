@@ -229,6 +229,7 @@ fn thread_row(
         subagents_running: false,
         direct_child_count: 0,
         running_direct_child_count: 0,
+        child_questions: 0,
         stopped_by: thread
             .subagent
             .as_ref()
@@ -651,13 +652,15 @@ fn sync_child_confirm(ui: &AppWindow, controller: &Controller, view: &mut ViewSt
 }
 
 fn refresh(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
-    let mut child_counts = HashMap::<ThreadId, (i32, i32)>::new();
+    let mut child_counts = HashMap::<ThreadId, (i32, i32, i32)>::new();
     for child in controller.threads() {
         if let Some(subagent) = child.subagent.as_ref() {
             let counts = child_counts.entry(subagent.parent).or_default();
             counts.0 += 1;
-            if controller.thread_state(child.id) == "running" {
-                counts.1 += 1;
+            match controller.thread_state(child.id) {
+                "running" => counts.1 += 1,
+                "waiting_for_decision" => counts.2 += 1,
+                _ => {}
             }
         }
     }
@@ -685,10 +688,11 @@ fn refresh(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
             );
             row.has_active_subagents = running_parents.contains(&thread.id);
             row.subagents_running = running_parents.contains(&thread.id);
-            let (direct_children, running_direct_children) =
+            let (direct_children, running_direct_children, questions) =
                 child_counts.get(&thread.id).copied().unwrap_or_default();
             row.direct_child_count = direct_children;
             row.running_direct_child_count = running_direct_children;
+            row.child_questions = questions;
             row
         })
         .collect();

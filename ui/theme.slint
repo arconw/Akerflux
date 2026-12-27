@@ -95,10 +95,13 @@ export struct Thread {
     subagents-running: bool,
     direct-child-count: int,
     running-direct-child-count: int,
+    // Direct subagents that wait for a decision.
+    child-questions: int,
     stopped-by: string,
     // False once the chat owns an ACP session; the workspace is fixed then.
     workspace-editable: bool,
-    // Lifecycle only: "idle" | "running" | "cancelling" | "failed" | "disconnected".
+    // "idle" | "running" | "cancelling" | "failed" | "disconnected", and
+    // "waiting_for_decision" for an idle subagent that ended with a question.
     // `stopped-by` separately records "user" or "agent" for a cancelled child turn.
     state: string,
     needs-approval: bool,

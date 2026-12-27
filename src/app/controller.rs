@@ -1977,6 +1977,7 @@ impl Controller {
                 extra_env.push(("AKERFLUX_GRANT".into(), token.into()));
                 commands_hint = Some(commands_hint_for(
                     !thread.agent_created && thread.subagent.is_none(),
+                    thread.subagent.is_some(),
                 ));
             } else if let Some(token) = manual_token {
                 extra_env.push(("AKERFLUX_GRANT".into(), token.into()));

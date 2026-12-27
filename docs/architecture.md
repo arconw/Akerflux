@@ -96,6 +96,8 @@ flowchart TD
 
 A turn that the adapter started itself ends after a few seconds of silence, so a silent one also waits out the 30 seconds without any process. Held updates are not saved: a restart ends the turns and processes they are about.
 
+`waiting_for_decision` is not stored. `Thread::open_question` reads it from the transcript: the last completed turn of an idle child ended with a question, with nothing below it but a list. Every child learns this rule with its first message.
+
 `controller/child_git.rs` adds the Git facts. It notes the heads of all worktrees when a turn begins and compares them when the turn ends, both on other threads. An update waits at most ten seconds for them. A parent that may not read the child gets none, because commit titles and file names are the child's words.
 
 Stop and delete also end the processes a subagent started (`controller/child_processes.rs`). Every adapter gets an `AKERFLUX_CHAT` environment marker, unique per host run and chat, that its commands inherit.
