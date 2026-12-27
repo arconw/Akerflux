@@ -138,6 +138,19 @@ impl Profile {
         self.local_path("pasted-text")
     }
 
+    /// One folder for each project, see [`crate::project_folders`]. The name is
+    /// short because agents type paths below it.
+    #[must_use]
+    pub fn projects_dir(&self) -> PathBuf {
+        self.dir.join("p")
+    }
+
+    /// Holds the `af` command that agents find in their PATH.
+    #[must_use]
+    pub fn command_dir(&self) -> PathBuf {
+        self.dir.join("bin")
+    }
+
     /// The opaque endpoint name reported to clients and used in launch
     /// environments.
     #[must_use]

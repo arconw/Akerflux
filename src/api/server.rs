@@ -32,6 +32,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod aliases;
 mod local_caller;
 mod project_settings;
 
@@ -755,6 +756,11 @@ impl ApiServer {
             let (target, scope, reason) = self.script_approval_binding(spec, params)?;
             return self.approval_attempt(caller, capability.to_owned(), target, scope, reason);
         }
+        if let Prepared::Alias(call) = prepared {
+            let scope = workspace_scope(&call.project)?;
+            let (target, reason) = (call.target.clone(), call.reason.clone());
+            return self.approval_attempt(caller, capability.to_owned(), target, scope, reason);
+        }
         let owning_thread = self
             .approval_identity(caller)
             .and_then(|(thread, _)| thread);
@@ -914,7 +920,10 @@ impl ApiServer {
         if caller.is_owner() {
             return Ok(());
         }
-        if matches!(caller, Caller::Local) {
+        // A path outside the project is shown to the user once. Without that, an
+        // agent that may read its alias folder could be led to any file.
+        let outside = matches!(prepared, Prepared::Alias(call) if call.outside);
+        if matches!(caller, Caller::Local) && !outside {
             return Ok(());
         }
         if matches!(
@@ -958,6 +967,7 @@ impl ApiServer {
                     || matches!(spec.id, "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show")
                     || matches!(spec.id, "skills.list" | "skills.show")
                     || subagents::parent_operation(spec)
+                    || (spec.group == "aliases" && !outside)
             }
             Caller::Agent { grant, .. } => self.grants.get(grant).is_some_and(|grant| {
                 // Older standalone grants can also have an operator-maintained
@@ -965,11 +975,11 @@ impl ApiServer {
                 self.grants.policy_allows(spec.id)
                     && grant.allows(spec.id, spec.group, spec.owner_only, unix_now())
             }),
-            Caller::Owner { .. } | Caller::Local => true,
+            Caller::Owner { .. } | Caller::Local => !outside,
         };
         let configured = matches!(caller, Caller::Parent { thread, .. }
             if self.chat_rule(controller, *thread, spec.id) == PermissionRule::Allow)
-            && (matches!(spec.group, "workspace" | "projects")
+            && (matches!(spec.group, "workspace" | "projects" | "aliases")
                 || spec.group == "scripts" && attempt.scope.starts_with("workspace:") || matches!(
                 spec.id, "skills.list" | "skills.show" | "mcp.connections.list"
             ) || self.profile_operation_allowed(caller, spec.id, controller));
@@ -2018,6 +2028,9 @@ impl ApiServer {
                 self.profile.dir().display().to_string(),
             ),
         ]);
+        if let Ok(executable) = std::env::current_exe() {
+            controller.open_aliases(&self.profile, &executable);
+        }
         let settings = controller.agent_settings();
         let ids = settings
             .ids()
@@ -2992,6 +3005,12 @@ impl ApiServer {
             self.require_operation_authority(caller, &spec, &params, &Prepared::None, controller)?;
             return project_settings::dispatch(&spec, &params, &scope, controller);
         }
+        if spec.group == "aliases" {
+            let call = aliases::prepare(caller, &spec, &params, controller)?;
+            let prepared = Prepared::Alias(call.clone());
+            self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
+            return aliases::dispatch(&spec, call, &params, controller);
+        }
         // A symlink destination and connector resolve once here. Authorization,
         // the implicit request and execution all use this prepared input.
         let prepared = Prepared::for_operation(spec.id, &params, controller)?;
@@ -3196,7 +3215,13 @@ impl ApiServer {
                 }
             }
         }
-        self.dispatch_authorized(caller, spec, params, controller, resolved_session, prepared)
+        let reminded = Self::wants_reminder(caller, spec.id, &params, controller);
+        let mut result =
+            self.dispatch_authorized(caller, spec, params, controller, resolved_session, prepared)?;
+        if let Some(chat) = reminded {
+            result["reminder"] = json!(self.tool_reminder(controller, chat));
+        }
+        Ok(result)
     }
 
     fn dispatch_authorized(
@@ -5159,6 +5184,8 @@ enum Prepared {
         agent: AgentId,
         destination: Destination,
     },
+    /// Any `aliases` operation.
+    Alias(aliases::AliasCall),
 }
 
 impl Prepared {
@@ -5187,7 +5214,7 @@ impl Prepared {
 
     fn destination(&self) -> Option<&Destination> {
         match self {
-            Self::None => None,
+            Self::None | Self::Alias(_) => None,
             Self::MoveThread(destination) | Self::CreateThread { destination, .. } => {
                 Some(destination)
             }
@@ -5423,6 +5450,7 @@ fn thread_summary(controller: &Controller, thread: &Thread) -> Value {
         "role": thread.subagent.as_ref().map(|_| thread.title.as_str()),
         "parent": Value::Null,
         "model": thread_model(controller, thread),
+        "effort": thread_effort(controller, thread),
         "state": controller.thread_state(thread.id),
         "status": thread.status,
         "queue": queue_metadata_json(thread),
@@ -5456,20 +5484,23 @@ fn thread_metadata(controller: &Controller, thread: &Thread) -> Value {
 }
 
 fn thread_model(controller: &Controller, thread: &Thread) -> Option<String> {
+    selected_option(controller, thread, "model").or_else(|| thread.subagent.as_ref()?.model.clone())
+}
+
+fn thread_effort(controller: &Controller, thread: &Thread) -> Option<String> {
+    selected_option(controller, thread, "thought_level")
+        .or_else(|| thread.subagent.as_ref()?.effort.clone())
+}
+
+fn selected_option(controller: &Controller, thread: &Thread, category: &str) -> Option<String> {
     controller
         .session_config(thread.id)
         .options
         .into_iter()
-        .find(|option| option.category == "model")
+        .find(|option| option.category == category)
         .and_then(|option| match option.control {
             ConfigControl::Select { current, .. } => Some(current),
             ConfigControl::Boolean { .. } => None,
-        })
-        .or_else(|| {
-            thread
-                .subagent
-                .as_ref()
-                .and_then(|child| child.model.clone())
         })
 }
 
@@ -9224,7 +9255,7 @@ mod tests {
             error.message
         );
         assert!(
-            error.message.contains("`subagents delete`"),
+            error.message.contains("`af rm ID`"),
             "{}",
             error.message
         );

@@ -3,6 +3,7 @@
 mod acp_live;
 mod acp_permission_spec;
 mod acp_transport;
+mod agent_tooling;
 mod antigravity;
 mod api_cli;
 mod app_controller;

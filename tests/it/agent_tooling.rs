@@ -1,0 +1,495 @@
+//! The short `af` commands and the shared aliases, called the way an agent
+//! calls them: through the PATH and the credential its adapter was given.
+
+use crate::support::{owner_call, require_approvals};
+use akerflux::api::{ApiServer, Profile};
+use akerflux::aliases::{Alias, AliasValue, Audience};
+use akerflux::app::{Controller, DropSpot};
+use akerflux::domain::ThreadId;
+use akerflux::store::{AgentSetting, PersistedState, UiSettings};
+use akerflux::ui::{AppBridge, AppWindow, ProjectSettingsModel};
+use serde_json::{Value, json};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
+const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+struct Ran {
+    code: Option<i32>,
+    out: String,
+    err: String,
+}
+
+impl Ran {
+    #[track_caller]
+    fn ok(self) -> String {
+        assert_eq!(self.code, Some(0), "stdout: {}\nstderr: {}", self.out, self.err);
+        self.out
+    }
+}
+
+/// A host in the test process, so a test can also drag chats.
+struct Setup {
+    root: tempfile::TempDir,
+    project: PathBuf,
+    profile: PathBuf,
+    server: ApiServer,
+    controller: Controller,
+}
+
+impl Setup {
+    /// "Allow all" is on, as in a new profile.
+    fn new() -> Self {
+        Self::with_approvals(false)
+    }
+
+    fn with_approvals(required: bool) -> Self {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        fs::create_dir_all(&base).unwrap();
+        let root = tempfile::Builder::new().prefix("af-").tempdir_in(base).unwrap();
+        let path = root.path().canonicalize().unwrap();
+        let (project, profile) = (path.join("project"), path.join("p"));
+        fs::create_dir_all(project.join("docs")).unwrap();
+        fs::write(project.join("docs/spec.md"), "the spec").unwrap();
+        fs::create_dir(path.join("env")).unwrap();
+        if required {
+            require_approvals(&profile);
+        }
+
+        let adapter = path.join("adapter.sh");
+        let script = format!(
+            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\nexec '{FIXTURE}' \"$@\"\n",
+            path.display()
+        )
+        .replace("tmp.$$'", "tmp.'$$");
+        fs::write(&adapter, script).unwrap();
+        fs::set_permissions(&adapter, fs::Permissions::from_mode(0o755)).unwrap();
+        let mut state = PersistedState::empty(UiSettings::default());
+        for id in ["opencode", "codex"] {
+            state.agents.agents.push(AgentSetting {
+                id: id.into(),
+                enabled: true,
+                command: adapter.display().to_string(),
+                args: "--mode subagent-child".into(),
+                ..Default::default()
+            });
+        }
+        let profile_handle = Profile::new(&profile);
+        profile_handle.store().save(&state).unwrap();
+        let server = ApiServer::start(&profile_handle).unwrap();
+        let mut controller = Controller::production(Some(profile_handle.store()));
+        server.apply_launch_environment(&mut controller);
+        // The host runs inside the test binary, which is not the CLI.
+        controller.open_aliases(&profile_handle, Path::new(BIN));
+        Self {
+            root,
+            project,
+            profile,
+            server,
+            controller,
+        }
+    }
+
+    fn pump(&mut self) {
+        let changed = self.controller.poll();
+        if self.server.poll(&mut self.controller) || changed {
+            self.server.publish(&mut self.controller);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    #[track_caller]
+    fn until(&mut self, what: &str, mut done: impl FnMut(&Self) -> bool) {
+        let deadline = Instant::now() + TIMEOUT;
+        while !done(self) {
+            assert!(Instant::now() < deadline, "timed out: {what}");
+            self.pump();
+        }
+    }
+
+    /// A top-level chat whose adapter has started.
+    fn chat(&mut self, project: &Path) -> u64 {
+        let id = self.controller.create_thread(akerflux::agents::AgentId::OpenCode, project.to_path_buf());
+        self.controller.connect(id).unwrap();
+        self.until("the adapter to start", |setup| setup.env_file(id.get()).exists());
+        id.get()
+    }
+
+    fn env_file(&self, chat: u64) -> PathBuf {
+        self.root.path().join("env").join(chat.to_string())
+    }
+
+    /// Runs a program with the environment of one chat's adapter.
+    fn run(&mut self, chat: u64, program: &str, args: &[&str], input: &str) -> Ran {
+        self.until("the adapter to start", |setup| setup.env_file(chat).exists());
+        let env = fs::read_to_string(self.env_file(chat)).unwrap();
+        let env = env.lines().filter_map(|line| line.split_once('=')).collect::<HashMap<_, _>>();
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", "exec \"$@\"", "sh", program])
+            .args(args)
+            .current_dir(&self.project)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (key, value) in env.iter().filter(|(key, _)| key.starts_with("AKERFLUX_") || **key == "PATH") {
+            command.env(key, value);
+        }
+        let mut child = command.spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                panic!("{program} {args:?} did not finish");
+            }
+            self.pump();
+        }
+        let output = child.wait_with_output().unwrap();
+        Ran {
+            code: output.status.code(),
+            out: String::from_utf8(output.stdout).unwrap(),
+            err: String::from_utf8(output.stderr).unwrap(),
+        }
+    }
+
+    fn af(&mut self, chat: u64, args: &[&str]) -> Ran {
+        self.run(chat, "af", args, "")
+    }
+
+    fn owner(&mut self, method: &'static str, params: Value) -> Value {
+        let profile = self.profile.clone();
+        let call = std::thread::spawn(move || owner_call(&profile, method, params));
+        while !call.is_finished() {
+            self.pump();
+        }
+        let (code, value) = call.join().unwrap();
+        assert_eq!(code, Some(0), "{method}: {value}");
+        value
+    }
+
+    /// `af new` without a brief. Returns the ID.
+    fn child(&mut self, parent: u64, title: &str) -> u64 {
+        let line = self.af(parent, &["new", "codex", title]).ok();
+        line.split('\t').next().unwrap().parse().unwrap()
+    }
+
+    fn alias_names(&mut self, chat: u64) -> Vec<String> {
+        let listed = self.af(chat, &["--json", "alias"]).ok();
+        let listed: Value = serde_json::from_str(&listed).unwrap();
+        let names = listed["aliases"].as_array().unwrap().iter();
+        names.map(|alias| alias["name"].as_str().unwrap().to_owned()).collect()
+    }
+
+    /// The short path of a path alias, as `af alias NAME` prints it.
+    fn link(&mut self, chat: u64, name: &str) -> PathBuf {
+        let line = self.af(chat, &["alias", name]).ok();
+        line.split('\t').nth(1).unwrap().split(" -> ").next().unwrap().into()
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        self.controller.shutdown();
+    }
+}
+
+#[test]
+fn one_command_starts_a_checked_subagent_with_its_brief() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let parent = setup.chat(&project);
+
+    let args = ["new", "code", "Review", "--model", "claude-sonnet", "--effort", "max", "-"];
+    let out = setup.run(parent, "af", &args, "Review this change").ok();
+    let (line, reminder) = out.split_once('\n').unwrap();
+    let fields = line.split('\t').collect::<Vec<_>>();
+    assert_eq!(fields[1..], ["started", "codex", "claude-sonnet", "max", "Review"], "{out}");
+    assert_eq!(
+        reminder.trim(),
+        "Your Akerflux tools: threads, subagents, aliases, skills, mcp, scripts, queue, workspace. See `af help`."
+    );
+    let first = fields[0];
+
+    setup.af(parent, &["wait", first]).ok();
+    let read = setup.af(parent, &["read", first]).ok();
+    assert!(read.contains("idle") && read.contains("launch-auth:caller=agent"), "{read}");
+    let list = setup.af(parent, &["read", first, "--list"]).ok();
+    assert!(list.contains("Review this change"), "{list}");
+
+    let own = setup.af(parent, &["send", first, "Once more"]).ok();
+    assert!(!own.contains("Akerflux tools"), "a message to an own child: {own}");
+    setup.af(parent, &["wait", first]).ok();
+
+    let second = setup.child(parent, "Second").to_string();
+    let listed = setup.af(parent, &["ls"]).ok();
+    assert_eq!(listed.lines().count(), 2, "{listed}");
+    let removed = setup.af(parent, &["rm", first, "999999", &second]);
+    assert_ne!(removed.code, Some(0));
+    assert!(removed.out.contains(&format!("{first}\tdeleted")), "{}", removed.out);
+    assert!(removed.out.contains(&format!("{second}\tdeleted")), "{}", removed.out);
+    assert_eq!(setup.af(parent, &["ls"]).ok(), "");
+}
+
+#[test]
+fn a_rejected_model_names_the_choices_and_leaves_nothing_behind() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let parent = setup.chat(&project);
+    let failed = setup.af(parent, &["new", "codex", "Review", "--model", "nope", "Brief"]);
+    assert_eq!(failed.code, Some(5));
+    assert!(failed.err.contains("claude-haiku"), "{}", failed.err);
+    assert_eq!(setup.af(parent, &["ls"]).ok(), "");
+
+    let missing = setup.af(parent, &["new", "codex", "Review", "-f", "no-such-file"]);
+    assert_eq!(missing.code, Some(2));
+    let unknown = setup.af(parent, &["new", "gemini", "Review"]);
+    assert_eq!(unknown.code, Some(2));
+    assert!(unknown.err.contains("codex"), "{}", unknown.err);
+
+    let models = setup.af(parent, &["models", "codex", "gpt-5"]).ok();
+    assert!(models.contains("model\tclaude-sonnet claude-haiku gpt-5"), "{models}");
+    assert!(models.contains("effort\tminimal low high"), "{models}");
+    assert_eq!(setup.af(parent, &["ls"]).ok(), "");
+}
+
+#[test]
+fn a_message_to_a_chat_of_somebody_else_brings_the_reminder() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let (parent, other) = (setup.chat(&project), setup.chat(&project));
+    let child = setup.child(other, "Theirs").to_string();
+    let sent = setup.af(parent, &["send", &child, "Hello"]).ok();
+    assert!(sent.contains("Your Akerflux tools: threads,"), "{sent}");
+    let urgent = setup.af(parent, &["send", &child, "Hello", "--urgent"]);
+    assert_eq!(urgent.code, Some(2));
+}
+
+#[test]
+fn aliases_reach_the_chosen_chats_and_follow_a_dragged_one() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let (parent, other) = (setup.chat(&project), setup.chat(&project));
+    let (child, sibling) = (setup.child(parent, "One"), setup.child(parent, "Two"));
+
+    setup.af(parent, &["alias", "path", "spec.md", "docs/spec.md"]).ok();
+    setup.af(parent, &["alias", "path", "kids", "docs", "--for", "children"]).ok();
+    let group = child.to_string();
+    setup.af(parent, &["alias", "cmd", "test", "cargo test", "--for", &group]).ok();
+    assert_eq!(setup.alias_names(parent), ["kids", "spec.md", "test"]);
+    assert_eq!(setup.alias_names(child), ["kids", "spec.md", "test"]);
+    assert_eq!(setup.alias_names(sibling), ["kids", "spec.md"]);
+    assert_eq!(setup.alias_names(other), ["spec.md"], "the default is the project");
+
+    // A file tool gets the plain path. There is nothing to expand in it.
+    let link = setup.link(child, "kids");
+    assert_eq!(link, setup.profile.join(format!("p/project/{child}/kids")));
+    assert_eq!(fs::read_to_string(link.join("spec.md")).unwrap(), "the spec");
+    assert_eq!(fs::read_dir(&project).unwrap().count(), 1, "nothing is added to the project");
+    fs::write(setup.link(other, "spec.md"), "edited").unwrap();
+    assert_eq!(fs::read_to_string(project.join("docs/spec.md")).unwrap(), "edited");
+
+    setup.af(other, &["alias", "path", "theirs", "docs", "--for", "children"]).ok();
+    let spot = DropSpot::Under(ThreadId::new(other));
+    assert!(setup.controller.move_thread(ThreadId::new(child), spot).unwrap());
+    setup.pump();
+    assert!(!link.exists(), "the link of the former parent is gone");
+    assert_eq!(setup.alias_names(child), ["spec.md", "test", "theirs"]);
+    let waited = setup.af(parent, &["wait", &child.to_string()]).ok();
+    assert!(waited.contains("\tidle\tOne"), "it still exists: {waited}");
+
+    let elsewhere = setup.root.path().canonicalize().unwrap().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    let spot = DropSpot::Project(elsewhere);
+    assert!(setup.controller.move_thread(ThreadId::new(sibling), spot).unwrap());
+    setup.pump();
+    let place = setup.controller.chat_place_of(ThreadId::new(sibling)).unwrap();
+    assert!(setup.controller.aliases().visible(&place).is_empty());
+    let waited = setup.af(parent, &["wait", &sibling.to_string()]);
+    assert_eq!(waited.code, Some(4), "a chat of another project needs approval: {}", waited.out);
+}
+
+#[test]
+fn only_the_owner_of_an_alias_changes_it() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let (parent, other) = (setup.chat(&project), setup.chat(&project));
+    setup.af(parent, &["alias", "cmd", "test", "cargo test"]).ok();
+    let taken = setup.af(other, &["alias", "cmd", "test", "rm -rf ."]);
+    assert!(taken.err.contains("already used"), "{}", taken.err);
+    let foreign = setup.af(other, &["alias", "rm", "test"]);
+    assert_eq!(foreign.code, Some(5), "{}", foreign.err);
+    setup.af(parent, &["alias", "cmd", "test", "cargo test --lib"]).ok();
+    assert!(setup.af(other, &["alias", "test"]).ok().contains("cargo test --lib"));
+
+    // The owner is gone, so the name is free to clean up.
+    assert!(setup.controller.delete(ThreadId::new(parent)));
+    setup.af(other, &["alias", "rm", "test"]).ok();
+    assert!(setup.alias_names(other).is_empty());
+}
+
+#[test]
+fn a_command_alias_is_text_and_never_a_way_to_run_it() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let chat = setup.chat(&project);
+    setup.af(chat, &["alias", "cmd", "mark", "touch marked"]).ok();
+    for word in ["mark", "run"] {
+        assert_eq!(setup.af(chat, &[word, "mark"]).code, Some(2), "{word}");
+    }
+    let expanded = setup.run(chat, "sh", &["-c", "$(af alias mark | cut -f2)"], "");
+    assert_ne!(expanded.code, Some(0));
+    assert!(!project.join("marked").exists());
+    let hidden = setup.af(chat, &["alias", "cmd", "x", "ls\nrm -rf ."]);
+    assert_eq!(hidden.code, Some(2));
+    // It cannot stand in for a connector either.
+    assert_eq!(setup.af(chat, &["new", "mark", "Title"]).code, Some(2));
+}
+
+#[test]
+fn an_agent_alias_fills_in_the_setup_of_a_subagent() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let chat = setup.chat(&project);
+    let args = ["alias", "agent", "dev", "codex", "--model", "claude-haiku", "--effort", "low"];
+    setup.af(chat, &args).ok();
+    let made = setup.af(chat, &["new", "dev", "Parser"]).ok();
+    assert!(made.contains("\tcodex\tclaude-haiku\tlow\tParser"), "{made}");
+    let made = setup.af(chat, &["new", "dev", "Printer", "--model", "gpt-5"]).ok();
+    assert!(made.contains("\tcodex\tgpt-5\t"), "{made}");
+
+    // An alias with the name of a connector does not replace it.
+    setup.af(chat, &["alias", "agent", "opencode", "codex", "--effort", "low"]).ok();
+    let made = setup.af(chat, &["new", "opencode", "Plain"]).ok();
+    assert!(made.contains("\topencode\t"), "{made}");
+}
+
+#[test]
+fn a_path_outside_the_project_needs_approval_of_that_exact_alias() {
+    let mut setup = Setup::with_approvals(true);
+    let project = setup.project.clone();
+    let chat = setup.chat(&project);
+    let outside = setup.root.path().canonicalize().unwrap();
+    fs::write(outside.join("secret"), "s").unwrap();
+    fs::write(outside.join("other"), "o").unwrap();
+    // A symlink in the project does not hide where it leads.
+    std::os::unix::fs::symlink(outside.join("secret"), project.join("inside")).unwrap();
+
+    let refused = setup.af(chat, &["alias", "path", "notes", "inside"]);
+    assert_eq!(refused.code, Some(4), "{}{}", refused.out, refused.err);
+    assert!(setup.alias_names(chat).is_empty());
+
+    let pending = setup.owner("permissions.pending", json!({}));
+    let request = &pending["requests"][0];
+    assert_eq!(request["capability"], "aliases.set");
+    let reason = request["reason"].as_str().unwrap();
+    assert!(reason.contains("notes") && reason.contains("whole project"), "{reason}");
+    assert!(reason.contains(outside.join("secret").to_str().unwrap()), "{reason}");
+    let decision = json!({ "request_id": request["id"], "scope": request["scope"] });
+    setup.owner("permissions.approve", decision);
+
+    setup.af(chat, &["alias", "path", "notes", "inside"]).ok();
+    let link = setup.link(chat, "notes");
+    assert_eq!(fs::read_to_string(&link).unwrap(), "s");
+    // Swapping the symlink later does not lead the alias elsewhere.
+    fs::remove_file(project.join("inside")).unwrap();
+    std::os::unix::fs::symlink(outside.join("other"), project.join("inside")).unwrap();
+    assert_eq!(fs::read_to_string(&link).unwrap(), "s");
+    let changed = setup.af(chat, &["alias", "path", "notes", "inside"]);
+    assert_eq!(changed.code, Some(4), "another target needs its own approval");
+}
+
+#[test]
+fn the_user_sees_and_deletes_every_alias_in_the_project_settings() {
+    i_slint_backend_testing::init_no_event_loop();
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+    fs::create_dir_all(&base).unwrap();
+    let root = tempfile::tempdir_in(base).unwrap();
+    let project = root.path().canonicalize().unwrap();
+    let mut controller = Controller::production(None);
+    let (first, second) = (
+        controller.create_thread(akerflux::agents::AgentId::OpenCode, project.clone()),
+        controller.create_thread(akerflux::agents::AgentId::OpenCode, project.clone()),
+    );
+    for (name, owner, audience) in [
+        ("test", first, Audience::Project),
+        ("own", second, Audience::Children),
+    ] {
+        let alias = Alias {
+            name: name.into(),
+            value: AliasValue::Command {
+                command: "cargo test".into(),
+            },
+            audience,
+            owner: Some(owner),
+            project: project.clone(),
+            set_at: u64::MAX / 2,
+        };
+        controller.set_alias(alias).unwrap();
+    }
+    controller.select(first);
+
+    let ui = AppWindow::new().unwrap();
+    let configs = Rc::new(VecModel::default());
+    ui.set_agent_configs(ModelRc::from(configs.clone()));
+    let _bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(controller)), configs);
+    let model = ui.global::<ProjectSettingsModel>();
+    let names = || model.get_items().iter().map(|item| item.name.to_string()).collect::<Vec<_>>();
+    model.invoke_open_scope("agent".into());
+    model.invoke_select_tab(3);
+    assert_eq!(names(), ["test"], "what this chat sees");
+    model.invoke_open_scope(project.to_str().unwrap().into());
+    model.invoke_select_tab(3);
+    assert_eq!(names(), ["own", "test"]);
+    let item = model.get_items().row_data(1).unwrap();
+    assert_eq!(item.description, "cargo test");
+    assert_eq!(
+        item.origin,
+        format!("Command · whole project · added by #{}", first.get())
+    );
+    model.invoke_remove(item.id);
+    assert_eq!(model.get_error(), "");
+    assert_eq!(names(), ["own"]);
+    model.invoke_remove("*".into());
+    assert_eq!(model.get_error(), "");
+    assert!(names().is_empty(), "Delete all clears the project");
+}
+
+#[test]
+fn aliases_survive_a_restart_until_they_are_wiped() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let (parent, other) = (setup.chat(&project), setup.chat(&project));
+    setup.af(parent, &["alias", "path", "spec.md", "docs/spec.md"]).ok();
+    setup.af(parent, &["alias", "cmd", "test", "cargo test"]).ok();
+    setup.af(other, &["alias", "cmd", "lint", "cargo clippy"]).ok();
+    assert!(setup.profile.join("p/project/aliases.json").is_file(), "kept in the profile");
+
+    let mut restarted = Controller::production(None);
+    restarted.open_aliases(&Profile::new(&setup.profile), Path::new(BIN));
+    let kept = restarted.aliases().in_project(&project);
+    let kept = kept.iter().map(|alias| alias.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(kept, ["lint", "spec.md", "test"]);
+
+    let mixed = setup.af(parent, &["alias", "rm", "test", "--all"]);
+    assert_eq!(mixed.code, Some(2), "{}", mixed.err);
+    assert_eq!(setup.af(parent, &["alias", "rm", "--all"]).ok(), "2 removed\n");
+    assert_eq!(setup.alias_names(parent), ["lint"], "a chat leaves the names of others");
+
+    setup.af(parent, &["alias", "path", "spec.md", "docs/spec.md"]).ok();
+    let link = setup.link(other, "spec.md");
+    assert!(link.exists());
+    let wiped = setup.owner("aliases.remove", json!({ "workspace": project, "all": true }));
+    assert_eq!(wiped["count"], 2, "the user wipes the project");
+    assert!(setup.alias_names(other).is_empty());
+    assert!(!link.exists() && project.join("docs/spec.md").exists());
+}

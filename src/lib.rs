@@ -2,6 +2,7 @@
 
 pub mod acp;
 pub mod agents;
+pub mod aliases;
 pub mod api;
 pub mod app;
 pub mod browser;
@@ -12,6 +13,7 @@ pub mod git_panel;
 pub mod managed;
 pub mod markdown;
 pub mod mcp;
+pub mod project_folders;
 pub mod scripts;
 pub mod shell_env;
 pub mod skills;

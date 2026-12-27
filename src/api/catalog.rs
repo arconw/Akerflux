@@ -1311,6 +1311,55 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "aliases.list",
+            "aliases",
+            "List the short names that agents of a project share.",
+            params(json!({ "workspace": string() }), &[]),
+            result(
+                json!({ "aliases": json!({ "type": "array" }) }),
+                &["aliases"],
+            ),
+            false,
+            false,
+        ),
+        spec(
+            "aliases.set",
+            "aliases",
+            "Share a short name for a path, a command text or a subagent setup. Pass one of path, command or connector (with optional model and effort). visibility is project (the default), children, or chats with a list of thread IDs. A path outside the project needs approval.",
+            params(
+                json!({
+                    "name": string(),
+                    "path": string(),
+                    "command": string(),
+                    "connector": string(),
+                    "model": string(),
+                    "effort": string(),
+                    "visibility": string(),
+                    "chats": json!({ "type": "array", "items": int() }),
+                    "workspace": string()
+                }),
+                &["name"],
+            ),
+            result(json!({ "alias": object() }), &["alias"]),
+            false,
+            false,
+        ),
+        spec(
+            "aliases.remove",
+            "aliases",
+            "Remove one shared name by name, or all of them with all. A chat removes its own names and those of deleted chats, the user any name of the project.",
+            params(
+                json!({ "name": string(), "all": boolean(), "workspace": string() }),
+                &[],
+            ),
+            result(
+                json!({ "removed": boolean(), "count": int() }),
+                &["removed", "count"],
+            ),
+            false,
+            false,
+        ),
+        spec(
             "scripts.list",
             "scripts",
             "List global scripts and, when given a canonical folder, scripts stored for that exact folder.",
@@ -1474,6 +1523,8 @@ pub enum BindingShape {
     ProfileScript,
     /// A named script or script listing with an exact workspace scope.
     WorkspaceScript,
+    /// A shared alias, or the alias list, with an exact project scope.
+    Alias,
     /// Two or more ascending thread IDs, joined by commas, with scope `team`.
     Team,
     /// A connector or caller key with scope `agent`.
@@ -1497,7 +1548,11 @@ impl BindingShape {
             Self::Profile | Self::Skill | Self::ProfileScript => "profile",
             Self::Agent => "agent",
             Self::Team => "team",
-            Self::Session | Self::MoveThread | Self::CreateInWorkspace | Self::WorkspaceScript => "workspace",
+            Self::Session
+            | Self::MoveThread
+            | Self::CreateInWorkspace
+            | Self::WorkspaceScript
+            | Self::Alias => "workspace",
         }
     }
 }
@@ -1508,7 +1563,7 @@ impl BindingShape {
 #[must_use]
 pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
     use BindingShape::{
-        Agent, CreateInWorkspace, MoveThread, Profile, ProfileScript, Session, Skill, Team, Thread,
+        Agent, Alias, CreateInWorkspace, MoveThread, Profile, ProfileScript, Session, Skill, Team, Thread,
         WorkspaceScript,
     };
     match capability {
@@ -1523,6 +1578,7 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
             &[ProfileScript, WorkspaceScript]
         }
         "scripts.run" => &[WorkspaceScript],
+        "aliases.list" | "aliases.set" | "aliases.remove" => &[Alias],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],
@@ -1667,6 +1723,7 @@ pub fn group_label(group: &str) -> &'static str {
         "events" => "Events",
         "permissions" => "Approvals",
         "scripts" => "Scripts",
+        "aliases" => "Shared aliases",
         "mcp" => "MCP connections",
         "projects" => "Project settings",
         _ => "Other",

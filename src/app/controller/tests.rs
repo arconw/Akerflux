@@ -203,7 +203,7 @@ fn default_subagent_limit_is_ten() {
         .expect_err("the default limit must refuse an eleventh child");
     assert_eq!(
         error,
-        "This chat already has 10 subagents (limit 10). Delete finished subagents with `subagents delete` before creating more."
+        "This chat already has 10 subagents (limit 10). Delete finished subagents with `af rm ID` before creating more."
     );
 }
 

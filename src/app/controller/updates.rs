@@ -1239,7 +1239,7 @@ impl Controller {
             .filter(|queued| queued.host)
             .map(|queued| queued.text.len())
             .sum::<usize>();
-        let full = format!("subagents read {} --message {number}", child.id.get());
+        let full = format!("af read {} {number}", child.id.get());
         if pending > MAX_PENDING_REPLIES {
             return Some(format!("\n  Reply: {length} characters, read with `{full}`"));
         }
@@ -1425,7 +1425,7 @@ impl Controller {
     /// Adds a line to the owner's pending subagent update, or wakes the owner
     /// with a new one.
     fn deliver_subagent_update(&mut self, parent_id: ThreadId, line: &str) {
-        const FOOTER: &str = "Read more with `\"$AKERFLUX_CLI\" --json subagents read THREAD_ID --list` or `--message NUMBER`. If you already handled this result, continue without repeating work.";
+        const FOOTER: &str = "Read more with `af read ID --list` or `af read ID NUMBER`. If you already handled this result, continue without repeating work.";
         let text = format!("[Akerflux] Subagent update:\n{line}\n{FOOTER}");
         let held = self.pending_cli.contains_key(&parent_id);
         let delivered = {
@@ -2069,7 +2069,7 @@ mod tests {
         );
         assert_eq!(text.matches('é').count(), MAX_REPLY);
         assert!(text.contains(&format!(
-            "Truncated to {MAX_REPLY} of {} characters. Full reply: `subagents read {} --message {}`",
+            "Truncated to {MAX_REPLY} of {} characters. Full reply: `af read {} {}`",
             MAX_REPLY + 5,
             child.get(),
             second.get()

@@ -212,6 +212,16 @@ fn validate_binding(attempt: &ApprovalAttempt, inspect: bool) -> Result<(), Appr
                 ))
             }
         }
+        BindingShape::Alias => {
+            validate_destination(capability, &attempt.scope, inspect)?;
+            if target == "aliases" || (valid_resource_key(target) && target.starts_with("alias:")) {
+                Ok(())
+            } else {
+                Err(ApprovalError::Invalid(
+                    "target must identify an alias or the alias list".into(),
+                ))
+            }
+        }
         BindingShape::Team => match team_members(target) {
             Some(_) => Ok(()),
             None => Err(ApprovalError::Invalid(

@@ -28,7 +28,7 @@ struct Worker {
     permissions: HashMap<u64, ClientRequest>,
     pending_configs: HashMap<RequestId, PendingConfigRequest>,
     next_permission: u64,
-    mention_subagents: bool,
+    commands_hint: Option<String>,
     mention_file_links: bool,
     workspace_hint: Option<String>,
     events: Sender<WorkerEvent>,
@@ -88,9 +88,8 @@ impl Worker {
         }
         // Agents only recognize a slash command when it is the whole prompt, so
         // the one-time hint waits for the next regular message.
-        if self.mention_subagents && !slash_command {
-            blocks.push(ContentBlock::from("Akerflux supports subagents across connectors. Use them when the user asks; for large tasks, suggest them to the user first. Before using them, run `\"$AKERFLUX_CLI\" skill show subagents`.".to_owned()));
-            self.mention_subagents = false;
+        if !slash_command && let Some(hint) = self.commands_hint.take() {
+            blocks.push(ContentBlock::from(hint));
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {
@@ -595,6 +594,16 @@ fn restore_settings(
     }
 }
 
+/// Tells a new session about the Akerflux commands it can run.
+pub(super) fn commands_hint_for(may_delegate: bool) -> String {
+    let mut hint = String::new();
+    if may_delegate {
+        hint.push_str("Akerflux supports subagents across connectors. Use them when the user asks; for large tasks, suggest them to the user first. Before using them, run `af skill show subagents`. ");
+    }
+    hint.push_str("`af help` lists the short Akerflux commands, and `af alias` lists the paths and commands that agents of this project share. If the shell does not find `af`, use `\"$AKERFLUX_CLI\"` instead.");
+    hint
+}
+
 pub(super) fn worker_main(
     setup: WorkerSetup,
     launch: LaunchProvider,
@@ -611,7 +620,7 @@ pub(super) fn worker_main(
         existing,
         extra_env,
         subagent,
-        mention_subagents,
+        commands_hint,
         mcp_servers,
         stop,
         restore,
@@ -749,7 +758,7 @@ pub(super) fn worker_main(
         permissions: HashMap::new(),
         pending_configs: HashMap::new(),
         next_permission: 1,
-        mention_subagents,
+        commands_hint,
         mention_file_links: true,
         workspace_hint: crate::app::workspace_context::discover(&workspace, agent).supplement,
         events,

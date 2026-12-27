@@ -182,8 +182,23 @@ fn target_text(capability: &str, target: &str) -> String {
             None => raw,
         },
         Some(BindingShape::Agent) => format!("Agent {raw}"),
+        Some(BindingShape::Alias) => alias_text(target),
         Some(BindingShape::Session) => format!("Session {raw}"),
         _ => raw,
+    }
+}
+
+fn alias_text(target: &str) -> String {
+    let parts = target
+        .strip_prefix("alias:")
+        .and_then(|parts| serde_json::from_str::<Vec<String>>(parts).ok());
+    match parts.as_deref() {
+        Some([name, _, value, seen_by]) => {
+            safe_raw(&format!("Alias {name} for {seen_by}: {value}"), 600)
+        }
+        Some([name]) => safe_raw(&format!("Alias {name}"), 240),
+        Some([]) => "All aliases of this chat and of deleted chats".into(),
+        _ => safe_raw(target, 600),
     }
 }
 
@@ -896,6 +911,17 @@ mod tests {
             .iter()
             .find(|row| row.id == id)
             .expect("thread row")
+    }
+
+    #[test]
+    fn an_alias_request_shows_where_the_name_leads() {
+        let target = r#"alias:["notes","path","/home/u/notes.md","whole project"]"#;
+        assert_eq!(
+            target_text("aliases.set", target),
+            "Alias notes for whole project: /home/u/notes.md"
+        );
+        assert_eq!(target_text("aliases.remove", r#"alias:["notes"]"#), "Alias notes");
+        assert!(target_text("aliases.remove", "alias:[]").starts_with("All aliases"));
     }
 
     #[test]

@@ -91,7 +91,7 @@ export component ProjectSettingsDialog inherits Rectangle {
             if !ProjectSettingsModel.global-scope: HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
-                for label[index] in ["Access", "MCP", "Skills"]: Button {
+                for label[index] in ["Access", "MCP", "Skills", "Aliases"]: Button {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
                     clicked => { ProjectSettingsModel.select-tab(index); }
@@ -189,9 +189,20 @@ export component ProjectSettingsDialog inherits Rectangle {
                             }
                         }
                     }
+                    if ProjectSettingsModel.tab == 3: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: ProjectSettingsModel.items.length == 0 ? "No aliases." : "Names that agents of this project share.";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if ProjectSettingsModel.items.length > 0: Button { text: "Delete all"; clicked => { ProjectSettingsModel.delete-id = "*"; } }
+                    }
                     if ProjectSettingsModel.tab > 0: VerticalLayout {
                         spacing: 8px;
-                        HorizontalLayout {
+                        if ProjectSettingsModel.tab < 3: HorizontalLayout {
                             alignment: end;
                             Button {
                                 primary: true;
@@ -206,19 +217,19 @@ export component ProjectSettingsDialog inherits Rectangle {
                                 Text { text: item.name; font-weight: 600; color: Theme.text; overflow: elide; }
                                 Text { text: item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
                             }
-                            Text { text: item.enabled ? "On" : "Off"; color: Theme.muted; vertical-alignment: center; }
-                            Switch {
+                            if ProjectSettingsModel.tab < 3: Text { text: item.enabled ? "On" : "Off"; color: Theme.muted; vertical-alignment: center; }
+                            if ProjectSettingsModel.tab < 3: Switch {
                                 checked: item.enabled;
                                 accessible-role: checkbox;
                                 accessible-label: item.name;
                                 accessible-checked: self.checked;
                                 toggled(value) => { ProjectSettingsModel.toggle(item.id, value); }
                             }
-                            if item.local: Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
+                            if item.local && ProjectSettingsModel.tab < 3: Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.delete-id = item.id; } }
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
-                            Text { text: "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; }
+                            Text { text: ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; }
                             Button { text: "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
                         }

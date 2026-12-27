@@ -58,7 +58,7 @@ pub(super) struct WorkerSetup {
     pub(super) existing: Option<ExistingSession>,
     pub(super) extra_env: Vec<(OsString, OsString)>,
     pub(super) subagent: Option<crate::domain::Subagent>,
-    pub(super) mention_subagents: bool,
+    pub(super) commands_hint: Option<String>,
     pub(super) mcp_servers: Vec<crate::acp::wire::McpServer>,
     pub(super) stop: Arc<AtomicBool>,
 }
@@ -83,6 +83,20 @@ pub(super) enum SetupOutcome {
     },
 }
 
+/// Puts `folder` before the PATH that the adapter would get otherwise.
+fn prepend_path(launch: &mut Launch, folder: OsString) {
+    let configured = launch.env.iter().rev().find(|(key, _)| key == "PATH");
+    let path = configured
+        .map(|(_, value)| value.clone())
+        .or_else(|| std::env::var_os("PATH"))
+        .unwrap_or_default();
+    let folders = std::iter::once(PathBuf::from(folder)).chain(std::env::split_paths(&path));
+    if let Ok(path) = std::env::join_paths(folders) {
+        launch.env.retain(|(key, _)| key != "PATH");
+        launch.env.push(("PATH".into(), path));
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn setup_connection(
     agent: AgentId,
@@ -104,7 +118,12 @@ pub(super) fn setup_connection(
     }
     let mut launch = launch(agent).map_err(|error| error.to_string())?;
     launch.env.retain(|(key, _)| key != "AKERFLUX_GRANT");
-    let mut launch = launch.envs(extra_env.iter().cloned());
+    let (commands_dir, extra_env): (Vec<_>, Vec<_>) =
+        extra_env.iter().cloned().partition(|(key, _)| key == "PATH");
+    let mut launch = launch.envs(extra_env);
+    if let Some((_, folder)) = commands_dir.into_iter().next() {
+        prepend_path(&mut launch, folder);
+    }
     let mut mcp_servers = mcp_servers.to_vec();
     if agent.template_key() == "codex" {
         crate::mcp::configure_codex_launch(&mut launch, &mut mcp_servers)?;
@@ -424,5 +443,19 @@ fn setup_allows_continue(
             Err(TryRecvError::Empty) => return true,
             Err(TryRecvError::Disconnected) => return false,
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn the_command_folder_comes_before_the_path_of_the_connector() {
+        let mut launch = Launch::new("adapter").envs([("PATH", "/first"), ("PATH", "/own:/bin")]);
+        prepend_path(&mut launch, "/profile/bin".into());
+        let paths = launch.env.iter().filter(|(key, _)| key == "PATH").collect::<Vec<_>>();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].1, "/profile/bin:/own:/bin");
     }
 }

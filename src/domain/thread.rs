@@ -1107,7 +1107,7 @@ impl Thread {
             blocks.retain(|block| {
                 let names_message = |id: MessageId| {
                     let id = id.get();
-                    let (reply, command) = (format!("(message {id})"), format!("--message {id}`"));
+                    let (reply, command) = (format!("(message {id})"), format!("`af read {} {id}`", child.get()));
                     block.iter().any(|line| {
                         !line.starts_with(REPLY_QUOTE.trim_end())
                             && (line.contains(&reply) || line.contains(&command))

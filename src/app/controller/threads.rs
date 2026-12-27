@@ -181,7 +181,7 @@ impl Controller {
         let children = self.subagent_count(parent);
         if children >= limit {
             return Err(format!(
-                "This chat already has {children} subagents (limit {limit}). Delete finished subagents with `subagents delete` before creating more."
+                "This chat already has {children} subagents (limit {limit}). Delete finished subagents with `af rm ID` before creating more."
             ));
         }
         if !self.agents.get(agent).is_some_and(AgentSetting::is_enabled) {

@@ -5,6 +5,7 @@
 //! thread by [`Controller::poll`], so a Slint bridge can refresh its models in
 //! one place. Stale workers, stale tickets and mismatched sessions are dropped.
 
+mod aliases;
 mod child_processes;
 mod connection;
 mod connectors;
@@ -35,7 +36,7 @@ mod session_identity_tests;
 mod tests;
 
 use connection::{ExistingSession, SetupError, WorkerSetup};
-use worker::worker_main;
+use worker::{commands_hint_for, worker_main};
 use workspace::workspace_missing_message;
 
 use super::handoff::{self, HandoffPrompt};
@@ -766,6 +767,7 @@ pub struct Controller {
     launch_settings: Option<Arc<Mutex<AgentSettings>>>,
     launch_env_defaults: Vec<(OsString, OsString)>,
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
+    aliases: aliases::SharedAliases,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -936,6 +938,7 @@ impl Controller {
             launch_settings: None,
             launch_env_defaults: Vec::new(),
             launch_env: HashMap::new(),
+            aliases: aliases::SharedAliases::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),
@@ -1783,6 +1786,7 @@ impl Controller {
             let _ = self.settle_session_identities();
             self.touch();
         }
+        self.poll_aliases();
         changed
     }
 
@@ -1929,12 +1933,14 @@ impl Controller {
             .find(|(key, _)| key == "AKERFLUX_GRANT")
             .map(|(_, value)| value.to_string_lossy().into_owned());
         extra_env.retain(|(key, _)| key != "AKERFLUX_GRANT");
-        let mut mention_subagents = false;
+        let mut commands_hint = None;
         if let Some(thread) = thread {
             if let Some(grants) = &self.parent_grants {
                 let token = grants.token(thread.id, agent, manual_token)?;
                 extra_env.push(("AKERFLUX_GRANT".into(), token.into()));
-                mention_subagents = !thread.agent_created && thread.subagent.is_none();
+                commands_hint = Some(commands_hint_for(
+                    !thread.agent_created && thread.subagent.is_none(),
+                ));
             } else if let Some(token) = manual_token {
                 extra_env.push(("AKERFLUX_GRANT".into(), token.into()));
             }
@@ -1944,6 +1950,10 @@ impl Controller {
         if let Some(id) = thread_id {
             let marker = self.chat_marker(id);
             extra_env.push((child_processes::CHAT_MARKER.into(), marker.into()));
+        }
+        // Not a whole value: the connection puts this folder before its own PATH.
+        if let Some(folder) = self.alias_command_dir() {
+            extra_env.push(("PATH".into(), folder.into()));
         }
         self.first_tools.remove(&segment);
         if let Some(previous) = self.workers.remove(&segment) {
@@ -1984,7 +1994,7 @@ impl Controller {
             existing,
             extra_env,
             subagent,
-            mention_subagents,
+            commands_hint,
             mcp_servers: mcp_servers.clone(),
             stop: Arc::clone(&stop),
         };

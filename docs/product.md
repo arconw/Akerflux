@@ -22,7 +22,7 @@ Chat links to audio and video files in the workspace open in the system player, 
 - **Session warnings:** ACP notices stay visible in the transcript. Repeated instruction-budget and model-resume warnings appear once per distinct warning.
 - **Tool calls:** first 2 lines shown, rest collapsed; expand/collapse.
 - **Message select mode:** the Select button over the transcript checks whole messages to copy the chat, copy checked messages, or quote them into the composer.
-- **Queue:** input sent while the agent is running is queued (like CLIs). Each item: send now, edit, cancel. A connector can opt into steering so eligible queued rows also offer Steer while the adapter advertises `_session/steering`; confirmed injection joins the active turn, while unconsumed or uncertain results keep the row safely queued. A parent agent can steer its child the same way with `subagents send --urgent`; it is refused, not queued, when steering is unavailable. Stop interrupts the turn and sends the first queued message; a second Stop keeps the queue paused.
+- **Queue:** input sent while the agent is running is queued (like CLIs). Each item: send now, edit, cancel. A connector can opt into steering so eligible queued rows also offer Steer while the adapter advertises `_session/steering`; confirmed injection joins the active turn, while unconsumed or uncertain results keep the row safely queued. A parent agent can steer its child the same way with `af send ID TEXT --urgent`; it is refused, not queued, when steering is unavailable. Stop interrupts the turn and sends the first queued message; a second Stop keeps the queue paused.
 - **Composer controls:** permission mode (manual, accept, plan, bypass), fast mode, reasoning, model.
 - **Voice input.** Dictate into the composer with a local Whisper model, an optional Parakeet TDT v3 model, or an OpenAI-compatible `/v1/audio/transcriptions` API. `Ctrl+Shift+Space` toggles recording, `Esc` cancels, and the transcript is inserted at the caret. Download models and configure providers in Settings → Voice input. The API key field accepts the key itself or a reference to a key file, `{file:PATH}` (for example `{file:~/key/openai}`; absolute or `~/` paths only). The settings keep only the reference, and the file is checked when recording starts and read again for the request. `install.sh` enables `voice-capture` and `voice-local` when their dependencies are installed. Parakeet is available in builds with `voice-parakeet`.
 - **Pasted text attachments:** pastes up to 256 KiB stay inline in the draft; larger pastes up to 100 MiB are saved as `.txt` files under `<profile>/pasted-text/` and attached as files. Inline markers read the start of the text (for example `[Lorem ipsum dolor sit…]`) and are disambiguated with a number when they collide.
@@ -174,7 +174,7 @@ or in Settings → Skills.
 ## MCP connections and workspace context
 
 The sidebar uses the chat's workspace directory as its project. The project
-gear opens Access, MCP and Skills. Global, folder and agent settings resolve
+gear opens Access, MCP, Skills and [Aliases](aliases.md). Global, folder and agent settings resolve
 in that order. A folder or agent can override each MCP connection or skill
 independently. An off entry stays in the settings catalog and is omitted from
 the MCP session configuration and skill prompt hints. Configure a new chat

@@ -1,16 +1,21 @@
 use super::{
     AppWindow, ChatCapabilityAction, ChatCapabilityGroup, ProjectItem, ProjectSettingsModel, Shared,
 };
+use crate::aliases::{Alias, AliasValue};
 use crate::app::{Controller, SettingsScope};
 use crate::mcp::connections::{ConnectionConfig, ConnectionInput, Connections};
 use crate::store::{
     PERMISSION_PRESETS_FILE, PermissionPreset, PermissionPresets, PermissionRule, PermissionRules,
+    ProjectSettings,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+
+/// The tab after Access, MCP and Skills.
+const ALIASES: i32 = 3;
 
 const RULES: [PermissionRule; 4] = [
     PermissionRule::Default,
@@ -122,6 +127,30 @@ fn refresh(
                     .collect(),
             ));
         }
+        ALIASES => target.set_items(model(
+            aliases(control, scope)
+                .into_iter()
+                .map(|alias| {
+                    let owner = alias
+                        .owner
+                        .map_or_else(|| "the user".into(), |id| format!("#{}", id.get()));
+                    let kind = match alias.value {
+                        AliasValue::Path { .. } => "Path",
+                        AliasValue::Command { .. } => "Command",
+                        AliasValue::Agent { .. } => "Agent",
+                    };
+                    ProjectItem {
+                        id: alias_id(alias).into(),
+                        name: alias.name.as_str().into(),
+                        description: alias.value.text().into(),
+                        enabled: true,
+                        local: true,
+                        origin: format!("{kind} · {} · added by {owner}", alias.audience_text())
+                            .into(),
+                    }
+                })
+                .collect(),
+        )),
         _ => {
             target.set_items(model(
                 control
@@ -148,6 +177,25 @@ fn refresh(
         }
     }
     Ok(())
+}
+
+/// The aliases of a folder, or those that one chat sees.
+fn aliases<'a>(control: &'a Controller, scope: &SettingsScope) -> Vec<&'a Alias> {
+    match scope {
+        SettingsScope::Global => Vec::new(),
+        SettingsScope::Folder(folder) => {
+            control.aliases().in_project(&ProjectSettings::workspace_key(folder))
+        }
+        SettingsScope::Agent(id) => control
+            .chat_place_of(*id)
+            .map(|place| control.aliases().visible(&place))
+            .unwrap_or_default(),
+    }
+}
+
+/// Several chats can use one name for different readers.
+fn alias_id(alias: &Alias) -> String {
+    format!("{}:{}", alias.owner.map_or(0, |id| id.get()), alias.name)
 }
 
 fn origin(scope: &SettingsScope, local: bool, overridden: bool) -> &'static str {
@@ -287,7 +335,10 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
     target.on_select_tab({
         let apply = handler();
         move |tab| {
-            apply(&|ui, _, _| {
+            apply(&|ui, control, _| {
+                if tab == ALIASES {
+                    control.refresh_aliases();
+                }
                 ui.set_tab(tab);
                 ui.set_editor(false);
                 ui.set_delete_id("".into());
@@ -586,6 +637,19 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id| {
             apply(&|ui, control, scope| {
+                if ui.get_tab() == ALIASES {
+                    // `*` stands for the whole list. No alias has that ID.
+                    let chosen = aliases(control, scope)
+                        .into_iter()
+                        .filter(|alias| id == "*" || alias_id(alias) == id.as_str())
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    if let Some(first) = chosen.first() {
+                        control.remove_aliases(&first.project, |alias| chosen.contains(alias))?;
+                    }
+                    ui.set_delete_id("".into());
+                    return Ok(());
+                }
                 control.update_settings(scope, |settings| {
                     if ui.get_tab() == 1 {
                         settings.mcp.remove(id.as_str())?;

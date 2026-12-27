@@ -1,0 +1,56 @@
+<!-- @title: Short agent commands and shared aliases -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .alias-dialog { position: static; display: flex; flex-direction: column; width: min(660px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .alias-dialog .dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .alias-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .alias-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .alias-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .alias-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+</style>
+
+<p class="cli__note">Agents get the short command <code>af</code>. It prints compact lines instead of JSON, and one command does what took several. Agents of a project can share long paths, commands and subagent setups under short names. The user sees every shared alias in the project settings.</p>
+
+<h2 class="cli__state">Start a subagent</h2>
+<div class="code-block cli">$ af new codex "Reviewer" --model gpt-5 --effort high "Review the last commit"
+48	started	codex	gpt-5	high	Reviewer
+Your Akerflux tools: threads, subagents, aliases, skills, mcp, scripts, queue, workspace. See `af help`.</div>
+<p class="cli__note">The reminder names the tool groups the chat may use. It also follows a message to a chat that is not a child of the sender.</p>
+
+<h2 class="cli__state">What the parent agent receives</h2>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #48 "Reviewer" (codex): turn completed
+  Reply (message 345):
+  > Two problems found in src/store/mod.rs.
+Read more with `af read ID --list` or `af read ID NUMBER`. If you already handled this result, continue without repeating work.</div>
+
+<h2 class="cli__state">Project settings, Aliases</h2>
+<section class="dialog alias-dialog" aria-label="Project settings">
+  <div class="dialog__head">
+    <div><h3>Akerflux settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle is-active" type="button">Aliases</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="dialog__head" style="padding: 0; border: 0"><p>Names that agents of this project share.</p><button class="btn" type="button">Delete all</button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">spec<small>Path · whole project · added by #12 · ~/projects/app/docs/architecture.md</small></span><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">test<small>Command · subagents of #12 · added by #12 · cargo test --test it</small></span><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">dev<small>Agent · chats #12, #48, #51 · added by #12 · codex, gpt-5, high</small></span><button class="btn" type="button">Delete</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">The settings of one chat list only the aliases which that chat sees. Aliases stay until somebody removes them. Delete all asks “Delete all aliases in this list?” first. A project without aliases shows “No aliases.”</p>
+
+<h2 class="cli__state">A path outside the project needs approval</h2>
+<div class="row-list" style="max-width: 660px">
+  <div class="row-list__row"><span class="row-list__main">Share the path alias “notes” with the whole project: ~/notes/release.md<small>Orchestrator · Shared aliases</small></span><button class="btn" type="button">Deny</button><button class="btn btn--primary" type="button">Approve</button></div>
+</div>
+<p class="cli__note">Paths inside the project folder or its Git worktrees need no approval.</p>

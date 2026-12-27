@@ -2,6 +2,9 @@
 //! failure also writes a diagnostic to stderr, and `--json` keeps machine output
 //! to one JSON value per line.
 
+mod short;
+pub use short::run_af;
+
 use crate::api::{Client, ClientError, Profile, RpcFailure, read_owner_token};
 use crate::app::Controller;
 use serde_json::{Value, json};
@@ -229,7 +232,12 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         "projects" => command_projects(globals, &rest[1..]),
         "skill" => command_skill(globals, &rest[1..]),
         "skills" => command_skills(globals, &rest[1..]),
-        command => Err(CliError::Usage(format!("unknown command {command}"))),
+        name @ ("new" | "models" | "ls" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
+            short::command(globals, name, &rest[1..])
+        }
+        command => Err(CliError::Usage(format!(
+            "unknown command {command}. `help` lists the commands."
+        ))),
     }
 }
 
@@ -766,6 +774,9 @@ fn command_subagents_wait(globals: &Globals, args: &[String]) -> Result<i32, Cli
         .iter()
         .map(|thread| format!("thread:{thread}"))
         .collect::<Vec<_>>();
+    // Events of a chat that the user moves out of sight stop coming, so look
+    // at the states now and then too.
+    const RECHECK: Duration = Duration::from_secs(5);
     let mut client = open_client(globals)?;
     client
         .subscribe(&scopes, None, None)
@@ -782,19 +793,11 @@ fn command_subagents_wait(globals: &Globals, args: &[String]) -> Result<i32, Cli
             print_subagent_wait(globals, &states, true);
             return Ok(TIMEOUT_CODE);
         }
-        match client
-            .next_event_timeout(remaining)
-            .map_err(CliError::from_client)?
-        {
-            Some(_) => {
-                client.drain_events();
-                (states, running) = subagent_wait_states(globals, &mut client, &threads)?;
-            }
-            None => {
-                print_subagent_wait(globals, &states, true);
-                return Ok(TIMEOUT_CODE);
-            }
-        }
+        client
+            .next_event_timeout(remaining.min(RECHECK))
+            .map_err(CliError::from_client)?;
+        client.drain_events();
+        (states, running) = subagent_wait_states(globals, &mut client, &threads)?;
     }
 }
 
@@ -810,11 +813,15 @@ fn subagent_wait_states(
         }
         Err(failure) => return Err(CliError::from_rpc(failure)),
     };
-    let summaries = listed
-        .get("threads")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let rows = |value: Value| value["threads"].as_array().cloned().unwrap_or_default();
+    let mut summaries = rows(listed);
+    let own = |id: &u64| summaries.iter().any(|summary| summary["id"] == *id);
+    // A chat can have another parent, for example because the user moved it.
+    if !threads.iter().all(own)
+        && let Ok(visible) = client.call("threads.list", json!({}))
+    {
+        summaries.extend(rows(visible));
+    }
     let mut states = Vec::with_capacity(threads.len());
     let mut running = false;
     for &thread in threads {
@@ -833,7 +840,8 @@ fn subagent_wait_states(
                 "title": summary.get("title").and_then(Value::as_str).unwrap_or("")
             }));
         } else {
-            states.push(json!({ "id": thread, "state": "deleted", "title": "" }));
+            // Deleted, or moved out of sight. The host does not say which.
+            states.push(json!({ "id": thread, "state": "gone", "title": "" }));
         }
     }
     Ok((states, running))
@@ -2487,6 +2495,11 @@ Global options (before or after the command):
                       (or set AKERFLUX_GRANT)
   -h, --help          Show this help
   -V, --version       Show the application version
+
+Short commands for agents, also available as `af` (see `af help`):
+  new, models, ls, send, edit, read, wait, stop, rm
+                                    Subagents in one call with compact output
+  alias [path|cmd|agent|rm]         Short names shared in a project
 
 Commands:
   help                              Show this help

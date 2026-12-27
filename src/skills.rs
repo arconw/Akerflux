@@ -309,7 +309,7 @@ impl SkillsSettings {
             return None;
         }
         let mut hint = String::from(
-            "Akerflux skills are available in this profile. Before using one, run `\"$AKERFLUX_CLI\" skill show NAME` to read its body. Only enabled skill names and descriptions are listed here:\n",
+            "Akerflux skills are available in this profile. Before using one, run `af skill show NAME` to read its body. Only enabled skill names and descriptions are listed here:\n",
         );
         for skill in enabled {
             let description = skill.description.split_whitespace().collect::<Vec<_>>().join(" ");

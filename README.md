@@ -86,7 +86,7 @@ akerflux --json threads send 42 "Review the latest changes. Leave the code uncha
 akerflux --json queue list 42
 ```
 
-The message starts a turn or joins the queue if the agent is busy. Read the reply with `akerflux --json threads read 42`. The [agent CLI guide](.agents/skills/akerflux/SKILL.md) covers event streams, workspace diffs and approvals.
+The message starts a turn or joins the queue if the agent is busy. Read the reply with `akerflux --json threads read 42`. Agents inside Akerflux use the shorter [`af` commands and shared aliases](docs/aliases.md). The [agent CLI guide](.agents/skills/akerflux/SKILL.md) covers event streams, workspace diffs and approvals.
 
 **Access rules.** A verified independent local agent can use non-owner operations across the selected profile. Agents launched from an Akerflux chat inherit that chat’s identity and access rules. Only the owner can issue grants or resolve approvals.
 

@@ -75,6 +75,13 @@ fi
 TMPDIR="$repo_dir/.tmp" cargo build --locked --release --bin akerflux "$@"
 binary="$CARGO_TARGET_DIR/release/akerflux"
 
+# Agents use `af`. Another program of that name stays.
+link_af() {
+    if [ ! -e "$bin_dir/af" ] || [ "$(readlink "$bin_dir/af")" = "$1" ]; then
+        ln -sfn "$1" "$bin_dir/af"
+    fi
+}
+
 install_linux() {
     case "${XDG_DATA_HOME:-}" in
         /*) data_dir="$XDG_DATA_HOME" ;;
@@ -84,6 +91,7 @@ install_linux() {
     applications="$data_dir/applications"
     mkdir -p "$bin_dir" "$icon_dir" "$applications"
     install -m 755 "$binary" "$bin_dir/akerflux"
+    link_af akerflux
     install -m 644 "$repo_dir/ui/icons/akerflux.svg" "$icon_dir/akerflux.svg"
     desktop="$applications/akerflux.desktop"
     # Exec quoting is applied before desktop entry string escaping.
@@ -138,6 +146,7 @@ EOF
     install -m 644 "$scratch/Info.plist" "$contents/Info.plist"
     codesign --force --sign - "$app"
     ln -sfn "$contents/MacOS/akerflux" "$bin_dir/akerflux"
+    link_af "$contents/MacOS/akerflux"
 }
 
 case "$platform" in
