@@ -333,6 +333,9 @@ pub struct Thread {
     #[serde(default)]
     pub title_edited: bool,
     pub workspace: PathBuf,
+    /// The project role whose rules this subagent got.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     /// The previous workspace when the user moved a bound session to a new
     /// folder. Cleared after the adapter reopens the session successfully.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -392,6 +395,7 @@ impl Thread {
             title: title.into(),
             title_edited: false,
             workspace: workspace.into(),
+            role: None,
             relocated_from: None,
             agent,
             mcp_connections: std::collections::BTreeSet::new(),

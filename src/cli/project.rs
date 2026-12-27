@@ -1,0 +1,214 @@
+//! What a project gives its subagents: roles, notes and the `.akerflux`
+//! folder. `skill show subagents` prints all of it after the guide, so
+//! an agent meets it only when it starts to work with subagents.
+
+use super::short::{rejected, rows, show, take_message, text};
+use super::*;
+
+/// A chat has a project. For other callers it is the current folder.
+pub(super) fn project_params(globals: &Globals) -> Value {
+    if globals.grant.is_none() && std::env::var_os("AKERFLUX_GRANT").is_none() {
+        json!({ "workspace": canonical_cli_folder() })
+    } else {
+        json!({})
+    }
+}
+
+pub(super) fn command(globals: &Globals, name: &str, args: Vec<String>) -> Result<i32, CliError> {
+    match name {
+        "role" => role(globals, args),
+        "note" => note(globals, args),
+        _ => shared(globals, args),
+    }
+}
+
+fn origin(value: &Value) -> &'static str {
+    if value["origin"] == "project" { crate::project_storage::FOLDER } else { "profile" }
+}
+
+fn role_line(role: &Value) -> String {
+    format!("{}\t{}\t{}", text(role, "name"), setup(role), origin(role))
+}
+
+fn setup(role: &Value) -> String {
+    let parts = ["connector", "model", "effort"].iter().filter_map(|key| role[key].as_str());
+    parts.collect::<Vec<_>>().join(", ")
+}
+
+fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    let mut params = project_params(globals);
+    let action = if args.is_empty() { "list".into() } else { args.remove(0) };
+    match action.as_str() {
+        "set" => {
+            for key in ["model", "effort"] {
+                if let Some(value) = take_value(&mut args, &format!("--{key}"))? {
+                    params[key] = json!(value);
+                }
+            }
+            let name = take_positional(&mut args, "role name")?;
+            params["name"] = json!(name);
+            params["connector"] = json!(take_positional(&mut args, "connector")?);
+            if let Some(rules) = take_message(args)? {
+                params["rules"] = json!(rules);
+            }
+            let value = call(globals, "storage.set_role", params)?;
+            show(globals, &value, |value| {
+                for role in rows(value, "roles").filter(|role| role["name"] == name.as_str()) {
+                    println!("{}", role_line(role));
+                    if role["origin"] == "project" {
+                        println!("The role in .akerflux comes first, so this one is not used now.");
+                    }
+                }
+            });
+        }
+        "rm" => {
+            let name = take_positional(&mut args, "role name")?;
+            ensure_positional(&args, 0, "role rm takes one role name")?;
+            params["name"] = json!(name);
+            let value = call(globals, "storage.remove_role", params)?;
+            show(globals, &value, |_| println!("{name}\tremoved"));
+        }
+        action => {
+            let name = (action != "list").then(|| action.to_owned());
+            ensure_positional(&args, 0, "Use `af role set NAME CONNECTOR [RULES]` to add a role.")?;
+            let value = call(globals, "storage.list", params)?;
+            let found = rows(&value, "roles")
+                .filter(|role| name.as_ref().is_none_or(|name| role["name"] == name.as_str()))
+                .cloned()
+                .collect::<Vec<_>>();
+            if let Some(name) = name.as_ref().filter(|_| found.is_empty()) {
+                return Err(rejected(format!("There is no role `{name}`. `af role` lists them.")));
+            }
+            show(globals, &json!({ "roles": found }), |value| {
+                for role in rows(value, "roles") {
+                    println!("{}", role_line(role));
+                    if name.is_some() {
+                        println!("{}", text(role, "rules"));
+                    }
+                }
+            });
+        }
+    }
+    Ok(0)
+}
+
+fn note(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    let mut params = project_params(globals);
+    let action = if args.is_empty() { "list".into() } else { args.remove(0) };
+    match action.as_str() {
+        "list" => {
+            ensure_positional(&args, 0, "note list takes no arguments")?;
+            let value = call(globals, "storage.list", params)?;
+            let notes = json!({ "notes": value["notes"] });
+            show(globals, &notes, |value| {
+                rows(value, "notes")
+                    .for_each(|note| println!("{}\t{}", text(note, "text"), origin(note)));
+            });
+        }
+        "add" | "rm" => {
+            let note = take_positional(&mut args, "note")?;
+            ensure_positional(&args, 0, "Put the note in quotes.")?;
+            params["text"] = json!(note);
+            let operation = if action == "add" { "storage.add_note" } else { "storage.remove_note" };
+            let value = call(globals, operation, params)?;
+            show(globals, &value, |value| match value["removed"].as_str() {
+                Some(removed) => println!("removed\t{removed}"),
+                None => println!("added\t{}", note.trim()),
+            });
+        }
+        _ => return Err(CliError::Usage("note takes add \"TEXT\" or rm \"BEGINNING\"".into())),
+    }
+    Ok(0)
+}
+
+fn shared(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    let mut params = project_params(globals);
+    let operation = match args.first().map(String::as_str) {
+        None => "storage.list",
+        // For the user of a host without a window. Agents are refused.
+        Some(action @ ("allow" | "deny")) => {
+            params["allowed"] = json!(action == "allow");
+            args.remove(0);
+            "storage.allow"
+        }
+        Some("approve") => {
+            args.remove(0);
+            params["file"] = json!(take_positional(&mut args, "file")?);
+            params["hash"] = json!(take_positional(&mut args, "hash")?);
+            "storage.approve"
+        }
+        Some(_) => return Err(CliError::Usage("shared takes no arguments".into())),
+    };
+    ensure_positional(&args, 0, "unexpected arguments")?;
+    let value = call(globals, operation, params)?;
+    show(globals, &value["folder"], |folder| {
+        if folder["allowed"] == false {
+            println!(
+                "The user has not allowed .akerflux in this project. They can allow it in the project settings."
+            );
+        } else if rows(folder, "files").next().is_none() {
+            println!("The user allows .akerflux in this project. It has no files yet.");
+        }
+        for file in rows(folder, "files") {
+            println!("{}\t{}", text(file, "file"), review(file));
+        }
+    });
+    Ok(0)
+}
+
+fn review(file: &Value) -> String {
+    match file["review"].as_str() {
+        Some("in_use") => "in use".into(),
+        Some("unusable") => format!("not usable: {}", text(file, "problem")),
+        _ => format!("waiting for the user\t{}", text(file, "hash")),
+    }
+}
+
+/// What the project of the calling chat has for subagents. Without a host the
+/// guide is still useful, so this stays silent about failures.
+pub(super) fn overview(globals: &Globals) -> String {
+    if globals.grant.is_none() && std::env::var_os("AKERFLUX_GRANT").is_none() {
+        return String::new();
+    }
+    let Ok(mut client) = open_client(globals) else {
+        return String::new();
+    };
+    let mut ask = |operation| client.call(operation, json!({})).unwrap_or_default();
+    let (stored, aliases) = (ask("storage.list"), ask("aliases.list"));
+    let mut parts = Vec::new();
+    let mut add = |title: &str, lines: Vec<String>| {
+        if !lines.is_empty() {
+            parts.push(format!("{title}\n\n{}", lines.join("\n")));
+        }
+    };
+    let roles = rows(&stored, "roles").map(|role| {
+        let rules = text(role, "rules").replace('\n', " ");
+        let rules = if rules.is_empty() { String::new() } else { format!(". Rules: {rules}") };
+        format!("- `{}`: {}{rules}", text(role, "name"), setup(role))
+    });
+    add("Roles, for `af new ROLE \"TITLE\" \"TASK\"`. A child gets the rules by itself:", roles.collect());
+    let notes = rows(&stored, "notes").map(|note| format!("- {}", text(note, "text")));
+    add("Notes that every new child gets by itself:", notes.collect());
+    let docs = rows(&stored, "docs").filter_map(Value::as_str).map(|path| format!("- {path}"));
+    add("Docs:", docs.collect());
+    let shared = rows(&aliases, "aliases").map(|alias| {
+        let value = alias["link"].as_str().map_or_else(|| text(alias, "value"), |link| {
+            format!("{link} -> {}", text(alias, "value"))
+        });
+        format!("- `{}` ({}): {value}", text(alias, "name"), text(alias, "kind"))
+    });
+    add("Shared paths, commands and setups:", shared.collect());
+    if stored["folder"]["allowed"] == true {
+        let mut lines = vec![format!(
+            "The user allows `{}` in the project, for roles, notes, docs and skills that travel with the repository.",
+            crate::project_storage::FOLDER
+        )];
+        let waiting = rows(&stored["folder"], "files").filter(|file| file["review"] != "in_use");
+        lines.extend(waiting.map(|file| format!("- {}: not in use, see `af shared`", text(file, "file"))));
+        add("Shared folder:", lines);
+    }
+    if parts.is_empty() {
+        return "\n# This project\n\nIt has no roles, notes or shared paths yet.\n".into();
+    }
+    format!("\n# This project\n\n{}\n", parts.join("\n\n"))
+}

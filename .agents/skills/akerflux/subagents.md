@@ -4,7 +4,7 @@ Use this workflow only when the user asks for subagents or accepts your suggesti
 
 ## Capabilities
 
-`CONNECTOR` is a connector ID, its unique beginning, a name, or an agent alias. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
+`CONNECTOR` is a connector ID, its unique beginning, a name, a project role, or an agent alias. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
 
 - Spawn and brief: `af new CONNECTOR "Role" --model MODEL --effort EFFORT "Assignment"`. It waits until the session took the model and effort, sends the assignment and prints ID, state, connector, model, effort and title. If the setup fails, it says why and leaves no subagent behind.
 - List: `af ls`.
@@ -17,6 +17,31 @@ Use this workflow only when the user asks for subagents or accepts your suggesti
 - Read: `af read ID` prints the last reply. `af read ID --list` prints the last 20 messages (number, type, author, first line), `--all` adds older ones and tool calls. `af read ID NUMBER` prints one message in full.
 - Usage limits: `af limits` shows how much of its subscription each connector of your children has used and when a limit resets. See [Usage limits](#usage-limits).
 - Clean up: `af rm ID...`.
+
+## Project roles and notes
+
+Akerflux keeps these for each project in its own profile, not in the project.
+`af skill show subagents` ends with what this project has now.
+
+- A role is a connector, model, effort and standing rules, so that an assignment
+  is only the task. `af role set NAME CONNECTOR --model MODEL --effort EFFORT "RULES"`
+  adds or replaces one, `af new NAME "Title" "Assignment"` uses it, `af role`
+  lists them, `af role NAME` shows the rules and `af role rm NAME` removes one.
+  A connector with the same name wins, so give roles names like `developer`.
+- A note is one line that every new child gets with its first message, for
+  example a known flaky test. `af note add "TEXT"`, `af note`, and
+  `af note rm "BEGINNING"`. Keep the list short and remove what is outdated.
+- Children get rules and notes by themselves. Do not repeat them in assignments.
+  A child cannot change them.
+- `.akerflux` in the project can hold the same for everyone who clones it:
+  `roles/NAME.md` (`connector`, `model` and `effort` between two `---` lines, then
+  the rules), `notes.md` (one note per line), `docs/*.md` and
+  `skills/NAME/SKILL.md`. Create it only when `af shared` says that the user
+  allows it. The user reviews each file in the project settings, and again after
+  each change; until then it is not used. These files come before the profile.
+
+Save roles and notes when the user states a lasting choice or agrees to it, not
+for one task.
 
 ## Hierarchy
 
@@ -129,7 +154,7 @@ Connectors do not list models or effort levels. Run `af models CONNECTOR` for th
 
 ## Run the workflow
 
-1. Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option). When several children share a setup, save it once with `af alias agent dev CONNECTOR --model MODEL --effort EFFORT` and create them with `af new dev "Role" "Assignment"`. Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. An assignment is self-contained; send only the context that role needs, and share long paths as aliases (`--for children`) instead of repeating them.
+1. Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option). When several children share a setup, save it once as a project role and create them with `af new NAME "Role" "Assignment"`. For a setup that only this task needs, use `af alias agent NAME CONNECTOR --model MODEL --effort EFFORT`. Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. An assignment is self-contained; send only the context that role needs, and share long paths as aliases (`--for children`) instead of repeating them.
 2. Check the printed model and effort. If a model is rejected, the error lists the available IDs; confirm any change with the user.
 3. Take results from the reply in the completion update. When you need more, use `af read ID --list`, then `af read ID NUMBER`. After sending assignments you may end your turn and continue when woken automatically, or block inside the turn with `af wait ID... --timeout SECONDS`; it returns when no listed child is running, cancelling or working in the background, and exits non-zero on timeout with current states. Do not poll or run `watch` loops. A `stopped by the user` update means the user stopped that child: wait for the user's instructions and do not resend or recreate it on your own. A `stopped by the agent` update means another agent issued the stop; read the child and follow the current owner's instructions.
 4. Read and review each result, then send fixes to the same child. Only report back when the orchestrated work is done or a decision from the user is genuinely needed. For follow-ups of the same task, send another prompt to the same child. Do not give a child a different topic: it keeps one topic (its assignment plus fixes and follow-ups of that same work), so create a new subagent for additional work after confirming roles with the user. There is no operation to change an existing child's model or effort, so create a new child instead.

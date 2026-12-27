@@ -183,6 +183,7 @@ fn target_text(capability: &str, target: &str) -> String {
         },
         Some(BindingShape::Agent) => format!("Agent {raw}"),
         Some(BindingShape::Alias) => alias_text(target),
+        Some(BindingShape::Project) => project_text(target),
         Some(BindingShape::Session) => format!("Session {raw}"),
         _ => raw,
     }
@@ -198,6 +199,23 @@ fn alias_text(target: &str) -> String {
         }
         Some([name]) => safe_raw(&format!("Alias {name}"), 240),
         Some([]) => "All aliases of this chat and of deleted chats".into(),
+        _ => safe_raw(target, 600),
+    }
+}
+
+fn project_text(target: &str) -> String {
+    let parts = target
+        .strip_prefix("project:")
+        .and_then(|parts| serde_json::from_str::<Vec<String>>(parts).ok());
+    match parts.as_deref() {
+        // The last part of a new role is the hash of the rules. The reason
+        // shows how they begin.
+        Some([kind, name, setup, _]) if kind == "role" => {
+            safe_raw(&format!("Role {name}: {setup}"), 600)
+        }
+        Some([kind, name]) if kind == "role" => safe_raw(&format!("Role {name}"), 240),
+        Some([kind, text]) if kind == "note" => safe_raw(&format!("Note: {text}"), 600),
+        Some([]) => "Roles and notes of the project".into(),
         _ => safe_raw(target, 600),
     }
 }
@@ -921,6 +939,14 @@ mod tests {
         );
         assert_eq!(target_text("aliases.remove", r#"alias:["notes"]"#), "Alias notes");
         assert!(target_text("aliases.remove", "alias:[]").starts_with("All aliases"));
+        assert_eq!(
+            target_text("storage.set_role", r#"project:["role","dev","codex, gpt-5","0f"]"#),
+            "Role dev: codex, gpt-5"
+        );
+        assert_eq!(
+            target_text("storage.add_note", r#"project:["note","Run fmt."]"#),
+            "Note: Run fmt."
+        );
     }
 
     #[test]

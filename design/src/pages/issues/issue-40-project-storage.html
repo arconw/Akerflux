@@ -1,0 +1,173 @@
+<!-- @title: Project roles, notes and the .akerflux folder -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .settings-dialog { position: static; display: flex; flex-direction: column; width: min(660px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .settings-dialog .dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .settings-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .settings-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .settings-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .settings-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+  .settings-dialog .editor { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--c-border); }
+  .settings-dialog .editor__buttons { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .settings-dialog .warn { color: var(--c-danger); }
+</style>
+
+<p class="cli__note">Akerflux keeps the roles and notes of each project in its own profile. Nothing is written into the project. The user can also allow a <code>.akerflux</code> folder in the project, so that roles, notes, skills and docs travel with the repository.</p>
+
+<h2 class="cli__state">Start a subagent by role</h2>
+<div class="code-block cli">$ af role set developer codex --model gpt-5 --effort high "Run the full test suite before you report. Never push."
+developer	codex, gpt-5, high	profile
+$ af new developer "Parser" "Fix issue 12"
+48	started	codex	gpt-5	high	Parser</div>
+<p class="cli__note">The subagent gets the standing rules of the role with its first message, so the brief is only the task.</p>
+
+<h2 class="cli__state">Notes for every new subagent</h2>
+<div class="code-block cli">$ af note add "stop_all_spec is flaky under load. Run it again before you blame a change."
+$ af note
+stop_all_spec is flaky under load. Run it again before you blame a change.	profile</div>
+<p class="cli__note">A project without notes adds nothing to the first message.</p>
+
+<h2 class="cli__state">Only when an agent starts to work with subagents</h2>
+<div class="code-block cli">$ af skill show subagents
+# Akerflux subagents
+…
+
+# This project
+
+Roles, for `af new ROLE "TITLE" "TASK"`. A child gets the rules by itself:
+
+- `developer`: codex, gpt-5, high. Rules: Run the full test suite before you report. Never push.
+
+Notes that every new child gets by itself:
+
+- stop_all_spec is flaky under load. Run it again before you blame a change.
+
+Shared paths, commands and setups:
+
+- `spec.md` (path): ~/.akerflux/p/app/48/spec.md -> docs/spec.md</div>
+<p class="cli__note">An agent that works alone gets none of this: no note, no role and no hint.</p>
+
+<h2 class="cli__state">Project settings, Roles</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, Roles">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle is-active" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle" type="button">.akerflux</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="dialog__head" style="padding: 0; border: 0"><p>Setups and standing rules for new subagents.</p><button class="btn btn--primary" type="button">Add role</button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">developer<small>Profile · codex, gpt-5, high · Run the full test suite before you report.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">reviewer<small>.akerflux · claude-code · Report problems, do not fix them.</small></span></div>
+    </div>
+    <div class="editor">
+      <input class="input" type="text" value="developer" aria-label="Name">
+      <input class="input" type="text" value="codex" aria-label="Connector">
+      <input class="input" type="text" value="gpt-5" aria-label="Model (optional)">
+      <input class="input" type="text" value="high" aria-label="Effort (optional)">
+      <textarea class="textarea" rows="3" aria-label="Standing rules">Run the full test suite before you report. Never push.</textarea>
+      <div class="editor__buttons"><button class="btn btn--primary" type="button">Save</button><button class="btn" type="button">Cancel</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">A role from <code>.akerflux</code> comes before one of the same name in the profile. It is changed in the project, so it has no Edit or Delete.</p>
+
+<h2 class="cli__state">Project settings, Notes</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, Notes">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle" type="button">Roles</button>
+    <button class="btn btn--subtle is-active" type="button">Notes</button>
+    <button class="btn btn--subtle" type="button">.akerflux</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="dialog__head" style="padding: 0; border: 0"><p>Every new subagent gets these notes.</p><button class="btn btn--primary" type="button">Add note</button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">stop_all_spec is flaky under load. Run it again before you blame a change.<small>Profile</small></span><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">The build needs libfontconfig.<small>.akerflux</small></span></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">Without notes the tab shows “No notes. New subagents get nothing extra.”</p>
+
+<h2 class="cli__state">Project settings, .akerflux, not allowed yet</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, .akerflux">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle is-active" type="button">.akerflux</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="row-list__row"><span class="row-list__main">Use the .akerflux folder of this project<small>Agents may then add roles, notes, skills and docs there. You check each file before it is used. It cannot grant access or run anything.</small></span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Use the .akerflux folder of this project"></button></div>
+  </div>
+</section>
+
+<h2 class="cli__state">Project settings, .akerflux, allowed</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, .akerflux">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle is-active" type="button">.akerflux</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="row-list__row"><span class="row-list__main">Use the .akerflux folder of this project<small>Agents may then add roles, notes, skills and docs there. You check each file before it is used. It cannot grant access or run anything.</small></span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Use the .akerflux folder of this project"></button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">roles/developer.md<small>Changed since you approved it. Not used until you approve it again.</small></span><button class="btn" type="button">Review</button></div>
+      <div class="row-list__row"><span class="row-list__main">skills/release/SKILL.md<small>New. Not used until you approve it.</small></span><button class="btn" type="button">Review</button></div>
+      <div class="row-list__row"><span class="row-list__main">notes.md<small>In use</small></span><button class="btn" type="button">Review</button></div>
+      <div class="row-list__row"><span class="row-list__main">roles/big.md<small><span class="warn">Not usable: the file is larger than 64 KB.</span></small></span></div>
+    </div>
+    <div class="editor">
+      <strong>roles/developer.md</strong>
+      <div class="code-block" style="white-space: pre-wrap">---
+connector: codex
+model: gpt-5
+effort: high
+---
+Run the full test suite before you report. Never push.</div>
+      <div class="editor__buttons"><button class="btn btn--primary" type="button">Approve</button><button class="btn" type="button">Close</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">Approve covers exactly the text on screen. If the file changes meanwhile, it has to be reviewed again. The permission and the approvals stay in the profile, never in the repository. A file in use shows only Close in its review.</p>
+
+<h2 class="cli__state">What an agent sees</h2>
+<div class="code-block cli">$ af shared
+The user has not allowed .akerflux in this project. They can allow it in the project settings.
+
+$ af shared
+roles/developer.md	waiting for the user	9f2c…
+notes.md	in use</div>

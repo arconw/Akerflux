@@ -207,8 +207,11 @@ pub(super) fn dispatch(
             let effort = params.optional_str("effort")?.map(ToOwned::to_owned);
             let settings = controller.initial_subagent_settings(parent, params.get("configuration"))
                 .map_err(ApiError::invalid_params)?;
+            let place = crate::app::ChildPlace {
+                role: params.optional_str("role")?.map(ToOwned::to_owned),
+            };
             let id = controller
-                .create_configured_subagent(parent, agent, title, model, effort, settings)
+                .create_configured_subagent(parent, agent, title, model, effort, settings, place)
                 .map_err(ApiError::invalid_state)?;
             let mut summary = thread_summary(controller, expect_thread(controller, id)?);
             summary["parent"] = json!(parent.get());

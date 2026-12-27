@@ -33,6 +33,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod aliases;
+mod storage;
 mod local_caller;
 mod project_settings;
 
@@ -763,6 +764,11 @@ impl ApiServer {
             let (target, reason) = (call.target.clone(), call.reason.clone());
             return self.approval_attempt(caller, capability.to_owned(), target, scope, reason);
         }
+        if let Prepared::Project(call) = prepared {
+            let scope = workspace_scope(call.project())?;
+            let (target, reason) = (call.target.clone(), call.reason.clone());
+            return self.approval_attempt(caller, capability.to_owned(), target, scope, reason);
+        }
         let owning_thread = self
             .approval_identity(caller)
             .and_then(|(thread, _)| thread);
@@ -969,7 +975,7 @@ impl ApiServer {
                     || matches!(spec.id, "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show")
                     || matches!(spec.id, "skills.list" | "skills.show")
                     || subagents::parent_operation(spec)
-                    || (spec.group == "aliases" && !outside)
+                    || (matches!(spec.group, "aliases" | "storage") && !outside)
             }
             Caller::Agent { grant, .. } => self.grants.get(grant).is_some_and(|grant| {
                 // Older standalone grants can also have an operator-maintained
@@ -981,7 +987,7 @@ impl ApiServer {
         };
         let configured = matches!(caller, Caller::Parent { thread, .. }
             if self.chat_rule(controller, *thread, spec.id) == PermissionRule::Allow)
-            && (matches!(spec.group, "workspace" | "projects" | "aliases")
+            && (matches!(spec.group, "workspace" | "projects" | "aliases" | "storage")
                 || spec.group == "scripts" && attempt.scope.starts_with("workspace:") || matches!(
                 spec.id, "skills.list" | "skills.show" | "mcp.connections.list"
             ) || self.profile_operation_allowed(caller, spec.id, controller));
@@ -3074,6 +3080,12 @@ impl ApiServer {
             let prepared = Prepared::Alias(call.clone());
             self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
             return aliases::dispatch(&spec, call, &params, controller);
+        }
+        if spec.group == "storage" {
+            let call = storage::prepare(caller, &spec, &params, controller)?;
+            let prepared = Prepared::Project(call.clone());
+            self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
+            return storage::dispatch(&spec, &call, &params, controller);
         }
         // A symlink destination and connector resolve once here. Authorization,
         // the implicit request and execution all use this prepared input.
@@ -5251,6 +5263,8 @@ enum Prepared {
     },
     /// Any `aliases` operation.
     Alias(aliases::AliasCall),
+    /// Any `storage` operation.
+    Project(storage::ProjectCall),
 }
 
 impl Prepared {
@@ -5279,7 +5293,7 @@ impl Prepared {
 
     fn destination(&self) -> Option<&Destination> {
         match self {
-            Self::None | Self::Alias(_) => None,
+            Self::None | Self::Alias(_) | Self::Project(_) => None,
             Self::MoveThread(destination) | Self::CreateThread { destination, .. } => {
                 Some(destination)
             }
@@ -5511,6 +5525,7 @@ fn thread_summary(controller: &Controller, thread: &Thread) -> Value {
         "id": thread.id.get(),
         "title": thread.title,
         "workspace": thread.workspace,
+        "project_role": thread.role,
         "agent": thread.agent.as_str(),
         "role": thread.subagent.as_ref().map(|_| thread.title.as_str()),
         "parent": Value::Null,
@@ -5538,6 +5553,7 @@ fn thread_metadata(controller: &Controller, thread: &Thread) -> Value {
         "id": thread.id.get(),
         "title": thread.title,
         "workspace": thread.workspace,
+        "project_role": thread.role,
         "agent": thread.agent.as_str(),
         "role": thread.subagent.as_ref().map(|_| thread.title.as_str()),
         "parent": Value::Null,

@@ -28,6 +28,7 @@ impl Controller {
                 }
             }
             self.aliases.revision = None;
+            self.open_storage(root);
         }
         match install_command(&commands, executable) {
             Ok(()) => self.aliases.command = Some(commands),

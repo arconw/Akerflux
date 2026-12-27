@@ -180,7 +180,8 @@ akerflux skill install /path/to/project
 The tested path is `/path/to/project/.agents/skills/akerflux/SKILL.md`. Both
 OpenCode and Codex scan project `.agents/skills` directories. Re-run with
 `--force` to refresh an existing copy; `akerflux skill show` prints the bundled
-content and `akerflux skill show subagents` prints the subagent workflow offline.
+content and `akerflux skill show subagents` prints the subagent workflow, also
+offline. In a chat it ends with the roles, notes and aliases of the project.
 `akerflux skill show NAME` expands an enabled profile skill through the host.
 Profile skills are managed with `akerflux skills list|show|add|edit|enable|disable|delete`
 or in Settings → Skills.
@@ -188,8 +189,9 @@ or in Settings → Skills.
 ## MCP connections and workspace context
 
 The sidebar uses the chat's workspace directory as its project. The project
-gear opens Access, MCP, Skills and [Aliases](aliases.md). Global, folder and agent settings resolve
-in that order. A folder or agent can override each MCP connection or skill
+gear opens Access, MCP, Skills, [Aliases](aliases.md), and
+[Roles, Notes and .akerflux](project-storage.md) for new subagents. Global, folder
+and agent settings resolve in that order. A folder or agent can override each MCP connection or skill
 independently. An off entry stays in the settings catalog and is omitted from
 the MCP session configuration and skill prompt hints. Configure a new chat
 before its first connection with **Configure** in the New chat dialog.

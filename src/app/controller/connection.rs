@@ -58,6 +58,8 @@ pub(super) struct WorkerSetup {
     pub(super) existing: Option<ExistingSession>,
     pub(super) extra_env: Vec<(OsString, OsString)>,
     pub(super) subagent: Option<crate::domain::Subagent>,
+    /// The role rules and project notes of a new subagent.
+    pub(super) introduction: Option<String>,
     pub(super) commands_hint: Option<String>,
     pub(super) mcp_servers: Vec<crate::acp::wire::McpServer>,
     pub(super) stop: Arc<AtomicBool>,

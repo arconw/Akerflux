@@ -1,3 +1,4 @@
+use super::project_storage::{self, NOTES, ROLES, SHARED};
 use super::{
     AppWindow, ChatCapabilityAction, ChatCapabilityGroup, ProjectItem, ProjectSettingsModel, Shared,
 };
@@ -151,15 +152,22 @@ fn refresh(
                 })
                 .collect(),
         )),
+        ROLES | NOTES | SHARED => {
+            target.set_items(model(project_storage::rows(&target, control, scope)?));
+        }
         _ => {
+            let shared = control.shared_skills(scope);
             target.set_items(model(
                 control
                     .skills_for_scope(scope)
                     .skills
                     .into_iter()
                     .map(|skill| {
-                        let local = owned
-                            .is_some_and(|settings| settings.skills.skill(&skill.name).is_some());
+                        let shared = shared.iter().any(|shared| shared.name == skill.name);
+                        let local = !shared
+                            && owned.is_some_and(|settings| {
+                                settings.skills.skill(&skill.name).is_some()
+                            });
                         let overridden = owned.is_some_and(|settings| {
                             settings.skill_enabled.contains_key(&skill.name)
                         });
@@ -169,7 +177,11 @@ fn refresh(
                             description: skill.description.into(),
                             enabled: skill.enabled,
                             local,
-                            origin: origin(scope, local, overridden).into(),
+                            origin: if shared {
+                                crate::project_storage::FOLDER.into()
+                            } else {
+                                origin(scope, local, overridden).into()
+                            },
                         }
                     })
                     .collect(),
@@ -264,6 +276,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 }
             };
             target.set_global_scope(matches!(new_scope, SettingsScope::Global));
+            target.set_folder_scope(matches!(new_scope, SettingsScope::Folder(_)));
             target.set_draft_chat(key == "new-agent");
             target.set_title(title.into());
             target.set_path(path.into());
@@ -374,6 +387,15 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                     settings.access.allow_all = Some(allow);
                     Ok(())
                 })
+            })
+        }
+    });
+    target.on_allow_shared({
+        let apply = handler();
+        move |allowed| {
+            apply(&|ui, control, scope| {
+                ui.set_editor(false);
+                project_storage::allow(control, scope, allowed)
             })
         }
     });
@@ -525,6 +547,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id: SharedString| {
             apply(&|ui, control, scope| {
+                if ui.get_tab() >= ROLES {
+                    return project_storage::edit(ui, control, scope, &id);
+                }
                 ui.set_edit_id(id.clone());
                 ui.set_name("".into());
                 ui.set_description("".into());
@@ -577,6 +602,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move || {
             apply(&|ui, control, scope| {
+                if ui.get_tab() >= ROLES {
+                    return project_storage::save(ui, control, scope);
+                }
                 let id = ui.get_edit_id();
                 let editing = (!id.is_empty()).then_some(id.as_str());
                 control.update_settings(scope, |settings| {
@@ -637,6 +665,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id| {
             apply(&|ui, control, scope| {
+                if ui.get_tab() >= ROLES {
+                    return project_storage::remove(ui, control, scope, &id);
+                }
                 if ui.get_tab() == ALIASES {
                     // `*` stands for the whole list. No alias has that ID.
                     let chosen = aliases(control, scope)

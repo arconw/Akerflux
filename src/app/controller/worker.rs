@@ -36,6 +36,7 @@ struct Worker {
     permissions: HashMap<u64, ClientRequest>,
     pending_configs: HashMap<RequestId, PendingConfigRequest>,
     next_permission: u64,
+    introduction: Option<String>,
     commands_hint: Option<String>,
     mention_file_links: bool,
     workspace_hint: Option<String>,
@@ -81,6 +82,9 @@ impl Worker {
         }
         let slash_command = text.trim_start().starts_with('/');
         let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, handoff.as_ref());
+        if !slash_command && let Some(text) = self.introduction.take() {
+            blocks.push(ContentBlock::from(text));
+        }
         if !slash_command && let Some(hint) = self.workspace_hint.take() {
             blocks.push(hint_block(&hint));
         }
@@ -678,6 +682,7 @@ pub(super) fn worker_main(
         existing,
         extra_env,
         subagent,
+        introduction,
         commands_hint,
         mcp_servers,
         stop,
@@ -817,6 +822,7 @@ pub(super) fn worker_main(
         permissions: HashMap::new(),
         pending_configs: HashMap::new(),
         next_permission: 1,
+        introduction,
         commands_hint,
         mention_file_links: true,
         workspace_hint: crate::app::workspace_context::discover(&workspace, agent).supplement,

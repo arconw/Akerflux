@@ -2,6 +2,7 @@
 //! failure also writes a diagnostic to stderr, and `--json` keeps machine output
 //! to one JSON value per line.
 
+mod project;
 mod short;
 pub use short::run_af;
 
@@ -234,6 +235,9 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         "skills" => command_skills(globals, &rest[1..]),
         name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
             short::command(globals, name, &rest[1..])
+        }
+        name @ ("role" | "note" | "shared") => {
+            project::command(globals, name, rest[1..].to_vec())
         }
         command => Err(CliError::Usage(format!(
             "unknown command {command}. `help` lists the commands."
@@ -1726,6 +1730,10 @@ fn command_skill(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
                 _ => None,
             };
             if let Some(content) = builtin {
+                let mut content = content.to_owned();
+                if !rest.is_empty() {
+                    content.push_str(&project::overview(globals));
+                }
                 if globals.json {
                     print_value(globals, "skill.show", &json!({ "content": content }));
                 } else {
@@ -2509,6 +2517,8 @@ Short commands for agents, also available as `af` (see `af help`):
   new, models, ls, send, edit, read, wait, stop, rm
                                     Subagents in one call with compact output
   alias [path|cmd|agent|rm]         Short names shared in a project
+  role [set|rm], note [add|rm], shared
+                                    What a project has for its subagents
 
 Commands:
   help                              Show this help

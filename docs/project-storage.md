@@ -1,0 +1,57 @@
+# Project roles, notes and the `.akerflux` folder
+
+A project has standing instructions for the subagents that work in it. Akerflux
+keeps them in the profile, so nothing appears in the project by itself. The
+[subagent guide](../.agents/skills/akerflux/subagents.md) has the commands.
+
+```mermaid
+flowchart LR
+    Lead[Chat that leads subagents] -- af role, af note --> Profile[(Project folder in the profile)]
+    User[User, project settings] --> Profile
+    Repo[.akerflux in the project] --> Check{Allowed, and this text approved?}
+    Profile -- permission and approved hashes --> Check
+    Check -- yes, comes first --> Contents[Contents of the project]
+    Check -- no --> Review[Waits in the project settings]
+    Profile --> Contents
+    Contents -- rules, notes, doc paths --> Child[First message of a new subagent]
+    Contents -- skills --> Skills[Skills of the project's chats]
+    Contents --> Guide[af skill show subagents]
+```
+
+## What there is
+
+| | Profile, `~/.akerflux/p/NAME/` | Project, `.akerflux/` |
+| --- | --- | --- |
+| Roles: connector, model, effort, rules | `roles/ROLE.md` | `roles/ROLE.md` |
+| Notes, one line each | `notes.md` | `notes.md` |
+| Docs, given to subagents as paths | | `docs/*.md` |
+| Skills | project settings | `skills/NAME/SKILL.md` |
+| Permission and approvals | `shared.json` | never |
+
+A role file has `connector`, `model` and `effort` between two `---` lines, then
+the rules. Files are read when they are needed, so there is nothing to reload.
+
+## Who gets what
+
+- A new subagent gets the rules of its role, the notes and the doc paths with its
+  first message. A project without them adds nothing.
+- An agent that works alone gets nothing extra. It meets roles and notes only in
+  `af skill show subagents`.
+- A top-level chat can change roles and notes of its own project. A subagent can
+  only read them.
+
+## Safety
+
+A repository can come from anybody, so `.akerflux` is data that the user checks:
+
+- It is ignored until the user allows it for this project. Only the user can
+  allow it or approve a file, also when the chat has Allow all.
+- An approval holds the SHA-256 of the text that was on screen. A changed file is
+  out of use until the user has seen it again. An approved file of the project
+  comes before the one of the profile.
+- The format has no setting for access, commands or MCP. A role with an unknown
+  setting is refused.
+- Links are not followed, a file has up to 64 KB, and hidden characters are
+  refused.
+- In the home folder `.akerflux` is the profile itself and is never read as a
+  shared folder.

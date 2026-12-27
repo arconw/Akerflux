@@ -23,36 +23,36 @@ const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(60);
 
-struct Ran {
-    code: Option<i32>,
-    out: String,
-    err: String,
+pub struct Ran {
+    pub code: Option<i32>,
+    pub out: String,
+    pub err: String,
 }
 
 impl Ran {
     #[track_caller]
-    fn ok(self) -> String {
+    pub fn ok(self) -> String {
         assert_eq!(self.code, Some(0), "stdout: {}\nstderr: {}", self.out, self.err);
         self.out
     }
 }
 
 /// A host in the test process, so a test can also drag chats.
-struct Setup {
+pub struct Setup {
     root: tempfile::TempDir,
-    project: PathBuf,
-    profile: PathBuf,
+    pub project: PathBuf,
+    pub profile: PathBuf,
     server: ApiServer,
-    controller: Controller,
+    pub controller: Controller,
 }
 
 impl Setup {
     /// "Allow all" is on, as in a new profile.
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with_approvals(false)
     }
 
-    fn with_approvals(required: bool) -> Self {
+    pub fn with_approvals(required: bool) -> Self {
         let root = scratch();
         let path = root.path().canonicalize().unwrap();
         let (project, profile) = (path.join("project"), path.join("p"));
@@ -65,7 +65,7 @@ impl Setup {
 
         let adapter = path.join("adapter.sh");
         let script = format!(
-            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\nexec '{FIXTURE}' \"$@\"\n",
+            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\ntee '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".in | '{FIXTURE}' \"$@\"\n",
             path.display()
         )
         .replace("tmp.$$'", "tmp.'$$");
@@ -106,7 +106,7 @@ impl Setup {
     }
 
     #[track_caller]
-    fn until(&mut self, what: &str, mut done: impl FnMut(&Self) -> bool) {
+    pub fn until(&mut self, what: &str, mut done: impl FnMut(&Self) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
         while !done(self) {
             assert!(Instant::now() < deadline, "timed out: {what}");
@@ -115,7 +115,7 @@ impl Setup {
     }
 
     /// A top-level chat whose adapter has started.
-    fn chat(&mut self, project: &Path) -> u64 {
+    pub fn chat(&mut self, project: &Path) -> u64 {
         let id = self.controller.create_thread(akerflux::agents::AgentId::OpenCode, project.to_path_buf());
         self.controller.connect(id).unwrap();
         self.until("the adapter to start", |setup| setup.env_file(id.get()).exists());
@@ -124,6 +124,20 @@ impl Setup {
 
     fn env_file(&self, chat: u64) -> PathBuf {
         self.root.path().join("env").join(chat.to_string())
+    }
+
+    /// The texts of all prompts that the adapter of a chat has got.
+    pub fn prompts(&self, chat: u64) -> Vec<String> {
+        let sent = fs::read_to_string(self.root.path().join(format!("env/{chat}.in")));
+        let sent = sent.unwrap_or_default();
+        let messages = sent.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        messages
+            .filter(|message| message["method"] == "session/prompt")
+            .map(|message| {
+                let blocks = message["params"]["prompt"].as_array().unwrap().iter();
+                blocks.filter_map(|block| block["text"].as_str()).collect::<Vec<_>>().join("\n\n")
+            })
+            .collect()
     }
 
     /// Runs a program with the environment of one chat's adapter.
@@ -160,11 +174,11 @@ impl Setup {
         }
     }
 
-    fn af(&mut self, chat: u64, args: &[&str]) -> Ran {
+    pub fn af(&mut self, chat: u64, args: &[&str]) -> Ran {
         self.run(chat, "af", args, "")
     }
 
-    fn owner(&mut self, method: &'static str, params: Value) -> Value {
+    pub fn owner(&mut self, method: &'static str, params: Value) -> Value {
         let profile = self.profile.clone();
         let call = std::thread::spawn(move || owner_call(&profile, method, params));
         while !call.is_finished() {
@@ -176,7 +190,7 @@ impl Setup {
     }
 
     /// `af new` without a brief. Returns the ID.
-    fn child(&mut self, parent: u64, title: &str) -> u64 {
+    pub fn child(&mut self, parent: u64, title: &str) -> u64 {
         let line = self.af(parent, &["new", "codex", title]).ok();
         line.split('\t').next().unwrap().parse().unwrap()
     }

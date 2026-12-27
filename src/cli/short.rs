@@ -27,7 +27,7 @@ Subagents:
   af rm ID...             Delete subagents
 
 BRIEF and TEXT are one quoted argument, `-f FILE`, or `-` for standard input.
-CONNECTOR is an ID, its unique beginning, a name, or an agent alias.
+CONNECTOR is an ID, its unique beginning, a name, a project role, or an agent alias.
 
 Shared aliases of the project (they stay until somebody removes them):
   af alias                List them
@@ -43,6 +43,8 @@ Shared aliases of the project (they stay until somebody removes them):
       --for 12,14         these chats
   af alias rm NAME...     Remove your own aliases by name, or
   af alias rm --all       all of yours and those of deleted chats
+
+Roles and notes for subagents: see `af skill show subagents`.
 
 More:
   af skill show [subagents|NAME]
@@ -106,7 +108,7 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
     }
 }
 
-fn show(globals: &Globals, value: &Value, print: impl FnOnce(&Value)) {
+pub(super) fn show(globals: &Globals, value: &Value, print: impl FnOnce(&Value)) {
     if globals.json {
         println!("{value}");
     } else {
@@ -118,11 +120,11 @@ fn show(globals: &Globals, value: &Value, print: impl FnOnce(&Value)) {
     let _ = std::io::stdout().flush();
 }
 
-fn rows<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+pub(super) fn rows<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
     value.get(key).and_then(Value::as_array).into_iter().flatten()
 }
 
-fn text(value: &Value, key: &str) -> String {
+pub(super) fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or("-").to_owned()
 }
 
@@ -223,7 +225,7 @@ fn each(
 }
 
 /// The text argument: quoted, from a file or from standard input.
-fn take_message(mut args: Vec<String>) -> Result<Option<String>, CliError> {
+pub(super) fn take_message(mut args: Vec<String>) -> Result<Option<String>, CliError> {
     let read = |text: std::io::Result<String>, from: &str| {
         text.map_err(|error| CliError::Usage(format!("{from}: {error}")))
     };
@@ -336,6 +338,8 @@ struct Setup {
     connector: String,
     model: Option<String>,
     effort: Option<String>,
+    /// The project role that this setup comes from.
+    role: Option<String>,
 }
 
 /// Finds the connector for a short word. An exact connector always comes
@@ -354,6 +358,30 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
         found = find(&named);
     }
     if found.is_empty()
+        && let Ok(stored) = client.call("storage.list", json!({}))
+        && let Some(role) = rows(&stored, "roles").find(|role| role["name"] == word)
+    {
+        // A role says `codex`, which is another ID on another machine.
+        let wanted = text(role, "connector").to_lowercase();
+        let named = |found: &Value| is(found, "template") == wanted || is(found, "name") == wanted;
+        let mut found = find(&|found| is(found, "id") == wanted);
+        if found.is_empty() {
+            found = find(&named);
+        }
+        let [connector] = found.as_slice() else {
+            return Err(rejected(format!(
+                "The role `{word}` wants the connector `{wanted}`, which is not enabled here or not unique."
+            )));
+        };
+        let value = |key: &str| role[key].as_str().map(str::to_owned);
+        return Ok(Setup {
+            connector: text(connector, "id"),
+            model: value("model"),
+            effort: value("effort"),
+            role: Some(word.to_owned()),
+        });
+    }
+    if found.is_empty()
         && let Ok(shared) = client.call("aliases.list", json!({}))
         && let Some(alias) = rows(&shared, "aliases")
             .find(|alias| alias["name"] == word && alias["kind"] == "agent")
@@ -363,6 +391,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             connector: value("connector").unwrap_or_default(),
             model: value("model"),
             effort: value("effort"),
+            role: None,
         });
     }
     if found.is_empty() {
@@ -375,9 +404,10 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             connector: text(connector, "id"),
             model: None,
             effort: None,
+            role: None,
         });
     }
-    let problem = if found.is_empty() { "No connector or agent alias" } else { "Several connectors" };
+    let problem = if found.is_empty() { "No connector, role or agent alias" } else { "Several connectors" };
     let choices = if found.is_empty() { &connectors } else { &found };
     let choices = choices
         .iter()
@@ -386,7 +416,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
     Err(CliError::Usage(format!("{problem} for `{word}`. Choose from: {}", choices.join(", "))))
 }
 
-fn rejected(message: String) -> CliError {
+pub(super) fn rejected(message: String) -> CliError {
     CliError::Remote(RpcFailure {
         code: crate::api::error::codes::INVALID_STATE,
         message,
@@ -400,7 +430,12 @@ fn rejected(message: String) -> CliError {
 fn create(client: &mut Client, title: &str, setup: &Setup) -> Result<Value, CliError> {
     const PATIENCE: Duration = Duration::from_secs(60);
     let mut params = json!({ "agent": setup.connector, "title": title });
-    for (key, value) in [("model", &setup.model), ("effort", &setup.effort)] {
+    let options = [
+        ("model", &setup.model),
+        ("effort", &setup.effort),
+        ("role", &setup.role),
+    ];
+    for (key, value) in options {
         if let Some(value) = value {
             params[key] = json!(value);
         }
@@ -484,6 +519,7 @@ fn models(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut client = open_client(globals)?;
     let mut setup = find_setup(&mut client, &word)?;
     setup.effort = None;
+    setup.role = None;
     setup.model = model;
     // Only a session knows its models, so a short-lived subagent asks.
     let created = create(&mut client, "Model list", &setup)?;
@@ -518,11 +554,7 @@ fn models(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
 }
 
 fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
-    let mut params = json!({});
-    // A chat has a project. For other callers it is the current folder.
-    if globals.grant.is_none() && std::env::var_os("AKERFLUX_GRANT").is_none() {
-        params["workspace"] = json!(canonical_cli_folder());
-    }
+    let mut params = super::project::project_params(globals);
     let action = if args.is_empty() { "list".into() } else { args.remove(0) };
     match action.as_str() {
         "path" | "cmd" | "agent" => {

@@ -36,6 +36,7 @@ mod diff_actions;
 mod diff_layout;
 mod diff_syntax;
 mod project_settings;
+mod project_storage;
 mod fonts;
 mod git_panel;
 mod markdown_selection;

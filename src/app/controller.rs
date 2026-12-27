@@ -25,10 +25,12 @@ mod project_settings;
 pub(crate) use project_settings::SettingsScope;
 mod prompt;
 mod session_config;
+mod storage;
 mod threads;
 mod updates;
 mod worker;
 mod workspace;
+pub(crate) use storage::ChildPlace;
 
 #[cfg(test)]
 mod deletion_tests;
@@ -771,6 +773,7 @@ pub struct Controller {
     launch_env_defaults: Vec<(OsString, OsString)>,
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
     aliases: aliases::SharedAliases,
+    storage: crate::project_storage::ProjectStorage,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -946,6 +949,7 @@ impl Controller {
             launch_env_defaults: Vec::new(),
             launch_env: HashMap::new(),
             aliases: aliases::SharedAliases::default(),
+            storage: Default::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),
@@ -1963,6 +1967,9 @@ impl Controller {
             .find(|(key, _)| key == "AKERFLUX_GRANT")
             .map(|(_, value)| value.to_string_lossy().into_owned());
         extra_env.retain(|(key, _)| key != "AKERFLUX_GRANT");
+        let introduction = thread
+            .filter(|thread| existing.is_none() || thread.completed_turns.is_empty())
+            .and_then(|thread| self.introduction(thread));
         let mut commands_hint = None;
         if let Some(thread) = thread {
             if let Some(grants) = &self.parent_grants {
@@ -2024,6 +2031,7 @@ impl Controller {
             existing,
             extra_env,
             subagent,
+            introduction,
             commands_hint,
             mcp_servers: mcp_servers.clone(),
             stop: Arc::clone(&stop),

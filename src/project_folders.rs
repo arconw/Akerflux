@@ -2,6 +2,7 @@
 //! into the project itself.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Names the project that a folder belongs to.
@@ -21,11 +22,7 @@ impl ProjectFolders {
         let entries = std::fs::read_dir(root).map_err(|error| error.to_string())?;
         let folders = entries
             .flatten()
-            .filter_map(|entry| {
-                let marker = std::fs::read(entry.path().join(MARKER)).ok()?;
-                let project = serde_json::from_slice::<PathBuf>(&marker).ok()?;
-                Some((project, entry.path()))
-            })
+            .filter_map(|entry| Some((project_of(&entry.path())?, entry.path())))
             .collect();
         Ok(Self {
             root: root.to_owned(),
@@ -43,6 +40,23 @@ impl ProjectFolders {
         self.folders.get(project).map(PathBuf::as_path)
     }
 
+    /// Finds a folder that another part of the application may have made.
+    #[must_use]
+    pub fn find(&self, project: &Path) -> Option<PathBuf> {
+        if let Some(folder) = self.get(project) {
+            return Some(folder.to_owned());
+        }
+        let name = short_name(project);
+        (1..)
+            .map(|number| self.numbered(&name, number))
+            .take_while(|folder| folder.symlink_metadata().is_ok())
+            .find(|folder| project_of(folder).as_deref() == Some(project))
+    }
+
+    fn numbered(&self, name: &str, number: usize) -> PathBuf {
+        self.root.join(if number == 1 { name.to_owned() } else { format!("{name}-{number}") })
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (&Path, &Path)> {
         self.folders
             .iter()
@@ -57,11 +71,11 @@ impl ProjectFolders {
         }
         let name = short_name(project);
         let folder = (1..)
-            .map(|number| match number {
-                1 => self.root.join(&name),
-                number => self.root.join(format!("{name}-{number}")),
+            .map(|number| self.numbered(&name, number))
+            // Another part of the application may have made it meanwhile.
+            .find(|folder| {
+                folder.symlink_metadata().is_err() || project_of(folder).as_deref() == Some(project)
             })
-            .find(|folder| folder.symlink_metadata().is_err())
             .ok_or("no free folder name")?;
         private_dir(&folder)?;
         let marker = serde_json::to_vec(project).map_err(|error| error.to_string())?;
@@ -70,6 +84,24 @@ impl ProjectFolders {
         self.folders.insert(project.to_owned(), folder.clone());
         Ok(folder)
     }
+}
+
+/// The project that a folder of the profile belongs to.
+fn project_of(folder: &Path) -> Option<PathBuf> {
+    serde_json::from_slice(&std::fs::read(folder.join(MARKER)).ok()?).ok()
+}
+
+/// Replaces a file in one step, so a crash leaves the old or the new content.
+pub(crate) fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let write = || {
+        let folder = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        std::fs::create_dir_all(folder)?;
+        let mut file = tempfile::NamedTempFile::new_in(folder)?;
+        file.write_all(bytes)?;
+        file.persist(path).map_err(|error| error.error)?;
+        Ok::<_, std::io::Error>(())
+    };
+    write().map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn short_name(project: &Path) -> String {
@@ -120,7 +152,10 @@ mod tests {
         let (first, second) = (Path::new("/work/app"), Path::new("/other/app"));
         let mut folders = ProjectFolders::open(root.path()).unwrap();
         assert_eq!(folders.ensure(first).unwrap(), root.path().join("app"));
+        // A second reader finds the same folder.
+        let mut other = ProjectFolders { root: root.path().into(), folders: BTreeMap::new() };
         assert_eq!(folders.ensure(second).unwrap(), root.path().join("app-2"));
+        assert_eq!(other.ensure(second).unwrap(), root.path().join("app-2"));
 
         let mut folders = ProjectFolders::open(root.path()).unwrap();
         assert_eq!(folders.ensure(second).unwrap(), root.path().join("app-2"));

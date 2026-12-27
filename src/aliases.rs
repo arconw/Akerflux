@@ -7,10 +7,9 @@
 //! command from the permission checks of the agent that uses the name.
 
 use crate::domain::ThreadId;
-use crate::project_folders::{ProjectFolders, set_mode};
+use crate::project_folders::{ProjectFolders, set_mode, write_file};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const MAX_PER_PROJECT: usize = 100;
@@ -93,16 +92,18 @@ impl AliasValue {
             }
             // A line break or an escape sequence could hide a part of the
             // value from whoever reads it.
-            let hidden = |character: char| {
-                character.is_control()
-                    || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-            };
-            if text.chars().any(hidden) {
+            if text.chars().any(is_hidden) {
                 return Err("An alias value must be one line without hidden characters.".into());
             }
         }
         Ok(())
     }
+}
+
+/// Control characters and those that change how the text around them looks.
+pub(crate) fn is_hidden(character: char) -> bool {
+    character.is_control()
+        || matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
 }
 
 /// Who sees an alias, besides the chat that added it.
@@ -401,13 +402,8 @@ impl AliasStore {
 }
 
 fn save(folder: &Path, aliases: &[Alias]) -> Result<(), String> {
-    let write = || {
-        let mut file = tempfile::NamedTempFile::new_in(folder)?;
-        file.write_all(&serde_json::to_vec(aliases)?)?;
-        file.persist(folder.join(FILE)).map_err(|error| error.error)?;
-        Ok::<_, std::io::Error>(())
-    };
-    write().map_err(|error| format!("{}: {error}", folder.display()))
+    let bytes = serde_json::to_vec(aliases).map_err(|error| error.to_string())?;
+    write_file(&folder.join(FILE), &bytes)
 }
 
 #[cfg(unix)]
@@ -488,7 +484,7 @@ pub fn belongs_to_project(project: &Path, path: &Path) -> bool {
 }
 
 /// The top folder of the worktree around `path` and its shared Git directory.
-fn repository(path: &Path) -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn repository(path: &Path) -> Option<(PathBuf, PathBuf)> {
     let top = path.ancestors().find(|folder| folder.join(".git").exists())?;
     let git = top.join(".git");
     if git.is_dir() {

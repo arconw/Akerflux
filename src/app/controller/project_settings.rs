@@ -285,7 +285,15 @@ impl Controller {
             .iter()
             .map(|skill| (skill.name.clone(), skill.clone()))
             .collect();
-        for layer in self.scope_chain(scope).into_iter().flatten() {
+        let mut shared = self.shared_skills(scope);
+        for layer in self.scope_chain(scope).into_iter() {
+            // The approved skills of the project come right after its folder
+            // settings, whose switches still turn them off.
+            let shared = std::mem::take(&mut shared);
+            let Some(layer) = layer else {
+                entries.extend(shared.into_iter().map(|skill| (skill.name.clone(), skill)));
+                continue;
+            };
             entries.extend(
                 layer
                     .skills
@@ -293,6 +301,7 @@ impl Controller {
                     .iter()
                     .map(|skill| (skill.name.clone(), skill.clone())),
             );
+            entries.extend(shared.into_iter().map(|skill| (skill.name.clone(), skill)));
             for (name, enabled) in &layer.skill_enabled {
                 if let Some(skill) = entries.get_mut(name) {
                     skill.enabled = *enabled;

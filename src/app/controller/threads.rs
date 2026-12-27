@@ -156,9 +156,18 @@ impl Controller {
         model: Option<String>,
         effort: Option<String>,
     ) -> Result<ThreadId, String> {
-        self.create_configured_subagent(parent, agent, title, model, effort, Default::default())
+        self.create_configured_subagent(
+            parent,
+            agent,
+            title,
+            model,
+            effort,
+            Default::default(),
+            ChildPlace::default(),
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn create_configured_subagent(
         &mut self,
         parent: ThreadId,
@@ -167,6 +176,7 @@ impl Controller {
         model: Option<String>,
         effort: Option<String>,
         settings: crate::store::ScopedSettings,
+        place: ChildPlace,
     ) -> Result<ThreadId, String> {
         let Some(root) = self.thread(parent) else {
             return Err("The parent chat is unavailable.".into());
@@ -189,7 +199,10 @@ impl Controller {
         }
         let workspace = root.workspace.clone();
         let id = self.chat.ids.thread();
+        let root = self.thread(parent).ok_or("The parent chat is unavailable.")?;
+        self.check_role(root, &place)?;
         let mut thread = Thread::new(id, title, workspace, agent);
+        thread.role = place.role;
         thread.scoped_settings = settings;
         thread.title_edited = true;
         thread.agent_created = true;

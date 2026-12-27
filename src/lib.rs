@@ -15,6 +15,7 @@ pub mod managed;
 pub mod markdown;
 pub mod mcp;
 pub mod project_folders;
+pub mod project_storage;
 pub mod scripts;
 pub mod shell_env;
 pub mod skills;

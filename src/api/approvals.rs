@@ -222,6 +222,16 @@ fn validate_binding(attempt: &ApprovalAttempt, inspect: bool) -> Result<(), Appr
                 ))
             }
         }
+        BindingShape::Project => {
+            validate_destination(capability, &attempt.scope, inspect)?;
+            if valid_resource_key(target) && target.starts_with("project:[") {
+                Ok(())
+            } else {
+                Err(ApprovalError::Invalid(
+                    "target must name a role or note of the project".into(),
+                ))
+            }
+        }
         BindingShape::Team => match team_members(target) {
             Some(_) => Ok(()),
             None => Err(ApprovalError::Invalid(

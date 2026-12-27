@@ -1,0 +1,534 @@
+//! Roles and notes of a project for the subagents that work in it.
+//!
+//! They live in the project folder of the profile. If the user allows it, a
+//! `.akerflux` folder in the project adds to them and comes first. A repository
+//! can come from anybody, so each of its files is used only while its text is
+//! the one that the user approved. The permission and the approvals are in the
+//! profile. Nothing here is run, and nothing here can grant access.
+
+use crate::aliases::is_hidden;
+use crate::project_folders::{ProjectFolders, write_file};
+use crate::skills::{Skill, SkillsSettings};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+/// The folder in a project, and what the user calls it.
+pub const FOLDER: &str = ".akerflux";
+const APPROVALS: &str = "shared.json";
+const NOTES: &str = "notes.md";
+const MAX_FILE: usize = 64 * 1024;
+const MAX_FILES: usize = 100;
+const MAX_NAME: usize = 32;
+const MAX_NOTE: usize = 300;
+const MAX_NOTES: usize = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Profile,
+    Project,
+}
+
+impl Origin {
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Profile => "Profile",
+            Self::Project => FOLDER,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Role {
+    pub name: String,
+    /// A connector ID, or a name that means the same on every machine.
+    pub connector: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub rules: String,
+    pub origin: Origin,
+}
+
+impl Role {
+    #[must_use]
+    pub fn setup(&self) -> String {
+        let parts = [Some(&self.connector), self.model.as_ref(), self.effort.as_ref()];
+        parts.into_iter().flatten().cloned().collect::<Vec<_>>().join(", ")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Note {
+    pub text: String,
+    pub origin: Origin,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Review {
+    InUse,
+    New,
+    Changed,
+    Unusable,
+}
+
+/// One file of the `.akerflux` folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedFile {
+    /// The path below `.akerflux`.
+    pub file: String,
+    pub review: Review,
+    pub text: String,
+    pub hash: String,
+    /// Why it cannot be used.
+    pub problem: Option<String>,
+}
+
+/// What a project has at the moment.
+#[derive(Clone, Debug, Default)]
+pub struct Contents {
+    pub roles: Vec<Role>,
+    pub notes: Vec<Note>,
+    pub docs: Vec<PathBuf>,
+    pub skills: Vec<Skill>,
+    /// Whether the user allows the `.akerflux` folder.
+    pub allowed: bool,
+    pub files: Vec<SharedFile>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Approvals {
+    allowed: bool,
+    /// The SHA-256 of the approved text, by file.
+    #[serde(default)]
+    approved: BTreeMap<String, String>,
+}
+
+enum Parsed {
+    Role(Role),
+    Notes(Vec<String>),
+    Skill(Skill),
+    Doc,
+}
+
+pub fn check_role_name(name: &str) -> Result<(), String> {
+    let valid = |character: char| {
+        character.is_ascii_lowercase() || character.is_ascii_digit() || "-_".contains(character)
+    };
+    if name.len() > MAX_NAME
+        || !name.starts_with(|first: char| first.is_ascii_lowercase())
+        || !name.chars().all(valid)
+    {
+        return Err(format!(
+            "A role name has up to {MAX_NAME} lowercase letters, digits, hyphens or underscores and starts with a letter."
+        ));
+    }
+    Ok(())
+}
+
+fn check_line(what: &str, text: &str, limit: usize) -> Result<(), String> {
+    if text.trim().is_empty() || text.len() > limit || text.chars().any(is_hidden) {
+        return Err(format!(
+            "{what} must be one line of up to {limit} bytes without hidden characters."
+        ));
+    }
+    Ok(())
+}
+
+fn check_text(text: &str) -> Result<(), String> {
+    if text.len() > MAX_FILE {
+        return Err(format!("the text is larger than {} KB", MAX_FILE / 1024));
+    }
+    if text.chars().any(|character| is_hidden(character) && !"\n\r\t".contains(character)) {
+        return Err("the text has hidden characters".into());
+    }
+    Ok(())
+}
+
+/// Splits a file into the `key: value` lines between two `---` and the rest.
+fn front_matter(text: &str) -> Result<(BTreeMap<&str, &str>, &str), String> {
+    let broken = || "it must start with settings between two --- lines".to_owned();
+    let rest = text.trim_start().strip_prefix("---").ok_or_else(broken)?;
+    let (head, body) = rest.split_once("\n---").ok_or_else(broken)?;
+    let mut fields = BTreeMap::new();
+    for line in head.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let (key, value) =
+            line.split_once(':').ok_or_else(|| format!("`{line}` is not a `name: value` line"))?;
+        let value = value.trim();
+        let quoted = ['"', '\''].iter().find_map(|quote| {
+            value.strip_prefix(*quote).and_then(|value| value.strip_suffix(*quote))
+        });
+        fields.insert(key.trim(), quoted.unwrap_or(value));
+    }
+    Ok((fields, body.split_once('\n').map_or("", |(_, body)| body).trim()))
+}
+
+fn parse_role(name: &str, text: &str, origin: Origin) -> Result<Role, String> {
+    check_role_name(name)?;
+    let (fields, rules) = front_matter(text)?;
+    if let Some(key) =
+        fields.keys().find(|key| !["connector", "model", "effort"].contains(key))
+    {
+        return Err(format!("a role has no setting `{key}`"));
+    }
+    let field = |key: &str| fields.get(key).filter(|value| !value.is_empty()).map(|v| (*v).to_owned());
+    let role = Role {
+        name: name.to_owned(),
+        connector: field("connector").ok_or("the setting `connector` is missing")?,
+        model: field("model"),
+        effort: field("effort"),
+        rules: rules.to_owned(),
+        origin,
+    };
+    check_role(&role)?;
+    Ok(role)
+}
+
+fn check_role(role: &Role) -> Result<(), String> {
+    check_role_name(&role.name)?;
+    for (what, value) in
+        [("The connector", Some(&role.connector)), ("The model", role.model.as_ref()), ("The effort", role.effort.as_ref())]
+    {
+        if let Some(value) = value {
+            check_line(what, value, 200)?;
+        }
+    }
+    check_text(&role.rules)
+}
+
+fn role_text(role: &Role) -> String {
+    let mut text = format!("---\nconnector: {}\n", role.connector);
+    for (key, value) in [("model", &role.model), ("effort", &role.effort)] {
+        if let Some(value) = value {
+            text.push_str(&format!("{key}: {value}\n"));
+        }
+    }
+    format!("{text}---\n{}\n", role.rules.trim())
+}
+
+/// One note for each line. Headings and empty lines are for human readers.
+fn parse_notes(text: &str) -> Result<Vec<String>, String> {
+    let notes = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.strip_prefix("- ").unwrap_or(line).trim().to_owned())
+        .collect::<Vec<_>>();
+    for note in &notes {
+        check_line("A note", note, MAX_NOTE)?;
+    }
+    if notes.len() > MAX_NOTES {
+        return Err(format!("There can be {MAX_NOTES} notes. Remove some first."));
+    }
+    Ok(notes)
+}
+
+fn parse_shared(file: &str, text: &str) -> Result<Parsed, String> {
+    check_text(text)?;
+    if file == NOTES {
+        return parse_notes(text).map(Parsed::Notes);
+    }
+    let (kind, name) = file.split_once('/').ok_or("this file has no meaning here")?;
+    match kind {
+        "roles" => {
+            parse_role(name.trim_end_matches(".md"), text, Origin::Project).map(Parsed::Role)
+        }
+        "skills" => {
+            let name = name.trim_end_matches("/SKILL.md");
+            let (fields, body) = front_matter(text)?;
+            if fields.get("name").is_some_and(|other| *other != name) {
+                return Err("the folder and the skill have different names".into());
+            }
+            let description = fields.get("description").copied().unwrap_or_default();
+            SkillsSettings::default()
+                .add(name, description, body, true)
+                .map(Parsed::Skill)
+                .map_err(|error| error.to_string())
+        }
+        _ => Ok(Parsed::Doc),
+    }
+}
+
+/// The files of a real folder, sorted. A link could lead out of the project.
+fn entries(folder: &Path) -> Vec<(String, PathBuf)> {
+    if !folder.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+        return Vec::new();
+    }
+    let plain = |name: &str| {
+        !name.starts_with('.')
+            && name.chars().all(|character| character.is_alphanumeric() || "-_.".contains(character))
+    };
+    let mut found = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .filter(|(name, _)| plain(name))
+        .take(MAX_FILES)
+        .collect::<Vec<_>>();
+    found.sort();
+    found
+}
+
+fn read_file(path: &Path) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_FILE as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_FILE {
+        return Err(format!("the file is larger than {} KB", MAX_FILE / 1024));
+    }
+    String::from_utf8(bytes).map_err(|_| "the file is not UTF-8 text".into())
+}
+
+fn shared_paths(root: &Path) -> Vec<(String, PathBuf)> {
+    if !root.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+        return Vec::new();
+    }
+    let mut paths = vec![(NOTES.to_owned(), root.join(NOTES))];
+    for kind in ["roles", "docs"] {
+        let files = entries(&root.join(kind)).into_iter().filter(|(name, _)| name.ends_with(".md"));
+        paths.extend(files.map(|(name, path)| (format!("{kind}/{name}"), path)));
+    }
+    let skills = entries(&root.join("skills")).into_iter();
+    paths.extend(
+        skills
+            .filter(|(_, path)| path.symlink_metadata().is_ok_and(|found| found.is_dir()))
+            .map(|(name, path)| (format!("skills/{name}/SKILL.md"), path.join("SKILL.md"))),
+    );
+    paths.retain(|(_, path)| path.symlink_metadata().is_ok_and(|found| found.is_file()));
+    paths.truncate(MAX_FILES);
+    paths
+}
+
+/// Reads and writes the roles and notes of every project. Without a root, for
+/// example in tests, there are none.
+#[derive(Default)]
+pub struct ProjectStorage {
+    folders: Option<ProjectFolders>,
+}
+
+impl ProjectStorage {
+    pub fn open(root: &Path) -> Result<Self, String> {
+        Ok(Self { folders: Some(ProjectFolders::open(root)?) })
+    }
+
+    fn folder(&mut self, project: &Path) -> Result<PathBuf, String> {
+        self.folders.as_mut().ok_or("There is no application profile.")?.ensure(project)
+    }
+
+    /// The `.akerflux` folder of a project. In the home folder that name is
+    /// the profile itself.
+    fn shared_root(&self, project: &Path) -> Option<PathBuf> {
+        let root = project.join(FOLDER);
+        let profile = self.folders.as_ref()?.root().parent()?;
+        (root.canonicalize().ok()? != profile.canonicalize().ok()?).then_some(root)
+    }
+
+    fn approvals(folder: &Path) -> Approvals {
+        let bytes = std::fs::read(folder.join(APPROVALS)).unwrap_or_default();
+        // An unreadable file approves nothing.
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    #[must_use]
+    pub fn read(&self, project: &Path) -> Contents {
+        let mut contents = Contents::default();
+        let Some(folder) = self.folders.as_ref().and_then(|folders| folders.find(project)) else {
+            return contents;
+        };
+        let mut roles = BTreeMap::new();
+        for (name, path) in entries(&folder.join("roles")) {
+            let Some(name) = name.strip_suffix(".md") else { continue };
+            match read_file(&path).and_then(|text| parse_role(name, &text, Origin::Profile)) {
+                Ok(role) => drop(roles.insert(role.name.clone(), role)),
+                Err(error) => eprintln!("[storage] {}: {error}", path.display()),
+            }
+        }
+        let own = read_file(&folder.join(NOTES)).unwrap_or_default();
+        let note = |origin| move |text| Note { text, origin };
+        contents.notes = parse_notes(&own).unwrap_or_default().into_iter().map(note(Origin::Profile)).collect();
+
+        let approvals = Self::approvals(&folder);
+        contents.allowed = approvals.allowed;
+        let root = self.shared_root(project).filter(|_| approvals.allowed);
+        for (file, path) in root.map(|root| shared_paths(&root)).unwrap_or_default() {
+            let (text, parsed) = match read_file(&path) {
+                Ok(text) => {
+                    let parsed = parse_shared(&file, &text);
+                    (text, parsed)
+                }
+                Err(error) => (String::new(), Err(error)),
+            };
+            let hash = format!("{:x}", Sha256::digest(&text));
+            let review = match approvals.approved.get(&file) {
+                _ if parsed.is_err() => Review::Unusable,
+                Some(approved) if *approved == hash => Review::InUse,
+                Some(_) => Review::Changed,
+                None => Review::New,
+            };
+            let problem = parsed.as_ref().err().cloned();
+            if review == Review::InUse {
+                match parsed {
+                    Ok(Parsed::Role(role)) => drop(roles.insert(role.name.clone(), role)),
+                    Ok(Parsed::Notes(notes)) => {
+                        for text in notes {
+                            if !contents.notes.iter().any(|known| known.text == text) {
+                                contents.notes.push(note(Origin::Project)(text));
+                            }
+                        }
+                    }
+                    Ok(Parsed::Skill(skill)) => contents.skills.push(skill),
+                    Ok(Parsed::Doc) => contents.docs.push(path),
+                    Err(_) => {}
+                }
+            }
+            contents.files.push(SharedFile { file, review, text, hash, problem });
+        }
+        contents.roles = roles.into_values().collect();
+        contents
+    }
+
+    pub fn set_role(&mut self, project: &Path, role: &Role) -> Result<(), String> {
+        check_role(role)?;
+        let path = self.folder(project)?.join("roles").join(format!("{}.md", role.name));
+        write_file(&path, role_text(role).as_bytes())
+    }
+
+    /// Removes a role of the profile.
+    pub fn remove_role(&mut self, project: &Path, name: &str) -> Result<(), String> {
+        check_role_name(name)?;
+        let path = self.folder(project)?.join("roles").join(format!("{name}.md"));
+        std::fs::remove_file(path).map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound if self.read(project).roles.iter().any(|role| role.name == name) => {
+                format!("The role `{name}` is a file in the project: {FOLDER}/roles/{name}.md")
+            }
+            std::io::ErrorKind::NotFound => format!("There is no role `{name}`."),
+            _ => error.to_string(),
+        })
+    }
+
+    fn change_notes(
+        &mut self,
+        project: &Path,
+        change: impl FnOnce(&mut Vec<String>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let path = self.folder(project)?.join(NOTES);
+        let text = if path.exists() { read_file(&path)? } else { String::new() };
+        let mut notes = parse_notes(&text)?;
+        change(&mut notes)?;
+        let text = notes.iter().map(|note| format!("- {note}\n")).collect::<String>();
+        parse_notes(&text)?;
+        write_file(&path, text.as_bytes())
+    }
+
+    pub fn add_note(&mut self, project: &Path, note: &str) -> Result<(), String> {
+        let note = note.trim().to_owned();
+        check_line("A note", &note, MAX_NOTE)?;
+        if note.starts_with('#') || note.starts_with("- ") {
+            return Err("A note must not start with `#` or `- `.".into());
+        }
+        self.change_notes(project, |notes| {
+            if !notes.contains(&note) {
+                notes.push(note);
+            }
+            Ok(())
+        })
+    }
+
+    /// Removes the note that starts with `beginning` and returns it.
+    pub fn remove_note(&mut self, project: &Path, beginning: &str) -> Result<String, String> {
+        let beginning = beginning.trim();
+        let mut removed = String::new();
+        self.change_notes(project, |notes| {
+            let exact = notes.iter().position(|note| note == beginning);
+            let found = (0..notes.len())
+                .filter(|index| !beginning.is_empty() && notes[*index].starts_with(beginning))
+                .collect::<Vec<_>>();
+            let index = match (exact, found.as_slice()) {
+                (Some(index), _) => index,
+                (None, [index]) => *index,
+                (None, []) => return Err("No note of the profile starts like this.".into()),
+                _ => return Err("Several notes start like this. Write more of the note.".into()),
+            };
+            removed = notes.remove(index);
+            Ok(())
+        })?;
+        Ok(removed)
+    }
+
+    /// Lets the project have a `.akerflux` folder, or stops using it.
+    pub fn allow(&mut self, project: &Path, allowed: bool) -> Result<(), String> {
+        self.change_approvals(project, |approvals| approvals.allowed = allowed)
+    }
+
+    /// Approves the text with this hash, which is the one the user has read.
+    pub fn approve(&mut self, project: &Path, file: &str, hash: &str) -> Result<(), String> {
+        let contents = self.read(project);
+        if !contents.allowed {
+            return Err(format!("The {FOLDER} folder of this project is not allowed."));
+        }
+        let found = contents.files.iter().find(|found| found.file == file);
+        let found = found.ok_or_else(|| format!("{FOLDER}/{file} does not exist."))?;
+        if let Some(problem) = &found.problem {
+            return Err(format!("{FOLDER}/{file} is not usable: {problem}."));
+        }
+        if found.hash != hash {
+            return Err(format!("{FOLDER}/{file} has changed. Review it again."));
+        }
+        self.change_approvals(project, |approvals| {
+            approvals.approved.insert(file.to_owned(), hash.to_owned());
+        })
+    }
+
+    fn change_approvals(
+        &mut self,
+        project: &Path,
+        change: impl FnOnce(&mut Approvals),
+    ) -> Result<(), String> {
+        let folder = self.folder(project)?;
+        let mut approvals = Self::approvals(&folder);
+        change(&mut approvals);
+        let bytes = serde_json::to_vec(&approvals).map_err(|error| error.to_string())?;
+        write_file(&folder.join(APPROVALS), &bytes)
+    }
+}
+
+impl Contents {
+    #[must_use]
+    pub fn role(&self, name: &str) -> Option<&Role> {
+        self.roles.iter().find(|role| role.name == name)
+    }
+
+    /// What a new subagent hears before its first task. `None` when the
+    /// project has nothing to say.
+    #[must_use]
+    pub fn introduction(&self, role: Option<&str>) -> Option<String> {
+        let mut parts = Vec::new();
+        if let Some(role) = role.and_then(|name| self.role(name)).filter(|role| !role.rules.is_empty()) {
+            parts.push(format!(
+                "Your role in this project is `{}`. Its standing rules:\n{}",
+                role.name, role.rules
+            ));
+        }
+        if !self.notes.is_empty() {
+            let notes = self.notes.iter().map(|note| format!("- {}", note.text));
+            parts.push(format!(
+                "Notes for the subagents of this project:\n{}",
+                notes.collect::<Vec<_>>().join("\n")
+            ));
+        }
+        if !self.docs.is_empty() {
+            let docs = self.docs.iter().map(|path| format!("- {}", path.display()));
+            parts.push(format!(
+                "Project docs, to read when they concern your task:\n{}",
+                docs.collect::<Vec<_>>().join("\n")
+            ));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+}

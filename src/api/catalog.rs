@@ -523,9 +523,9 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "subagents.create",
             "subagents",
-            "Start a child chat with an enabled connector and optional model and reasoning effort IDs.",
+            "Start a child chat with an enabled connector and optional model and reasoning effort IDs. With role it gets the standing rules of that project role.",
             params(
-                json!({"agent": string(), "title": string(), "model": string(), "effort": string(), "configuration": object()}),
+                json!({"agent": string(), "title": string(), "model": string(), "effort": string(), "role": string(), "configuration": object()}),
                 &["agent", "title"],
             ),
             result(json!({"thread": object()}), &["thread"]),
@@ -1369,6 +1369,69 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "storage.list",
+            "storage",
+            "List the roles, notes and docs that subagents of a project get, and the state of its .akerflux folder.",
+            params(json!({ "workspace": string() }), &[]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.set_role",
+            "storage",
+            "Add or replace a role in the profile: the connector, model, effort and standing rules of a kind of subagent.",
+            params(json!({ "name": string(), "connector": string(), "model": string(), "effort": string(), "rules": string(), "workspace": string() }), &["name", "connector"]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.remove_role",
+            "storage",
+            "Remove a role of the profile.",
+            params(json!({ "name": string(), "workspace": string() }), &["name"]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.add_note",
+            "storage",
+            "Add a one-line note that every new subagent of the project gets.",
+            params(json!({ "text": string(), "workspace": string() }), &["text"]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.remove_note",
+            "storage",
+            "Remove the note of the profile that starts with text.",
+            params(json!({ "text": string(), "workspace": string() }), &["text"]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object(), "removed": string() }), &["roles", "notes", "docs", "folder", "removed"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.allow",
+            "storage",
+            "Let a project have a .akerflux folder with roles, notes, skills and docs, or stop using it.",
+            params(json!({ "allowed": boolean(), "workspace": string() }), &[]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            true,
+        ),
+        spec(
+            "storage.approve",
+            "storage",
+            "Approve the text of one file in the .akerflux folder by the hash that storage.list shows.",
+            params(json!({ "file": string(), "hash": string(), "workspace": string() }), &["file", "hash"]),
+            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            false,
+            true,
+        ),
+        spec(
             "scripts.list",
             "scripts",
             "List global scripts and, when given a canonical folder, scripts stored for that exact folder.",
@@ -1534,6 +1597,8 @@ pub enum BindingShape {
     WorkspaceScript,
     /// A shared alias, or the alias list, with an exact project scope.
     Alias,
+    /// A role or note, or the list of them, with an exact project scope.
+    Project,
     /// Two or more ascending thread IDs, joined by commas, with scope `team`.
     Team,
     /// A connector or caller key with scope `agent`.
@@ -1561,7 +1626,8 @@ impl BindingShape {
             | Self::MoveThread
             | Self::CreateInWorkspace
             | Self::WorkspaceScript
-            | Self::Alias => "workspace",
+            | Self::Alias
+            | Self::Project => "workspace",
         }
     }
 }
@@ -1572,8 +1638,8 @@ impl BindingShape {
 #[must_use]
 pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
     use BindingShape::{
-        Agent, Alias, CreateInWorkspace, MoveThread, Profile, ProfileScript, Session, Skill, Team, Thread,
-        WorkspaceScript,
+        Agent, Alias, CreateInWorkspace, MoveThread, Profile, ProfileScript, Project, Session, Skill,
+        Team, Thread, WorkspaceScript,
     };
     match capability {
         "threads.create" => &[CreateInWorkspace],
@@ -1588,6 +1654,8 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         }
         "scripts.run" => &[WorkspaceScript],
         "aliases.list" | "aliases.set" | "aliases.remove" => &[Alias],
+        "storage.list" | "storage.set_role" | "storage.remove_role" | "storage.add_note"
+        | "storage.remove_note" | "storage.allow" | "storage.approve" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],
@@ -1735,6 +1803,7 @@ pub fn group_label(group: &str) -> &'static str {
         "permissions" => "Approvals",
         "scripts" => "Scripts",
         "aliases" => "Shared aliases",
+        "storage" => "Project roles and notes",
         "mcp" => "MCP connections",
         "projects" => "Project settings",
         _ => "Other",

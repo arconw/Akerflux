@@ -10,6 +10,7 @@ export struct ProjectItem {
 export global ProjectSettingsModel {
     in-out property <bool> open;
     in-out property <bool> global-scope;
+    in-out property <bool> folder-scope;
     in-out property <bool> draft-chat;
     in-out property <string> title;
     in-out property <string> path;
@@ -34,6 +35,12 @@ export global ProjectSettingsModel {
     in-out property <string> details;
     in-out property <string> content;
     in-out property <bool> enabled;
+    in-out property <string> connector;
+    in-out property <string> model;
+    in-out property <string> effort;
+    in-out property <bool> shared-allowed;
+    in-out property <string> review-hash;
+    callback allow-shared(bool);
     callback open-scope(string);
     callback select-tab(int);
     callback inherit(bool);
@@ -91,7 +98,9 @@ export component ProjectSettingsDialog inherits Rectangle {
             if !ProjectSettingsModel.global-scope: HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
-                for label[index] in ["Access", "MCP", "Skills", "Aliases"]: Button {
+                for label[index] in ProjectSettingsModel.folder-scope
+                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux"]
+                    : ["Access", "MCP", "Skills", "Aliases"]: Button {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
                     clicked => { ProjectSettingsModel.select-tab(index); }
@@ -200,6 +209,50 @@ export component ProjectSettingsDialog inherits Rectangle {
                         }
                         if ProjectSettingsModel.items.length > 0: Button { text: "Delete all"; clicked => { ProjectSettingsModel.delete-id = "*"; } }
                     }
+                    if ProjectSettingsModel.tab == 4 || ProjectSettingsModel.tab == 5: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: ProjectSettingsModel.tab == 4
+                                ? (ProjectSettingsModel.items.length == 0 ? "No roles." : "Setups and standing rules for new subagents.")
+                                : (ProjectSettingsModel.items.length == 0 ? "No notes. New subagents get nothing extra." : "Every new subagent gets these notes.");
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            primary: true;
+                            text: ProjectSettingsModel.tab == 4 ? "Add role" : "Add note";
+                            clicked => { ProjectSettingsModel.edit(""); }
+                        }
+                    }
+                    if ProjectSettingsModel.tab == 6: HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text { text: "Use the .akerflux folder of this project"; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+                            Text {
+                                text: "Agents may then add roles, notes, skills and docs there. You check each file before it is used. It cannot grant access or run anything.";
+                                color: Theme.muted;
+                                font-size: Theme.font-size-sm;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Switch {
+                                checked: ProjectSettingsModel.shared-allowed;
+                                accessible-role: checkbox;
+                                accessible-label: "Use the .akerflux folder of this project";
+                                accessible-checked: self.checked;
+                                toggled(value) => { ProjectSettingsModel.allow-shared(value); }
+                            }
+                        }
+                    }
+                    if ProjectSettingsModel.tab == 6 && ProjectSettingsModel.shared-allowed && ProjectSettingsModel.items.length == 0: Text {
+                        text: "The folder has no files yet.";
+                        color: Theme.muted;
+                    }
                     if ProjectSettingsModel.tab > 0: VerticalLayout {
                         spacing: 8px;
                         if ProjectSettingsModel.tab < 3: HorizontalLayout {
@@ -214,8 +267,8 @@ export component ProjectSettingsDialog inherits Rectangle {
                             spacing: 8px;
                             VerticalLayout {
                                 horizontal-stretch: 1;
-                                Text { text: item.name; font-weight: 600; color: Theme.text; overflow: elide; }
-                                Text { text: item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                                Text { text: item.name; font-weight: 600; color: Theme.text; overflow: ProjectSettingsModel.tab == 5 ? clip : elide; wrap: ProjectSettingsModel.tab == 5 ? word-wrap : no-wrap; }
+                                Text { text: ProjectSettingsModel.tab == 5 ? item.origin : ProjectSettingsModel.tab == 6 ? item.description : item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
                             }
                             if ProjectSettingsModel.tab < 3: Text { text: item.enabled ? "On" : "Off"; color: Theme.muted; vertical-alignment: center; }
                             if ProjectSettingsModel.tab < 3: Switch {
@@ -225,7 +278,8 @@ export component ProjectSettingsDialog inherits Rectangle {
                                 accessible-checked: self.checked;
                                 toggled(value) => { ProjectSettingsModel.toggle(item.id, value); }
                             }
-                            if item.local && ProjectSettingsModel.tab < 3: Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
+                            if item.local && (ProjectSettingsModel.tab < 3 || ProjectSettingsModel.tab == 4): Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
+                            if ProjectSettingsModel.tab == 6 && item.enabled: Button { text: "Review"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.delete-id = item.id; } }
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
@@ -233,7 +287,29 @@ export component ProjectSettingsDialog inherits Rectangle {
                             Button { text: "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
                         }
-                        if ProjectSettingsModel.editor: VerticalLayout {
+                        if ProjectSettingsModel.editor && ProjectSettingsModel.tab > 3: VerticalLayout {
+                            spacing: 6px;
+                            Divider { }
+                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.name; placeholder: "Name"; }
+                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.connector; placeholder: "Connector"; }
+                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.model; placeholder: "Model (optional)"; }
+                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.effort; placeholder: "Effort (optional)"; }
+                            if ProjectSettingsModel.tab == 4: TextArea { text <=> ProjectSettingsModel.content; height: 105px; placeholder: "Standing rules"; }
+                            if ProjectSettingsModel.tab == 5: Field { text <=> ProjectSettingsModel.content; placeholder: "One line that every new subagent should know"; }
+                            if ProjectSettingsModel.tab == 6: Text { text: ProjectSettingsModel.edit-id; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                            if ProjectSettingsModel.tab == 6: Text { text: ProjectSettingsModel.content; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: end;
+                                if ProjectSettingsModel.tab < 6 || ProjectSettingsModel.enabled: Button {
+                                    text: ProjectSettingsModel.tab == 6 ? "Approve" : "Save";
+                                    primary: true;
+                                    clicked => { ProjectSettingsModel.save(); }
+                                }
+                                Button { text: ProjectSettingsModel.tab == 6 ? "Close" : "Cancel"; clicked => { ProjectSettingsModel.editor = false; } }
+                            }
+                        }
+                        if ProjectSettingsModel.editor && ProjectSettingsModel.tab < 3: VerticalLayout {
                             spacing: 6px;
                             Divider { }
                             Field { text <=> ProjectSettingsModel.name; placeholder: "Name"; }

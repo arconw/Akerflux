@@ -17,36 +17,42 @@ pub(super) struct AliasCall {
     alias: Option<Alias>,
 }
 
+/// The project a call is about, and the calling chat. A chat always means its
+/// own project, other callers name one.
+pub(super) fn caller_project(
+    caller: &Caller,
+    params: &Params,
+    controller: &Controller,
+) -> Result<(PathBuf, Option<ThreadId>), ApiError> {
+    let requested = params.optional_str("workspace")?.map(canonical_workspace_param).transpose()?;
+    match caller {
+        Caller::Parent { thread, .. } => {
+            let place = controller
+                .chat_place_of(*thread)
+                .ok_or_else(|| ApiError::not_found("Chat unavailable"))?;
+            if requested.is_some_and(|requested| requested != place.project) {
+                return Err(ApiError::invalid_params("A chat can use its own project only."));
+            }
+            Ok((place.project, Some(*thread)))
+        }
+        Caller::Owner { .. } | Caller::Local => {
+            let project =
+                requested.ok_or_else(|| ApiError::invalid_params("workspace is required"))?;
+            Ok((project, None))
+        }
+        Caller::Agent { .. } => Err(ApiError::invalid_state(
+            "This belongs to the project of a chat, and this credential has no chat.",
+        )),
+    }
+}
+
 pub(super) fn prepare(
     caller: &Caller,
     spec: &OperationSpec,
     params: &Params,
     controller: &Controller,
 ) -> Result<AliasCall, ApiError> {
-    let requested = params.optional_str("workspace")?.map(canonical_workspace_param).transpose()?;
-    let (project, owner) = match caller {
-        Caller::Parent { thread, .. } => {
-            let place = controller
-                .chat_place_of(*thread)
-                .ok_or_else(|| ApiError::not_found("Chat unavailable"))?;
-            if requested.is_some_and(|requested| requested != place.project) {
-                return Err(ApiError::invalid_params(
-                    "A chat shares aliases in its own project only.",
-                ));
-            }
-            (place.project, Some(*thread))
-        }
-        Caller::Owner { .. } | Caller::Local => {
-            let project =
-                requested.ok_or_else(|| ApiError::invalid_params("workspace is required"))?;
-            (project, None)
-        }
-        Caller::Agent { .. } => {
-            return Err(ApiError::invalid_state(
-                "Aliases belong to a chat, and this credential has none.",
-            ));
-        }
-    };
+    let (project, owner) = caller_project(caller, params, controller)?;
     let mut call = AliasCall {
         project,
         target: "aliases".into(),
