@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add and import chats in a folder · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Add and import chats in a folder</h1></header>
+    <style>
+  .folder-demo { max-width: 300px; margin-bottom: 18px; padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .folder-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; max-width: 1000px; margin-bottom: 18px; align-items: start; }
+  .folder-steps__name { margin-bottom: 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .folder-menu { width: 210px; padding: 5px; border: 1px solid var(--c-border-strong); border-radius: 8px; background: var(--c-elevated); }
+  .folder-menu__head { padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--c-faint); }
+  .folder-menu__item { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: 5px; font-size: var(--fs-lg); }
+  .folder-menu__item:hover { background: var(--c-hover); }
+  .folder-menu__item i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+</style>
+
+<p class="lead">Each project folder in the chat list gets two more buttons left of its settings: a new chat in this folder, and an import that lists only the sessions of this folder.</p>
+
+<div class="folder-demo">
+  <div class="sb-group" data-title="Website" data-path="/home/you/projects/website"><span class="sb-group__name">Website</span>
+    <span class="sb-group__actions">
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="New chat in Website" data-tip-below="New chat in this folder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="Import a session into Website" data-tip-below="Import a session into this folder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="Project settings for Website" data-tip-below="Project settings"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+    </span>
+  </div>
+  <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div></div></div>
+  <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div></div></div>
+</div>
+
+<h2 class="section-label">Import into a folder</h2>
+<div class="folder-steps">
+  <div>
+    <div class="folder-steps__name">1. The menu opens under the button</div>
+    <div class="folder-menu">
+      <div class="folder-menu__head">Import thread from</div>
+      <div class="folder-menu__item" style="--c:var(--agent-claude)"><i></i>Claude Code</div>
+      <div class="folder-menu__item" style="--c:var(--agent-codex)"><i></i>Codex</div>
+      <div class="folder-menu__item" style="--c:var(--agent-opencode)"><i></i>OpenCode</div>
+    </div>
+  </div>
+  <div>
+    <div class="folder-steps__name">2. The dialog starts with this folder</div>
+    <div class="dialog">
+  <div class="dialog__head"><div><h3>Import from Claude Code</h3><p>Choose an adapter session to reopen.</p></div></div>
+  <div class="dialog__body" style="gap:4px">
+    <div class="segmented" data-segmented style="align-self:flex-start"><button type="button" class="is-active" data-value="current">Current folder</button><button type="button" data-value="choose">Choose folder</button><button type="button" data-value="all">All</button></div>
+    <p class="hint" style="margin:4px 0 8px">/home/you/projects/website</p>
+    <div class="sb-row" style="height:46px;padding:0 8px"><div class="sb-row__body"><div class="sb-row__title">Refactor the relay queue</div><div class="sb-row__meta">2026-12-11 · 84 messages</div></div></div>
+    <div class="sb-row" style="height:46px;padding:0 8px"><div class="sb-row__body"><div class="sb-row__title">Review terminal policy</div><div class="sb-row__meta">2026-12-08 · 32 messages</div></div></div>
+    <div class="row" style="justify-content:center;margin-top:6px"><button class="btn" type="button">Load more</button></div>
+    <p class="hint" style="text-align:center">Session rows are sample data.</p>
+  </div>
+</div>
+
+  </div>
+</div>
+
+<ul class="open-questions">
+  <li><b>New chat</b> opens the same dialog as the button at the top, with the folder already filled in. The agent is the default one and can be changed.</li>
+  <li><b>Import</b> starts at "Current folder" with the folder of the button, whatever chat is selected. "Choose folder" and "All" are one click away. The import button at the top still starts at "All".</li>
+  <li><b>A collapsed folder</b> opens, so the new chat is in sight.</li>
+  <li><b>Buttons:</b> 24 px each, always visible, each with a tooltip. The settings button had 28 px and no tooltip.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

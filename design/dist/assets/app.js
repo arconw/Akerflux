@@ -241,8 +241,9 @@
     const close = e.target.closest('[data-close]');
     if (close) { const pop = close.closest('[data-popover]'); if (pop) openPopover(pop, false); }
 
-    const collapse = e.target.closest('[data-collapse-target]');
-    if (collapse) {
+    // A button inside a header has its own action.
+    const collapse = e.target.closest('button, a, [data-collapse-target]');
+    if (collapse && collapse.dataset.collapseTarget) {
       const target = document.querySelector(collapse.dataset.collapseTarget);
       if (target) {
         target.hidden = !target.hidden;
@@ -408,7 +409,7 @@
   }
   document.addEventListener('pointermove', (e) => {
     tipPoint = [e.clientX, e.clientY];
-    const owner = e.target.closest('.sb-row[data-title], .sb-group[data-title]');
+    const owner = e.target.closest('.sb-group__actions') ? null : e.target.closest('.sb-row[data-title], .sb-group[data-title]');
     if (owner === tipOwner) return;
     tipOwner = owner;
     hideTip();

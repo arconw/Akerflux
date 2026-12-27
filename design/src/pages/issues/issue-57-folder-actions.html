@@ -1,0 +1,49 @@
+<!-- @title: Add and import chats in a folder -->
+<style>
+  .folder-demo { max-width: 300px; margin-bottom: 18px; padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .folder-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; max-width: 1000px; margin-bottom: 18px; align-items: start; }
+  .folder-steps__name { margin-bottom: 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .folder-menu { width: 210px; padding: 5px; border: 1px solid var(--c-border-strong); border-radius: 8px; background: var(--c-elevated); }
+  .folder-menu__head { padding: 6px 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--c-faint); }
+  .folder-menu__item { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: 5px; font-size: var(--fs-lg); }
+  .folder-menu__item:hover { background: var(--c-hover); }
+  .folder-menu__item i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+</style>
+
+<p class="lead">Each project folder in the chat list gets two more buttons left of its settings: a new chat in this folder, and an import that lists only the sessions of this folder.</p>
+
+<div class="folder-demo">
+  <div class="sb-group" data-title="Website" data-path="/home/you/projects/website"><span class="sb-group__name">Website</span>
+    <span class="sb-group__actions">
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="New chat in Website" data-tip-below="New chat in this folder">{{icon:plus}}</button>
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="Import a session into Website" data-tip-below="Import a session into this folder">{{icon:import}}</button>
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="Project settings for Website" data-tip-below="Project settings">{{icon:settings}}</button>
+    </span>
+  </div>
+  <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div></div></div>
+  <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div></div></div>
+</div>
+
+<h2 class="section-label">Import into a folder</h2>
+<div class="folder-steps">
+  <div>
+    <div class="folder-steps__name">1. The menu opens under the button</div>
+    <div class="folder-menu">
+      <div class="folder-menu__head">Import thread from</div>
+      <div class="folder-menu__item" style="--c:var(--agent-claude)"><i></i>Claude Code</div>
+      <div class="folder-menu__item" style="--c:var(--agent-codex)"><i></i>Codex</div>
+      <div class="folder-menu__item" style="--c:var(--agent-opencode)"><i></i>OpenCode</div>
+    </div>
+  </div>
+  <div>
+    <div class="folder-steps__name">2. The dialog starts with this folder</div>
+    <!-- @include partials/dialogs/import.html -->
+  </div>
+</div>
+
+<ul class="open-questions">
+  <li><b>New chat</b> opens the same dialog as the button at the top, with the folder already filled in. The agent is the default one and can be changed.</li>
+  <li><b>Import</b> starts at "Current folder" with the folder of the button, whatever chat is selected. "Choose folder" and "All" are one click away. The import button at the top still starts at "All".</li>
+  <li><b>A collapsed folder</b> opens, so the new chat is in sight.</li>
+  <li><b>Buttons:</b> 24 px each, always visible, each with a tooltip. The settings button had 28 px and no tooltip.</li>
+</ul>

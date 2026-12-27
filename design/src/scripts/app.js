@@ -130,7 +130,7 @@
   }
   document.addEventListener('pointermove', (e) => {
     tipPoint = [e.clientX, e.clientY];
-    const owner = e.target.closest('.sb-row[data-title], .sb-group[data-title]');
+    const owner = e.target.closest('.sb-group__actions') ? null : e.target.closest('.sb-row[data-title], .sb-group[data-title]');
     if (owner === tipOwner) return;
     tipOwner = owner;
     hideTip();

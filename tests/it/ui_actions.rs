@@ -192,6 +192,7 @@ fn slint_callbacks_cover_persistence_queue_edit_handoff_fork_and_diff() {
     historical_fork_through_the_fork_dialog();
     empty_transcript_keeps_the_placeholder_visible();
     session_import_and_resume_show_progress();
+    project_buttons_add_and_import_chats_in_their_folder();
     compaction_shows_progress();
     markdown_selection_crosses_block_boundaries();
     markdown_selection_scrolls_while_pressed();
@@ -4142,6 +4143,89 @@ fn empty_transcript_keeps_the_placeholder_visible() {
     }
 }
 
+fn project_buttons_add_and_import_chats_in_their_folder() {
+    let dir = scratch();
+    let (alpha, beta) = (dir.path().join("alpha"), dir.path().join("beta"));
+    std::fs::create_dir_all(&alpha).unwrap();
+    std::fs::create_dir_all(&beta).unwrap();
+    // Every session the adapter lists belongs to beta.
+    let sessions = beta.clone();
+    let launch: LaunchProvider = Arc::new(move |_| {
+        Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture"))
+            .args(["--mode", "list-load-resume", "--list-cwd"])
+            .arg(&sessions))
+    });
+    let mut controller = Controller::load(None, launch);
+    controller.create_thread(AgentId::OpenCode, &beta);
+    let selected = controller.create_thread(AgentId::OpenCode, &alpha);
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1360.0, 900.0));
+    settle_transcript(&ui, &bridge);
+    assert_eq!(bridge.controller.borrow().selection(), Some(selected));
+
+    let press = |label: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .next()
+            .unwrap_or_else(|| panic!("no button {label}"))
+            .mock_single_click(PointerEventButton::Left);
+    };
+    let collapsed = || {
+        ui.get_thread_groups()
+            .iter()
+            .map(|group| group.collapsed)
+            .collect::<Vec<_>>()
+    };
+
+    // The title area starts at the fold arrow and ends before the buttons.
+    let title = ElementHandle::find_by_element_id(&ui, "Sidebar::group-ta").next().unwrap();
+    let first = ElementHandle::find_by_element_id(&ui, "Sidebar::group-new").next().unwrap();
+    let header = ElementHandle::find_by_element_id(&ui, "Sidebar::group-header").next().unwrap();
+    assert_eq!(title.absolute_position().x, header.absolute_position().x);
+    assert!(title.absolute_position().x + title.size().width <= first.absolute_position().x);
+
+    // A chat of another folder is selected, the button still wins. It also
+    // opens a collapsed project, so the new chat is in sight.
+    press("Beta");
+    assert_eq!(collapsed(), [false, true]);
+    press("New chat in Beta");
+    assert!(ui.get_new_thread_open());
+    assert_eq!(ui.get_new_thread_workspace().as_str(), beta.to_str().unwrap());
+    assert_eq!(collapsed(), [false, false], "the project is open");
+    ui.invoke_new_thread_submit();
+    assert!(!ui.get_new_thread_open());
+    {
+        let controller = bridge.controller.borrow();
+        let created = controller.selection().unwrap();
+        assert_eq!(controller.thread(created).unwrap().workspace, beta);
+    }
+
+    let import = |label: &str, status: &str| {
+        press(label);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(5));
+        ElementHandle::find_by_element_id(&ui, "Sidebar::menu-ta")
+            .next()
+            .expect("the agent menu opens")
+            .mock_single_click(PointerEventButton::Left);
+        assert!(ui.get_import_open());
+        assert_eq!(ui.get_import_scope(), 0, "limited to the folder");
+        pump_until(&bridge, &ui, |controller| controller.import_state().status() == status);
+        ui.get_import_sessions().row_count()
+    };
+    assert_eq!(import("Import a session into Alpha", "empty"), 0);
+    assert_eq!(ui.get_import_current_folder().as_str(), alpha.to_str().unwrap());
+    ui.invoke_import_close();
+    assert_eq!(import("Import a session into Beta", "ready"), 2);
+    assert_eq!(ui.get_import_current_folder().as_str(), beta.to_str().unwrap());
+    ui.invoke_import_select(0);
+    assert!(!ui.get_import_open());
+    {
+        let controller = bridge.controller.borrow();
+        let imported = controller.selection().unwrap();
+        assert_eq!(controller.thread(imported).unwrap().workspace, beta);
+    }
+    bridge.controller.borrow_mut().shutdown();
+}
+
 fn session_import_and_resume_show_progress() {
     let dir = scratch();
     let store = Store::new(dir.path().join("state.json"));
@@ -4153,7 +4237,7 @@ fn session_import_and_resume_show_progress() {
     });
     let controller = Controller::load(Some(store.clone()), launch.clone());
     let (ui, bridge) = window(controller);
-    ui.invoke_import_from(0);
+    ui.invoke_import_from(0, "".into());
     pump_until(&bridge, &ui, |controller| {
         controller.import_state().status() == "ready"
     });

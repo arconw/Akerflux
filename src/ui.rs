@@ -2115,16 +2115,21 @@ impl AppBridge {
                 view.clone(),
                 agent_configs.clone(),
             );
-            ui.on_import_from(move |row| {
+            ui.on_import_from(move |row, folder| {
                 let Some(ui) = weak.upgrade() else { return };
                 let Some(agent) = enabled_agent_at(&cfgs, row.max(0) as usize) else {
                     ui.set_startup_notice("Enable an agent in Settings before importing.".into());
                     return;
                 };
-                ui.set_import_scope(2);
                 ui.set_import_folder("".into());
-                let workspace = new_thread_workspace(&controller.borrow());
-                ui.set_import_current_folder(workspace.to_string_lossy().as_ref().into());
+                if folder.is_empty() {
+                    ui.set_import_scope(2);
+                    let workspace = new_thread_workspace(&controller.borrow());
+                    ui.set_import_current_folder(workspace.to_string_lossy().as_ref().into());
+                } else {
+                    ui.set_import_scope(0);
+                    ui.set_import_current_folder(folder);
+                }
                 {
                     let mut view = view.borrow_mut();
                     view.import_open = true;

@@ -3083,6 +3083,39 @@ fn sidebar_rows_are_one_line_and_tooltips_carry_the_details() {
         assert_eq!(marks(), places);
     }
 
+
+    // The buttons of a project have their own tooltips, and the agent menu
+    // opens under the import button.
+    ui.set_agents(ModelRc::new(VecModel::from(vec!["Claude Code".into(), "Codex".into()])));
+    let import = ElementHandle::find_by_accessible_label(&ui, "Import a session into Website").next().unwrap();
+    let (at, size) = (import.absolute_position(), import.size());
+    move_to(at.x + 12.0, at.y + 12.0);
+    mock_elapsed_time(Duration::from_millis(600));
+    assert_eq!(popups(), 1, "only the tooltip of the button");
+    assert!(tooltip().is_empty());
+    import.mock_single_click(PointerEventButton::Left);
+    move_to(600.0, 300.0);
+    mock_elapsed_time(Duration::from_millis(50));
+    assert_eq!(ElementHandle::find_by_element_id(&ui, "Sidebar::menu-ta").count(), 2);
+    {
+        use i_slint_core::window::{PopupWindowLocation, WindowInner};
+        let window = WindowInner::from_pub(ui.window());
+        let popups = window.active_popups();
+        let PopupWindowLocation::ChildWindow(menu) = &popups[0].location else {
+            panic!("the menu is drawn inside the window");
+        };
+        assert_eq!((menu.x + 210.0, menu.y), (at.x + size.width, at.y + size.height + 2.0));
+    }
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: slint::LogicalPosition::new(600.0, 300.0),
+        button: PointerEventButton::Left,
+    });
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: slint::LogicalPosition::new(600.0, 300.0),
+        button: PointerEventButton::Left,
+    });
+    assert_eq!(popups(), 0);
+
     hover("Website");
     mock_elapsed_time(Duration::from_millis(600));
     assert_eq!(tooltip(), ["Website", "Folder", folder]);

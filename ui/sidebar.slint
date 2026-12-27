@@ -452,13 +452,26 @@ export component Sidebar inherits Rectangle {
     callback group-collapsed(string, bool);
     callback project-settings(string);
     callback new-thread;
-    callback import-from(int);
+    // A new chat that starts in this project folder.
+    callback new-thread-in(string);
+    // The folder limits the listing; it is empty for all folders.
+    callback import-from(int, string);
     callback open-settings;
 
     property <length> drag-x: ThreadDrag.x - root.absolute-position.x;
 
     in-out property <string> query;
     changed query => { thread-scroll.content-y = 0px; }
+
+    property <string> import-folder;
+    property <length> import-menu-x;
+    property <length> import-menu-y;
+    function open-import-menu(folder: string, x: length, y: length) {
+        root.import-folder = folder;
+        root.import-menu-x = x;
+        root.import-menu-y = y;
+        import-menu.show();
+    }
 
     background: Theme.panel;
 
@@ -480,7 +493,7 @@ export component Sidebar inherits Rectangle {
             import-btn := IconButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/import.svg");
-                clicked => { import-menu.show(); }
+                clicked => { root.open-import-menu("", root.width - 200px, 40px); }
             }
             IconButton {
                 y: (parent.height - self.height) / 2;
@@ -600,7 +613,8 @@ export component Sidebar inherits Rectangle {
                         accessible-action-default => { root.group-collapsed(group.key, !group.collapsed); }
                         HorizontalLayout {
                             padding-left: 8px;
-                            padding-right: 35px;
+                            // Room for the buttons on the right.
+                            padding-right: 81px;
                             spacing: 6px;
                             Icon {
                                 y: (parent.height - self.height) / 2;
@@ -618,7 +632,8 @@ export component Sidebar inherits Rectangle {
                             }
                         }
                         group-ta := TouchArea {
-                            width: parent.width - 32px;
+                            x: 0;
+                            width: parent.width - 78px;
                             mouse-cursor: pointer;
                             clicked => { root.group-collapsed(group.key, !group.collapsed); }
                             if group.path != "" && !ThreadDrag.active: Tooltip {
@@ -628,13 +643,49 @@ export component Sidebar inherits Rectangle {
                                 }
                             }
                         }
-                        IconButton {
+                        HorizontalLayout {
                             x: parent.width - self.width - 3px;
                             y: (parent.height - self.height) / 2;
-                            icon: @image-url("icons/settings.svg");
-                            accessible-role: button;
-                            accessible-label: "Project settings for " + group.title;
-                            clicked => { root.project-settings(group.path); }
+                            width: self.preferred-width;
+                            height: 24px;
+                            group-new := IconButton {
+                                size: 24px;
+                                icon-size: 14px;
+                                icon: @image-url("icons/plus.svg");
+                                accessible-role: button;
+                                accessible-label: "New chat in " + group.title;
+                                accessible-action-default => { self.clicked(); }
+                                clicked => {
+                                    root.new-thread-in(group.path);
+                                    // The new chat must not land out of sight.
+                                    if group.collapsed { root.group-collapsed(group.key, false); }
+                                }
+                                Tooltip { text: @markdown("New chat in this folder"); }
+                            }
+                            group-import := IconButton {
+                                size: 24px;
+                                icon-size: 14px;
+                                icon: @image-url("icons/import.svg");
+                                accessible-role: button;
+                                accessible-label: "Import a session into " + group.title;
+                                accessible-action-default => { self.clicked(); }
+                                clicked => {
+                                    root.open-import-menu(group.path,
+                                        max(0px, self.absolute-position.x - root.absolute-position.x + self.width - 210px),
+                                        self.absolute-position.y - root.absolute-position.y + self.height + 2px);
+                                    if group.collapsed { root.group-collapsed(group.key, false); }
+                                }
+                                Tooltip { text: @markdown("Import a session into this folder"); }
+                            }
+                            group-settings := IconButton {
+                                size: 24px;
+                                icon-size: 14px;
+                                icon: @image-url("icons/settings.svg");
+                                accessible-role: button;
+                                accessible-label: "Project settings for " + group.title;
+                                clicked => { root.project-settings(group.path); }
+                                Tooltip { text: @markdown("Project settings"); }
+                            }
                         }
                     }
                     for index in (group.collapsed ? [] : group.rows): thread-family := VerticalLayout {
@@ -815,8 +866,8 @@ export component Sidebar inherits Rectangle {
     }
 
     import-menu := PopupWindow {
-        x: root.width - 200px;
-        y: 40px;
+        x: root.import-menu-x;
+        y: root.import-menu-y;
         width: 210px;
         height: root.import-sources.length * 32px + 40px;
 
@@ -865,7 +916,7 @@ export component Sidebar inherits Rectangle {
                     }
                     menu-ta := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.import-from(i); }
+                        clicked => { root.import-from(i, root.import-folder); }
                     }
                 }
             }

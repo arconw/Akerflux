@@ -1357,7 +1357,8 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   white-space: nowrap;
 }
 
-.sb-project-settings {
+.sb-group__actions {
+  display: flex;
   margin-inline-start: auto;
   flex: none;
   align-self: center;

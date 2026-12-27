@@ -47,7 +47,7 @@
   &__name { font-size: var(--fs-md); font-weight: 600; }
   &__path { font-size: var(--fs-sm); color: var(--c-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-.sb-project-settings { margin-inline-start: auto; flex: none; align-self: center; }
+.sb-group__actions { display: flex; margin-inline-start: auto; flex: none; align-self: center; }
 .sb-row {
   position: relative;
   // One line. A larger provider logo makes the row taller.

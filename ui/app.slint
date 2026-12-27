@@ -225,7 +225,8 @@ export component AppWindow inherits Window {
     callback new-thread-submit;
     in-out property <bool> configure-new-thread;
     callback new-thread-set-default;
-    callback import-from(int);
+    // The second argument is a project folder, or empty for all folders.
+    callback import-from(int, string);
     callback import-close;
     callback import-more;
     callback import-select(int);
@@ -447,7 +448,11 @@ export component AppWindow inherits Window {
                 edit(i) => { root.edit-thread(i); }
                 remove(i) => { root.delete-thread(i); }
                 new-thread => { root.new-thread(); }
-                import-from(i) => { root.import-from(i); }
+                new-thread-in(folder) => {
+                    root.new-thread();
+                    root.new-thread-workspace = folder;
+                }
+                import-from(i, folder) => { root.import-from(i, folder); }
                 open-settings => {
                     if root.approval-unbound-count > 0 { root.settings-page = 6; }
                     root.settings-open = true;
