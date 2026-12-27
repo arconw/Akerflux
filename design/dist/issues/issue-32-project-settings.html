@@ -99,21 +99,21 @@
     <div class="sb-scroll">
       <div class="project-row">
         <button class="sb-group" type="button" data-collapse-target="#project-akerflux-chats" aria-expanded="true">
-          <span class="sb-group__name">Akerflux</span><span class="sb-group__path">~/dev/projects/akerflux</span>
+          <span class="sb-group__name">Akerflux</span><span class="sb-group__path">~/projects/akerflux</span>
         </button>
-        <button class="icon-btn icon-btn--sm" type="button" aria-label="Akerflux project settings" title="Project settings" data-project-open="Akerflux" data-project-path="~/dev/projects/akerflux"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Akerflux project settings" title="Project settings" data-project-open="Akerflux" data-project-path="~/projects/akerflux"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
       </div>
       <div class="sb-children" id="project-akerflux-chats">
         <div class="sb-row is-selected" data-project-chat data-agent-select="workspace-review" data-recency="3"><span class="avatar" style="--c:var(--agent-codex)">C</span><div class="sb-row__body"><div class="sb-row__title">Workspace review</div><div class="sb-row__meta">Codex</div></div></div>
         <div class="sb-row" data-project-chat data-recency="2"><span class="avatar" style="--c:var(--agent-claude)">C</span><div class="sb-row__body"><div class="sb-row__title">Review attachment layout</div><div class="sb-row__meta">Claude Code</div></div></div>
       </div>
       <div class="project-row">
-        <button class="sb-group" type="button" data-collapse-target="#project-treadmill-chats" aria-expanded="true">
-          <span class="sb-group__name">Treadmill</span><span class="sb-group__path">~/dev/projects/treadmill</span>
+        <button class="sb-group" type="button" data-collapse-target="#project-website-chats" aria-expanded="true">
+          <span class="sb-group__name">Website</span><span class="sb-group__path">~/projects/website</span>
         </button>
-        <button class="icon-btn icon-btn--sm" type="button" aria-label="Treadmill project settings" title="Project settings" data-project-open="Treadmill" data-project-path="~/dev/projects/treadmill"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Website project settings" title="Project settings" data-project-open="Website" data-project-path="~/projects/website"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
       </div>
-      <div class="sb-children" id="project-treadmill-chats">
+      <div class="sb-children" id="project-website-chats">
         <div class="sb-row" data-project-chat data-recency="1"><span class="avatar" style="--c:var(--agent-opencode)">O</span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">OpenCode</div></div></div>
       </div>
     </div>
@@ -137,7 +137,7 @@
 
 <dialog class="dialog project-dialog" id="project-settings" aria-labelledby="project-settings-title" data-tabs>
   <div class="dialog__head">
-    <div><h3 id="project-settings-title">Akerflux settings</h3><p data-project-directory>~/dev/projects/akerflux</p></div>
+    <div><h3 id="project-settings-title">Akerflux settings</h3><p data-project-directory>~/projects/akerflux</p></div>
     <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close project settings"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
   </div>
   <nav class="project-tabs" aria-label="Project settings sections">
@@ -270,7 +270,7 @@
   </div>
   <form class="agent-create-fields" id="preview-create-agent" hidden>
     <label>Name <input class="input" name="name" required></label>
-    <label>Folder <select class="input" name="folder"><option value="~/dev/projects/akerflux">Akerflux</option><option value="~/dev/projects/treadmill">Treadmill</option></select></label>
+    <label>Folder <select class="input" name="folder"><option value="~/projects/akerflux">Akerflux</option><option value="~/projects/website">Website</option></select></label>
     <label>Connector <select class="input" name="connector"><option>Codex</option><option>Claude Code</option><option>OpenCode</option></select></label>
   </form>
   <nav class="project-tabs" aria-label="Agent settings sections">

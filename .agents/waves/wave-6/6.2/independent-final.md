@@ -1,6 +1,6 @@
 # Wave 6.2 independent final test report
 
-**Status: PASS on the frozen working tree.** No product or test file was edited, no commit was made, and no `.ctx` or secret material was accessed. All commands were run from `/home/arcon/dev/akerflux` with the environment cleared via `env -u AKERFLUX_CALLER -u AKERFLUX_GRANT -u AKERFLUX_ENDPOINT -u AKERFLUX_PROFILE`.
+**Status: PASS on the frozen working tree.** No product or test file was edited, no commit was made, and no `.ctx` or secret material was accessed. All commands were run from `/home/you/projects/akerflux` with the environment cleared via `env -u AKERFLUX_CALLER -u AKERFLUX_GRANT -u AKERFLUX_ENDPOINT -u AKERFLUX_PROFILE`.
 
 ## Tree fingerprints
 
