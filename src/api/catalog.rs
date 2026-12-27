@@ -1383,14 +1383,19 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "jobs.run",
             "jobs",
-            "Wait for the turn of a heavy command. Only `af run COMMAND` uses it: the turn lasts as long as its connection.",
+            "Wait for the turn of a heavy command, or report on a background job. Only `af run` and `af bg` use it: the turn lasts as long as their connection.",
             params(
                 json!({
                     "command": string(),
                     "folder": string(),
                     "unless_running": json!({ "type": "array", "items": string() }),
                     "inside": string(),
-                    "job": int()
+                    "background": boolean(),
+                    "queued": boolean(),
+                    "log": string(),
+                    "job": int(),
+                    "result": string(),
+                    "tail": string()
                 }),
                 &[],
             ),
@@ -1413,7 +1418,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "jobs.remove",
             "jobs",
-            "Give up the place of a heavy command that has not started.",
+            "Give up the place of a heavy command that has not started, or stop a background job.",
             params(json!({ "job": int() }), &["job"]),
             result(json!({ "removed": boolean() }), &["removed"]),
             false,

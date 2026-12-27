@@ -9,6 +9,7 @@ mod api_cli;
 mod app_controller;
 mod app_live;
 mod approval_bindings_spec;
+mod background_jobs;
 mod chat_authority_spec;
 mod content_authority_spec;
 mod discovery_reads_spec;

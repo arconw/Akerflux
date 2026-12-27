@@ -5,6 +5,10 @@
 //! still has processes running: it goes on when they end. Its update is held
 //! until then, but never longer than [`HOLD_LIMIT`], because a process such as
 //! a development server may not end at all.
+//!
+//! An unfinished background job holds any update of a completed turn, because
+//! its result wakes the child. The job itself limits how long. A question of
+//! the child does not wait for it.
 
 use super::child_git::GitLookup;
 use super::child_processes::{WorkLookup, describe};
@@ -46,8 +50,9 @@ struct Lookup {
 
 struct Pending {
     finished: ChildTurn,
-    /// The turn left only tool calls, so there is nothing to read yet.
-    silent: bool,
+    /// The child is not finished: the turn left only tool calls, so there is
+    /// nothing to read yet, or a job will wake the child.
+    unfinished: bool,
     lookup: Option<Lookup>,
     /// When the parent should first have heard of the child.
     since: Instant,
@@ -59,6 +64,8 @@ struct Pending {
     next_check: Instant,
     quiet_since: Option<Instant>,
     work: Vec<Process>,
+    /// `work` is not older than the last job of the child.
+    checked: bool,
     worked: bool,
 }
 
@@ -110,14 +117,14 @@ impl ChildUpdates {
     }
 
     /// Looks at the machine on another thread, because the caller is the UI.
-    fn look(&mut self, work: Option<WorkLookup>, git: Option<GitLookup>, silent: bool, by_itself: bool) -> Lookup {
+    fn look(&mut self, work: Option<WorkLookup>, git: Option<GitLookup>, unfinished: bool, goes_on: bool) -> Lookup {
         self.next += 1;
         let id = self.next;
         let tx = self.tx.clone();
         thread::spawn(move || {
             let work = work.map(|lookup| lookup.run()).unwrap_or_default();
             // The turn after a held one reports the commits of both.
-            let told = !silent || work.is_empty() && !by_itself;
+            let told = !unfinished || work.is_empty() && !goes_on;
             let git = git.map(|lookup| lookup.run(told));
             let _ = tx.send(Found { id, work, git });
         });
@@ -145,13 +152,16 @@ fn running_line(work: &[Process]) -> String {
 }
 
 impl Controller {
-    /// Whether the chat finished a turn without a reply and its parent waits
-    /// until its background work ends.
+    /// Whether the chat goes on after its turn: a job will wake it, or its
+    /// parent waits until its background work ends.
     pub(crate) fn waits_for_background_work(&self, child: ThreadId) -> bool {
-        self.child_updates
-            .pending
-            .iter()
-            .any(|pending| pending.finished.child == child && pending.silent)
+        let asks = self.chat.thread(child).is_some_and(|child| child.open_question().is_some());
+        !asks && self.will_report_again(child, Instant::now())
+            || self
+                .child_updates
+                .pending
+                .iter()
+                .any(|pending| pending.finished.child == child && pending.unfinished)
     }
 
     /// Notes the repository of a child whose turn begins.
@@ -175,14 +185,18 @@ impl Controller {
         let completed = finished.outcome == SubagentOutcome::Completed;
         let silent = completed && thread.only_used_tools(finished.turn);
         let by_itself = silent && thread.began_by_itself(finished.turn);
-        // This turn has the newer news. A silent one keeps the parent waiting.
         let mut since = Instant::now();
         let mut from = finished.turn;
+        let asks = thread.open_question().is_some();
+        let has_job = completed && !asks && self.will_report_again(child, since);
+        let unfinished = silent || has_job;
+        // This turn has the newer news. An unfinished one keeps the parent
+        // waiting.
         self.child_updates.pending.retain(|pending| {
-            let replaced = pending.finished.child == child && pending.silent;
+            let replaced = pending.finished.child == child && pending.unfinished;
             if replaced {
                 from = from.min(pending.from);
-                if silent {
+                if unfinished {
                     since = since.min(pending.since);
                 }
             }
@@ -195,23 +209,24 @@ impl Controller {
             .chat
             .thread(child)
             .and_then(|thread| self.child_git.lookup(thread, from, finished.turn));
-        if work.is_none() && git.is_none() && !by_itself {
+        if work.is_none() && git.is_none() && !by_itself && !has_job {
             self.deliver_turn_update(&finished, "", "");
             return;
         }
-        let lookup = self.child_updates.look(work, git, silent, by_itself);
+        let lookup = self.child_updates.look(work, git, unfinished, by_itself || has_job);
         self.child_updates.pending.push(Pending {
             finished,
-            silent,
+            unfinished,
             lookup: Some(lookup),
             since,
             from,
             git: String::new(),
-            held: false,
+            held: has_job,
             next_check: Instant::now(),
             quiet_since: None,
             work: Vec::new(),
-            worked: false,
+            checked: false,
+            worked: has_job,
         });
     }
 
@@ -226,7 +241,7 @@ impl Controller {
         if parent.is_some() && parent == issuer {
             self.child_updates
                 .pending
-                .retain(|pending| pending.finished.child != child || !pending.silent);
+                .retain(|pending| pending.finished.child != child || !pending.unfinished);
         }
     }
 
@@ -239,7 +254,7 @@ impl Controller {
         self.child_updates.pending.retain(|pending| {
             let reply = thread.final_reply(pending.finished.turn).map(|reply| reply.id);
             pending.finished.child != child
-                || pending.silent
+                || pending.unfinished
                 || message.is_some() && message != reply
         });
     }
@@ -318,29 +333,33 @@ impl Controller {
                 changed = true;
                 continue;
             }
-            // The end of a running turn brings its own update.
-            let idle = thread.status == ThreadStatus::Idle;
+            // The end of a running turn brings its own update, also of the turn
+            // that a job starts.
+            let idle =
+                thread.status == ThreadStatus::Idle && !self.will_report_again(child, now);
             if !pending.held || !idle {
                 if !idle {
-                    self.child_updates.pending[index].quiet_since = None;
+                    let pending = &mut self.child_updates.pending[index];
+                    pending.quiet_since = None;
+                    pending.checked = false;
                 }
                 index += 1;
                 continue;
             }
-            let waited = now.saturating_duration_since(pending.since) >= self.child_updates.limit;
+            let waited_for = now.saturating_duration_since(pending.since);
+            let waited = waited_for >= self.child_updates.limit && (pending.checked || slow);
             let settled = pending.quiet_since.is_some_and(|quiet| {
                 now.saturating_duration_since(quiet) >= self.child_updates.settle
             });
             if waited || settled {
                 let pending = self.child_updates.pending.remove(index);
-                let facts = if !settled && !pending.work.is_empty() {
+                let jobs = self.jobs_line(child);
+                let facts = if !jobs.is_empty() || !settled && !pending.work.is_empty() {
                     let pids = pending.work.iter().map(|process| process.pid);
                     self.child_updates.outlasted.entry(child).or_default().extend(pids);
-                    let minutes = self.child_updates.limit.as_secs() / 60;
-                    format!(
-                        "{} This update waited {minutes} minutes for it.",
-                        running_line(&pending.work)
-                    )
+                    let running = if jobs.is_empty() { running_line(&pending.work) } else { jobs };
+                    let minutes = waited_for.as_secs() / 60;
+                    format!("{running} This update waited {minutes} minutes for it.")
                 } else if pending.worked {
                     "\n  Its background work has ended, and it did not go on by itself.".to_owned()
                 } else {
@@ -371,6 +390,7 @@ impl Controller {
             pending.git = git;
         }
         pending.next_check = now + check_every;
+        pending.checked = true;
         let outlasted = self.child_updates.outlasted.get(&child);
         let waits = work
             .iter()
@@ -379,7 +399,7 @@ impl Controller {
             .chat
             .thread(child)
             .is_some_and(|thread| thread.began_by_itself(pending.finished.turn));
-        if pending.held || pending.silent && (waits || by_itself) {
+        if pending.held || pending.unfinished && (waits || by_itself) {
             pending.held = true;
             pending.worked |= waits;
             if waits {
@@ -459,6 +479,25 @@ mod tests {
                 thread::sleep(Duration::from_millis(10));
             }
             command
+        }
+
+        /// Adds a background job that has existed for `age`.
+        fn add_job(&mut self, age: Duration) {
+            let request = crate::jobs::Request {
+                chat: Some(self.child),
+                command: "cargo test",
+                folder: &std::env::temp_dir(),
+                unless_running: Vec::new(),
+                background: true,
+                queued: true,
+                log: None,
+                client: 1,
+                process: None,
+                inside: None,
+                ancestors: &[],
+            };
+            let added = Instant::now().checked_sub(age).unwrap();
+            self.controller.jobs_mut().join(request, "token".into(), added).expect("job");
         }
 
         /// Finishes a turn with one tool call and an optional reply.
@@ -585,6 +624,45 @@ mod tests {
         assert_eq!(family.updates(), "", "the child may only be thinking");
         family.controller.child_updates.settle = Duration::ZERO;
         family.next_update();
+    }
+
+    #[test]
+    fn a_job_holds_the_update_also_after_a_reply() {
+        let mut family = Family::new();
+        family.controller.child_updates.settle = Duration::from_millis(300);
+        family.controller.child_updates.limit = Duration::ZERO;
+        family.add_job(Duration::ZERO);
+        family.turn(false, "The tests run now");
+        family.poll_for(Duration::from_millis(400));
+        assert_eq!(family.updates(), "", "the result of the job wakes the child");
+        assert!(family.controller.waits_for_background_work(family.child));
+
+        family.controller.child_updates.limit = HOLD_LIMIT;
+        family.controller.stop_jobs(family.child);
+        let text = family.next_update();
+        assert!(text.contains("Its background work has ended"), "{text}");
+        assert!(text.contains("  > The tests run now"), "{text}");
+        assert!(!family.controller.waits_for_background_work(family.child));
+
+        // A development server holds one update for a limited time.
+        family.controller.chat.thread_mut(family.parent).unwrap().queue.clear();
+        family.controller.child_updates.limit = Duration::ZERO;
+        family.add_job(Duration::from_secs(30 * 60 - 1));
+        family.turn(false, "The page is ready");
+        family.poll_for(Duration::from_millis(300));
+        assert_eq!(family.updates(), "");
+        let text = family.next_update();
+        assert!(text.contains("Still running in the background: job 2 `cargo test`."), "{text}");
+    }
+
+    #[test]
+    fn a_question_does_not_wait_for_a_job() {
+        let mut family = Family::new();
+        family.add_job(Duration::ZERO);
+        family.turn(false, "Which one?");
+        let text = family.next_update();
+        assert!(text.contains("waiting for a decision"), "{text}");
+        assert!(!family.controller.waits_for_background_work(family.child));
     }
 
     #[test]

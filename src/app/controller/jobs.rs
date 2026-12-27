@@ -2,7 +2,18 @@
 
 use super::idle::Process;
 use super::*;
+use crate::domain::REPLY_QUOTE;
 use crate::jobs::{ChatState as Presence, Job, JobQueue, JobState, OFFER};
+
+const MAX_TAIL_LINES: usize = 20;
+const MAX_TAIL: usize = 2000;
+
+/// What background jobs still have to tell.
+#[derive(Default)]
+pub(super) struct JobReports {
+    /// Results that wait until their chats can be woken.
+    finished: Vec<(ThreadId, String)>,
+}
 
 impl Controller {
     /// Keeps the limits of the queue in the profile from now on.
@@ -21,15 +32,98 @@ impl Controller {
     }
 
     pub(crate) fn release_jobs(&mut self, open: impl Fn(u64) -> bool) -> bool {
-        let changed = self.jobs.retain_clients(open, Instant::now());
+        let (changed, lost) = self.jobs.retain_clients(open, Instant::now());
+        for job in lost {
+            self.report_job(&job, "ended without a result. Its sandbox may not allow background jobs", "");
+        }
         if changed {
             self.touch();
         }
         changed
     }
 
-    /// A stopped chat is not woken for the places it kept.
+    /// Whether a poll of the queue has anything to do.
+    pub(crate) fn has_job_work(&self) -> bool {
+        !self.jobs.jobs().is_empty() || !self.job_reports.finished.is_empty()
+    }
+
+    /// Ends a background job and keeps its result for the chat.
+    pub(crate) fn finish_job(&mut self, id: u64, result: &str, tail: &str) {
+        if let Some(job) = self.jobs.finish(id) {
+            self.report_job(&job, result, tail);
+            self.touch();
+        }
+    }
+
+    fn report_job(&mut self, job: &Job, result: &str, tail: &str) {
+        let Some(chat) = job.chat else {
+            return;
+        };
+        let time = job.started.map(|started| format!(" after {}", duration(started.elapsed())));
+        let mut text =
+            format!("- Job {} `{}`: {result}{}", job.id, job.label(), time.unwrap_or_default());
+        if let Some(log) = &job.log {
+            text.push_str(&format!("\n  Log: {log}"));
+        }
+        for line in last_lines(tail) {
+            text.push('\n');
+            text.push_str(format!("{REPLY_QUOTE}{line}").trim_end());
+        }
+        self.job_reports.finished.push((chat, text));
+    }
+
+    /// Wakes the chats whose jobs have finished, once for all results.
+    fn deliver_job_reports(&mut self) -> bool {
+        const FOOTER: &str = "If you already handled this result, continue without repeating work.";
+        let mut changed = false;
+        while let Some(chat) = self
+            .job_reports
+            .finished
+            .iter()
+            .map(|(chat, _)| *chat)
+            .find(|chat| self.presence(*chat) != Presence::Busy)
+        {
+            let reports = std::mem::take(&mut self.job_reports.finished);
+            let (own, others): (Vec<_>, Vec<_>) =
+                reports.into_iter().partition(|(id, _)| *id == chat);
+            self.job_reports.finished = others;
+            changed = true;
+            if self.presence(chat) == Presence::Idle {
+                let title = if own.len() == 1 { "job" } else { "jobs" };
+                let lines = own.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n");
+                let text = format!("[Akerflux] Background {title} finished:\n{lines}\n{FOOTER}");
+                self.deliver_peer_update(chat, text);
+            }
+        }
+        changed
+    }
+
+    /// Whether a job of the chat goes on and will wake it.
+    pub(super) fn will_report_again(&self, chat: ThreadId, now: Instant) -> bool {
+        self.jobs.holds_report(chat, now)
+            || self.job_reports.finished.iter().any(|(id, _)| *id == chat)
+    }
+
+    /// Names the unfinished jobs of a chat for its parent.
+    pub(super) fn jobs_line(&self, chat: ThreadId) -> String {
+        let jobs = self
+            .jobs
+            .unfinished(chat)
+            .filter(|job| job.background)
+            .map(|job| format!("job {} `{}`", job.id, job.label()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if jobs.is_empty() { jobs } else { format!("\n  Still running in the background: {jobs}.") }
+    }
+
+    /// Stops the background jobs of a chat and gives up its places.
+    pub fn stop_jobs(&mut self, id: ThreadId) {
+        self.leave_job_queue(id);
+    }
+
+    /// A stopped chat is not woken for the places it kept or for its jobs.
     pub(super) fn leave_job_queue(&mut self, id: ThreadId) {
+        self.job_reports.finished.retain(|(chat, _)| *chat != id);
         if self.jobs.leave(id) {
             self.touch();
         }
@@ -37,9 +131,6 @@ impl Controller {
 
     /// Hands out the free turns and wakes the chats that left the queue.
     pub(crate) fn advance_jobs(&mut self, processes: Option<(Instant, &[Process])>) -> bool {
-        if self.jobs.jobs().is_empty() {
-            return false;
-        }
         let mut jobs = std::mem::take(&mut self.jobs);
         let (changed, offers) = jobs.advance(Instant::now(), processes, |id| self.presence(id));
         self.jobs = jobs;
@@ -61,7 +152,7 @@ impl Controller {
         if changed {
             self.touch();
         }
-        changed
+        self.deliver_job_reports() || changed
     }
 
     fn presence(&self, id: ThreadId) -> Presence {
@@ -82,12 +173,24 @@ impl Controller {
         format!("#{} “{}”", chat.get(), title.chars().take(40).collect::<String>())
     }
 
-    /// What the chat shows while its command waits, or nothing.
+    /// What the chat shows while its command waits, or nothing. Between turns
+    /// also its background jobs.
     #[must_use]
-    pub fn job_wait(&self, id: ThreadId) -> String {
-        let waiting = |job: &&Job| job.chat == Some(id) && job.state == JobState::Waiting;
+    pub fn job_note(&self, id: ThreadId) -> String {
+        let idle =
+            self.chat.thread(id).is_some_and(|thread| thread.status == ThreadStatus::Idle);
+        let waiting = |job: &&Job| {
+            job.chat == Some(id) && job.state == JobState::Waiting && (idle || !job.background)
+        };
         let Some(job) = self.jobs.jobs().iter().find(waiting) else {
-            return String::new();
+            let mut jobs = self.jobs.unfinished(id).filter(|job| job.background && idle);
+            return match (jobs.next(), jobs.count()) {
+                (None, _) => String::new(),
+                (Some(job), 0) => format!("In the background: {}", job.label()),
+                (Some(job), more) => {
+                    format!("In the background: {} and {more} more", job.label())
+                }
+            };
         };
         let ahead = self.jobs.waits_for(job);
         let owners = ahead.iter().map(|job| self.job_owner(job)).collect::<Vec<_>>();
@@ -109,9 +212,53 @@ pub(crate) fn wait_text(ahead: &[String], blocked: &[String]) -> Option<String> 
     (!parts.is_empty()).then(|| format!("Waiting for {}", parts.join(" and for ")))
 }
 
+fn duration(time: Duration) -> String {
+    match (time.as_secs() / 60, time.as_secs() % 60) {
+        (0, seconds) => format!("{seconds} s"),
+        (minutes, seconds) => format!("{minutes} min {seconds} s"),
+    }
+}
+
+/// The end of a log without escape sequences.
+fn last_lines(log: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut size = 0;
+    for line in log.lines().rev() {
+        // A progress bar draws over its line.
+        let line = line.trim_end_matches('\r').rsplit('\r').next().unwrap_or_default();
+        let mut plain = String::new();
+        let mut characters = line.chars().peekable();
+        while let Some(character) = characters.next() {
+            if character == '\u{1b}' {
+                if characters.next_if_eq(&'[').is_some() {
+                    let _ = characters.by_ref().find(|end| ('@'..='~').contains(end));
+                }
+            } else if character == '\t' || !character.is_control() {
+                plain.push(character);
+            }
+        }
+        size += plain.len();
+        if lines.len() == MAX_TAIL_LINES || (size > MAX_TAIL && !lines.is_empty()) {
+            break;
+        }
+        lines.push(plain.chars().take(MAX_TAIL).collect());
+    }
+    lines.reverse();
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_end_of_a_log_is_plain_and_short() {
+        assert_eq!(last_lines("a\n\u{1b}[31mred\u{1b}[0m\n10%\r100%\n"), ["a", "red", "100%"]);
+        assert_eq!(last_lines(&"x\n".repeat(99)).len(), MAX_TAIL_LINES);
+        assert_eq!(last_lines(&format!("old\n{}", "y".repeat(9000))), ["y".repeat(MAX_TAIL)]);
+        assert!(last_lines("").is_empty());
+        assert_eq!(duration(Duration::from_secs(252)), "4 min 12 s");
+    }
 
     #[test]
     fn a_wait_names_the_first_command_and_the_programs() {

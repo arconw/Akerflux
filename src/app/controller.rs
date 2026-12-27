@@ -780,6 +780,7 @@ pub struct Controller {
     storage: crate::project_storage::ProjectStorage,
     worktrees: worktrees::SharedWorktrees,
     jobs: crate::jobs::JobQueue,
+    job_reports: jobs::JobReports,
     parent_grants: Option<crate::api::grants::ParentGrants>,
     approval_store: Option<crate::api::approvals::ApprovalStore>,
     /// Chats whose rules from the older grant store limit transcript reads.
@@ -958,6 +959,7 @@ impl Controller {
             storage: Default::default(),
             worktrees: Default::default(),
             jobs: crate::jobs::JobQueue::default(),
+            job_reports: jobs::JobReports::default(),
             parent_grants: None,
             approval_store: None,
             limited_readers: HashSet::new(),

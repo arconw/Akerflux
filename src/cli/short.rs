@@ -47,10 +47,14 @@ Shared aliases of the project (they stay until somebody removes them):
 Heavy commands, such as builds and test suites, take turns:
   af run COMMAND [ARGUMENT...]
                           Run it when it is its turn (`af run --help`)
+  af run --bg COMMAND     The same in the background
+  af bg COMMAND [ARGUMENT...]
+                          Run any other long command in the background. Your
+                          chat gets an update with the result
   af jobs                 Who runs and who waits for whom
   af jobs limit [N] [--threads N|all]
                           Commands at once and threads of each
-  af jobs rm ID           Give up a place in the queue
+  af jobs rm ID           Give up a place, or stop a background job
 
 Roles, notes and worktrees for subagents: see `af skill show subagents`.
 

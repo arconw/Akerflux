@@ -121,7 +121,7 @@ impl CliError {
 
 pub fn run(args: Vec<OsString>) -> i32 {
     // Replacing bytes would run another command than the one that was asked for.
-    if args.iter().any(|arg| arg == "run") && args.iter().any(|arg| arg.to_str().is_none()) {
+    if args.iter().any(|arg| arg == "run" || arg == "bg") && args.iter().any(|arg| arg.to_str().is_none()) {
         report(&Globals::default(), &CliError::Usage("arguments must be UTF-8".into()));
         return 2;
     }
@@ -179,7 +179,7 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
                 globals.grant = Some(value["--grant=".len()..].to_owned());
             }
             // Everything after `run` belongs to it or to its command.
-            "run" if rest.is_empty() => {
+            "run" | "bg" if rest.is_empty() => {
                 rest.extend(args[index..].iter().cloned());
                 break;
             }
@@ -191,8 +191,8 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
 }
 
 fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
-    if rest.first().is_some_and(|command| command == "run") {
-        return jobs::run(globals, &rest[1..]);
+    if let Some(command @ ("run" | "bg")) = rest.first().map(String::as_str) {
+        return jobs::run(globals, command, &rest[1..]);
     }
     if rest.is_empty() {
         print!("{HELP}");
@@ -2531,7 +2531,8 @@ Short commands for agents, also available as `af` (see `af help`):
   new, models, ls, send, edit, read, wait, stop, rm
                                     Subagents in one call with compact output
   run COMMAND [ARGUMENT...]         Run a heavy command when it is its turn
-  jobs [limit|rm]                   The queue of heavy commands
+  bg COMMAND [ARGUMENT...]          Run a command in the background
+  jobs [limit|rm]                   Heavy commands and background jobs
   alias [path|cmd|agent|rm]         Short names shared in a project
   role [set|rm], note [add|rm], shared, worktree [rm|clean|protect]
                                     What a project has for its subagents

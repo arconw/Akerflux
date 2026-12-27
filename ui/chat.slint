@@ -154,7 +154,7 @@ export component ChatPane inherits Rectangle {
     in property <[ConfigOption]> config-options;
     in property <string> context-usage;
     in property <string> activity;
-    // What a heavy command of this chat waits for.
+    // What a heavy command of this chat waits for, or its background jobs.
     in property <string> job-wait;
     in property <bool> voice-available;
     // "idle" | "recording" | "transcribing" | "error"
@@ -193,6 +193,7 @@ export component ChatPane inherits Rectangle {
     callback preview-thumbnail(string, int);
     callback draft-edited;
     callback stop;
+    callback stop-jobs;
     callback stop-all;
     callback voice-toggle;
     callback voice-cancel;
@@ -910,6 +911,16 @@ export component ChatPane inherits Rectangle {
                         color: Theme.muted;
                         overflow: elide;
                         vertical-alignment: center;
+                    }
+                    if !root.thread.running && root.job-wait != "" && root.voice-state != "transcribing": stop-jobs-button := IconButton {
+                        y: (parent.height - self.height) / 2;
+                        size: 17px;
+                        icon-size: 11px;
+                        icon: @image-url("icons/stop.svg");
+                        accessible-role: button;
+                        accessible-label: "Stop background jobs";
+                        accessible-action-default => { root.stop-jobs(); }
+                        clicked => { root.stop-jobs(); }
                     }
                 }
             }

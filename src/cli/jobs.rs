@@ -1,17 +1,31 @@
-//! `af run` and `af jobs`: heavy commands that take turns. The host hands out
-//! the turns, and the command runs here, as a child of the caller's shell.
+//! `af run`, `af bg` and `af jobs`: heavy commands that take turns, and
+//! background jobs. The host hands out the turns, and the command runs here, as
+//! a child of the caller's shell.
 
 use super::short::{rejected, rows, show, text};
 use super::*;
 use std::process::{Command, ExitStatus};
 
-const HELP: &str = "\
-af run [OPTIONS] COMMAND [ARGUMENT...]
+#[cfg(unix)]
+mod background;
+#[cfg(not(unix))]
+mod background {
+    use super::*;
 
-Runs a heavy command, such as a build or a test suite, when it is its turn. All
-agents share the queue. The output and the exit code are those of COMMAND.
+    pub(super) fn start(_: &Globals, _: &Heavy, _: bool) -> Result<i32, CliError> {
+        Err(rejected("Background jobs are not available on this system.".into()))
+    }
+}
+
+const HELP: &str = "\
+af run [OPTIONS] COMMAND [ARGUMENT...]    A heavy command, when it is its turn
+af bg COMMAND [ARGUMENT...]               Any other command, in the background
+
+Builds, test suites and other heavy commands of all agents take turns. The
+output and the exit code are those of COMMAND.
 One quoted argument with spaces runs in `sh`: af run \"make && make test\"
 
+  --bg                      Wait and run in the background, see below
   --unless-running PROGRAM  Also wait until no such program runs (repeatable)
   --wait SECONDS            How long to wait here, 20 by default in a chat
 
@@ -20,9 +34,13 @@ update tells you when it is your turn, then run the same command again.
 Options come before COMMAND. Leave out options like `-j`: the limit of threads
 is in the environment, for other tools as AKERFLUX_THREADS.
 
+`af bg` and `af run --bg` return at once and name a log file. You can end your
+turn: when COMMAND ends, an update brings the exit code and the end of the log.
+Stop ends background jobs, and so does closing Akerflux.
+
   af jobs                             Who runs, who waits for whom, the limits
   af jobs limit [N] [--threads N|all] Commands at once and threads of each
-  af jobs rm ID                       Give up a place in the queue
+  af jobs rm ID                       Give up a place, or stop a background job
 ";
 
 /// Marks the commands that a job starts, so they use its turn.
@@ -44,11 +62,12 @@ struct Heavy {
     arguments: Vec<String>,
     unless_running: Vec<String>,
     wait: Option<Duration>,
+    background: bool,
 }
 
 fn parse(args: &[String]) -> Result<Option<Heavy>, CliError> {
     let mut args = args.iter();
-    let (mut wait, mut unless_running) = (None, Vec::new());
+    let (mut wait, mut unless_running, mut background) = (None, Vec::new(), false);
     let first = loop {
         let Some(arg) = args.next() else {
             return Err(CliError::Usage("missing command. See `af run --help`.".into()));
@@ -58,6 +77,7 @@ fn parse(args: &[String]) -> Result<Option<Heavy>, CliError> {
         };
         match arg.as_str() {
             "--help" | "-h" => return Ok(None),
+            "--bg" => background = true,
             "--wait" => wait = Some(Duration::from_secs(parse_u64(value()?, "--wait")?)),
             "--unless-running" => unless_running.push(value()?.clone()),
             "--" => match args.next() {
@@ -81,6 +101,7 @@ fn parse(args: &[String]) -> Result<Option<Heavy>, CliError> {
             arguments: vec!["-c".into(), first.clone()],
             unless_running,
             wait,
+            background,
         }
     } else {
         Heavy {
@@ -89,15 +110,22 @@ fn parse(args: &[String]) -> Result<Option<Heavy>, CliError> {
             arguments: rest,
             unless_running,
             wait,
+            background,
         }
     }))
 }
 
-pub(super) fn run(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
+pub(super) fn run(globals: &Globals, name: &str, args: &[String]) -> Result<i32, CliError> {
     let Some(heavy) = parse(args)? else {
         print!("{HELP}");
         return Ok(0);
     };
+    if heavy.background || name == "bg" {
+        if heavy.wait.is_some() {
+            return Err(CliError::Usage("--wait is for a command in the foreground".into()));
+        }
+        return background::start(globals, &heavy, name == "run");
+    }
     let caller = parent_process();
     let inside = std::env::var(JOB).ok();
     let mut client = open_client(globals)?;
@@ -147,13 +175,7 @@ pub(super) fn run(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
         std::thread::sleep(patience.map_or(POLL, |patience| POLL.min(patience - waited)));
         turn = client.call("jobs.run", ask.clone()).map_err(CliError::from_rpc)?;
     }
-    let threads = turn["threads"].as_u64();
-    let mut command = Command::new(&heavy.program);
-    command
-        .args(&heavy.arguments)
-        .env(JOB, text(&turn, "token"))
-        .envs(thread_limits(threads, std::env::var("MAKEFLAGS").ok()));
-    let status = supervise(&mut command, caller);
+    let status = supervise(&mut command(&heavy, &turn), caller);
     // The turn ends with this connection.
     drop(client);
     match status {
@@ -163,6 +185,15 @@ pub(super) fn run(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
             Ok(if error.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 })
         }
     }
+}
+
+fn command(heavy: &Heavy, turn: &Value) -> Command {
+    let mut command = Command::new(&heavy.program);
+    command
+        .args(&heavy.arguments)
+        .env(JOB, text(turn, "token"))
+        .envs(thread_limits(turn["threads"].as_u64(), std::env::var("MAKEFLAGS").ok()));
+    command
 }
 
 /// The variables that common build tools and test runners read. `nproc` follows
@@ -202,21 +233,7 @@ fn parent_process() -> u32 {
 /// turn does not either, and this process does not outlive its caller: nobody
 /// could stop the command then, and it would keep the turn.
 fn supervise(command: &mut Command, caller: u32) -> std::io::Result<ExitStatus> {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::process::CommandExt;
-        let parent = std::process::id();
-        // SAFETY: both calls are async-signal-safe and touch no memory.
-        unsafe {
-            command.pre_exec(move || {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                if libc::getppid() as u32 != parent {
-                    return Err(std::io::Error::other("af has ended"));
-                }
-                Ok(())
-            });
-        }
-    }
+    end_with_parent(command);
     let mut child = command.spawn()?;
     // The terminal sends Ctrl+C to the command too, which may clean up first.
     #[cfg(unix)]
@@ -241,6 +258,25 @@ fn supervise(command: &mut Command, caller: u32) -> std::io::Result<ExitStatus> 
         });
     }
     child.wait()
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+fn end_with_parent(command: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        let parent = std::process::id();
+        // SAFETY: both calls are async-signal-safe and touch no memory.
+        unsafe {
+            command.pre_exec(move || {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                if libc::getppid() as u32 != parent {
+                    return Err(std::io::Error::other("af has ended"));
+                }
+                Ok(())
+            });
+        }
+    }
 }
 
 fn exit_code(status: ExitStatus) -> i32 {
@@ -313,6 +349,12 @@ fn job_line(job: &Value) -> String {
         .collect::<Vec<_>>();
     if !waits.is_empty() {
         line.push_str(&format!("\tfor {}", waits.join(", ")));
+    }
+    if job["background"] == true {
+        line.push_str("\tin the background");
+        if job["needs_turn"] == false {
+            line.push_str(", no turn");
+        }
     }
     line
 }

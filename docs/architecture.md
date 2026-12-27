@@ -36,7 +36,7 @@ flowchart LR
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
-| `src/jobs.rs`, `src/cli/jobs.rs` | [Queue for heavy commands](jobs.md): the host hands out turns, `af run` runs the command. |
+| `src/jobs.rs`, `src/cli/jobs.rs`, `src/cli/jobs/` | [Heavy commands and background jobs](jobs.md): the host hands out turns and wakes chats, `af run` and `af bg` run the commands. |
 | `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, chat Manage/Run surfaces, and verbatim delivery to the desktop workspace terminal. |
 
 Module boundaries follow responsibility. Keep leaf helpers in their owning block and compose use cases in the controller.
@@ -86,12 +86,16 @@ Stopping a parent cancels only its current turn. Its children keep running, and 
 
 ```mermaid
 flowchart TD
-    E[Turn completed] --> R{Reply?}
+    E[Turn completed] --> J{Background job and no question?}
+    J -- no --> R{Reply?}
+    J -- yes --> W[Hold until the job wakes the child]
+    W -- next turn ends --> J
+    W -- job ran 30 min --> D
     R -- yes --> D[Update the parent]
     R -- no --> P{Processes running?}
     P -- no --> D
     P -- yes --> H[Hold]
-    H -- next turn ends --> R
+    H -- next turn ends --> J
     H -- processes ended, 30 s idle --> D
     H -- 10 min --> D
 ```

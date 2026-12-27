@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 pub(crate) const OFFER: Duration = Duration::from_secs(2 * 60);
 /// How long a chat keeps its place without asking again.
 const KEEP: Duration = Duration::from_secs(60 * 60);
+/// How long a job may wait, and then run, before its chat counts as finished
+/// anyway. A development server never ends.
+const HOLD: Duration = Duration::from_secs(30 * 60);
 const MAX_JOBS: usize = 200;
 const MAX_LABEL: usize = 200;
 pub(crate) const MAX_RUNNING: u64 = 64;
@@ -61,6 +64,11 @@ pub(crate) struct Request<'a> {
     pub command: &'a str,
     pub folder: &'a Path,
     pub unless_running: Vec<String>,
+    /// The command outlives the call of its agent and wakes the chat.
+    pub background: bool,
+    /// The command is heavy and needs a turn.
+    pub queued: bool,
+    pub log: Option<&'a str>,
     /// The connection that asks, and its process.
     pub client: u64,
     pub process: Option<u32>,
@@ -78,8 +86,20 @@ pub(crate) struct Job {
     pub chat: Option<ThreadId>,
     pub folder: PathBuf,
     pub state: JobState,
-    /// Started by a running job, so it uses that job's turn.
-    pub nested: bool,
+    /// Needs no turn: not heavy, or started by a running job, whose turn it
+    /// uses.
+    pub free: bool,
+    pub background: bool,
+    /// The output of a background command.
+    pub log: Option<String>,
+    /// When a background command started to run.
+    pub started: Option<Instant>,
+    queued: bool,
+    /// The job that started this one.
+    within: Option<u64>,
+    /// The connection that added it. A background job ends with it.
+    owner: u64,
+    added: Instant,
     /// Running programs it waits for.
     pub blocked: Vec<String>,
     command: String,
@@ -96,26 +116,38 @@ pub(crate) struct Job {
 }
 
 impl Job {
-    /// The command as one short line that cannot imitate other output.
     pub fn label(&self) -> String {
-        let mut label = self
-            .command
-            .split(|character: char| character.is_control() || character.is_whitespace())
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        label.retain(|character| {
-            !matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        });
-        if label.chars().count() > MAX_LABEL {
-            label = label.chars().take(MAX_LABEL).chain(['…']).collect();
-        }
-        label
+        one_line(&self.command)
     }
 
     fn holds_turn(&self) -> bool {
-        !self.nested && self.state != JobState::Waiting
+        !self.free && self.state != JobState::Waiting
     }
+
+    pub fn is_heavy(&self) -> bool {
+        self.queued
+    }
+
+    /// Whether its chat waits for it without a turn of its own.
+    fn outlives_turn(&self) -> bool {
+        self.background || (self.clients.is_empty() && self.state != JobState::Running)
+    }
+}
+
+/// A text from an agent as one short line that cannot imitate other output.
+pub(crate) fn one_line(text: &str) -> String {
+    let mut label = text
+        .split(|character: char| character.is_control() || character.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    label.retain(|character| {
+        !matches!(character, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    });
+    if label.chars().count() > MAX_LABEL {
+        label = label.chars().take(MAX_LABEL).chain(['…']).collect();
+    }
+    label
 }
 
 pub(crate) struct JobQueue {
@@ -193,25 +225,25 @@ impl JobQueue {
 
     /// Adds a command, or takes up the place that its chat already has.
     pub fn join(&mut self, request: Request, token: String, now: Instant) -> Result<u64, String> {
-        // A command inside a running job must not wait for that job's own end.
-        let outer = self.jobs.iter_mut().find(|job| {
-            job.state == JobState::Running
-                && (request.inside == Some(job.token.as_str())
-                    || job.process.is_some_and(|id| request.ancestors.contains(&id)))
-        });
-        let nested = outer.is_some();
-        if let Some(outer) = outer {
+        let within = self.outer(&request);
+        let holder = within.and_then(|id| self.holder(id)).filter(|_| request.queued);
+        let nested = holder.is_some();
+        if let Some(outer) = self.jobs.iter_mut().find(|job| Some(job.id) == holder) {
+            // A command inside a running job must not wait for that job's end.
             outer.clients.push(request.client);
-            if request.unless_running.is_empty() {
+            if request.unless_running.is_empty() && !request.background {
                 return Ok(outer.id);
             }
-        } else if let Some(job) = self.jobs.iter_mut().find(|job| {
-            job.chat.is_some()
-                && job.chat == request.chat
-                && job.clients.is_empty()
-                && job.command == request.command
-                && job.folder == request.folder
-        }) {
+        } else if !request.background
+            && let Some(job) = self.jobs.iter_mut().find(|job| {
+                job.chat.is_some()
+                    && !job.background
+                    && job.chat == request.chat
+                    && job.clients.is_empty()
+                    && job.command == request.command
+                    && job.folder == request.folder
+            })
+        {
             job.unless_running = request.unless_running;
             job.blocked.clear();
             job.clients.push(request.client);
@@ -233,7 +265,14 @@ impl JobQueue {
             chat: request.chat,
             folder: request.folder.to_owned(),
             state: JobState::Waiting,
-            nested,
+            free: nested || !request.queued,
+            background: request.background,
+            log: request.log.map(one_line),
+            started: None,
+            queued: request.queued,
+            within,
+            owner: request.client,
+            added: now,
             blocked: Vec::new(),
             command: request.command.to_owned(),
             unless_running: request.unless_running,
@@ -247,33 +286,98 @@ impl JobQueue {
         Ok(id)
     }
 
-    /// Gives up the place of a command that has not started.
+    /// The running job that a command was started by.
+    fn outer(&self, request: &Request) -> Option<u64> {
+        let running = |job: &&Job| job.state == JobState::Running;
+        let found = |wanted: &dyn Fn(&Job) -> bool| {
+            self.jobs.iter().filter(running).find(|job| wanted(job)).map(|job| job.id)
+        };
+        found(&|job| request.inside == Some(job.token.as_str())).or_else(|| {
+            // The nearest one, when jobs are inside each other.
+            request.ancestors.iter().find_map(|id| found(&|job| job.process == Some(*id)))
+        })
+    }
+
+    /// The job whose turn `id` uses. A background command that is not heavy
+    /// has none itself, but may be a part of a job that has.
+    fn holder(&self, id: u64) -> Option<u64> {
+        let mut next = Some(id);
+        while let Some(job) = next.and_then(|id| self.get(id)) {
+            if job.queued && job.state == JobState::Running {
+                return Some(job.id);
+            }
+            next = job.within.filter(|outer| *outer < job.id);
+        }
+        None
+    }
+
+    /// Gives up the place of a command, or stops a background job. The process
+    /// that runs it ends it when it finds the job gone.
     pub fn remove(&mut self, id: u64) {
-        self.jobs.retain(|job| job.id != id || job.state == JobState::Running);
+        self.jobs.retain(|job| job.id != id || !(job.background || job.state != JobState::Running));
+    }
+
+    /// Ends a background job that has a result. Commands which it started and
+    /// left behind keep the turn.
+    pub fn finish(&mut self, id: u64) -> Option<Job> {
+        let index = self.jobs.iter().position(|job| job.id == id && job.background)?;
+        let job = &mut self.jobs[index];
+        let finished = job.clone();
+        job.clients.retain(|client| *client != job.owner);
+        if job.clients.is_empty() {
+            self.jobs.remove(index);
+        } else {
+            job.background = false;
+        }
+        Some(finished)
+    }
+
+    /// The unfinished jobs of a chat that go on without its turn.
+    pub fn unfinished(&self, chat: ThreadId) -> impl Iterator<Item = &Job> {
+        self.jobs.iter().filter(move |job| job.chat == Some(chat) && job.outlives_turn())
+    }
+
+    /// Whether the chat has a job whose result it probably still reports.
+    pub fn holds_report(&self, chat: ThreadId, now: Instant) -> bool {
+        self.unfinished(chat).any(|job| {
+            now.saturating_duration_since(job.started.unwrap_or(job.added)) < HOLD
+        })
     }
 
     /// Gives up the places that a stopped chat kept. The commands in its shell
-    /// may take a moment to end.
+    /// may take a moment to end. Its background jobs are stopped.
     pub fn leave(&mut self, chat: ThreadId) -> bool {
         let before = self.jobs.len();
         self.jobs.retain_mut(|job| {
             let own = job.chat == Some(chat);
             job.stopped |= own;
-            !own || !job.clients.is_empty()
+            !own || !(job.background || job.clients.is_empty())
         });
         self.jobs.len() != before
     }
 
     /// Drops closed connections. The turn of a job ends with its last one. A
-    /// chat that still waits keeps its place.
-    pub fn retain_clients(&mut self, open: impl Fn(u64) -> bool, now: Instant) -> bool {
+    /// chat that still waits keeps its place. Returns whether anything changed
+    /// and the background jobs that were cut off.
+    pub fn retain_clients(
+        &mut self,
+        open: impl Fn(u64) -> bool,
+        now: Instant,
+    ) -> (bool, Vec<Job>) {
         let before = self.jobs.len();
+        let mut lost = Vec::new();
         let mut left = false;
         self.jobs.retain_mut(|job| {
             if job.clients.is_empty() {
                 return true;
             }
             job.clients.retain(|client| open(*client));
+            if job.background && !job.clients.contains(&job.owner) {
+                lost.push(job.clone());
+                left = true;
+                job.background = false;
+                job.stopped = true;
+            }
             if !job.clients.is_empty() {
                 return true;
             }
@@ -282,10 +386,10 @@ impl JobQueue {
             job.process = None;
             job.state != JobState::Running
                 && job.chat.is_some()
-                && !job.nested
+                && !job.free
                 && !job.stopped
         });
-        left || self.jobs.len() != before
+        (left || self.jobs.len() != before, lost)
     }
 
     /// Whether some command waits for a program to stop.
@@ -306,11 +410,11 @@ impl JobQueue {
     ) -> (bool, Vec<u64>) {
         let before = self.jobs.len();
         self.jobs.retain(|job| {
-            let Some(left) = job.left else {
-                return true;
-            };
-            now.saturating_duration_since(left) < KEEP
-                && job.chat.is_some_and(|id| chat(id) != ChatState::Gone)
+            let gone = job.chat.is_none_or(|id| chat(id) == ChatState::Gone);
+            match job.left {
+                Some(left) => !gone && now.saturating_duration_since(left) < KEEP,
+                None => !(gone && job.background),
+            }
         });
         let mut changed = self.jobs.len() != before;
         for job in &mut self.jobs {
@@ -345,11 +449,12 @@ impl JobQueue {
                     continue;
                 }
             }
-            if !job.nested && free == 0 {
+            if !job.free && free == 0 {
                 continue;
             }
             if !job.clients.is_empty() {
                 job.state = JobState::Running;
+                job.started = Some(now);
             } else {
                 let Some(id) = job.chat.filter(|id| {
                     !job.missed && !woken.contains(id) && chat(*id) == ChatState::Idle
@@ -361,7 +466,7 @@ impl JobQueue {
                 job.state = JobState::Offered(now + OFFER);
             }
             changed = true;
-            free = free.saturating_sub(usize::from(!job.nested));
+            free = free.saturating_sub(usize::from(!job.free));
         }
         (changed, offers)
     }
@@ -369,14 +474,14 @@ impl JobQueue {
     /// The jobs that have to end or start before `job` can start.
     pub fn waits_for(&self, job: &Job) -> Vec<&Job> {
         let holders = self.jobs.iter().filter(|other| other.holds_turn()).count();
-        if job.state != JobState::Waiting || job.nested || holders < self.limits.running as usize {
+        if job.state != JobState::Waiting || job.free || holders < self.limits.running as usize {
             return Vec::new();
         }
         self.jobs
             .iter()
             .filter(|other| {
                 other.holds_turn()
-                    || (other.id < job.id && !other.nested && other.blocked.is_empty())
+                    || (other.id < job.id && !other.free && other.blocked.is_empty())
             })
             .collect()
     }
@@ -435,7 +540,29 @@ mod tests {
             inside: Option<&str>,
             ancestors: &[u32],
         ) -> u64 {
+            self.ask(client, chat, command, unless, inside, ancestors, (false, true))
+        }
+
+        /// A background job with the token and connection `client`.
+        fn background(&mut self, client: u64, chat: u64, queued: bool, inside: Option<&str>) -> u64 {
+            self.ask(client, chat, "job", &[], inside, &[], (true, queued))
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn ask(
+            &mut self,
+            client: u64,
+            chat: u64,
+            command: &str,
+            unless: &[&str],
+            inside: Option<&str>,
+            ancestors: &[u32],
+            (background, queued): (bool, bool),
+        ) -> u64 {
             let request = Request {
+                background,
+                queued,
+                log: None,
                 chat: (chat > 0).then(|| ThreadId::new(chat)),
                 command,
                 folder: Path::new("/p"),
@@ -448,8 +575,8 @@ mod tests {
             self.queue.join(request, format!("token-{client}"), self.now).unwrap()
         }
 
-        fn close(&mut self, client: u64) {
-            self.queue.retain_clients(|open| open != client, self.now);
+        fn close(&mut self, client: u64) -> usize {
+            self.queue.retain_clients(|open| open != client, self.now).1.len()
         }
 
         fn advance(&mut self) -> Vec<u64> {
@@ -634,6 +761,76 @@ mod tests {
         f.now += KEEP;
         busy(&mut f);
         assert_eq!(f.queue.jobs().len(), 1);
+    }
+
+    #[test]
+    fn background_jobs_take_turns_only_when_they_are_heavy() {
+        let mut f = fixture(1);
+        let heavy = f.background(1, 1, true, None);
+        let second = f.background(2, 1, true, None);
+        let light = f.background(3, 1, false, None);
+        assert_ne!(heavy, second, "the same command twice is two jobs");
+        f.advance();
+        assert_eq!(f.running(), [heavy, light]);
+        assert!(f.queue.finish(heavy).unwrap().started.is_some());
+        f.advance();
+        assert_eq!(f.running(), [second, light]);
+        assert_eq!(f.close(2), 1, "it ended without a result");
+        f.queue.remove(light);
+        assert!(f.queue.jobs().is_empty());
+        assert_eq!(f.close(3), 0);
+    }
+
+    #[test]
+    fn commands_inside_a_background_job_find_the_right_turn() {
+        let mut f = fixture(1);
+        let light = f.background(1, 1, false, None);
+        let other = f.join(2, 2, "other");
+        f.advance();
+        let inner = f.join_with(3, 1, "cargo test", &[], Some("token-1"), &[]);
+        assert_ne!(inner, light, "a light job has no turn to share");
+        f.advance();
+        assert_eq!(f.running(), [light, other]);
+        f.close(2);
+        f.advance();
+        assert_eq!(f.running(), [light, inner]);
+        f.close(3);
+
+        // A light job inside a heavy one: its heavy commands share the turn.
+        let heavy = f.join(4, 1, "make");
+        f.advance();
+        f.background(5, 1, false, Some("token-4"));
+        f.advance();
+        assert_eq!(f.join_with(6, 1, "cargo test", &[], Some("token-5"), &[]), heavy);
+        // A heavy background job inside it needs a result of its own.
+        let nested = f.background(7, 1, true, Some("token-4"));
+        f.advance();
+        assert!(f.running().contains(&nested));
+        f.close(4);
+        f.close(6);
+        assert!(f.queue.get(heavy).is_some(), "the turn lasts for the nested job");
+        f.queue.finish(nested).unwrap();
+        f.close(7);
+        assert!(f.queue.get(heavy).is_none());
+    }
+
+    #[test]
+    fn a_job_holds_the_report_of_its_chat_for_a_while() {
+        let mut f = fixture(1);
+        let chat = ThreadId::new(1);
+        let foreground = f.join(1, 1, "a");
+        f.advance();
+        assert!(!f.queue.holds_report(chat, f.now), "it ends with the turn of the chat");
+        f.background(2, 1, false, None);
+        assert!(f.queue.holds_report(chat, f.now));
+        assert!(!f.queue.holds_report(chat, f.now + HOLD));
+        assert_eq!(f.queue.unfinished(chat).count(), 1);
+        assert!(f.queue.leave(chat));
+        assert!(f.queue.get(foreground).is_some());
+        assert_eq!(f.queue.unfinished(chat).count(), 0);
+        f.background(3, 9, false, None);
+        f.queue.advance(f.now, None, |id| if id.get() == 9 { ChatState::Gone } else { ChatState::Busy });
+        assert_eq!(f.queue.jobs().len(), 1, "a deleted chat leaves no job");
     }
 
     #[test]

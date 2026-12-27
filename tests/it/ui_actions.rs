@@ -1938,6 +1938,18 @@ fn working_badge_overlays_transcript() {
     assert!(badge.absolute_position().x + badge.size().width < chat);
     let text = ElementHandle::find_by_element_id(&ui, "ChatPane::working-text").next().unwrap();
     assert!(text.accessible_label().unwrap().starts_with("Waiting for #48"));
+    let stopped = Rc::new(std::cell::Cell::new(0));
+    let count = Rc::clone(&stopped);
+    ui.on_stop_jobs(move || count.set(count.get() + 1));
+    let button = || ElementHandle::find_by_element_id(&ui, "ChatPane::stop-jobs-button").next();
+    let stop = button().expect("stop button between turns");
+    assert!(stop.absolute_position().x + stop.size().width <= badge.absolute_position().x + badge.size().width);
+    stop.invoke_accessible_default_action();
+    assert_eq!(stopped.get(), 1);
+    let mut busy = ui.get_threads().row_data(0).unwrap();
+    busy.running = true;
+    ui.set_threads(ModelRc::new(VecModel::from(vec![busy])));
+    assert!(button().is_none(), "the Stop of the chat covers its jobs during a turn");
 }
 
 fn tool_details_are_hidden_until_expanded() {

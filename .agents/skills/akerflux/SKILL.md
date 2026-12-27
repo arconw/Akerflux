@@ -48,6 +48,8 @@ af rm 48 49
 
 Start every build, test suite or other heavy command with `af run COMMAND`, so that it takes turns with other agents (`af run --help`).
 
+Start a command that takes minutes with `af bg COMMAND`, or `af run --bg COMMAND` when it is heavy, and end your turn: an update with the exit code and the end of the log wakes you.
+
 `af send` writes to any chat you may write to, not only to subagents. Every
 command below also works as `af ...`, for example `af queue list 48`.
 

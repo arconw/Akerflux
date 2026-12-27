@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::app::{Process, processes, wait_text};
-use crate::jobs::{Job, JobState, Limits, MAX_RUNNING, MAX_THREADS, Request};
+use crate::jobs::{Job, JobState, Limits, MAX_RUNNING, MAX_THREADS, Request, one_line};
 
 /// How old the process list may be while a command waits for a program.
 const RECHECK: Duration = Duration::from_secs(2);
@@ -61,10 +61,14 @@ fn limits_json(limits: &Limits) -> Value {
     })
 }
 
+fn job_gone() -> ApiError {
+    ApiError::not_found("This command is not in the queue any more. Somebody removed it.")
+}
+
 impl ApiServer {
     /// Ends the turns of closed connections and hands out the free ones.
     pub(super) fn poll_jobs(&mut self, controller: &mut Controller) -> bool {
-        if controller.jobs().jobs().is_empty() {
+        if !controller.has_job_work() {
             return false;
         }
         let peers = &self.peers;
@@ -97,11 +101,25 @@ impl ApiServer {
         let peer = self.peers.get(index).ok_or_else(ApiError::permission_denied)?;
         let client = peer.id;
         let id = if let Some(id) = params.optional_u64("job")? {
+            if let Some(result) = params.optional_str("result")? {
+                if controller.jobs().of_client(client, id).is_none() {
+                    return Err(job_gone());
+                }
+                let tail = params.optional_str("tail")?.unwrap_or_default();
+                controller.finish_job(id, &one_line(result), tail);
+                return Ok(json!({ "job": id, "state": "finished" }));
+            }
             id
         } else {
             let command = params.required_str("command")?;
             if command.trim().is_empty() {
                 return Err(ApiError::invalid_params("command must not be empty"));
+            }
+            let background = params.optional_bool("background")?.unwrap_or(false);
+            if background && !matches!(caller, Caller::Parent { .. }) {
+                return Err(ApiError::invalid_state(
+                    "A background job wakes the chat that started it, and this terminal has none.",
+                ));
             }
             let line = local_caller::process_line(&peer.stream);
             let request = Request {
@@ -112,6 +130,9 @@ impl ApiServer {
                 command,
                 folder: &absolute_workspace(params.required_str("folder")?)?,
                 unless_running: params.optional_string_array("unless_running")?.unwrap_or_default(),
+                background,
+                queued: params.optional_bool("queued")?.unwrap_or(true),
+                log: params.optional_str("log")?,
                 client,
                 process: line.first().copied(),
                 inside: params.optional_str("inside")?,
@@ -126,9 +147,7 @@ impl ApiServer {
         };
         self.advance_jobs(controller);
         let jobs = controller.jobs();
-        let job = jobs.of_client(client, id).ok_or_else(|| {
-            ApiError::not_found("This command is not in the queue any more. Somebody removed it.")
-        })?;
+        let job = jobs.of_client(client, id).ok_or_else(job_gone)?;
         let ahead = jobs.waits_for(job);
         let first = ahead.first().filter(|job| self.job_visible(caller, controller, job));
         let owners =
@@ -139,10 +158,10 @@ impl ApiServer {
         });
         let mut value = self.job_json(caller, controller, job);
         value["token"] = json!(job.token);
-        value["threads"] = json!(jobs.limits().threads);
+        value["threads"] = json!(jobs.limits().threads.filter(|_| job.is_heavy()));
         value["waiting"] = json!(waiting);
         // A script that a job runs cannot come back later.
-        value["keeps_place"] = json!(job.chat.is_some() && !job.nested);
+        value["keeps_place"] = json!(job.chat.is_some() && !job.free);
         Ok(value)
     }
 
@@ -217,7 +236,7 @@ impl ApiServer {
                         "Only its chat, the parent of that chat or the user can remove this command.",
                     ));
                 }
-                if job.state == JobState::Running {
+                if job.state == JobState::Running && !job.background {
                     return Err(ApiError::invalid_state(
                         "This command is running. Stop the command itself.",
                     ));
@@ -264,6 +283,8 @@ impl ApiServer {
             "owner": self.job_owner(caller, controller, job),
             "command": visible.then(|| job.label()),
             "waits_for": ahead.iter().map(|job| job.id).collect::<Vec<_>>(),
+            "background": job.background,
+            "needs_turn": !job.free,
             "programs": if visible { job.blocked.clone() } else { Vec::new() }
         })
     }

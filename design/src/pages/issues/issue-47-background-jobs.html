@@ -1,0 +1,59 @@
+<!-- @title: Background jobs -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__note a { color: var(--c-accent); }
+  .queue-chat { display: flex; align-items: flex-end; justify-content: center; max-width: 660px; height: 72px; margin: 8px 0 16px; padding: 4px; border: 1px solid var(--c-border); border-radius: 8px; }
+  .queue-badge { display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 32px); height: 23px; padding: 0 8px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-sm); }
+  .queue-badge .queue-badge__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .queue-badge .icon-btn { width: 17px; height: 17px; margin-right: -4px; }
+</style>
+
+<p class="cli__note">An agent starts a long command and ends its turn. When the command finishes, the chat wakes up with the exit code and the end of the log. Heavy commands go through the <a href="issue-44-heavy-commands.html">queue</a>, also in the background.</p>
+
+<h2 class="cli__state">Start</h2>
+<div class="code-block cli">$ af run --bg cargo test
+Job 7 waits in the background for its turn. Waiting for #48 “Parser”: cargo build
+Log: /tmp/af-job-k3Xz9a.log
+You can end your turn: an update brings the exit code and the end of the log.
+
+$ af bg ./download-models.sh
+Job 8 runs in the background.
+Log: /tmp/af-job-Qe71mT.log
+You can end your turn: an update brings the exit code and the end of the log.</div>
+<p class="cli__note"><code>af run --bg</code> is for heavy commands, <code>af bg</code> for all others: they need no turn. The command runs with the environment and the sandbox of the agent.</p>
+
+<h2 class="cli__state">What the agent receives</h2>
+<div class="code-block cli">[Akerflux] Background job finished:
+- Job 7 `cargo test`: exit code 101 after 4 min 12 s
+  Log: /tmp/af-job-k3Xz9a.log
+  &gt; test storage::keeps_order ... FAILED
+  &gt; test result: FAILED. 211 passed; 1 failed
+If you already handled this result, continue without repeating work.</div>
+<p class="cli__note">The last 20 lines of the log come with it. The chat itself does not show the update, like every host update. A busy chat gets the update when its turn ends, and several results come together.</p>
+
+<h2 class="cli__state">In the chat</h2>
+<div class="queue-chat"><span class="queue-badge"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span><span class="queue-badge__text">In the background: cargo test</span><button class="icon-btn" type="button" aria-label="Stop background jobs">{{icon:stop}}</button></span></div>
+<div class="queue-chat"><span class="queue-badge"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span><span class="queue-badge__text">In the background: cargo test and 1 more</span><button class="icon-btn" type="button" aria-label="Stop background jobs">{{icon:stop}}</button></span></div>
+<div class="queue-chat"><span class="queue-badge"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span><span class="queue-badge__text">Waiting for #48 “Parser”: cargo test</span><button class="icon-btn" type="button" aria-label="Stop background jobs">{{icon:stop}}</button></span></div>
+<p class="cli__note">The badge appears between turns, while the agent works it still reads “Working…”. The button ends the background jobs of the chat and gives up its places in the queue. Stop during a turn does the same. The agent is not woken for a job that the user stopped. Closing Akerflux ends background jobs too.</p>
+
+<h2 class="cli__state">A subagent with a background job</h2>
+<div class="code-block cli">$ af ls
+48	idle	codex	gpt-5	high	Parser	works in the background</div>
+<p class="cli__note">The parent is not told that the subagent has finished while its job still runs, and <code>af wait 48</code> keeps waiting. The job wakes the subagent, and the turn that follows brings the update. This also holds when the subagent wrote a reply before, but a question for the parent is reported at once. A job that has run for 30 minutes, such as a development server, does not delay the update any longer:</p>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #48 "Parser" (codex): turn completed
+  Still running in the background: job 9 `npm run dev`. This update waited 30 minutes for it.
+  Reply (message 345):
+  &gt; The page is ready at http://localhost:5173.</div>
+
+<h2 class="cli__state">In the list of jobs</h2>
+<div class="code-block cli">$ af jobs
+1 at once, all threads
+7	running	#48 “Parser”	cargo test	in the background
+8	running	#48 “Parser”	./download-models.sh	in the background, no turn
+$ af jobs rm 8
+8	removed</div>
+<p class="cli__note">For a background job <code>af jobs rm</code> ends the command.</p>

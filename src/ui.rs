@@ -813,7 +813,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
             .map_or("", |id| controller.chat_activity(id))
             .into(),
     );
-    ui.set_chat_job_wait(selected.map(|id| controller.job_wait(id)).unwrap_or_default().into());
+    ui.set_chat_job_wait(selected.map(|id| controller.job_note(id)).unwrap_or_default().into());
     if view.current != selected {
         message_select::reset(ui, &view.message_select);
         ui.set_editing_queue("".into());
@@ -2408,6 +2408,19 @@ impl AppBridge {
 
         draft::bind(ui, &controller, &view);
 
+        {
+            let weak = ui.as_weak();
+            let controller = Rc::clone(&controller);
+            let view = Rc::clone(&view);
+            ui.on_stop_jobs(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let id = current_thread(&ui, &view.borrow());
+                if let Some(id) = id {
+                    controller.borrow_mut().stop_jobs(id);
+                    refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
+                }
+            });
+        }
         {
             let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
             let stop_notice: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));

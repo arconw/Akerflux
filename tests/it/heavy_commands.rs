@@ -11,13 +11,13 @@ use std::process::Command;
 /// most: a command must not outlive a test that was killed.
 const HOLD: &str = "echo started; i=0; while [ ! -e go ] && [ $i -lt 3000 ]; do sleep 0.02; i=$((i+1)); done; echo released";
 
-fn jobs(setup: &mut Setup, chat: u64) -> Vec<Value> {
+pub(crate) fn jobs(setup: &mut Setup, chat: u64) -> Vec<Value> {
     let listed = setup.af(chat, &["--json", "jobs"]).ok();
     serde_json::from_str::<Value>(&listed).unwrap()["jobs"].as_array().unwrap().clone()
 }
 
 /// Starts a command that keeps its turn, and waits until it runs.
-fn hold(setup: &mut Setup, chat: u64) -> Started {
+pub(crate) fn hold(setup: &mut Setup, chat: u64) -> Started {
     let child = setup.start(chat, "af", &["run", HOLD], "");
     for _ in 0..500 {
         if jobs(setup, chat).iter().any(|job| job["state"] == "running") {
@@ -27,7 +27,7 @@ fn hold(setup: &mut Setup, chat: u64) -> Started {
     panic!("the command did not start");
 }
 
-fn release(setup: &Setup) {
+pub(crate) fn release(setup: &Setup) {
     fs::write(setup.project.join("go"), "").unwrap();
 }
 
@@ -37,7 +37,7 @@ fn copy_program(from: &str, to: &Path) {
     assert!(Command::new("cp").arg(from).arg(to).status().unwrap().success());
 }
 
-fn host_messages(setup: &Setup, chat: u64) -> Vec<String> {
+pub(crate) fn host_messages(setup: &Setup, chat: u64) -> Vec<String> {
     let chat = setup.controller.thread(ThreadId::new(chat)).unwrap();
     chat.messages.iter().filter(|message| message.host).map(|message| message.text.clone()).collect()
 }
@@ -104,10 +104,10 @@ fn a_long_wait_keeps_the_place_and_the_chat_is_told_about_its_turn() {
     assert_eq!((waited.code, waited.out.as_str()), (Some(75), ""), "{}", waited.err);
     assert!(waited.err.starts_with(&format!("Waiting for #{first} “")), "{}", waited.err);
     assert!(waited.err.contains("echo started") && waited.err.contains("place"), "{}", waited.err);
-    let badge = setup.controller.job_wait(ThreadId::new(second));
+    let badge = setup.controller.job_note(ThreadId::new(second));
     assert!(badge.starts_with(&format!("Waiting for #{first} “")), "{badge}");
     assert!(badge.ends_with(": echo done"), "{badge}");
-    assert_eq!(setup.controller.job_wait(ThreadId::new(first)), "");
+    assert_eq!(setup.controller.job_note(ThreadId::new(first)), "");
 
     // Asking again does not add a second place.
     assert_eq!(setup.af(second, &args).code, Some(75));
@@ -143,7 +143,7 @@ fn a_stopped_chat_loses_the_place_it_kept() {
     assert_eq!(setup.af(second, &["run", "--wait", "0", "true"]).code, Some(75));
     setup.controller.stop(ThreadId::new(second));
     assert_eq!(jobs(&mut setup, first).len(), 1);
-    assert_eq!(setup.controller.job_wait(ThreadId::new(second)), "");
+    assert_eq!(setup.controller.job_note(ThreadId::new(second)), "");
     release(&setup);
     setup.finish(holder).ok();
     assert!(host_messages(&setup, second).is_empty());
@@ -161,9 +161,9 @@ fn a_command_waits_until_a_program_stops() {
 
     let waiting = setup.start(chat, "af", &["run", "--unless-running", &name, "echo", "ran"], "");
     let id = ThreadId::new(chat);
-    setup.until("the program to be found", |setup| !setup.controller.job_wait(id).is_empty());
+    setup.until("the program to be found", |setup| !setup.controller.job_note(id).is_empty());
     let expected = format!("Waiting for {name} ({}) to stop: echo ran", running.get().id());
-    assert_eq!(setup.controller.job_wait(id), expected);
+    assert_eq!(setup.controller.job_note(id), expected);
     // Nobody waits for a command that cannot start yet.
     assert_eq!(setup.af(chat, &["run", "echo", "passed"]).ok(), "passed\n");
     drop(running);

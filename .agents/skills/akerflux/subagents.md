@@ -41,6 +41,26 @@ turn and then runs the command in your shell, with its output and exit code.
 - A command may start other commands with `af run`: they use the same turn. Do
   not wait for another chat inside a job, because that chat may need the turn.
 
+## Background jobs
+
+`af bg COMMAND` runs any long command in the background, `af run --bg COMMAND`
+a heavy one when it is its turn. Both name a log file and return at once.
+
+- End the turn after that. Do not wait or poll. `[Akerflux] Background job
+  finished` brings the exit code and the last lines of the log, and wakes the
+  chat. A busy chat gets it after its turn.
+- `af jobs rm ID` stops a job. Stop ends all jobs of a chat without an update,
+  and so does closing Akerflux.
+- `ended without a result` can mean that the sandbox of the agent ends all its
+  processes with the call. Then use `af run` without `--bg`.
+- You get no completion update from a child while its job is unfinished, also
+  when it wrote a reply, and `af wait` keeps waiting. The result wakes the child,
+  and its next turn brings the update. `af ls` shows `works in the background`.
+  A job that has run for 30 minutes, for example a development server, does not
+  delay updates, and neither does a job of a child that asks for a decision.
+- Only the reply of that last turn comes with the update. Tell a child that
+  uses background jobs to put the whole result into it.
+
 ## Project roles and notes
 
 Akerflux keeps these for each project in its own profile, not in the project.

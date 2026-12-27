@@ -1,4 +1,4 @@
-# Queue for heavy commands
+# Heavy commands and background jobs
 
 Parallel agents that build and test at once run out of memory. `af run COMMAND`
 waits for its turn and then runs the command with a limit of threads. `af jobs`
@@ -49,11 +49,46 @@ sequenceDiagram
 - **Visibility.** Chats of one project see each other's commands. Others see
   only that a place is taken.
 
+## Background jobs
+
+`af bg COMMAND` and `af run --bg COMMAND` return at once. A detached copy of
+`af` waits for the turn, runs the command and reports the result.
+
+```mermaid
+flowchart LR
+    A[af bg] -->|fork, own session| S[Detached af]
+    S -->|output| L[(Log file)]
+    S <-->|turn, still wanted?| H[Host]
+    S --> C[Command in its own process group]
+    H -->|exit code, end of the log| W[Update wakes the chat]
+    X[Stop, af jobs rm, host ends] --> H
+```
+
+- The command keeps the environment and the sandbox of the agent. A sandbox
+  that ends its processes with the call also ends the job. The agent is told.
+- The detached `af` asks the host several times a second whether the job is
+  still wanted. If not, or if the host is gone, it ends the process group.
+- It closes the files that it inherited, so a job never holds a lock or a pipe
+  of the shell that started it.
+- `af run COMMAND &` ends together with the shell that started it. Use `--bg`
+  instead.
+- `af bg` takes no turn. An `af run` inside it does.
+- An idle chat is woken, a busy one gets the update after its turn. A result
+  is lost when Akerflux closes.
+- The parent of a subagent gets no completion update while a job of the
+  subagent is unfinished, also when the turn ended with a reply. The update
+  comes after the turn that the result starts, or when the job has run for 30
+  minutes, for example a development server. A question of the subagent is
+  reported at once. See
+  [Subagents](architecture.md#subagents).
+- The log is a private file in the temporary folder and is not deleted.
+
 ## Permission checks
 
 The agent types the whole command after `af run`, so its permission prompt
-shows it. A rule that allows every `af` command would allow every command
-through `af run` too. Allow `af run cargo test` instead, for example.
+shows it. The same goes for `af bg`. A rule that allows every `af` command
+would allow any command through these two. Allow `af run cargo test` instead,
+for example.
 
 ## Limits of the design
 
