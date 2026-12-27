@@ -171,17 +171,17 @@ fn allow_all_does_not_stop_an_agent_and_an_explicit_off_stays() {
     assert_ne!(outside.code, Some(0));
 }
 
-struct Window {
-    root: tempfile::TempDir,
-    project: PathBuf,
-    chat: ThreadId,
-    controller: Rc<RefCell<Controller>>,
-    ui: AppWindow,
-    bridge: AppBridge,
+pub(crate) struct Window {
+    pub(crate) root: tempfile::TempDir,
+    pub(crate) project: PathBuf,
+    pub(crate) chat: ThreadId,
+    pub(crate) controller: Rc<RefCell<Controller>>,
+    pub(crate) ui: AppWindow,
+    pub(crate) bridge: AppBridge,
 }
 
 impl Window {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         i_slint_backend_testing::init_no_event_loop();
         let root = scratch();
         let project = root.path().canonicalize().unwrap().join("project");
@@ -217,12 +217,12 @@ impl Window {
         Self { root, project, chat, controller, ui, bridge }
     }
 
-    fn model(&self) -> IssuesModel<'_> {
+    pub(crate) fn model(&self) -> IssuesModel<'_> {
         self.ui.global::<IssuesModel>()
     }
 
     /// The first issue of the project, with a reply of the chat.
-    fn issue(&self, text: &str, commit: Option<String>) {
+    pub(crate) fn issue(&self, text: &str, commit: Option<String>) {
         let change = Change {
             title: Some("Fix the parser".into()),
             text: Some(text.into()),
@@ -248,12 +248,12 @@ impl Window {
         self.bridge.refresh(&self.ui);
     }
 
-    fn saved(&self, id: u64) -> akerflux::issues::Details {
+    pub(crate) fn saved(&self, id: u64) -> akerflux::issues::Details {
         self.controller.borrow().issues().read(&self.project, id).unwrap()
     }
 
     #[track_caller]
-    fn until(&self, what: &str, mut done: impl FnMut() -> bool) {
+    pub(crate) fn until(&self, what: &str, mut done: impl FnMut() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !done() {
             assert!(Instant::now() < deadline, "timed out: {what}");
@@ -262,7 +262,7 @@ impl Window {
         }
     }
 
-    fn element(&self, label: &str) -> Option<ElementHandle> {
+    pub(crate) fn element(&self, label: &str) -> Option<ElementHandle> {
         ElementHandle::find_by_accessible_label(&self.ui, label).next()
     }
 }

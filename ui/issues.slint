@@ -15,6 +15,11 @@ export struct IssueReply {
     commit: string, diff: bool,
 }
 
+// A role or group that works on an issue. The detail is its setup.
+export struct ExecutorRow { name: string, condition: string, detail: string, missing: bool }
+
+export struct CategoryExecutors { name: string, rows: [ExecutorRow] }
+
 export struct IssueStatus { name: string, was: string, rule: string, folded: bool }
 
 export global IssuesModel {
@@ -44,6 +49,21 @@ export global IssuesModel {
     in-out property <string> problem;
     // "" | "discard" | "delete"
     in-out property <string> question;
+    // Who works on the issue. Without own executors those of the category count.
+    in-out property <[ExecutorRow]> executors;
+    in-out property <bool> own-executors;
+    in-out property <string> inherited-from;
+    in-out property <string> inherited;
+    // The groups, then the roles, and the heading of each.
+    in-out property <[string]> setups;
+    in-out property <[string]> setup-kinds;
+    in-out property <int> setup-kind-count;
+    // "add" | "own" | "inherit" | "up" | "down" | "remove" with the row
+    callback executor-action(string, int);
+    callback choose-executor(int, int);
+    callback category-edited;
+    // Opens the roles in the project settings.
+    callback add-roles;
     // The caret of the description. A new token moves the input there.
     in-out property <int> anchor;
     in-out property <int> cursor;
@@ -72,6 +92,80 @@ export global IssuesModel {
     callback set-folder(string);
     // "add" | "reset" | "save" | "up" | "down" | "remove" with the row
     callback board-action(string, int);
+    in-out property <bool> executors-open;
+    in-out property <bool> executors-edited;
+    in-out property <[CategoryExecutors]> category-executors;
+    // "add" | "remove" | "up" | "down" | "save" with the category and the row
+    callback category-action(string, int, int);
+    callback choose-category-executor(int, int, int);
+}
+
+component ExecutorList inherits VerticalLayout {
+    in property <[ExecutorRow]> rows;
+    // Tells the lists of the settings apart.
+    in property <string> label;
+    callback action(string, int);
+    callback choose(int, int);
+    callback edited;
+    spacing: 6px;
+    for entry[index] in root.rows: VerticalLayout {
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                width: 170px;
+                height: 30px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: entry.missing ? Theme.danger : Theme.border;
+                clip: true;
+                Dropdown {
+                    width: 100%;
+                    options: IssuesModel.setups;
+                    groups: IssuesModel.setup-kinds;
+                    group-count: IssuesModel.setup-kind-count;
+                    // The menu can change while it is on the screen, the name stays.
+                    index: -1;
+                    value-label: entry.name == "" ? "Choose" : entry.name;
+                    opens-down: true;
+                    accessible-role: button;
+                    accessible-label: "Executor " + (index + 1) + root.label;
+                    selected(option) => { root.choose(index, option); }
+                }
+            }
+            Field {
+                horizontal-stretch: 1;
+                text: entry.condition;
+                placeholder: index == 0 ? "Default, or a condition in your own words" : "Condition in your own words";
+                edited(text) => { entry.condition = text; root.edited(); }
+            }
+            IconButton { icon: @image-url("icons/chevron-up.svg"); enabled: index > 0; accessible-role: button; accessible-label: "Move executor " + (index + 1) + " up" + root.label; accessible-action-default => { self.clicked(); } clicked => { root.action("up", index); } }
+            IconButton { icon: @image-url("icons/chevron-down.svg"); enabled: index + 1 < root.rows.length; accessible-role: button; accessible-label: "Move executor " + (index + 1) + " down" + root.label; accessible-action-default => { self.clicked(); } clicked => { root.action("down", index); } }
+            IconButton { icon: @image-url("icons/close.svg"); accessible-role: button; accessible-label: "Remove executor " + (index + 1) + root.label; accessible-action-default => { self.clicked(); } clicked => { root.action("remove", index); } }
+        }
+        if entry.detail != "": Text {
+            text: entry.detail;
+            color: entry.missing ? Theme.danger : Theme.faint;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component AddExecutor inherits Button {
+    in property <string> label;
+    callback add;
+    text: "Add";
+    subtle: true;
+    has-icon: true;
+    icon: @image-url("icons/plus.svg");
+    accessible-role: button;
+    accessible-label: "Add an executor" + root.label;
+    accessible-action-default => { self.clicked(); }
+    clicked => {
+        if IssuesModel.setups.length == 0 { IssuesModel.add-roles(); }
+        else { root.add(); }
+    }
 }
 
 component IssueLine inherits Rectangle {
@@ -288,7 +382,7 @@ export component IssueDialog inherits Rectangle {
         }
         Rectangle {
             width: min(720px, parent.width - 30px);
-            height: min(IssuesModel.number == 0 ? 460px : 720px, parent.height - 30px);
+            height: min(IssuesModel.number == 0 ? 540px : 720px, parent.height - 30px);
             border-radius: 12px;
             border-width: 1px;
             border-color: Theme.border-strong;
@@ -342,7 +436,54 @@ export component IssueDialog inherits Rectangle {
                                 }
                             }
                         }
-                        Field { text <=> IssuesModel.category; placeholder: "Category (optional)"; }
+                        Field { text <=> IssuesModel.category; placeholder: "Category (optional)"; edited => { IssuesModel.category-edited(); } }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Executors";
+                                    color: Theme.faint;
+                                    font-size: Theme.font-size-sm;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                if IssuesModel.own-executors && IssuesModel.inherited != "": Button {
+                                    text: "Use the list of " + IssuesModel.inherited-from;
+                                    subtle: true;
+                                    accessible-role: button;
+                                    accessible-label: self.text;
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { IssuesModel.executor-action("inherit", 0); }
+                                }
+                                if IssuesModel.own-executors || IssuesModel.inherited == "": AddExecutor {
+                                    add => { IssuesModel.executor-action("add", 0); }
+                                }
+                                if !IssuesModel.own-executors && IssuesModel.inherited != "": Button {
+                                    text: "Change for this issue";
+                                    subtle: true;
+                                    accessible-role: button;
+                                    accessible-label: self.text;
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { IssuesModel.executor-action("own", 0); }
+                                }
+                            }
+                            if !IssuesModel.own-executors: Text {
+                                text: IssuesModel.inherited != ""
+                                    ? "From " + IssuesModel.inherited-from + ": " + IssuesModel.inherited
+                                    : "Not chosen. The agent asks before it starts.";
+                                color: Theme.muted;
+                                font-size: Theme.font-size-md;
+                                wrap: word-wrap;
+                            }
+                            if IssuesModel.own-executors: ExecutorList {
+                                rows: IssuesModel.executors;
+                                action(action, index) => { IssuesModel.executor-action(action, index); }
+                                choose(index, option) => { IssuesModel.choose-executor(index, option); }
+                            }
+                        }
 
                         composer := Rectangle {
                             border-radius: 10px;
@@ -609,6 +750,46 @@ export component IssuesSettings inherits VerticalLayout {
             Rectangle { horizontal-stretch: 1; }
             Button { text: "Reset to default"; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("reset", 0); } }
             Button { text: "Save statuses"; primary: true; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.board-action("save", 0); } }
+        }
+    }
+    Button {
+        text: "Executors by category";
+        subtle: true;
+        left-aligned: true;
+        has-icon: true;
+        icon: IssuesModel.executors-open ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron-right.svg");
+        accessible-role: button;
+        accessible-label: self.text;
+        accessible-expandable: true;
+        accessible-expanded: IssuesModel.executors-open;
+        accessible-action-default => { self.clicked(); }
+        clicked => { IssuesModel.executors-open = !IssuesModel.executors-open; }
+    }
+    if IssuesModel.executors-open: VerticalLayout {
+        spacing: 10px;
+        if IssuesModel.category-executors.length == 0: Text { text: "No categories yet. An issue gets its category in its dialog."; color: Theme.muted; wrap: word-wrap; }
+        for category[place] in IssuesModel.category-executors: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: category.name; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                Text { text: category.rows.length == 0 ? "Not chosen" : ""; color: Theme.muted; font-size: Theme.font-size-sm; vertical-alignment: center; horizontal-stretch: 1; }
+                AddExecutor {
+                    label: " for " + category.name;
+                    add => { IssuesModel.category-action("add", place, 0); }
+                }
+            }
+            if category.rows.length > 0: ExecutorList {
+                rows: category.rows;
+                label: " for " + category.name;
+                action(action, index) => { IssuesModel.category-action(action, place, index); }
+                choose(index, option) => { IssuesModel.choose-category-executor(place, index, option); }
+                edited => { IssuesModel.executors-edited = true; }
+            }
+        }
+        if IssuesModel.category-executors.length > 0: HorizontalLayout {
+            alignment: end;
+            Button { text: "Save executors"; primary: true; accessible-role: button; accessible-label: self.text; accessible-action-default => { self.clicked(); } clicked => { IssuesModel.category-action("save", 0, 0); } }
         }
     }
 }

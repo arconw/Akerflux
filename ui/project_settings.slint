@@ -36,6 +36,14 @@ export global ProjectSettingsModel {
     in-out property <string> details;
     in-out property <string> content;
     in-out property <bool> enabled;
+    // Below the roles: groups of them.
+    in-out property <[ProjectItem]> role-groups;
+    in-out property <bool> group-editor;
+    in-out property <string> members;
+    in-out property <string> delete-text;
+    callback add-group;
+    // Asks before a role or group goes away, and says where it is used.
+    callback ask-remove(string);
     in-out property <string> connector;
     in-out property <string> model;
     in-out property <string> effort;
@@ -273,7 +281,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                             horizontal-stretch: 1;
                             Text { text: "Use the .akerflux folder of this project"; font-weight: 600; color: Theme.text; wrap: word-wrap; }
                             Text {
-                                text: "Agents may then add roles, notes, skills and docs there. You check each file before it is used. It cannot grant access or run anything.";
+                                text: "Agents may then add roles, groups, notes, skills and docs there. You check each file before it is used. It cannot grant access or run anything.";
                                 color: Theme.muted;
                                 font-size: Theme.font-size-sm;
                                 wrap: word-wrap;
@@ -323,11 +331,41 @@ export component ProjectSettingsDialog inherits Rectangle {
                             if item.local && (ProjectSettingsModel.tab < 3 || ProjectSettingsModel.tab == 4): Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if ProjectSettingsModel.tab == 6 && item.enabled: Button { text: "Review"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if ProjectSettingsModel.tab == 7: Button { text: "Remove"; enabled: item.enabled; clicked => { ProjectSettingsModel.edit(item.id); } }
-                            if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.delete-id = item.id; } }
+                            if item.local: Button {
+                                text: "Delete";
+                                clicked => {
+                                    if ProjectSettingsModel.tab == 4 { ProjectSettingsModel.ask-remove(item.id); }
+                                    else { ProjectSettingsModel.delete-id = item.id; }
+                                }
+                            }
+                        }
+                        if ProjectSettingsModel.tab == 4 && (ProjectSettingsModel.items.length > 0 || ProjectSettingsModel.role-groups.length > 0): HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: ProjectSettingsModel.role-groups.length == 0 ? "No groups. A group is roles that work on an issue together." : "Groups: roles that work on an issue together.";
+                                color: Theme.muted;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Button { text: "Add group"; clicked => { ProjectSettingsModel.add-group(); } }
+                        }
+                        if ProjectSettingsModel.tab == 4: VerticalLayout {
+                            spacing: 8px;
+                            for item in ProjectSettingsModel.role-groups: HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text { text: item.name; font-weight: 600; color: Theme.text; overflow: elide; }
+                                    Text { text: item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                                }
+                                if item.local: Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
+                                if item.local: Button { text: "Delete"; clicked => { ProjectSettingsModel.ask-remove(item.id); } }
+                            }
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
                             spacing: 6px;
-                            Text { text: ProjectSettingsModel.tab == 7 ? ProjectSettingsModel.content : ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
+                            Text { text: ProjectSettingsModel.tab == 7 ? ProjectSettingsModel.content : ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : ProjectSettingsModel.tab == 4 ? ProjectSettingsModel.delete-text : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
                             Button { text: ProjectSettingsModel.tab == 7 ? "Remove" : "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
                         }
@@ -346,10 +384,11 @@ export component ProjectSettingsDialog inherits Rectangle {
                             spacing: 6px;
                             Divider { }
                             if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.name; placeholder: "Name"; }
-                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.connector; placeholder: "Connector"; }
-                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.model; placeholder: "Model (optional)"; }
-                            if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.effort; placeholder: "Effort (optional)"; }
-                            if ProjectSettingsModel.tab == 4: TextArea { text <=> ProjectSettingsModel.content; height: 105px; placeholder: "Standing rules"; }
+                            if ProjectSettingsModel.tab == 4 && ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.members; placeholder: "Roles, separated by commas"; }
+                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.connector; placeholder: "Connector"; }
+                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.model; placeholder: "Model (optional)"; }
+                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.effort; placeholder: "Effort (optional)"; }
+                            if ProjectSettingsModel.tab == 4: TextArea { text <=> ProjectSettingsModel.content; height: 105px; placeholder: ProjectSettingsModel.group-editor ? "How they work together" : "Standing rules"; }
                             if ProjectSettingsModel.tab == 5: Field { text <=> ProjectSettingsModel.content; placeholder: "One line that every new subagent should know"; }
                             if ProjectSettingsModel.tab == 6: Text { text: ProjectSettingsModel.edit-id; color: Theme.text; font-weight: 600; wrap: word-wrap; }
                             if ProjectSettingsModel.tab == 6: Text { text: ProjectSettingsModel.content; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-size-sm; wrap: word-wrap; }

@@ -30,9 +30,10 @@ A change of the folder moves the issues, unless the new folder has some already.
 
 ```
 issues/
-  board.json          statuses in order, categories, the mark
+  board.json          statuses in order, categories, the mark, executors by category
   12/
-    issue.md          title, status, category and waiting between `---`, then the text
+    issue.md          title, status, category, waiting and executors between `---`,
+                      then the text
     replies.jsonl     replies and moves, one per line, only appended
     files/image-1.png pasted pictures
 ```
@@ -47,13 +48,44 @@ The default statuses are To do, In progress, Test, Done and Archive (folded). An
 issue can also carry the mark "Waiting for you": `af issue reply --ask` sets it
 and the answer of the user clears it.
 
+## Executors
+
+An issue can name the [roles and groups](project-storage.md) that work on it:
+
+```yaml
+executors:
+  - pair
+  - developer: "Only texts or docs change"
+```
+
+The first entry without a condition is the default. An entry with one is taken
+when it holds, and a further one without is for when the default cannot work. An
+issue without a list has that of its category, the two are never mixed.
+
+```mermaid
+flowchart LR
+    Agent[Agent starts an issue] --> Own{List of the issue?}
+    Own -- yes --> Read[Reads the conditions and decides]
+    Own -- no --> Category{List of the category?}
+    Category -- yes --> Read
+    Category -- no --> Ask[Asks the user once, keeps the answer] --> Read
+    Read --> New[af new ROLE]
+```
+
+Akerflux does not evaluate conditions and starts nobody. A renamed role or group
+keeps its place. A name that nothing has any more stays in the list and is shown
+as missing.
+
 ## Who can do what
 
-| | Read | Reply | Create, move | Statuses, folder | Text, delete |
+| | Read | Reply | Create, move | Statuses, folder, executors | Text, delete |
 | --- | --- | --- | --- | --- | --- |
 | User | yes | yes | yes | yes | yes |
 | Chat of the project | yes | yes | yes | yes, asks if the user set it | no |
 | Subagent | yes | in an issue given to it with `--chat` | no | no | no |
+
+An own list of an issue would replace what the user chose for its category, so
+that needs the same approval.
 
 The [agent skill](../.agents/skills/akerflux/SKILL.md) tells agents how to
 work with issues.

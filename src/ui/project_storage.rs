@@ -1,8 +1,8 @@
 //! The Roles, Notes and `.akerflux` tabs in the settings of a folder.
 
 use super::{ProjectItem, ProjectSettingsModel};
-use crate::app::{Controller, SettingsScope};
-use crate::project_storage::{Origin, Review, Role};
+use crate::app::{Controller, SettingsScope, Setup};
+use crate::project_storage::{Group, Origin, Review, Role, split_roles};
 use crate::store::ProjectSettings;
 use std::path::PathBuf;
 
@@ -32,14 +32,22 @@ pub(super) fn rows(
         enabled: true,
         local: origin == Origin::Profile,
     };
+    let first_line = |text: &str| match text.lines().next() {
+        Some(line) => format!(" · {line}"),
+        None => String::new(),
+    };
+    let groups = contents.groups.iter().map(|group| {
+        let description = format!("{}{}", group.roles.join(", "), first_line(&group.text));
+        item(&group.name, description, group.origin)
+    });
+    ui.set_role_groups(slint::ModelRc::new(slint::VecModel::from(groups.collect::<Vec<_>>())));
     Ok(match ui.get_tab() {
         ROLES => contents
             .roles
             .iter()
             .map(|role| {
-                let rules = role.rules.lines().next().unwrap_or_default();
-                let separator = if rules.is_empty() { "" } else { " · " };
-                item(&role.name, format!("{}{separator}{rules}", role.setup()), role.origin)
+                let description = format!("{}{}", role.setup(), first_line(&role.rules));
+                item(&role.name, description, role.origin)
             })
             .collect(),
         NOTES => {
@@ -86,8 +94,16 @@ pub(super) fn edit(
             ui.set_review_hash(file.hash.as_str().into());
             ui.set_enabled(matches!(file.review, Review::New | Review::Changed));
         }
+        ROLES if contents.group(id).is_some() => {
+            let group = contents.group(id).ok_or("The group does not exist any more.")?;
+            ui.set_group_editor(true);
+            ui.set_name(id.into());
+            ui.set_members(group.roles.join(", ").into());
+            ui.set_content(group.text.as_str().into());
+        }
         ROLES => {
             let role = contents.role(id);
+            ui.set_group_editor(false);
             let text = |value: Option<&String>| value.map(String::as_str).unwrap_or_default().into();
             ui.set_name(id.into());
             ui.set_connector(text(role.map(|role| &role.connector)));
@@ -98,6 +114,30 @@ pub(super) fn edit(
         _ => ui.set_content("".into()),
     }
     ui.set_editor(true);
+    Ok(())
+}
+
+pub(super) fn add_group(ui: &ProjectSettingsModel) {
+    ui.set_edit_id("".into());
+    ui.set_name("".into());
+    ui.set_members("".into());
+    ui.set_content("".into());
+    ui.set_group_editor(true);
+    ui.set_editor(true);
+}
+
+/// Asks before a role or group goes away. What names it then has a gap.
+pub(super) fn ask_remove(
+    ui: &ProjectSettingsModel,
+    control: &Controller,
+    scope: &SettingsScope,
+    id: &str,
+) -> Result<(), String> {
+    ui.set_delete_text(match control.setup_uses(&project(scope)?, id)? {
+        Some(uses) => format!("{id} is in {uses}. Delete it?").into(),
+        None => format!("Delete {id}?").into(),
+    });
+    ui.set_delete_id(id.into());
     Ok(())
 }
 
@@ -117,23 +157,25 @@ pub(super) fn save(
             let optional = |text: slint::SharedString| {
                 Some(text.trim().to_owned()).filter(|text| !text.is_empty())
             };
-            let role = Role {
-                name: ui.get_name().trim().to_owned(),
-                connector: ui.get_connector().trim().to_owned(),
-                model: optional(ui.get_model()),
-                effort: optional(ui.get_effort()),
-                rules: ui.get_content().trim().to_owned(),
-                origin: Origin::Profile,
+            let name = ui.get_name().trim().to_owned();
+            let setup = if ui.get_group_editor() {
+                Setup::Group(Group {
+                    name,
+                    roles: split_roles(&ui.get_members()),
+                    text: ui.get_content().trim().to_owned(),
+                    origin: Origin::Profile,
+                })
+            } else {
+                Setup::Role(Role {
+                    name,
+                    connector: ui.get_connector().trim().to_owned(),
+                    model: optional(ui.get_model()),
+                    effort: optional(ui.get_effort()),
+                    rules: ui.get_content().trim().to_owned(),
+                    origin: Origin::Profile,
+                })
             };
-            let renamed = role.name != old.as_str();
-            if renamed && control.project_contents(&project).role(&role.name).is_some() {
-                return Err(format!("There already is a role `{}`.", role.name));
-            }
-            let storage = control.project_storage();
-            storage.set_role(&project, &role)?;
-            if renamed && !old.is_empty() {
-                storage.remove_role(&project, &old)?;
-            }
+            control.save_setup(&project, &setup, &old)?;
         }
         _ => control.project_storage().add_note(&project, &ui.get_content())?,
     }
@@ -150,7 +192,7 @@ pub(super) fn remove(
 ) -> Result<(), String> {
     let project = project(scope)?;
     if ui.get_tab() == ROLES {
-        control.project_storage().remove_role(&project, id)?;
+        control.remove_setup(&project, id)?;
     } else {
         control.project_storage().remove_note(&project, id)?;
     }

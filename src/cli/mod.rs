@@ -252,7 +252,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
             short::command(globals, name, &rest[1..])
         }
         "issue" => issue::command(globals, rest[1..].to_vec()),
-        name @ ("role" | "note" | "shared" | "worktree") => {
+        name @ ("role" | "group" | "note" | "shared" | "worktree") => {
             project::command(globals, name, rest[1..].to_vec())
         }
         command => Err(CliError::Usage(format!(

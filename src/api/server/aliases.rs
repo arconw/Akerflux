@@ -89,9 +89,8 @@ fn prepare_set(
 ) -> Result<AliasCall, ApiError> {
     let name = normalize_name(params.required_str("name")?).map_err(ApiError::invalid_params)?;
     let text = |key| params.optional_str(key);
-    let (model, effort) = (text("model")?, text("effort")?);
-    let value = match (text("path")?, text("command")?, text("connector")?) {
-        (Some(path), None, None) => {
+    let value = match (text("path")?, text("command")?) {
+        (Some(path), None) => {
             let path = Path::new(path);
             if !path.is_absolute() {
                 return Err(ApiError::invalid_params("path must be absolute"));
@@ -104,29 +103,11 @@ fn prepare_set(
             call.outside = !belongs_to_project(&call.project, &path);
             AliasValue::Path { path }
         }
-        (None, Some(command), None) => AliasValue::Command {
+        (None, Some(command)) => AliasValue::Command {
             command: command.trim().into(),
         },
-        (None, None, Some(connector)) => {
-            let agent = parse_agent(connector)?;
-            if !controller.agent_settings().available_for_new(agent) {
-                return Err(ApiError::invalid_params("connector must be an enabled connector ID"));
-            }
-            AliasValue::Agent {
-                connector: agent.as_str().into_owned(),
-                model: model.map(Into::into),
-                effort: effort.map(Into::into),
-            }
-        }
-        _ => {
-            return Err(ApiError::invalid_params(
-                "pass exactly one of path, command or connector",
-            ));
-        }
+        _ => return Err(ApiError::invalid_params("pass exactly one of path or command")),
     };
-    if (model.is_some() || effort.is_some()) && !matches!(value, AliasValue::Agent { .. }) {
-        return Err(ApiError::invalid_params("model and effort need a connector"));
-    }
     let alias = Alias {
         audience: audience(&call, params, controller)?,
         name,
@@ -198,24 +179,12 @@ fn alias_json(alias: &Alias, viewer: Option<ThreadId>, controller: &Controller) 
         "seen_by": alias.audience_text(),
         "owner": alias.owner
     });
-    match &alias.value {
-        AliasValue::Path { path } => {
-            let link = viewer
-                .and_then(|chat| controller.chat_place_of(chat))
-                .and_then(|chat| controller.aliases().link(&chat, &alias.name));
-            value["link"] = json!(link);
-            value["missing"] = json!(!path.exists());
-        }
-        AliasValue::Agent {
-            connector,
-            model,
-            effort,
-        } => {
-            value["connector"] = json!(connector);
-            value["model"] = json!(model);
-            value["effort"] = json!(effort);
-        }
-        AliasValue::Command { .. } => {}
+    if let AliasValue::Path { path } = &alias.value {
+        let link = viewer
+            .and_then(|chat| controller.chat_place_of(chat))
+            .and_then(|chat| controller.aliases().link(&chat, &alias.name));
+        value["link"] = json!(link);
+        value["missing"] = json!(!path.exists());
     }
     value
 }

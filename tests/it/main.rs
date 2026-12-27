@@ -15,6 +15,7 @@ mod content_authority_spec;
 mod discovery_reads_spec;
 mod domain_store;
 mod entry_points_spec;
+mod executors;
 mod git_diff;
 mod git_panel;
 mod global_skills;

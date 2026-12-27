@@ -494,19 +494,23 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_read_an_alias_first() {
 }
 
 #[test]
-fn an_agent_alias_fills_in_the_setup_of_a_subagent() {
+fn a_role_fills_in_the_setup_of_a_subagent_and_there_are_no_agent_aliases() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let chat = setup.chat(&project);
     let args = ["alias", "agent", "dev", "codex", "--model", "claude-haiku", "--effort", "low"];
-    setup.af(chat, &args).ok();
+    let refused = setup.af(chat, &args);
+    assert_eq!(refused.code, Some(2));
+    let hint = "af role set dev codex --model claude-haiku --effort low";
+    assert!(refused.err.contains(hint), "{}", refused.err);
+    setup.af(chat, &hint.split(' ').skip(1).collect::<Vec<_>>()).ok();
     let made = setup.af(chat, &["new", "dev", "Parser"]).ok();
     assert!(made.contains("\tcodex\tclaude-haiku\tlow\tParser"), "{made}");
     let made = setup.af(chat, &["new", "dev", "Printer", "--model", "gpt-5"]).ok();
     assert!(made.contains("\tcodex\tgpt-5\t"), "{made}");
 
-    // An alias with the name of a connector does not replace it.
-    setup.af(chat, &["alias", "agent", "opencode", "codex", "--effort", "low"]).ok();
+    // A role with the name of a connector does not replace it.
+    setup.af(chat, &["role", "set", "opencode", "codex", "--effort", "low"]).ok();
     let made = setup.af(chat, &["new", "opencode", "Plain"]).ok();
     assert!(made.contains("\topencode\t"), "{made}");
 }

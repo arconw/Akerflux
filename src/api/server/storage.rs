@@ -3,7 +3,7 @@
 
 use super::aliases::caller_project;
 use super::*;
-use crate::project_storage::{Origin, Role};
+use crate::project_storage::{Group, Origin, Role};
 
 /// One call with its project resolved before authorization.
 #[derive(Clone)]
@@ -38,6 +38,27 @@ fn role(params: &Params) -> Result<Role, ApiError> {
     })
 }
 
+fn group(params: &Params) -> Result<Group, ApiError> {
+    let roles = params.get("roles").cloned().unwrap_or_default();
+    Ok(Group {
+        name: params.required_str("name")?.to_owned(),
+        roles: serde_json::from_value(roles)
+            .map_err(|error| ApiError::invalid_params(format!("roles: {error}")))?,
+        text: params.optional_str("text")?.unwrap_or_default().trim().to_owned(),
+        origin: Origin::Profile,
+    })
+}
+
+/// How a longer text begins, and a hash of all of it for the approval.
+fn shown(text: &str) -> (String, String) {
+    let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(text));
+    let mut shown = text.chars().take(200).collect::<String>();
+    if shown.len() < text.len() {
+        shown.push_str(" … (cut here)");
+    }
+    (shown, hash[..16].to_owned())
+}
+
 pub(super) fn prepare(
     caller: &Caller,
     spec: &OperationSpec,
@@ -62,15 +83,23 @@ pub(super) fn prepare(
     let (parts, reason) = match spec.id {
         "storage.set_role" => {
             let role = role(params)?;
-            let rules = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&role.rules));
-            let mut shown = role.rules.chars().take(200).collect::<String>();
-            if shown.len() < role.rules.len() {
-                shown.push_str(" … (cut here)");
-            }
+            let (shown, hash) = shown(&role.rules);
             (
-                vec!["role".into(), role.name.clone(), role.setup(), rules[..16].to_owned()],
+                vec!["role".into(), role.name.clone(), role.setup(), hash],
                 format!("Set the project role “{}” ({}): {shown}", role.name, role.setup()),
             )
+        }
+        "storage.set_group" => {
+            let group = group(params)?;
+            let ((shown, hash), roles) = (shown(&group.text), group.roles.join(", "));
+            (
+                vec!["group".into(), group.name.clone(), roles.clone(), hash],
+                format!("Set the group “{}” ({roles}): {shown}", group.name),
+            )
+        }
+        "storage.remove_group" => {
+            let name = text("name")?;
+            (vec!["group".into(), name.clone()], format!("Remove the group “{name}”."))
         }
         "storage.remove_role" => {
             let name = text("name")?;
@@ -118,7 +147,38 @@ pub(super) fn prepare(
     if target.len() > 512 {
         return Err(ApiError::invalid_params("the text is too long"));
     }
-    Ok(ProjectCall::new(project, target, reason))
+    let mut call = ProjectCall::new(project, target, reason);
+    let setup = spec.id.ends_with("_role") || spec.id.ends_with("_group");
+    call.set_by_user = setup && chat.is_some() && {
+        let name = params.required_str("name")?;
+        controller.project_contents(&call.project).by_user.contains(name)
+    };
+    Ok(call)
+}
+
+/// Removes a role or group that nothing needs. The settings of the project
+/// have a question instead.
+fn remove_setup(
+    controller: &mut Controller,
+    project: &Path,
+    kind: &str,
+    name: &str,
+) -> Result<(), ApiError> {
+    let contents = controller.project_contents(project);
+    let origin = match kind {
+        "role" => contents.role(name).map(|role| role.origin),
+        _ => contents.group(name).map(|group| group.origin),
+    };
+    let origin = origin.ok_or_else(|| {
+        ApiError::invalid_params(format!("There is no {kind} `{name}`."))
+    })?;
+    // One with this name in the project folder stays in use.
+    if origin == Origin::Profile
+        && let Some(uses) = controller.setup_uses(project, name).map_err(ApiError::store)?
+    {
+        return Err(ApiError::invalid_state(format!("`{name}` is in {uses}. Change that first.")));
+    }
+    controller.remove_setup(project, name).map_err(ApiError::invalid_params)
 }
 
 fn switched_on(params: &Params) -> Result<bool, ApiError> {
@@ -148,6 +208,8 @@ fn contents_json(controller: &Controller, project: &Path) -> Value {
         .collect::<Vec<_>>();
     json!({
         "roles": contents.roles,
+        "groups": contents.groups,
+        "by_user": contents.by_user,
         "notes": contents.notes,
         "docs": contents.docs,
         "folder": { "allowed": contents.allowed, "files": files }
@@ -199,10 +261,16 @@ pub(super) fn dispatch(
             .project_storage()
             .set_role(project, &role(params)?)
             .map_err(ApiError::invalid_params)?,
-        "storage.remove_role" => controller
+        "storage.set_group" => controller
             .project_storage()
-            .remove_role(project, params.required_str("name")?)
+            .set_group(project, &group(params)?)
             .map_err(ApiError::invalid_params)?,
+        "storage.remove_role" => {
+            remove_setup(controller, project, "role", params.required_str("name")?)?;
+        }
+        "storage.remove_group" => {
+            remove_setup(controller, project, "group", params.required_str("name")?)?;
+        }
         "storage.add_note" => controller
             .project_storage()
             .add_note(project, params.required_str("text")?)

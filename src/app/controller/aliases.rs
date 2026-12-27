@@ -1,7 +1,8 @@
 //! Connects the shared aliases to the chats that see them.
 
 use super::*;
-use crate::aliases::{Alias, AliasStore, ChatPlace, install_command};
+use crate::aliases::{Alias, AliasStore, AliasValue, Audience, ChatPlace, install_command};
+use crate::project_storage::{Origin, Role};
 use crate::store::ProjectSettings;
 
 /// The aliases and the chats they were last linked for.
@@ -29,10 +30,61 @@ impl Controller {
             }
             self.aliases.revision = None;
             self.open_storage(root);
+            self.roles_from_aliases();
         }
         match install_command(&commands, executable) {
             Ok(()) => self.aliases.command = Some(commands),
             Err(error) => eprintln!("[aliases] could not install af: {error}"),
+        }
+    }
+
+    /// Roles replaced the aliases for agents. Those from before become roles
+    /// without rules, unless a role had the name already.
+    fn roles_from_aliases(&mut self) {
+        let mut found = self.aliases.store.agents().into_iter().cloned().collect::<Vec<_>>();
+        // The one that most chats saw keeps its name, then the newest.
+        found.sort_by_key(|alias| {
+            (alias.audience != Audience::Project, std::cmp::Reverse(alias.set_at))
+        });
+        let mut made = Vec::<(PathBuf, String)>::new();
+        for alias in found {
+            let AliasValue::Agent { connector, model, effort } = &alias.value else { continue };
+            // A role name has no dots.
+            let name = alias.name.replace('.', "-");
+            let contents = self.project_contents(&alias.project);
+            let is_ours = |name: &str| {
+                made.iter().any(|(project, made)| *project == alias.project && made == name)
+            };
+            let mut role = Role {
+                name: name.clone(),
+                connector: connector.clone(),
+                model: model.clone(),
+                effort: effort.clone(),
+                rules: String::new(),
+                origin: Origin::Profile,
+            };
+            let mut result = Ok(());
+            if contents.role(&name).is_none_or(|_| is_ours(&name)) {
+                // Chats could have different setups under one name.
+                let names = (1..).map(|number| match number {
+                    1 => name.clone(),
+                    _ => format!("{name}-{number}"),
+                });
+                let free = |name: &String| match contents.role(name) {
+                    Some(known) => is_ours(name) && known.setup() == role.setup(),
+                    None => contents.group(name).is_none(),
+                };
+                role.name = names.into_iter().find(free).unwrap_or_default();
+                result = self.storage.set_role(&alias.project, &role);
+            }
+            let result = result.and_then(|()| {
+                made.push((alias.project.clone(), role.name));
+                self.remove_aliases(&alias.project, |other| *other == alias)
+            });
+            if let Err(error) = result {
+                // It stays in the file for the next start.
+                eprintln!("[aliases] `{}` did not become a role: {error}", alias.name);
+            }
         }
     }
 

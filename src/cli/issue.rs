@@ -4,7 +4,7 @@ use super::project::project_params;
 use super::short::{rows, show, take_message, text};
 use super::*;
 
-const USAGE: &str = "Use `af issue`, or `af issue new|read|move|reply|board|on|off`.";
+const USAGE: &str = "Use `af issue`, or `af issue new|read|move|reply|who|board|on|off`.";
 
 pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut params = project_params(globals);
@@ -38,6 +38,13 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
         "new" => {
             take(&mut args, "status")?;
             take(&mut args, "category")?;
+            let mut who = Vec::new();
+            while let Some(entry) = take_value(&mut args, "--who")? {
+                who.push(executor(&entry));
+            }
+            if !who.is_empty() {
+                params["executors"] = json!(who);
+            }
             params["title"] = json!(take_positional(&mut args, "title")?);
             if let Some(text) = take_message(args)? {
                 params["text"] = json!(text.trim_end());
@@ -87,6 +94,7 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
             let value = call(globals, "issues.reply", params)?;
             show(globals, &value, |_| println!("{issue}\treplied"));
         }
+        "who" => return who(globals, params, args),
         "board" => {
             let value = match take_message(args)? {
                 Some(board) => {
@@ -134,6 +142,84 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
         _ => return Err(CliError::Usage(USAGE.into())),
     }
     Ok(0)
+}
+
+/// `NAME`, or `NAME=CONDITION`.
+fn executor(entry: &str) -> Value {
+    match entry.split_once('=') {
+        Some((name, when)) => json!({ "name": name, "when": when }),
+        None => json!({ "name": entry }),
+    }
+}
+
+fn who(globals: &Globals, mut params: Value, mut args: Vec<String>) -> Result<i32, CliError> {
+    let clear = take_switch(&mut args, "--clear");
+    let category = take_value(&mut args, "--category")?;
+    let place = match &category {
+        Some(category) => {
+            params["category"] = json!(category);
+            category.clone()
+        }
+        None => {
+            let issue = number(&mut args)?;
+            params["issue"] = json!(issue);
+            issue.to_string()
+        }
+    };
+    if clear {
+        ensure_positional(&args, 0, "Pass names or --clear, not both.")?;
+    }
+    let set = clear || !args.is_empty();
+    if set {
+        params["executors"] = args.iter().map(|entry| executor(entry)).collect();
+    }
+    let operation = if set { "issues.set_executors" } else { "issues.executors" };
+    let value = call(globals, operation, params)?;
+    show(globals, &value, |value| {
+        let who = &value["who"];
+        if set && !clear {
+            println!("{place}\t{}", text(who, "text"));
+        } else {
+            print_who(who);
+        }
+    });
+    Ok(0)
+}
+
+fn print_who(who: &Value) {
+    if let Some(category) = who["from"].as_str() {
+        println!("From {category}");
+    }
+    let mut default = false;
+    for entry in rows(who, "executors") {
+        let name = text(entry, "name");
+        let when = match entry["when"].as_str() {
+            Some(when) => format!("if: {when}"),
+            // One default is enough, so the next is for when that cannot work.
+            None if default => "otherwise".into(),
+            None => {
+                default = true;
+                "default".into()
+            }
+        };
+        let how = entry["how"].as_str().filter(|how| !how.is_empty());
+        println!("  {when}\t{name}{}", how.map(|how| format!("\t{how}")).unwrap_or_default());
+        if entry["missing"] == true {
+            println!("    There is no role or group `{name}` any more. Ask the user.");
+        }
+        for role in rows(entry, "roles") {
+            let name = text(role, "name");
+            match role["setup"].as_str() {
+                Some(setup) => println!("    af new {name}\t{setup}"),
+                None => println!("    There is no role `{name}` any more. Ask the user."),
+            }
+        }
+    }
+    if rows(who, "executors").next().is_none() {
+        println!("Nobody was chosen. Ask the user before you start, then keep the answer with `af issue who`.");
+    } else if who["by_user"] == true {
+        println!("The user chose this. Ask before you change it.");
+    }
 }
 
 fn chat_id(text: &str) -> Result<u64, CliError> {
@@ -192,6 +278,11 @@ fn print_issue(value: &Value) {
     let status = text(issue, "status");
     println!("{}\t{status}{}\t{}", issue["id"], category.unwrap_or_default(), text(issue, "title"));
     println!("{}", text(value, "folder"));
+    if rows(&value["who"], "executors").next().is_some() {
+        print_who(&value["who"]);
+    } else {
+        println!("Executors: not chosen");
+    }
     let description = text(value, "text");
     if !description.is_empty() {
         println!("\n{description}");

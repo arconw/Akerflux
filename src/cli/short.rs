@@ -27,7 +27,7 @@ Subagents:
   af rm ID...             Delete subagents
 
 BRIEF and TEXT are one quoted argument, `-f FILE`, or `-` for standard input.
-CONNECTOR is an ID, its unique beginning, a name, a project role, or an agent alias.
+CONNECTOR is an ID, its unique beginning, a name, or a project role.
 
 Shared aliases of the project (they stay until somebody removes them):
   af alias                List them
@@ -36,8 +36,6 @@ Shared aliases of the project (they stay until somebody removes them):
                           Every reader gets a short path, for file tools too
   af alias cmd NAME \"COMMAND\"
                           Share a command as text. Type it out to run it
-  af alias agent NAME CONNECTOR [--model M] [--effort E]
-                          A setup for `af new NAME \"TITLE\"`
       --for project       Who sees it: the whole project (default),
       --for children      your own subagents, or
       --for 12,14         these chats
@@ -48,7 +46,7 @@ Issues of the project:
   af issue [--category C] [--all]
                           List them by status. --all shows hidden ones
   af issue read NUMBER    The text of the user and the replies
-  af issue new \"TITLE\" [--status S] [--category C] [TEXT]
+  af issue new \"TITLE\" [--status S] [--category C] [--who NAME...] [TEXT]
                           Create one. The first one shows the Issues tab
   af issue move NUMBER [\"STATUS\"] [--category C] [--chat ID]
                           Keep the status current yourself. --chat gives the
@@ -56,13 +54,18 @@ Issues of the project:
   af issue reply NUMBER [--chat ID] [--commit HASH] [--ask] TEXT
                           ID is who did the work. --ask marks the issue as
                           waiting for the user until the next reply
+  af issue who NUMBER|--category C [NAME | NAME=\"CONDITION\"]...
+                          Roles and groups that work on it, or set them. The
+                          first one without a condition is the default. An issue
+                          without a list has that of its category
+  af issue who NUMBER|--category C --clear
   af issue board [-f FILE]
                           Statuses with rules, and categories. FILE is JSON:
                           {\"statuses\": [{\"name\": \"To do\", \"rule\": \"\"}], \"categories\": []}
   af issue on [--folder FOLDER]
   af issue off            Show or hide the tab. FOLDER is in the project
 An issue in To do is not an order: take it when the user says so. Ask the user
-before you change a board, switch or folder that they set by hand.
+before you change a board, switch, folder or executors that they set by hand.
 A subagent only reads issues and replies in the ones it was given.
 
 Heavy commands, such as builds and test suites, take turns:
@@ -77,7 +80,7 @@ Heavy commands, such as builds and test suites, take turns:
                           Commands at once and threads of each
   af jobs rm ID           Give up a place, or stop a background job
 
-Roles, notes and worktrees for subagents: see `af skill show subagents`.
+Roles, groups, notes and worktrees for subagents: see `af skill show subagents`.
 
 More:
   af skill show [subagents|NAME]
@@ -381,7 +384,7 @@ struct Setup {
 }
 
 /// Finds the connector for a short word. An exact connector always comes
-/// before an alias, so an alias cannot stand in for a connector.
+/// before a role, so a role cannot stand in for a connector.
 fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
     let listed = client.call("subagents.connectors", json!({})).map_err(CliError::from_rpc)?;
     let connectors = rows(&listed, "connectors").collect::<Vec<_>>();
@@ -420,20 +423,6 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             worktree: None,
         });
     }
-    if found.is_empty()
-        && let Ok(shared) = client.call("aliases.list", json!({}))
-        && let Some(alias) = rows(&shared, "aliases")
-            .find(|alias| alias["name"] == word && alias["kind"] == "agent")
-    {
-        let value = |key: &str| alias[key].as_str().map(str::to_owned);
-        return Ok(Setup {
-            connector: value("connector").unwrap_or_default(),
-            model: value("model"),
-            effort: value("effort"),
-            role: None,
-            worktree: None,
-        });
-    }
     if found.is_empty() {
         found = find(&|found| {
             is(found, "id").starts_with(&wanted) || is(found, "name").starts_with(&wanted)
@@ -448,7 +437,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
             worktree: None,
         });
     }
-    let problem = if found.is_empty() { "No connector, role or agent alias" } else { "Several connectors" };
+    let problem = if found.is_empty() { "No connector or role" } else { "Several connectors" };
     let choices = if found.is_empty() { &connectors } else { &found };
     let choices = choices
         .iter()
@@ -529,7 +518,7 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let brief = take_message(args)?;
     let mut client = open_client(globals)?;
     let mut setup = find_setup(&mut client, &word)?;
-    // The effort of an alias belongs to its model.
+    // The effort of a role belongs to its model.
     if model.is_some() {
         setup.effort = None;
     }
@@ -605,26 +594,22 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut params = super::project::project_params(globals);
     let action = if args.is_empty() { "list".into() } else { args.remove(0) };
     match action.as_str() {
-        "path" | "cmd" | "agent" => {
+        "agent" => {
+            take_value(&mut args, "--for")?;
+            Err(CliError::Usage(format!(
+                "Agent aliases are roles now: af role set {}",
+                if args.is_empty() { "NAME CONNECTOR".into() } else { args.join(" ") }
+            )))
+        }
+        "path" | "cmd" => {
             let seen_by = take_value(&mut args, "--for")?;
-            let model = take_value(&mut args, "--model")?;
-            let effort = take_value(&mut args, "--effort")?;
             params["name"] = json!(take_positional(&mut args, "alias name")?);
             let value = take_positional(&mut args, "alias value")?;
             ensure_positional(&args, 0, "Put the value in quotes.")?;
-            let mut client = open_client(globals)?;
-            match action.as_str() {
-                "path" => params["path"] = json!(current_directory_path().join(value)),
-                "cmd" => params["command"] = json!(value),
-                _ => {
-                    let setup = find_setup(&mut client, &value)?;
-                    params["connector"] = json!(setup.connector);
-                }
-            }
-            for (key, value) in [("model", model), ("effort", effort)] {
-                if let Some(value) = value {
-                    params[key] = json!(value);
-                }
+            if action == "path" {
+                params["path"] = json!(current_directory_path().join(value));
+            } else {
+                params["command"] = json!(value);
             }
             match seen_by.as_deref() {
                 None => {}
@@ -638,7 +623,7 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
                     params["chats"] = json!(ids);
                 }
             }
-            let value = client.call("aliases.set", params).map_err(CliError::from_rpc)?;
+            let value = call(globals, "aliases.set", params)?;
             show(globals, &value, |value| println!("{}", alias_line(&value["alias"])));
             Ok(0)
         }
@@ -668,7 +653,7 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
                 "show" => Some(take_positional(&mut args, "alias name")?),
                 name => Some(name.to_owned()),
             };
-            ensure_positional(&args, 0, "Use `af alias path|cmd|agent NAME VALUE` to add one.")?;
+            ensure_positional(&args, 0, "Use `af alias path|cmd NAME VALUE` to add one.")?;
             let mut value = call(globals, "aliases.list", params)?;
             if let Some(name) = &name
                 && let Some(aliases) = value["aliases"].as_array_mut()

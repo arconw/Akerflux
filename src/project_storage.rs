@@ -1,4 +1,5 @@
-//! Roles and notes of a project for the subagents that work in it.
+//! Roles, groups of roles and notes of a project for the subagents that work
+//! in it.
 //!
 //! They live in the project folder of the profile. If the user allows it, a
 //! `.akerflux` folder in the project adds to them and comes first. A repository
@@ -11,7 +12,7 @@ use crate::project_folders::{ProjectFolders, write_file};
 use crate::skills::{Skill, SkillsSettings};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -22,6 +23,7 @@ const NOTES: &str = "notes.md";
 const MAX_FILE: usize = 64 * 1024;
 const MAX_FILES: usize = 100;
 const MAX_NAME: usize = 32;
+const MAX_MEMBERS: usize = 10;
 const MAX_NOTE: usize = 300;
 const MAX_NOTES: usize = 30;
 
@@ -61,6 +63,17 @@ impl Role {
     }
 }
 
+/// Roles that work on something together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Group {
+    pub name: String,
+    /// A role can be there twice, for two subagents.
+    pub roles: Vec<String>,
+    /// How they work together.
+    pub text: String,
+    pub origin: Origin,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Note {
     pub text: String,
@@ -92,6 +105,9 @@ pub struct SharedFile {
 #[derive(Clone, Debug, Default)]
 pub struct Contents {
     pub roles: Vec<Role>,
+    pub groups: Vec<Group>,
+    /// The roles and groups that the user saved in the settings.
+    pub by_user: BTreeSet<String>,
     pub notes: Vec<Note>,
     pub docs: Vec<PathBuf>,
     pub skills: Vec<Skill>,
@@ -108,6 +124,9 @@ struct Approvals {
     allowed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     main_writable: Option<bool>,
+    /// The roles and groups that the user saved in the settings.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    by_user: BTreeSet<String>,
     /// The SHA-256 of the approved text, by file.
     #[serde(default)]
     approved: BTreeMap<String, String>,
@@ -115,6 +134,7 @@ struct Approvals {
 
 enum Parsed {
     Role(Role),
+    Group(Group),
     Notes(Vec<String>),
     Skill(Skill),
     Doc,
@@ -129,7 +149,7 @@ pub fn check_role_name(name: &str) -> Result<(), String> {
         || !name.chars().all(valid)
     {
         return Err(format!(
-            "A role name has up to {MAX_NAME} lowercase letters, digits, hyphens or underscores and starts with a letter."
+            "The name of a role or group has up to {MAX_NAME} lowercase letters, digits, hyphens or underscores and starts with a letter."
         ));
     }
     Ok(())
@@ -215,6 +235,42 @@ fn role_text(role: &Role) -> String {
     format!("{text}---\n{}\n", role.rules.trim())
 }
 
+fn parse_group(name: &str, text: &str, origin: Origin) -> Result<Group, String> {
+    let (fields, text) = front_matter(text)?;
+    if let Some(key) = fields.keys().find(|key| **key != "roles") {
+        return Err(format!("a group has no setting `{key}`"));
+    }
+    let roles = fields.get("roles").copied().unwrap_or_default();
+    let group = Group {
+        name: name.to_owned(),
+        roles: split_roles(roles),
+        text: text.to_owned(),
+        origin,
+    };
+    check_group(&group)?;
+    Ok(group)
+}
+
+/// The roles in a list with commas.
+#[must_use]
+pub fn split_roles(text: &str) -> Vec<String> {
+    let names = text.trim().trim_matches(['[', ']']).split(',').map(str::trim);
+    names.filter(|name| !name.is_empty()).map(ToOwned::to_owned).collect()
+}
+
+fn check_group(group: &Group) -> Result<(), String> {
+    check_role_name(&group.name)?;
+    if group.roles.is_empty() || group.roles.len() > MAX_MEMBERS {
+        return Err(format!("A group has 1 to {MAX_MEMBERS} roles."));
+    }
+    group.roles.iter().try_for_each(|role| check_role_name(role))?;
+    check_text(&group.text)
+}
+
+fn group_text(group: &Group) -> String {
+    format!("---\nroles: {}\n---\n{}\n", group.roles.join(", "), group.text.trim())
+}
+
 /// One note for each line. Headings and empty lines are for human readers.
 fn parse_notes(text: &str) -> Result<Vec<String>, String> {
     let notes = text
@@ -241,6 +297,9 @@ fn parse_shared(file: &str, text: &str) -> Result<Parsed, String> {
     match kind {
         "roles" => {
             parse_role(name.trim_end_matches(".md"), text, Origin::Project).map(Parsed::Role)
+        }
+        "groups" => {
+            parse_group(name.trim_end_matches(".md"), text, Origin::Project).map(Parsed::Group)
         }
         "skills" => {
             let name = name.trim_end_matches("/SKILL.md");
@@ -295,7 +354,7 @@ fn shared_paths(root: &Path) -> Vec<(String, PathBuf)> {
         return Vec::new();
     }
     let mut paths = vec![(NOTES.to_owned(), root.join(NOTES))];
-    for kind in ["roles", "docs"] {
+    for kind in ["roles", "groups", "docs"] {
         let files = entries(&root.join(kind)).into_iter().filter(|(name, _)| name.ends_with(".md"));
         paths.extend(files.map(|(name, path)| (format!("{kind}/{name}"), path)));
     }
@@ -308,6 +367,22 @@ fn shared_paths(root: &Path) -> Vec<(String, PathBuf)> {
     paths.retain(|(_, path)| path.symlink_metadata().is_ok_and(|found| found.is_file()));
     paths.truncate(MAX_FILES);
     paths
+}
+
+/// The usable roles or groups in a folder of the profile, by name.
+fn own<T>(
+    folder: &Path,
+    parse: impl Fn(&str, &str, Origin) -> Result<T, String>,
+) -> BTreeMap<String, T> {
+    let mut found = BTreeMap::new();
+    for (name, path) in entries(folder) {
+        let Some(name) = name.strip_suffix(".md") else { continue };
+        match read_file(&path).and_then(|text| parse(name, &text, Origin::Profile)) {
+            Ok(item) => drop(found.insert(name.to_owned(), item)),
+            Err(error) => eprintln!("[storage] {}: {error}", path.display()),
+        }
+    }
+    found
 }
 
 /// Reads and writes the roles and notes of every project. Without a root, for
@@ -346,21 +421,16 @@ impl ProjectStorage {
         let Some(folder) = self.folders.as_ref().and_then(|folders| folders.find(project)) else {
             return contents;
         };
-        let mut roles = BTreeMap::new();
-        for (name, path) in entries(&folder.join("roles")) {
-            let Some(name) = name.strip_suffix(".md") else { continue };
-            match read_file(&path).and_then(|text| parse_role(name, &text, Origin::Profile)) {
-                Ok(role) => drop(roles.insert(role.name.clone(), role)),
-                Err(error) => eprintln!("[storage] {}: {error}", path.display()),
-            }
-        }
-        let own = read_file(&folder.join(NOTES)).unwrap_or_default();
+        let mut roles = own(&folder.join("roles"), parse_role);
+        let mut groups = own(&folder.join("groups"), parse_group);
+        let notes = read_file(&folder.join(NOTES)).unwrap_or_default();
         let note = |origin| move |text| Note { text, origin };
-        contents.notes = parse_notes(&own).unwrap_or_default().into_iter().map(note(Origin::Profile)).collect();
+        contents.notes = parse_notes(&notes).unwrap_or_default().into_iter().map(note(Origin::Profile)).collect();
 
         let approvals = Self::approvals(&folder);
         contents.allowed = approvals.allowed;
         contents.main_writable = approvals.main_writable;
+        contents.by_user = approvals.by_user;
         let root = self.shared_root(project).filter(|_| approvals.allowed);
         for (file, path) in root.map(|root| shared_paths(&root)).unwrap_or_default() {
             let (text, parsed) = match read_file(&path) {
@@ -381,6 +451,7 @@ impl ProjectStorage {
             if review == Review::InUse {
                 match parsed {
                     Ok(Parsed::Role(role)) => drop(roles.insert(role.name.clone(), role)),
+                    Ok(Parsed::Group(group)) => drop(groups.insert(group.name.clone(), group)),
                     Ok(Parsed::Notes(notes)) => {
                         for text in notes {
                             if !contents.notes.iter().any(|known| known.text == text) {
@@ -395,26 +466,93 @@ impl ProjectStorage {
             }
             contents.files.push(SharedFile { file, review, text, hash, problem });
         }
+        // A name means one thing. Only files written by hand can break that.
+        groups.retain(|name, _| !roles.contains_key(name));
         contents.roles = roles.into_values().collect();
+        contents.groups = groups.into_values().collect();
         contents
     }
 
     pub fn set_role(&mut self, project: &Path, role: &Role) -> Result<(), String> {
         check_role(role)?;
+        if self.read(project).group(&role.name).is_some() {
+            return Err(format!("`{}` is already a group. Choose another name.", role.name));
+        }
         let path = self.folder(project)?.join("roles").join(format!("{}.md", role.name));
         write_file(&path, role_text(role).as_bytes())
     }
 
+    pub fn set_group(&mut self, project: &Path, group: &Group) -> Result<(), String> {
+        check_group(group)?;
+        let contents = self.read(project);
+        if contents.role(&group.name).is_some() {
+            return Err(format!("`{}` is already a role. Choose another name.", group.name));
+        }
+        // The text can still change while a role is missing.
+        let before = contents.group(&group.name).map(|group| &*group.roles).unwrap_or_default();
+        let unknown = |name: &&String| contents.role(name).is_none() && !before.contains(name);
+        if let Some(name) = group.roles.iter().find(unknown) {
+            return Err(format!("There is no role `{name}`."));
+        }
+        let path = self.folder(project)?.join("groups").join(format!("{}.md", group.name));
+        write_file(&path, group_text(group).as_bytes())
+    }
+
     /// Removes a role of the profile.
     pub fn remove_role(&mut self, project: &Path, name: &str) -> Result<(), String> {
+        let known = self.read(project).role(name).is_some();
+        self.remove_file(project, "role", name, known)
+    }
+
+    /// Removes a group of the profile.
+    pub fn remove_group(&mut self, project: &Path, name: &str) -> Result<(), String> {
+        let known = self.read(project).group(name).is_some();
+        self.remove_file(project, "group", name, known)
+    }
+
+    fn remove_file(
+        &mut self,
+        project: &Path,
+        kind: &str,
+        name: &str,
+        known: bool,
+    ) -> Result<(), String> {
         check_role_name(name)?;
-        let path = self.folder(project)?.join("roles").join(format!("{name}.md"));
+        let path = self.folder(project)?.join(format!("{kind}s")).join(format!("{name}.md"));
         std::fs::remove_file(path).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound if self.read(project).roles.iter().any(|role| role.name == name) => {
-                format!("The role `{name}` is a file in the project: {FOLDER}/roles/{name}.md")
+            std::io::ErrorKind::NotFound if known => {
+                format!("The {kind} `{name}` is a file in the project: {FOLDER}/{kind}s/{name}.md")
             }
-            std::io::ErrorKind::NotFound => format!("There is no role `{name}`."),
+            std::io::ErrorKind::NotFound => format!("There is no {kind} `{name}`."),
             _ => error.to_string(),
+        })
+    }
+
+    /// Lets the groups of the profile follow a role to its new name.
+    pub fn rename_in_groups(&mut self, project: &Path, old: &str, new: &str) -> Result<(), String> {
+        let folder = self.folder(project)?.join("groups");
+        for (name, mut group) in own(&folder, parse_group) {
+            if group.roles.iter().any(|role| role == old) {
+                for role in group.roles.iter_mut().filter(|role| *role == old) {
+                    *role = new.to_owned();
+                }
+                write_file(&folder.join(format!("{name}.md")), group_text(&group).as_bytes())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Records that the user saved a role or group, or that it is gone.
+    pub fn mark_by_user(&mut self, project: &Path, name: &str, saved: bool) -> Result<(), String> {
+        if self.read(project).by_user.contains(name) == saved {
+            return Ok(());
+        }
+        self.change_approvals(project, |approvals| {
+            if saved {
+                approvals.by_user.insert(name.to_owned());
+            } else {
+                approvals.by_user.remove(name);
+            }
         })
     }
 
@@ -513,6 +651,22 @@ impl Contents {
     #[must_use]
     pub fn role(&self, name: &str) -> Option<&Role> {
         self.roles.iter().find(|role| role.name == name)
+    }
+
+    #[must_use]
+    pub fn group(&self, name: &str) -> Option<&Group> {
+        self.groups.iter().find(|group| group.name == name)
+    }
+
+    /// The roles behind the name of a role or group, with what is known about
+    /// each. `None` when nothing has the name.
+    #[must_use]
+    pub fn members(&self, name: &str) -> Option<Vec<(&str, Option<&Role>)>> {
+        if let Some(role) = self.role(name) {
+            return Some(vec![(&role.name, Some(role))]);
+        }
+        let group = self.group(name)?;
+        Some(group.roles.iter().map(|name| (name.as_str(), self.role(name))).collect())
     }
 
     /// What a new subagent hears before its first task. `None` when the

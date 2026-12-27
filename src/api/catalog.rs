@@ -1334,15 +1334,12 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "aliases.set",
             "aliases",
-            "Share a short name for a path, a command text or a subagent setup. Pass one of path, command or connector (with optional model and effort). visibility is project (the default), children, or chats with a list of thread IDs. A path outside the project needs approval.",
+            "Share a short name for a path or a command text. Pass one of path or command. A setup for subagents is a role, see storage.set_role. visibility is project (the default), children, or chats with a list of thread IDs. A path outside the project needs approval.",
             params(
                 json!({
                     "name": string(),
                     "path": string(),
                     "command": string(),
-                    "connector": string(),
-                    "model": string(),
-                    "effort": string(),
                     "visibility": string(),
                     "chats": json!({ "type": "array", "items": int() }),
                     "workspace": string()
@@ -1427,9 +1424,9 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.list",
             "storage",
-            "List the roles, notes and docs that subagents of a project get, and the state of its .akerflux folder.",
+            "List the roles, groups of roles, notes and docs that subagents of a project get, and the state of its .akerflux folder. by_user names the roles and groups that the user saved: ask before you change them.",
             params(json!({ "workspace": string() }), &[]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
         ),
@@ -1438,16 +1435,34 @@ pub fn operations() -> Vec<OperationSpec> {
             "storage",
             "Add or replace a role in the profile: the connector, model, effort and standing rules of a kind of subagent.",
             params(json!({ "name": string(), "connector": string(), "model": string(), "effort": string(), "rules": string(), "workspace": string() }), &["name", "connector"]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
         ),
         spec(
             "storage.remove_role",
             "storage",
-            "Remove a role of the profile.",
+            "Remove a role of the profile that no group, category or issue uses.",
             params(json!({ "name": string(), "workspace": string() }), &["name"]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.set_group",
+            "storage",
+            "Add or replace a group in the profile: roles that work on an issue together, and text about how they do it. A role can be there twice.",
+            params(json!({ "name": string(), "roles": json!({ "type": "array", "items": string() }), "text": string(), "workspace": string() }), &["name", "roles"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
+            false,
+            false,
+        ),
+        spec(
+            "storage.remove_group",
+            "storage",
+            "Remove a group of the profile that no category or issue uses.",
+            params(json!({ "name": string(), "workspace": string() }), &["name"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
         ),
@@ -1456,7 +1471,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "storage",
             "Add a one-line note that every new subagent of the project gets.",
             params(json!({ "text": string(), "workspace": string() }), &["text"]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
         ),
@@ -1465,7 +1480,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "storage",
             "Remove the note of the profile that starts with text.",
             params(json!({ "text": string(), "workspace": string() }), &["text"]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object(), "removed": string() }), &["roles", "notes", "docs", "folder", "removed"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object(), "removed": string() }), &["roles", "groups", "by_user", "notes", "docs", "folder", "removed"]),
             false,
             false,
         ),
@@ -1474,7 +1489,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "storage",
             "Let a project have a .akerflux folder with roles, notes, skills and docs, or stop using it.",
             params(json!({ "allowed": boolean(), "workspace": string() }), &[]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             true,
         ),
@@ -1483,7 +1498,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "storage",
             "Approve the text of one file in the .akerflux folder by the hash that storage.list shows.",
             params(json!({ "file": string(), "hash": string(), "workspace": string() }), &["file", "hash"]),
-            result(json!({ "roles": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "notes", "docs", "folder"]),
+            result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             true,
         ),
@@ -1538,11 +1553,11 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "issues.read",
             "issues",
-            "Read one issue: the text of the user, the replies, and its folder. Links that start with files/ are in that folder, other relative ones in the project.",
+            "Read one issue: the text of the user, the replies, its folder, and who works on it (see issues.executors). Links that start with files/ are in that folder, other relative ones in the project.",
             params(json!({ "issue": int(), "workspace": string() }), &["issue"]),
             result(
-                json!({ "issue": object(), "text": string(), "replies": json!({ "type": "array" }), "folder": string() }),
-                &["issue", "text", "replies", "folder"],
+                json!({ "issue": object(), "text": string(), "replies": json!({ "type": "array" }), "folder": string(), "who": object() }),
+                &["issue", "text", "replies", "folder", "who"],
             ),
             false,
             false,
@@ -1552,7 +1567,7 @@ pub fn operations() -> Vec<OperationSpec> {
             "issues",
             "Create an issue. The first one of an agent turns the Issues tab on. Without a status it gets the first one.",
             params(
-                json!({ "title": string(), "text": string(), "status": string(), "category": string(), "workspace": string() }),
+                json!({ "title": string(), "text": string(), "status": string(), "category": string(), "executors": json!({ "type": "array", "items": object() }), "workspace": string() }),
                 &["title"],
             ),
             result(json!({ "issue": object() }), &["issue"]),
@@ -1580,6 +1595,27 @@ pub fn operations() -> Vec<OperationSpec> {
                 &["issue", "text"],
             ),
             result(json!({ "replied": boolean() }), &["replied"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.executors",
+            "issues",
+            "Who works on an issue, or on the issues of a category: roles and groups with their setups. The first entry without when is the default, one with when is for that condition, a further one without it is for when the default cannot work. Read the conditions and decide yourself. from names the category that an issue takes them from, by_user says that the user chose them.",
+            params(json!({ "issue": int(), "category": string(), "workspace": string() }), &[]),
+            result(json!({ "who": object() }), &["who"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.set_executors",
+            "issues",
+            "Set who works on an issue, or on all issues of a category without executors of their own. Each entry has the name of a role or group, and optionally when. The list replaces the old one, an empty list removes it.",
+            params(
+                json!({ "issue": int(), "category": string(), "executors": json!({ "type": "array", "items": object() }), "workspace": string() }),
+                &["executors"],
+            ),
+            result(json!({ "who": object() }), &["who"]),
             false,
             false,
         ),
@@ -1851,10 +1887,12 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         }
         "scripts.run" => &[WorkspaceScript],
         "aliases.list" | "aliases.set" | "aliases.remove" => &[Alias],
-        "storage.list" | "storage.set_role" | "storage.remove_role" | "storage.add_note"
+        "storage.list" | "storage.set_role" | "storage.remove_role" | "storage.set_group"
+        | "storage.remove_group" | "storage.add_note"
         | "storage.remove_note" | "storage.allow" | "storage.approve" | "worktrees.list"
         | "worktrees.remove" | "worktrees.clean" | "worktrees.protect" | "issues.list"
-        | "issues.read" | "issues.create" | "issues.move" | "issues.reply" | "issues.set_board" | "issues.configure"
+        | "issues.read" | "issues.create" | "issues.move" | "issues.reply"
+        | "issues.executors" | "issues.set_executors" | "issues.set_board" | "issues.configure"
         | "issues.edit" | "issues.delete" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],

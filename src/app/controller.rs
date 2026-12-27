@@ -33,7 +33,7 @@ mod updates;
 mod worker;
 mod workspace;
 mod worktrees;
-pub(crate) use storage::ChildPlace;
+pub(crate) use storage::{ChildPlace, Setup};
 
 #[cfg(test)]
 mod deletion_tests;

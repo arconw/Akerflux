@@ -1,4 +1,4 @@
-//! What a project gives its subagents: roles, notes, the `.akerflux` folder
+//! What a project gives its subagents: roles, groups, notes, the `.akerflux` folder
 //! and worktrees. `skill show subagents` prints all of it after the guide, so
 //! an agent meets it only when it starts to work with subagents.
 
@@ -17,6 +17,7 @@ pub(super) fn project_params(globals: &Globals) -> Value {
 pub(super) fn command(globals: &Globals, name: &str, args: Vec<String>) -> Result<i32, CliError> {
     match name {
         "role" => role(globals, args),
+        "group" => group(globals, args),
         "note" => note(globals, args),
         "shared" => shared(globals, args),
         _ => worktree(globals, args),
@@ -27,8 +28,17 @@ fn origin(value: &Value) -> &'static str {
     if value["origin"] == "project" { crate::project_storage::FOLDER } else { "profile" }
 }
 
-fn role_line(role: &Value) -> String {
-    format!("{}\t{}\t{}", text(role, "name"), setup(role), origin(role))
+/// One line for a role or group of `stored`.
+fn setup_line(stored: &Value, item: &Value) -> String {
+    let name = text(item, "name");
+    let by_user = rows(stored, "by_user").any(|known| *known == name.as_str());
+    let by_user = if by_user { ", set by the user" } else { "" };
+    let what = if item["roles"].is_array() { members(item) } else { setup(item) };
+    format!("{name}\t{what}\t{}{by_user}", origin(item))
+}
+
+fn members(group: &Value) -> String {
+    rows(group, "roles").filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
 }
 
 fn setup(role: &Value) -> String {
@@ -55,7 +65,7 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             let value = call(globals, "storage.set_role", params)?;
             show(globals, &value, |value| {
                 for role in rows(value, "roles").filter(|role| role["name"] == name.as_str()) {
-                    println!("{}", role_line(role));
+                    println!("{}", setup_line(value, role));
                     if role["origin"] == "project" {
                         println!("The role in .akerflux comes first, so this one is not used now.");
                     }
@@ -80,12 +90,70 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             if let Some(name) = name.as_ref().filter(|_| found.is_empty()) {
                 return Err(rejected(format!("There is no role `{name}`. `af role` lists them.")));
             }
-            show(globals, &json!({ "roles": found }), |value| {
+            let found = json!({ "roles": found, "by_user": value["by_user"] });
+            show(globals, &found, |value| {
                 for role in rows(value, "roles") {
-                    println!("{}", role_line(role));
+                    println!("{}", setup_line(value, role));
                     if name.is_some() {
                         println!("{}", text(role, "rules"));
                     }
+                }
+            });
+        }
+    }
+    Ok(0)
+}
+
+fn group(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    let mut params = project_params(globals);
+    let action = if args.is_empty() { "list".into() } else { args.remove(0) };
+    let print = |value: &Value, name: Option<&str>| {
+        for group in rows(value, "groups").filter(|group| name.is_none_or(|name| group["name"] == name)) {
+            println!("{}", setup_line(value, group));
+        }
+    };
+    match action.as_str() {
+        "set" => {
+            let name = take_positional(&mut args, "group name")?;
+            // Names of roles have no spaces, so the text starts where they end.
+            let is_role = |arg: &String| crate::project_storage::check_role_name(arg).is_ok();
+            let count = args.iter().take_while(|arg| is_role(arg)).count();
+            if count == 0 {
+                return Err(CliError::Usage("Use `af group set NAME ROLE... [\"HOW THEY WORK TOGETHER\"]`.".into()));
+            }
+            let roles = args.drain(..count).collect::<Vec<_>>();
+            params["name"] = json!(name);
+            params["roles"] = json!(roles);
+            if let Some(text) = take_message(args)? {
+                params["text"] = json!(text);
+            }
+            let value = call(globals, "storage.set_group", params)?;
+            show(globals, &value, |value| print(value, Some(&name)));
+        }
+        "rm" => {
+            let name = take_positional(&mut args, "group name")?;
+            ensure_positional(&args, 0, "group rm takes one group name")?;
+            params["name"] = json!(name);
+            let value = call(globals, "storage.remove_group", params)?;
+            show(globals, &value, |_| println!("{name}\tremoved"));
+        }
+        action => {
+            let name = (action != "list").then_some(action);
+            ensure_positional(&args, 0, "Use `af group set NAME ROLE... [TEXT]` to add a group.")?;
+            let value = call(globals, "storage.list", params)?;
+            let found = rows(&value, "groups").find(|group| name.is_some_and(|name| group["name"] == name));
+            if let Some(name) = name.filter(|_| found.is_none()) {
+                return Err(rejected(format!("There is no group `{name}`. `af group` lists them.")));
+            }
+            let how = found.map(|group| text(group, "text"));
+            let shown = json!({
+                "groups": found.map_or_else(|| value["groups"].clone(), |group| json!([group])),
+                "by_user": value["by_user"]
+            });
+            show(globals, &shown, |value| {
+                print(value, name);
+                if let Some(how) = how {
+                    println!("{how}");
                 }
             });
         }
@@ -303,6 +371,11 @@ pub(super) fn overview(globals: &Globals) -> String {
         format!("- `{}`: {}{rules}", text(role, "name"), setup(role))
     });
     add("Roles, for `af new ROLE \"TITLE\" \"TASK\"`. A child gets the rules by itself:", roles.collect());
+    let groups = rows(&stored, "groups").map(|group| {
+        let how = text(group, "text").replace('\n', " ");
+        format!("- `{}`: {}. {how}", text(group, "name"), members(group))
+    });
+    add("Groups of roles that work on an issue together:", groups.collect());
     let notes = rows(&stored, "notes").map(|note| format!("- {}", text(note, "text")));
     add("Notes that every new child gets by itself:", notes.collect());
     let docs = rows(&stored, "docs").filter_map(Value::as_str).map(|path| format!("- {path}"));
@@ -313,7 +386,7 @@ pub(super) fn overview(globals: &Globals) -> String {
         });
         format!("- `{}` ({}): {value}", text(alias, "name"), text(alias, "kind"))
     });
-    add("Shared paths, commands and setups:", shared.collect());
+    add("Shared paths and commands:", shared.collect());
     if stored["folder"]["allowed"] == true {
         let mut lines = vec![format!(
             "The user allows `{}` in the project, for roles, notes, docs and skills that travel with the repository.",

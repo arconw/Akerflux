@@ -6,7 +6,7 @@ The general skill, `af skill show`, has what every chat needs, with or without s
 
 ## Capabilities
 
-`CONNECTOR` is a connector ID, its unique beginning, a name, a project role, or an agent alias. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
+`CONNECTOR` is a connector ID, its unique beginning, a name, or a project role. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
 
 - Spawn and brief: `af new CONNECTOR "Role" --model MODEL --effort EFFORT "Assignment"`, with `--worktree NAME` for a folder of its own. It waits until the session took the model and effort, sends the assignment and prints ID, state, connector, model, effort and title. If the setup fails, it says why and leaves no subagent behind.
 - List: `af ls`.
@@ -40,7 +40,7 @@ The general skill, `af skill show`, has what every chat needs, with or without s
 - Only the reply of that last turn comes with the update. Tell a child that
   uses background jobs to put the whole result into it.
 
-## Project roles and notes
+## Project roles, groups and notes
 
 Akerflux keeps these for each project in its own profile, not in the project.
 `af skill show subagents` ends with what this project has now.
@@ -50,6 +50,13 @@ Akerflux keeps these for each project in its own profile, not in the project.
   adds or replaces one, `af new NAME "Title" "Assignment"` uses it, `af role`
   lists them, `af role NAME` shows the rules and `af role rm NAME` removes one.
   A connector with the same name wins, so give roles names like `developer`.
+- A group is roles that work on an issue together, with text about how they do
+  it. `af group set pair developer reviewer "The reviewer checks each commit."`
+  adds or replaces one, `af group`, `af group NAME` and `af group rm NAME` work as
+  for roles. A role can be there twice, for two children. Roles and groups share
+  their names. A role or group that something uses cannot be removed.
+- `set by the user` in these lists means that the user saved it in the settings.
+  Ask before you change it, also when "Allow all" is on.
 - A note is one line that every new child gets with its first message, for
   example a known flaky test. `af note add "TEXT"`, `af note`, and
   `af note rm "BEGINNING"`. Keep the list short and remove what is outdated.
@@ -57,12 +64,13 @@ Akerflux keeps these for each project in its own profile, not in the project.
   A child cannot change them.
 - `.akerflux` in the project can hold the same for everyone who clones it:
   `roles/NAME.md` (`connector`, `model` and `effort` between two `---` lines, then
-  the rules), `notes.md` (one note per line), `docs/*.md` and
+  the rules), `groups/NAME.md` (`roles: developer, reviewer`, then the text),
+  `notes.md` (one note per line), `docs/*.md` and
   `skills/NAME/SKILL.md`. Create it only when `af shared` says that the user
   allows it. The user reviews each file in the project settings, and again after
   each change; until then it is not used. These files come before the profile.
 
-Save roles and notes when the user states a lasting choice or agrees to it, not
+Save roles, groups and notes when the user states a lasting choice or agrees to it, not
 for one task.
 
 ## Worktrees
@@ -102,10 +110,21 @@ they are turned off.
 ```sh
 af issue move 12 "In progress" --chat 48   # chat 48 does the work
 af issue reply 12 --chat 48 --commit HASH "What changed and how it was checked"
+af issue who --category Parser pair developer="Only texts or docs change"
 ```
 
 - Give an issue to the child that works on it with `--chat`; the child can then
   reply in it. Moving it stays your task.
+- `af issue who NUMBER` names the roles and groups that the user wants for it.
+  Where a role is missing, ask for connector, provider, model and effort, and
+  save it with `af role set` or `af group set` before you name it.
+- The first name without a condition is the default. `NAME="CONDITION"` is for
+  when the condition holds: read the issue and decide yourself, the first match
+  wins. A further name without a condition is for when the default cannot work,
+  for example because of a usage limit. The call replaces the whole list, and
+  `--clear` removes it.
+- Akerflux starts nobody: create each child with `af new ROLE "Title" "Assignment"`
+  and follow the text of the group.
 
 ## Hierarchy
 
@@ -207,12 +226,10 @@ opencode	OpenCode	#53
 
 ## Aliases for subagents
 
-- `af alias agent dev claude-code --model opus --effort high` saves a setup. Use
-  the name in place of a connector: `af new dev "Parser"`. The output shows the
-  connector, model and effort that were used.
-- `--for children` shows an alias of any kind only to your own subagents, at any
-  time. A chat that the user moves to another parent loses your aliases and sees
-  those of its new parent.
+- A setup for subagents is a project role, not an alias.
+- `--for children` shows an alias only to your own subagents, at any time. A chat
+  that the user moves to another parent loses your aliases and sees those of its
+  new parent.
 
 ## Interview the user
 
@@ -230,7 +247,7 @@ Connectors do not list models or effort levels. Run `af models CONNECTOR` for th
 
 ## Run the workflow
 
-1. Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option). When several children share a setup, save it once as a project role and create them with `af new NAME "Role" "Assignment"`. For a setup that only this task needs, use `af alias agent NAME CONNECTOR --model MODEL --effort EFFORT`. Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. An assignment is self-contained; send only the context that role needs, and share long paths as aliases (`--for children`) instead of repeating them.
+1. Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option). When several children share a setup, save it once as a project role and create them with `af new NAME "Role" "Assignment"`. Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. An assignment is self-contained; send only the context that role needs, and share long paths as aliases (`--for children`) instead of repeating them.
 2. Check the printed model and effort. If a model is rejected, the error lists the available IDs; confirm any change with the user.
 3. Take results from the reply in the completion update. When you need more, use `af read ID --list`, then `af read ID NUMBER`. After sending assignments you may end your turn and continue when woken automatically, or block inside the turn with `af wait ID... --timeout SECONDS`; it returns when no listed child is running, cancelling or working in the background, and exits non-zero on timeout with current states. Do not poll or run `watch` loops. A `stopped by the user` update means the user stopped that child: wait for the user's instructions and do not resend or recreate it on your own. A `stopped by the agent` update means another agent issued the stop; read the child and follow the current owner's instructions.
 4. Read and review each result, then send fixes to the same child. Only report back when the orchestrated work is done or a decision from the user is genuinely needed. For follow-ups of the same task, send another prompt to the same child. Do not give a child a different topic: it keeps one topic (its assignment plus fixes and follow-ups of that same work), so create a new subagent for additional work after confirming roles with the user. There is no operation to change an existing child's model or effort, so create a new child instead.

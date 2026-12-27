@@ -5,7 +5,7 @@
 use super::aliases::caller_project;
 use super::storage::ProjectCall;
 use super::*;
-use crate::issues::{Author, Board, Cache, Change, Details, Entry, Issue};
+use crate::issues::{Author, Board, Cache, Change, Details, Entry, Executor, Issue, executors_text};
 
 pub(super) fn prepare(
     caller: &Caller,
@@ -21,7 +21,7 @@ pub(super) fn prepare(
         let own = spec.id == "issues.reply"
             && params.optional_bool("ask")? != Some(true)
             && controller.issues().works_on(&project, params.required_u64("issue")?, id);
-        if !own && !matches!(spec.id, "issues.list" | "issues.read") {
+        if !own && !matches!(spec.id, "issues.list" | "issues.read" | "issues.executors") {
             return Err(ApiError::invalid_state(
                 "A subagent reads issues and replies in the one it was given. Tell the chat that created you what to change.",
             ));
@@ -29,8 +29,35 @@ pub(super) fn prepare(
     }
     let number = || Ok::<_, ApiError>(params.required_u64("issue")?.to_string());
     let text = |key| Ok::<_, ApiError>(params.optional_str(key)?.unwrap_or_default().to_owned());
+    let mut chosen_by_user = false;
     let (part, reason) = match spec.id {
-        "issues.create" => (text("title")?, format!("Create the issue “{}”.", text("title")?)),
+        "issues.create" => {
+            let (title, category) = (text("title")?, params.optional_str("category")?);
+            let executors = executors(params)?.unwrap_or_default();
+            if executors.is_empty() {
+                (title.clone(), format!("Create the issue “{title}”."))
+            } else {
+                chosen_by_user = controller.issues().user_chose_executors(&project, None, category);
+                let who = executors_text(&executors);
+                (
+                    format!("{title}, for {}", short(&who)),
+                    format!("Create the issue “{title}” for {who}."),
+                )
+            }
+        }
+        "issues.set_executors" => {
+            let (issue, category) = place(params)?;
+            chosen_by_user = controller.issues().user_chose_executors(&project, issue, category);
+            let place = issue.map_or_else(
+                || format!("the category {}", category.unwrap_or_default()),
+                |id| format!("issue {id}"),
+            );
+            let who = match executors(params)?.unwrap_or_default() {
+                list if list.is_empty() => "none of its own".into(),
+                list => executors_text(&list),
+            };
+            (format!("{place}: {}", short(&who)), format!("Set the executors of {place}: {who}"))
+        }
         "issues.move" => {
             let status = params.optional_str("status")?.map(|status| format!("status {status}"));
             let category = params.optional_str("category")?.map(|category| format!("category {category}"));
@@ -86,18 +113,89 @@ pub(super) fn prepare(
     call.set_by_user = match spec.id {
         "issues.configure" => by_user.settings,
         "issues.set_board" => by_user.board,
-        _ => false,
+        _ => chosen_by_user,
     };
     // The user can change this without asking.
     call.set_by_user &= chat.is_some();
     Ok(call)
 }
 
+/// The issue or category that a call about executors names.
+fn place(params: &Params) -> Result<(Option<u64>, Option<&str>), ApiError> {
+    match (params.optional_u64("issue")?, params.optional_str("category")?) {
+        place @ ((Some(_), None) | (None, Some(_))) => Ok(place),
+        _ => Err(ApiError::invalid_params("pass either issue or category")),
+    }
+}
+
+fn executors(params: &Params) -> Result<Option<Vec<Executor>>, ApiError> {
+    let list = params.get("executors").filter(|list| !list.is_null()).cloned();
+    let list = list.map(serde_json::from_value::<Vec<Executor>>).transpose();
+    let mut list =
+        list.map_err(|error| ApiError::invalid_params(format!("executors: {error}")))?;
+    for entry in list.iter_mut().flatten() {
+        entry.name = entry.name.trim().to_owned();
+        entry.when = entry.when.take().map(|when| when.trim().to_owned());
+    }
+    Ok(list)
+}
+
+/// An approval target is short, so a long list is there with its hash.
+fn short(who: &str) -> String {
+    if who.len() <= 200 {
+        return who.to_owned();
+    }
+    let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(who));
+    format!("{}… {}", who.chars().take(60).collect::<String>(), &hash[..16])
+}
+
+/// Who works on an issue or in a category, with the setup of each role.
+fn who_json(
+    controller: &Controller,
+    project: &Path,
+    issue: Option<&Issue>,
+    category: Option<&str>,
+) -> Result<Value, ApiError> {
+    let store = controller.issues();
+    let board = store.board(project).map_err(ApiError::invalid_state)?;
+    let (from, list) = match (issue, category) {
+        (Some(issue), _) => board.who(issue),
+        (None, Some(category)) => {
+            board.executors_of(category).map_or((None, &[][..]), |(name, list)| (Some(name), list))
+        }
+        _ => (None, &[][..]),
+    };
+    let contents = controller.project_contents(project);
+    let entries = list
+        .iter()
+        .map(|entry| {
+            let members = contents.members(&entry.name);
+            let roles = members.iter().flatten().map(|(name, role)| {
+                json!({ "name": name, "setup": role.map(|role| role.setup()) })
+            });
+            json!({
+                "name": entry.name,
+                "when": entry.when,
+                "missing": members.is_none(),
+                "how": contents.group(&entry.name).map(|group| &group.text),
+                "roles": roles.collect::<Vec<_>>()
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({
+        "from": from.filter(|_| issue.is_some()),
+        "category": issue.map_or(category, |issue| issue.category.as_deref()),
+        "text": executors_text(list),
+        "executors": entries,
+        "by_user": store.user_chose_executors(project, issue.map(|issue| issue.id), category)
+    }))
+}
+
 fn author_json(author: Option<&Author>) -> Value {
     author.map_or(Value::Null, |author| json!({ "chat": author.chat, "title": author.title }))
 }
 
-fn details_json(details: &Details) -> Value {
+fn details_json(details: &Details, who: &Value) -> Value {
     let entries = details
         .entries
         .iter()
@@ -117,7 +215,8 @@ fn details_json(details: &Details) -> Value {
         "issue": details.issue,
         "text": details.text,
         "replies": entries,
-        "folder": details.folder
+        "folder": details.folder,
+        "who": who
     })
 }
 
@@ -189,7 +288,46 @@ pub(super) fn dispatch(
                 .issues()
                 .read(project, params.required_u64("issue")?)
                 .map_err(ApiError::not_found)?;
-            Ok(details_json(&details))
+            let who = who_json(controller, project, Some(&details.issue), None)?;
+            Ok(details_json(&details, &who))
+        }
+        "issues.executors" | "issues.set_executors" => {
+            on(controller, project)?;
+            let (id, category) = place(params)?;
+            let issue = |controller: &Controller| {
+                let read = id.map(|id| controller.issues().read(project, id));
+                let details = read.transpose().map_err(ApiError::not_found)?;
+                Ok::<_, ApiError>(details.map(|details| details.issue))
+            };
+            let before = issue(controller)?;
+            if spec.id == "issues.set_executors" {
+                let list = executors(params)?.unwrap_or_default();
+                let board = controller.issues().board(project).map_err(ApiError::invalid_state)?;
+                let known = match (&before, category) {
+                    (Some(issue), _) => board.who(issue).1,
+                    (None, category) => category
+                        .and_then(|category| board.executors_of(category))
+                        .map_or(&[][..], |(_, list)| list),
+                };
+                controller
+                    .check_executors(project, &list, known)
+                    .map_err(ApiError::invalid_params)?;
+                let by_user = caller.is_owner();
+                controller
+                    .change_issues(|store| match (id, category) {
+                        (Some(id), _) => {
+                            let change = Change { executors: Some(list), by_user, ..Default::default() };
+                            store.change(project, id, &change, None).map(drop)
+                        }
+                        (None, category) => {
+                            let category = category.unwrap_or_default();
+                            store.set_category_executors(project, category, list, by_user)
+                        }
+                    })
+                    .map_err(ApiError::invalid_params)?;
+            }
+            let who = who_json(controller, project, issue(controller)?.as_ref(), category)?;
+            Ok(json!({ "who": who }))
         }
         "issues.create" => {
             let change = Change {
@@ -197,8 +335,13 @@ pub(super) fn dispatch(
                 text: text("text")?,
                 status: text("status")?,
                 category: text("category")?,
+                executors: executors(params)?.filter(|list| !list.is_empty()),
+                by_user: caller.is_owner(),
                 ..Default::default()
             };
+            controller
+                .check_executors(project, change.executors.as_deref().unwrap_or_default(), &[])
+                .map_err(ApiError::invalid_params)?;
             let issue =
                 controller.create_issue(project, &change).map_err(ApiError::invalid_state)?;
             Ok(issue_json(&issue))

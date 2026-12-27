@@ -1,4 +1,4 @@
-# Project roles, notes and the `.akerflux` folder
+# Project roles, groups, notes and the `.akerflux` folder
 
 A project has standing instructions for the subagents that work in it. Akerflux
 keeps them in the profile, so nothing appears in the project by itself. The
@@ -6,7 +6,7 @@ keeps them in the profile, so nothing appears in the project by itself. The
 
 ```mermaid
 flowchart LR
-    Lead[Chat that leads subagents] -- af role, af note --> Profile[(Project folder in the profile)]
+    Lead[Chat that leads subagents] -- af role, af group, af note --> Profile[(Project folder in the profile)]
     User[User, project settings] --> Profile
     Repo[.akerflux in the project] --> Check{Allowed, and this text approved?}
     Profile -- permission and approved hashes --> Check
@@ -23,13 +23,20 @@ flowchart LR
 | | Profile, `~/.akerflux/p/NAME/` | Project, `.akerflux/` |
 | --- | --- | --- |
 | Roles: connector, model, effort, rules | `roles/ROLE.md` | `roles/ROLE.md` |
+| Groups: roles, how they work together | `groups/GROUP.md` | `groups/GROUP.md` |
 | Notes, one line each | `notes.md` | `notes.md` |
 | Docs, given to subagents as paths | | `docs/*.md` |
 | Skills | project settings | `skills/NAME/SKILL.md` |
 | Permission and approvals | `shared.json` | never |
 
 A role file has `connector`, `model` and `effort` between two `---` lines, then
-the rules. Files are read when they are needed, so there is nothing to reload.
+the rules. A group file has `roles: developer, reviewer` there, then the text.
+Files are read when they are needed, so there is nothing to reload.
+
+Roles and groups share one set of names, and [issues](issues.md) name them as
+executors. A new name of one follows into groups, categories and issues, except
+into groups of `.akerflux`, which only an approved file can change. An agent
+cannot remove one that is used, the user is told where it is used first.
 
 ## Who gets what
 
@@ -37,8 +44,9 @@ the rules. Files are read when they are needed, so there is nothing to reload.
   first message. A project without them adds nothing.
 - An agent that works alone gets nothing extra. It meets roles and notes only in
   `af skill show subagents`.
-- A top-level chat can change roles and notes of its own project. A subagent can
-  only read them.
+- A top-level chat can change roles, groups and notes of its own project. A
+  subagent can only read them. What the user saved in the settings
+  (`by_user` in `shared.json`) needs an approval without Allow all.
 
 ## Safety
 

@@ -6,8 +6,7 @@ Agents call Akerflux as `af`. The host keeps a link to its own binary in
 `af new`, `ls`, `send`, `read`, `wait`, `stop` and `rm` combine catalog
 operations and print compact lines. They have no authority of their own.
 
-Agents of one project share short names for paths, command texts and subagent
-setups. The [agent skill](../.agents/skills/akerflux/SKILL.md) has the commands.
+Agents of one project share short names for paths and command texts. The [agent skill](../.agents/skills/akerflux/SKILL.md) has the commands.
 
 ```mermaid
 flowchart LR
@@ -42,8 +41,6 @@ one for named chats, its parent's, and the project's.
   when the alias is set.
 - **A name keeps its meaning.** Only its owner or the user can change an alias,
   and nobody can add a name that one of the readers already sees.
-- **An agent alias cannot replace a connector.** Exact connector IDs and names
-  come first, and `af new` prints what it used.
 - Hidden characters are refused in values. The user sees all aliases in the
   project settings and deletes one or all of them there.
 
@@ -66,6 +63,10 @@ project, named after it (`src/project_folders.rs`):
 So a cloned repository cannot bring aliases or links of its own, and personal
 paths cannot be committed. Link folders are read-only, because an editor that
 saves by renaming would replace a link with a copy.
+
+A setup for subagents is a [role](project-storage.md). Aliases for agents from
+older versions become roles without rules at the start of the application. A role
+that has the name already stays, and a second setup under one name gets a number.
 
 Aliases do not expire and survive a restart. `af alias rm --all` removes the
 aliases of the calling chat and of deleted chats, so no agent can take names

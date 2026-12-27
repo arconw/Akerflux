@@ -215,11 +215,13 @@ fn aliases<'a>(control: &'a Controller, scope: &SettingsScope) -> Vec<&'a Alias>
     }
 }
 
-/// Starts with a folded editor that shows the saved statuses.
-fn forget_statuses(ui: &AppWindow) {
+/// Starts with folded editors that show what is saved.
+fn forget_edits(ui: &AppWindow) {
     let issues = ui.global::<IssuesModel>();
     issues.set_statuses_edited(false);
     issues.set_statuses_open(false);
+    issues.set_executors_edited(false);
+    issues.set_executors_open(false);
 }
 
 fn issues_project(scope: &SettingsScope) -> Result<PathBuf, String> {
@@ -305,7 +307,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
             target.set_title(title.into());
             target.set_path(path.into());
             target.set_inheritance_label(inheritance.into());
-            forget_statuses(&ui);
+            forget_edits(&ui);
             target.set_tab(tab);
             target.set_editor(false);
             target.set_saving_preset(false);
@@ -382,7 +384,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                     control.check_worktrees();
                 }
                 if let Some(window) = window.upgrade() {
-                    forget_statuses(&window);
+                    forget_edits(&window);
                 }
                 ui.set_tab(tab);
                 ui.set_editor(false);
@@ -420,6 +422,41 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 issues::board_action(&ui, control, &issues_project(scope)?, &action, row)
             })
         }
+    });
+    issues.on_category_action({
+        let apply = handler();
+        let weak = ui.as_weak();
+        move |action, category, row| {
+            apply(&|_, control, scope| {
+                let Some(ui) = weak.upgrade() else { return Ok(()) };
+                let project = issues_project(scope)?;
+                issues::category_action(&ui, control, &project, &action, category, row)
+            })
+        }
+    });
+    issues.on_choose_category_executor({
+        let apply = handler();
+        let weak = ui.as_weak();
+        move |category, row, option| {
+            apply(&|_, control, scope| {
+                let Some(ui) = weak.upgrade() else { return Ok(()) };
+                issues::choose_for_category(&ui, control, &issues_project(scope)?, category, row, option);
+                Ok(())
+            })
+        }
+    });
+    target.on_add_group({
+        let apply = handler();
+        move || {
+            apply(&|ui, _, _| {
+                project_storage::add_group(ui);
+                Ok(())
+            })
+        }
+    });
+    target.on_ask_remove({
+        let apply = handler();
+        move |id| apply(&|ui, control, scope| project_storage::ask_remove(ui, control, scope, &id))
     });
     target.on_inherit({
         let apply = handler();

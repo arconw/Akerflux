@@ -214,6 +214,10 @@ fn project_text(capability: &str, target: &str) -> String {
             safe_raw(&format!("Role {name}: {setup}"), 600)
         }
         Some([kind, name]) if kind == "role" => safe_raw(&format!("Role {name}"), 240),
+        Some([kind, name, roles, _]) if kind == "group" => {
+            safe_raw(&format!("Group {name}: {roles}"), 600)
+        }
+        Some([kind, name]) if kind == "group" => safe_raw(&format!("Group {name}"), 240),
         Some([kind, text]) if kind == "note" => safe_raw(&format!("Note: {text}"), 600),
         Some([kind, name]) if kind == "worktree" => safe_raw(&format!("Worktree {name}"), 240),
         Some([kind, action, days]) if kind == "builds" => {
@@ -951,6 +955,10 @@ mod tests {
         assert_eq!(
             target_text("storage.set_role", r#"project:["role","dev","codex, gpt-5","0f"]"#),
             "Role dev: codex, gpt-5"
+        );
+        assert_eq!(
+            target_text("storage.set_group", r#"project:["group","pair","dev, reviewer","0f"]"#),
+            "Group pair: dev, reviewer"
         );
         assert_eq!(
             target_text("storage.add_note", r#"project:["note","Run fmt."]"#),

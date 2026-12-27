@@ -1,5 +1,4 @@
-//! Short names that the agents of one project share: paths, commands
-//! and subagent setups.
+//! Short names that the agents of one project share: paths and commands.
 //!
 //! A path alias is a symlink in a folder of each chat that sees it, so file
 //! tools that do not expand shell variables can use it too. A command alias is
@@ -28,6 +27,7 @@ pub enum AliasValue {
     Command {
         command: String,
     },
+    /// From before roles replaced it. It becomes a role at the next start.
     Agent {
         connector: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -270,6 +270,13 @@ impl AliasStore {
             .collect::<Vec<_>>();
         found.sort_by(|a, b| (&a.name, a.owner).cmp(&(&b.name, b.owner)));
         found
+    }
+
+    /// The setups for subagents that are not roles yet.
+    #[must_use]
+    pub fn agents(&self) -> Vec<&Alias> {
+        let is_agent = |alias: &&Alias| matches!(alias.value, AliasValue::Agent { .. });
+        self.aliases.iter().filter(is_agent).collect()
     }
 
     /// The aliases one chat sees, one for each name.

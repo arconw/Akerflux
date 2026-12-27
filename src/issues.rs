@@ -9,7 +9,8 @@ use crate::aliases::is_hidden;
 use crate::domain::ThreadId;
 use crate::project_folders::{ProjectFolders, private_dir, write_file};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
@@ -24,6 +25,8 @@ pub const FILES: &str = "files";
 const MAX_TITLE: usize = 200;
 const MAX_NAME: usize = 40;
 const MAX_RULE: usize = 300;
+const EXECUTORS: &str = "executors";
+const MAX_EXECUTORS: usize = 20;
 const MAX_STATUSES: usize = 20;
 const MAX_CATEGORIES: usize = 50;
 const MAX_ISSUES: usize = 5000;
@@ -45,12 +48,51 @@ pub struct Settings {
 }
 
 /// Whether the user chose something by hand.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ByUser {
     /// The switch and the folder.
     pub settings: bool,
     pub board: bool,
+    /// The issues and categories with executors that the user chose.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub issues: BTreeSet<u64>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub categories: BTreeSet<String>,
+}
+
+/// A role or group that can work on an issue. The first one without a
+/// condition is the default.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Executor {
+    pub name: String,
+    /// When to take it, in the words of the user. An agent reads and decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+}
+
+/// One line for people: “pair, or developer if “only docs change””.
+#[must_use]
+pub fn executors_text(list: &[Executor]) -> String {
+    let entry = |entry: &Executor| match &entry.when {
+        Some(when) => format!("{} if “{when}”", entry.name),
+        None => entry.name.clone(),
+    };
+    list.iter().map(entry).collect::<Vec<_>>().join(", or ")
+}
+
+fn check_executors(list: &[Executor]) -> Result<(), String> {
+    if list.len() > MAX_EXECUTORS {
+        return Err(format!("There can be up to {MAX_EXECUTORS} executors."));
+    }
+    list.iter().try_for_each(|entry| {
+        check_line("An executor", &entry.name, MAX_NAME)?;
+        if entry.name.contains([':', '#']) {
+            return Err(format!("“{}” is not the name of a role or group.", entry.name));
+        }
+        entry.when.as_deref().map_or(Ok(()), |when| check_line("A condition", when, MAX_RULE))
+    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +119,9 @@ pub struct Board {
     /// How the list marks an issue that waits for an answer of the user.
     #[serde(default = "default_mark")]
     pub mark: Option<String>,
+    /// Who works on the issues of a category that name nobody themselves.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub executors: BTreeMap<String, Vec<Executor>>,
     /// What this version does not know. It stays in the file.
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,
@@ -97,6 +142,7 @@ impl Default for Board {
             statuses: ["To do", "In progress", "Test", "Done", "Archive"].map(status).into(),
             categories: Vec::new(),
             mark: default_mark(),
+            executors: BTreeMap::new(),
             other: BTreeMap::new(),
         }
     }
@@ -120,7 +166,29 @@ impl Board {
             }
         }
         self.mark.as_deref().map_or(Ok(()), |mark| check_line("The mark", mark, MAX_NAME))?;
-        self.categories.iter().try_for_each(|category| check_line("A category", category, MAX_NAME))
+        self.categories
+            .iter()
+            .chain(self.executors.keys())
+            .try_for_each(|category| check_line("A category", category, MAX_NAME))?;
+        self.executors.values().try_for_each(|list| check_executors(list))
+    }
+
+    /// The executors of a category, with its name as it is on the board.
+    #[must_use]
+    pub fn executors_of(&self, category: &str) -> Option<(&str, &[Executor])> {
+        let found = self.executors.iter().find(|(name, _)| same(name, category.trim()));
+        found.map(|(name, list)| (name.as_str(), list.as_slice()))
+    }
+
+    /// Who works on an issue, and the category that says so if the issue does
+    /// not name anybody itself.
+    #[must_use]
+    pub fn who<'a>(&'a self, issue: &'a Issue) -> (Option<&'a str>, &'a [Executor]) {
+        if !issue.executors.is_empty() {
+            return (None, &issue.executors);
+        }
+        let inherited = issue.category.as_deref().and_then(|name| self.executors_of(name));
+        inherited.map_or((None, &[]), |(name, list)| (Some(name), list))
     }
 
     fn status(&self, name: &str) -> Result<&str, String> {
@@ -140,6 +208,9 @@ pub struct Issue {
     pub category: Option<String>,
     /// An agent asked something and waits for the user.
     pub waiting: bool,
+    /// Its own executors. Without any, those of the category count.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub executors: Vec<Executor>,
 }
 
 /// The chat that wrote something. Without one it was the user.
@@ -193,6 +264,10 @@ pub struct Change {
     pub text_was: Option<String>,
     /// Name and PNG of pictures for the `files` folder.
     pub pictures: Vec<(String, Vec<u8>)>,
+    /// An empty list goes back to the executors of the category.
+    pub executors: Option<Vec<Executor>>,
+    /// The user chose the executors, so agents ask before they change them.
+    pub by_user: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -235,7 +310,20 @@ struct Field<'a> {
     value: String,
     /// The lines as they are in the file, until the value changes. This keeps
     /// lists and comments that Akerflux does not know.
-    lines: Option<&'a str>,
+    lines: Option<Cow<'a, str>>,
+}
+
+/// `- NAME` or `- NAME: "CONDITION"`. What does not look like this is kept as
+/// a name, so the user sees that something is wrong with it.
+fn parse_executor(item: &str) -> Option<Executor> {
+    let (name, when) = item.split_once(':').unwrap_or((item, ""));
+    let name = name.split(" #").next().unwrap_or_default().trim().trim_matches(['"', '\'']);
+    let when = when.trim();
+    let quoted = when.starts_with('"').then(|| serde_json::from_str::<String>(when).ok());
+    let when = quoted.flatten().unwrap_or_else(|| when.trim_matches('\'').to_owned());
+    let when = clean(when.trim(), MAX_RULE);
+    let name = clean(name, MAX_NAME);
+    (!name.is_empty()).then(|| Executor { name, when: Some(when).filter(|when| !when.is_empty()) })
 }
 
 impl<'a> File<'a> {
@@ -263,7 +351,7 @@ impl<'a> File<'a> {
             }
             // Lines without a key of their own belong to the key above them.
             if let Some(field) = fields.last_mut() {
-                field.lines = Some(&rest[field_start..end]);
+                field.lines = Some(rest[field_start..end].into());
             }
             start = end;
         }
@@ -283,6 +371,37 @@ impl<'a> File<'a> {
             None if value.is_empty() => {}
             None => self.fields.push(Field { key, value: value.to_owned(), lines: None }),
         }
+    }
+
+    fn executors(&self) -> Vec<Executor> {
+        let Some(field) = self.fields.iter().find(|field| field.key == EXECUTORS) else {
+            return Vec::new();
+        };
+        let lines = field.lines.as_deref().unwrap_or_default().lines().skip(1);
+        let items = lines.filter_map(|line| line.trim_start().strip_prefix("- "));
+        // `executors: [pair, developer]` is the same list on one line.
+        let short = field.value.trim_matches(['[', ']']).split(',');
+        short.chain(items).filter_map(parse_executor).collect()
+    }
+
+    fn set_executors(&mut self, list: &[Executor]) {
+        if self.executors() == list {
+            return;
+        }
+        let place = self.fields.iter().position(|field| field.key == EXECUTORS);
+        if let Some(place) = place {
+            self.fields.remove(place);
+        }
+        if list.is_empty() {
+            return;
+        }
+        let mut lines = format!("{EXECUTORS}:\n");
+        for Executor { name, when } in list {
+            let when = when.as_ref().map(|when| format!(": {}", serde_json::json!(when)));
+            lines.push_str(&format!("  - {name}{}\n", when.unwrap_or_default()));
+        }
+        let field = Field { key: EXECUTORS, value: String::new(), lines: Some(lines.into()) };
+        self.fields.insert(place.unwrap_or(self.fields.len()), field);
     }
 
     fn render(&self) -> String {
@@ -316,6 +435,7 @@ impl<'a> File<'a> {
             status: status.unwrap_or_else(first),
             category: self.get("category").map(|name| clean(name, MAX_NAME)),
             waiting: board.mark.is_some() && self.get("waiting") == Some("true"),
+            executors: self.executors(),
         }
     }
 }
@@ -598,6 +718,7 @@ impl IssueStore {
         };
         save_pictures(&folder, &change.pictures)?;
         write_file(&folder.join(ISSUE), content.as_bytes())?;
+        self.mark_issue(project, id, &change)?;
         Ok(File::parse(&content).issue(id, &board))
     }
 
@@ -644,7 +765,100 @@ impl IssueStore {
             };
             append(&folder, &entry)?;
         }
+        self.mark_issue(project, id, change)?;
         Ok(after)
+    }
+
+    fn mark_issue(&mut self, project: &Path, id: u64, change: &Change) -> Result<(), String> {
+        let mut settings = self.settings(project);
+        if change.by_user && change.executors.is_some() && settings.set_by_user.issues.insert(id) {
+            self.save_settings(project, settings)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the user chose who works on an issue or in a category. An own
+    /// list of an issue would replace what the user chose for its category.
+    #[must_use]
+    pub fn user_chose_executors(
+        &self,
+        project: &Path,
+        issue: Option<u64>,
+        category: Option<&str>,
+    ) -> bool {
+        let chosen = self.settings(project).set_by_user;
+        let own = issue.and_then(|id| self.read(project, id).ok()?.issue.category);
+        issue.is_some_and(|id| chosen.issues.contains(&id))
+            || own.as_deref().into_iter().chain(category).any(|name| {
+                chosen.categories.iter().any(|known| same(known, name.trim()))
+            })
+    }
+
+    /// Sets who works on the issues of a category. An empty list ends that.
+    pub fn set_category_executors(
+        &mut self,
+        project: &Path,
+        category: &str,
+        list: Vec<Executor>,
+        by_user: bool,
+    ) -> Result<(), String> {
+        let category = category.trim();
+        check_line("A category", category, MAX_NAME)?;
+        check_executors(&list)?;
+        let root = self.made_root(project)?;
+        let mut board = self.board(project)?;
+        let known = board.executors.keys().chain(&board.categories);
+        let name = known.into_iter().find(|known| same(known, category)).cloned();
+        let name = name.unwrap_or_else(|| category.to_owned());
+        if list.is_empty() {
+            board.executors.remove(&name);
+        } else {
+            board.executors.insert(name.clone(), list);
+        }
+        write_board(&root, &board)?;
+        let mut settings = self.settings(project);
+        if by_user && settings.set_by_user.categories.insert(name) {
+            self.save_settings(project, settings)?;
+        }
+        Ok(())
+    }
+
+    /// The categories, and how many issues, that name a role or group.
+    pub fn uses(&self, project: &Path, name: &str) -> Result<(Vec<String>, usize), String> {
+        if !self.root(project).is_ok_and(|root| is_folder(&root)) {
+            return Ok(Default::default());
+        }
+        let Listing { board, issues } = self.list(project, &mut Cache::new())?;
+        let names = |list: &[Executor]| list.iter().any(|entry| entry.name == name);
+        let categories = board.executors.into_iter().filter(|(_, list)| names(list));
+        let count = issues.iter().filter(|issue| names(&issue.executors)).count();
+        Ok((categories.map(|(category, _)| category).collect(), count))
+    }
+
+    /// Lets categories and issues follow a role or group to its new name.
+    pub fn rename_executor(&mut self, project: &Path, old: &str, new: &str) -> Result<(), String> {
+        let (categories, issues) = self.uses(project, old)?;
+        let rename = |list: &mut Vec<Executor>| {
+            for entry in list.iter_mut().filter(|entry| entry.name == old) {
+                entry.name = new.to_owned();
+            }
+        };
+        let Listing { mut board, issues: all } = match (categories.len(), issues) {
+            (0, 0) => return Ok(()),
+            _ => self.list(project, &mut Cache::new())?,
+        };
+        if !categories.is_empty() {
+            board.executors.values_mut().for_each(rename);
+            write_board(&self.root(project)?, &board)?;
+        }
+        for mut issue in all {
+            if issue.executors.iter().any(|entry| entry.name == old) {
+                rename(&mut issue.executors);
+                let change = Change { executors: Some(issue.executors), ..Default::default() };
+                self.change(project, issue.id, &change, None)?;
+            }
+        }
+        Ok(())
     }
 
     /// Adds a reply. With `ask` the issue waits for the user, any other reply
@@ -680,7 +894,14 @@ impl IssueStore {
     /// Deletes an issue with its replies and pictures.
     pub fn remove(&mut self, project: &Path, id: u64) -> Result<(), String> {
         let folder = self.issue_folder(project, id)?;
-        std::fs::remove_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))
+        std::fs::remove_dir_all(&folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+        // A later issue can get the same number.
+        let mut settings = self.settings(project);
+        if settings.set_by_user.issues.remove(&id) {
+            self.save_settings(project, settings)?;
+        }
+        Ok(())
     }
 
     /// Replaces the board. A status with an earlier name takes its issues along.
@@ -702,6 +923,12 @@ impl IssueStore {
             return Err(format!("A board has no “{}”.", key.0));
         }
         board.other = known.clone();
+        // What an agent read can be sent back, but this is not the way to
+        // change what the user may have chosen.
+        if !board.executors.is_empty() && board.executors != listing.board.executors {
+            return Err("Use `af issue who --category NAME` to change the executors.".into());
+        }
+        board.executors = listing.board.executors.clone();
         let mut renamed = BTreeMap::new();
         for old in &listing.board.statuses {
             let named = |was: &Status| was.was.as_deref().is_some_and(|was| same(was, &old.name));
@@ -727,8 +954,7 @@ impl IssueStore {
         for status in &mut board.statuses {
             status.was = None;
         }
-        let bytes = serde_json::to_vec_pretty(&board).map_err(|error| error.to_string())?;
-        write_file(&root.join(BOARD), &bytes)?;
+        write_board(&root, &board)?;
         for issue in &listing.issues {
             let Some(name) = renamed.get(&issue.status) else { continue };
             let path = root.join(issue.id.to_string()).join(ISSUE);
@@ -745,6 +971,11 @@ impl IssueStore {
         }
         Ok(())
     }
+}
+
+fn write_board(root: &Path, board: &Board) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(board).map_err(|error| error.to_string())?;
+    write_file(&root.join(BOARD), &bytes)
 }
 
 /// Moves the issues and the board, and nothing else that is in the folder.
@@ -795,6 +1026,10 @@ fn apply(file: &mut File, change: &Change, board: &Board) -> Result<String, Stri
     }
     if let Some(waiting) = change.waiting {
         file.set("waiting", if waiting { "true" } else { "" });
+    }
+    if let Some(executors) = &change.executors {
+        check_executors(executors)?;
+        file.set_executors(executors);
     }
     let Some(text) = &change.text else { return Ok(file.text.to_owned()) };
     if text.len() > MAX_TEXT {
@@ -1058,7 +1293,7 @@ mod tests {
         assert!(store.enabled(&place.project));
         assert_eq!(
             store.settings(&place.project).set_by_user,
-            ByUser { settings: true, board: false }
+            ByUser { settings: true, ..Default::default() }
         );
         assert_eq!(store.settings(&place.project).folder.unwrap(), Path::new("docs/issues"));
     }
@@ -1068,7 +1303,7 @@ mod tests {
         let mut place = place();
         place.store.create(&place.project, &issue("One", "text")).unwrap();
         let root = place.profile.join("app/issues");
-        let list = "# who works on it\nexecutors:\n  - group: pair\n    when: \"it: touches the UI\"\n- role: dev\n";
+        let list = "# who asked\nwatchers:\n  - group: pair\n    when: \"it: touches the UI\"\n- role: dev\n";
         let content = format!("---\ntitle: One\n{list}status: To do\n---\ntext\n");
         std::fs::write(root.join("1").join(ISSUE), &content).unwrap();
         place.store.change(&place.project, 1, &to("Done"), None).unwrap();
@@ -1076,16 +1311,106 @@ mod tests {
         assert_eq!(saved, content.replace("To do", "Done"));
 
         let mut newer = serde_json::to_value(Board::default()).unwrap();
-        newer["executors"] = serde_json::json!({ "Parser": [{ "role": "dev" }] });
+        newer["watchers"] = serde_json::json!({ "Parser": [{ "role": "dev" }] });
         std::fs::write(root.join(BOARD), newer.to_string()).unwrap();
         let board = Board { categories: vec!["Parser".into()], ..Default::default() };
         place.store.set_board(&place.project, board.clone(), false).unwrap();
         let saved = place.store.board(&place.project).unwrap();
-        assert_eq!(saved.other["executors"], newer["executors"]);
+        assert_eq!(saved.other["watchers"], newer["watchers"]);
         // What an agent read can be sent back, and a typo is still an error.
         place.store.set_board(&place.project, saved, false).unwrap();
         let other = [("colour".to_owned(), true.into())].into();
         assert!(place.store.set_board(&place.project, Board { other, ..board }, false).is_err());
+    }
+
+    fn who(name: &str, when: Option<&str>) -> Executor {
+        Executor { name: name.into(), when: when.map(Into::into) }
+    }
+
+    #[test]
+    fn executors_are_a_yaml_list_that_people_can_write_too() {
+        let mut place = place();
+        let list = vec![who("pair", None), who("developer", Some("Only \"texts\": or docs # change"))];
+        let change = Change { executors: Some(list.clone()), ..issue("One", "text") };
+        place.store.create(&place.project, &change).unwrap();
+        let path = place.profile.join("app/issues/1/issue.md");
+        let content = std::fs::read_to_string(&path).unwrap();
+        let yaml = "executors:\n  - pair\n  - developer: \"Only \\\"texts\\\": or docs # change\"\n---\n";
+        assert!(content.contains(yaml), "{content}");
+        let read = |place: &Place| place.store.read(&place.project, 1).unwrap().issue.executors;
+        assert_eq!(read(&place), list);
+
+        for (hand, wanted) in [
+            ("executors: [pair, tester]\n", vec![who("pair", None), who("tester", None)]),
+            ("executors: pair\n", vec![who("pair", None)]),
+            (
+                "executors:\n# the usual\n- pair # both\n- 'dev': only docs\n-\n",
+                vec![who("pair", None), who("dev", Some("only docs"))],
+            ),
+            ("executors:\n", Vec::new()),
+        ] {
+            let content = format!("---\ntitle: One\n{hand}status: Done\n---\ntext\n");
+            std::fs::write(&path, &content).unwrap();
+            assert_eq!(read(&place), wanted, "{hand}");
+            // Another change leaves the lines alone.
+            place.store.change(&place.project, 1, &to("Test"), None).unwrap();
+            let saved = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(saved, content.replace("Done", "Test"));
+        }
+        let set = |list| Change { executors: Some(list), ..Default::default() };
+        place.store.change(&place.project, 1, &set(list), None).unwrap();
+        place.store.change(&place.project, 1, &set(Vec::new()), None).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(saved, "---\ntitle: One\nstatus: Test\n---\ntext\n");
+        for bad in [who("", None), who("a: b", None), who("a", Some("two\nlines")), who("a", Some(" "))] {
+            assert!(place.store.change(&place.project, 1, &set(vec![bad]), None).is_err());
+        }
+    }
+
+    #[test]
+    fn an_issue_without_executors_takes_those_of_its_category() {
+        let mut place = place();
+        for title in ["One", "Two"] {
+            let change = Change { category: Some("Editor".into()), ..issue(title, "") };
+            place.store.create(&place.project, &change).unwrap();
+        }
+        let own = Change { executors: Some(vec![who("tester", None)]), by_user: true, ..Default::default() };
+        place.store.change(&place.project, 2, &own, None).unwrap();
+        let (store, project) = (&mut place.store, &place.project);
+        store.set_category_executors(project, "Editor", vec![who("pair", None)], false).unwrap();
+        // The case of a category does not make it another one.
+        store.set_category_executors(project, "editor", vec![who("dev", None)], false).unwrap();
+        let listing = store.list(project, &mut Cache::new()).unwrap();
+        assert_eq!(listing.board.executors.len(), 1);
+        assert_eq!(listing.board.who(&listing.issues[0]), (Some("Editor"), &[who("dev", None)][..]));
+        assert_eq!(listing.board.who(&listing.issues[1]), (None, &[who("tester", None)][..]));
+
+        assert!(!store.user_chose_executors(project, Some(1), None));
+        assert!(store.user_chose_executors(project, Some(2), None));
+        store.set_category_executors(project, "Editor", vec![who("dev", None)], true).unwrap();
+        assert!(store.user_chose_executors(project, Some(1), None), "its category");
+        assert!(store.user_chose_executors(project, None, Some("EDITOR")));
+
+        // The statuses can change without the executors, which have their own way.
+        store.set_board(project, Board::default(), false).unwrap();
+        let mut board = store.board(project).unwrap();
+        assert_eq!(board.executors_of("editor").unwrap().1, [who("dev", None)]);
+        store.set_board(project, board.clone(), false).unwrap();
+        board.executors.insert("Editor".into(), vec![who("tester", None)]);
+        assert!(store.set_board(project, board, false).is_err());
+
+        assert_eq!(store.uses(project, "dev").unwrap(), (vec!["Editor".to_owned()], 0));
+        store.rename_executor(project, "dev", "developer").unwrap();
+        store.rename_executor(project, "tester", "qa").unwrap();
+        let listing = store.list(project, &mut Cache::new()).unwrap();
+        assert_eq!(listing.board.who(&listing.issues[0]).1, [who("developer", None)]);
+        assert_eq!(listing.issues[1].executors, [who("qa", None)]);
+
+        store.remove(project, 2).unwrap();
+        store.create(project, &issue("Two again", "")).unwrap();
+        assert!(!store.user_chose_executors(project, Some(2), None), "a new issue 2");
+        store.set_category_executors(project, "Editor", Vec::new(), false).unwrap();
+        assert!(store.board(project).unwrap().executors.is_empty());
     }
 
     #[test]

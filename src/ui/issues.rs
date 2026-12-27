@@ -2,15 +2,16 @@
 //! settings.
 
 use super::{
-    AppWindow, DraftAttachment, IssueReply, IssueRow, IssueStatus, IssuesModel, Shared, ViewState,
-    attachment_preview, draft, insert_at_selection, screenshots, sync_rows,
+    AppWindow, CategoryExecutors, DraftAttachment, ExecutorRow, IssueReply, IssueRow, IssueStatus,
+    IssuesModel, ProjectSettingsModel, Shared, ViewState, attachment_preview, draft, insert_at_selection, screenshots, sync_rows,
 };
 use crate::app::Controller;
 use crate::domain::{AttachmentContent, Screenshot, ThreadId};
 use crate::issues::{
-    Author, Board, Cache, Change, Details, Entry, FILES, Listing, Status, file_links, link_target,
-    link_to,
+    Author, Board, Cache, Change, Details, Entry, Executor, FILES, Listing, Status,
+    executors_text, file_links, link_target, link_to,
 };
+use crate::project_storage::Contents;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
@@ -36,6 +37,7 @@ pub(super) struct IssuesUi {
     rows: Rc<VecModel<IssueRow>>,
     cards: Rc<VecModel<DraftAttachment>>,
     replies: Rc<VecModel<IssueReply>>,
+    executors: Rc<VecModel<ExecutorRow>>,
     /// The tab was open when the user went to a project without issues.
     left: bool,
     dialog: Option<Dialog>,
@@ -59,6 +61,88 @@ struct Fields {
     status: String,
     category: String,
     text: String,
+    /// Empty when those of the category count.
+    executors: Vec<Executor>,
+}
+
+/// What the user chose in the rows of a list.
+fn chosen(rows: &ModelRc<ExecutorRow>) -> Vec<Executor> {
+    let entry = |row: ExecutorRow| Executor {
+        name: row.name.into(),
+        when: Some(row.condition.trim().to_owned()).filter(|when| !when.is_empty()),
+    };
+    rows.iter().map(entry).collect()
+}
+
+fn executor_row(contents: &Contents, entry: &Executor) -> ExecutorRow {
+    let members = contents.members(&entry.name);
+    let gone = members.iter().flatten().any(|(_, role)| role.is_none());
+    let setup = |(name, role): &(&str, Option<&crate::project_storage::Role>)| match role {
+        Some(role) if contents.role(&entry.name).is_some() => role.setup(),
+        Some(role) => format!("{name}: {}", role.setup()),
+        None => format!("{name}: there is no such role"),
+    };
+    let detail = match &members {
+        _ if entry.name.is_empty() => String::new(),
+        None => "There is no role or group with this name.".into(),
+        Some(members) => members.iter().map(setup).collect::<Vec<_>>().join(" · "),
+    };
+    ExecutorRow {
+        name: entry.name.as_str().into(),
+        condition: entry.when.as_deref().unwrap_or_default().into(),
+        missing: gone || members.is_none() && !entry.name.is_empty(),
+        detail: detail.into(),
+    }
+}
+
+/// Fills the menu of roles and groups.
+fn show_setups(model: &IssuesModel<'_>, contents: &Contents) {
+    let groups = contents.groups.iter().map(|group| (&group.name, "Groups"));
+    let roles = contents.roles.iter().map(|role| (&role.name, "Roles"));
+    let (names, kinds) = groups
+        .chain(roles)
+        .map(|(name, kind)| (SharedString::from(name), SharedString::from(kind)))
+        .unzip::<_, _, Vec<_>, Vec<_>>();
+    if names.iter().cloned().eq(model.get_setups().iter())
+        && kinds.iter().cloned().eq(model.get_setup_kinds().iter())
+    {
+        return;
+    }
+    let kind_count = !contents.groups.is_empty() as i32 + !contents.roles.is_empty() as i32;
+    model.set_setups(self::model(names));
+    model.set_setup_kinds(self::model(kinds));
+    model.set_setup_kind_count(kind_count);
+}
+
+/// Changes a row of a list. Returns whether the action is one for a list.
+fn change_rows(rows: &mut Vec<ExecutorRow>, action: &str, row: usize) -> bool {
+    match action {
+        "add" => rows.push(ExecutorRow::default()),
+        "remove" if row < rows.len() => drop(rows.remove(row)),
+        "up" if row > 0 && row < rows.len() => rows.swap(row, row - 1),
+        "down" if row + 1 < rows.len() => rows.swap(row, row + 1),
+        _ => return false,
+    }
+    true
+}
+
+/// Puts the chosen role or group into a row and keeps its condition.
+fn choose(model: &IssuesModel<'_>, contents: &Contents, rows: &ModelRc<ExecutorRow>, row: i32, option: i32) {
+    let (Ok(row), Ok(option)) = (usize::try_from(row), usize::try_from(option)) else { return };
+    let names = model.get_setups();
+    if let (Some(name), Some(old)) = (names.row_data(option), rows.row_data(row)) {
+        let condition = old.condition;
+        let entry = Executor { name: name.into(), when: None };
+        rows.set_row_data(row, ExecutorRow { condition, ..executor_row(contents, &entry) });
+    }
+}
+
+/// Shows what the category in the dialog says about executors.
+fn show_inherited(model: &IssuesModel<'_>, board: &Board) {
+    let category = model.get_category();
+    let (name, list) = board.executors_of(&category).unwrap_or_default();
+    model.set_inherited_from(name.into());
+    model.set_inherited(executors_text(list).into());
 }
 
 impl Fields {
@@ -70,6 +154,10 @@ impl Fields {
             status: status.unwrap_or_default().into(),
             category: model.get_category().trim().into(),
             text: model.get_text().into(),
+            executors: match model.get_own_executors() {
+                true => chosen(&model.get_executors()),
+                false => Vec::new(),
+            },
         }
     }
 }
@@ -229,6 +317,13 @@ impl IssuesUi {
         let Ok(details) = controller.issues().read(&dialog.project, id) else { return };
         let model = ui.global::<IssuesModel>();
         show_replies(&model, &self.replies, controller, &dialog.project, &details);
+        if details.issue.executors != dialog.was.executors {
+            if Fields::shown(&model).executors == dialog.was.executors {
+                let list = &details.issue.executors;
+                show_executors(&model, controller, &dialog.project, &self.executors, list);
+            }
+            dialog.was.executors = details.issue.executors.clone();
+        }
         if details.issue.status != dialog.was.status {
             let shown = Fields::shown(&model).status;
             if shown == dialog.was.status {
@@ -237,6 +332,19 @@ impl IssuesUi {
             dialog.was.status = details.issue.status;
         }
     }
+}
+
+fn show_executors(
+    model: &IssuesModel<'_>,
+    controller: &Controller,
+    project: &Path,
+    rows: &VecModel<ExecutorRow>,
+    list: &[Executor],
+) {
+    let contents = controller.project_contents(project);
+    show_setups(model, &contents);
+    rows.set_vec(list.iter().map(|entry| executor_row(&contents, entry)).collect::<Vec<_>>());
+    model.set_own_executors(!list.is_empty());
 }
 
 fn show_replies(
@@ -316,6 +424,17 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, state: &mut IssuesUi
         }
     }
     state.publish(ui);
+    if state.dialog.is_some() {
+        let contents = controller.project_contents(&project);
+        show_setups(&model, &contents);
+        // A role can change while the dialog is open.
+        let rows = state.executors.iter().map(|row| {
+            let entry = Executor { name: row.name.into(), when: None };
+            ExecutorRow { condition: row.condition, ..executor_row(&contents, &entry) }
+        });
+        sync_rows(&state.executors, rows.collect());
+        show_inherited(&model, &state.listing.board);
+    }
     state.follow(ui, controller);
 }
 
@@ -412,7 +531,7 @@ fn open_dialog(
     let Some((_, project)) = state.project.clone() else { return Ok(()) };
     let model = ui.global::<IssuesModel>();
     let board = controller.issues().board(&project)?;
-    let mut statuses = board.statuses.into_iter().map(|status| status.name).collect::<Vec<_>>();
+    let mut statuses = board.statuses.iter().map(|status| status.name.clone()).collect::<Vec<_>>();
     let details = id.map(|id| controller.issues().read(&project, id)).transpose()?;
     let was = match &details {
         Some(details) => Fields {
@@ -420,6 +539,7 @@ fn open_dialog(
             status: details.issue.status.clone(),
             category: details.issue.category.clone().unwrap_or_default(),
             text: details.text.clone(),
+            executors: details.issue.executors.clone(),
         },
         None => Fields { status: statuses.first().cloned().unwrap_or_default(), ..Default::default() },
     };
@@ -431,6 +551,8 @@ fn open_dialog(
     model.set_number(id.unwrap_or(0) as i32);
     model.set_title(was.title.as_str().into());
     model.set_category(was.category.as_str().into());
+    show_executors(&model, controller, &project, &state.executors, &was.executors);
+    show_inherited(&model, &board);
     model.set_text(was.text.as_str().into());
     model.set_anchor(was.text.len() as i32);
     model.set_cursor(was.text.len() as i32);
@@ -485,8 +607,15 @@ fn save(ui: &AppWindow, controller: &mut Controller, state: &IssuesUi) -> Result
         text: changed(&shown.text, &dialog.was.text),
         text_was: Some(dialog.was.text.clone()),
         pictures,
+        executors: (shown.executors != dialog.was.executors).then(|| shown.executors.clone()),
+        by_user: true,
         ..Default::default()
     };
+    // What the category names can be copied while one of its roles is missing.
+    let board = controller.issues().board(&dialog.project)?;
+    let inherited = board.executors_of(&dialog.was.category).unwrap_or_default().1;
+    let known = [&*dialog.was.executors, inherited].concat();
+    controller.check_executors(&dialog.project, &shown.executors, &known)?;
     controller
         .change_issues(|store| match dialog.id {
             Some(id) => store.change(&dialog.project, id, &change, None),
@@ -522,6 +651,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         model.set_rows(state.rows.clone().into());
         model.set_cards(state.cards.clone().into());
         model.set_replies(state.replies.clone().into());
+        model.set_executors(state.executors.clone().into());
     }
     let parts = || (ui.as_weak(), controller.clone(), view.clone());
     model.on_fold({
@@ -555,6 +685,57 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         move || {
             let Some(ui) = weak.upgrade() else { return };
             refresh_cards(&ui, &mut view.borrow_mut().issues);
+        }
+    });
+    model.on_category_edited({
+        let (weak, _, view) = parts();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            show_inherited(&ui.global::<IssuesModel>(), &view.borrow().issues.listing.board);
+        }
+    });
+    model.on_executor_action({
+        let (weak, controller, view) = parts();
+        move |action, row| {
+            let Some(ui) = weak.upgrade() else { return };
+            let model = ui.global::<IssuesModel>();
+            let state = &view.borrow().issues;
+            let Some(dialog) = &state.dialog else { return };
+            if matches!(action.as_str(), "own" | "inherit") {
+                let category = model.get_category();
+                let inherited = state.listing.board.executors_of(&category).unwrap_or_default().1;
+                let list = if action == "own" { inherited } else { &[] };
+                show_executors(&model, &controller.borrow(), &dialog.project, &state.executors, list);
+                return;
+            }
+            let mut rows = state.executors.iter().collect::<Vec<_>>();
+            if change_rows(&mut rows, &action, usize::try_from(row).unwrap_or(0)) {
+                model.set_own_executors(!rows.is_empty());
+                state.executors.set_vec(rows);
+            }
+        }
+    });
+    model.on_choose_executor({
+        let (weak, controller, view) = parts();
+        move |row, option| {
+            let Some(ui) = weak.upgrade() else { return };
+            let model = ui.global::<IssuesModel>();
+            let Some((_, project)) = view.borrow().issues.project.clone() else { return };
+            let contents = controller.borrow().project_contents(&project);
+            choose(&model, &contents, &model.get_executors(), row, option);
+        }
+    });
+    model.on_add_roles({
+        let (weak, _, view) = parts();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let settings = ui.global::<ProjectSettingsModel>();
+            if !settings.get_open() {
+                let project = view.borrow().issues.project.clone();
+                let Some((_, project)) = project else { return };
+                settings.invoke_open_scope(project.display().to_string().into());
+            }
+            settings.invoke_select_tab(super::project_storage::ROLES);
         }
     });
     model.on_paste({
@@ -644,6 +825,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
     let finish = |(weak, controller, view): &Parts, act: &Act| {
         let Some(ui) = weak.upgrade() else { return };
         let result = act(&ui, &mut controller.borrow_mut(), &view.borrow().issues);
+        ui.global::<IssuesModel>().set_problem("".into());
         match result {
             Ok(true) => close(&ui, view),
             Ok(false) => {}
@@ -679,7 +861,6 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 let entry = Entry { text, ..Default::default() };
                 controller.change_issues(|store| store.reply(project, *id, entry, false))?;
                 model.set_answer("".into());
-                model.set_problem("".into());
                 Ok(false)
             });
         }
@@ -726,7 +907,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
 type Parts = (slint::Weak<AppWindow>, Shared<Controller>, Shared<ViewState>);
 type Act<'a> = dyn Fn(&AppWindow, &mut Controller, &IssuesUi) -> Result<bool, String> + 'a;
 
-/// Fills the project settings. Statuses that the user is editing stay.
+/// Fills the project settings. What the user is editing there stays.
 pub(super) fn show_settings(
     ui: &AppWindow,
     controller: &Controller,
@@ -740,7 +921,104 @@ pub(super) fn show_settings(
     if !model.get_statuses_edited() {
         model.set_board(status_rows(&controller.issues().board(project)?));
     }
+    if !model.get_executors_edited() {
+        let contents = controller.project_contents(project);
+        show_setups(&model, &contents);
+        let rows = categories(controller, project)?.into_iter().map(|(name, list)| {
+            let rows = list.iter().map(|entry| executor_row(&contents, entry));
+            CategoryExecutors { name: name.into(), rows: self::model(rows.collect()) }
+        });
+        model.set_category_executors(self::model(rows.collect()));
+    }
     Ok(())
+}
+
+/// Every category of the project with its executors.
+fn categories(controller: &Controller, project: &Path) -> Result<Vec<(String, Vec<Executor>)>, String> {
+    let store = controller.issues();
+    // A project that never had issues has no folder for them.
+    let Listing { board, issues } = match store.enabled(project) {
+        true => store.list(project, &mut Cache::new())?,
+        false => Listing { board: store.board(project)?, issues: Vec::new() },
+    };
+    let mut names = board.categories.clone();
+    let others = board.executors.keys().cloned();
+    let others = others.chain(issues.into_iter().filter_map(|issue| issue.category));
+    let known = |names: &[String], name: &str| {
+        names.iter().any(|known| known.to_lowercase() == name.to_lowercase())
+    };
+    for name in others {
+        if !known(&names, &name) {
+            names.push(name);
+        }
+    }
+    let list = |name: String| {
+        let list = board.executors_of(&name).map(|(_, list)| list.to_vec());
+        (name, list.unwrap_or_default())
+    };
+    Ok(names.into_iter().map(list).collect())
+}
+
+/// One button of the executors by category. Only `save` changes the board.
+pub(super) fn category_action(
+    ui: &AppWindow,
+    controller: &mut Controller,
+    project: &Path,
+    action: &str,
+    category: i32,
+    row: i32,
+) -> Result<(), String> {
+    let model = ui.global::<IssuesModel>();
+    let shown = model.get_category_executors();
+    if action == "save" {
+        let old = categories(controller, project)?;
+        let changed = shown
+            .iter()
+            .map(|category| (category.name.to_string(), chosen(&category.rows)))
+            .filter(|(name, list)| !old.iter().any(|(known, old)| known == name && old == list))
+            .collect::<Vec<_>>();
+        for (name, list) in &changed {
+            let known = old.iter().find(|(known, _)| known == name);
+            let known = known.map(|(_, list)| list.as_slice()).unwrap_or_default();
+            controller.check_executors(project, list, known)?;
+        }
+        controller.change_issues(|store| {
+            changed.into_iter().try_for_each(|(name, list)| {
+                store.set_category_executors(project, &name, list, true)
+            })
+        })?;
+        model.set_executors_edited(false);
+        return Ok(());
+    }
+    let place = usize::try_from(category).ok();
+    let Some((place, mut entry)) = place.and_then(|place| Some((place, shown.row_data(place)?)))
+    else {
+        return Ok(());
+    };
+    let mut rows = entry.rows.iter().collect::<Vec<_>>();
+    if change_rows(&mut rows, action, usize::try_from(row).unwrap_or(0)) {
+        entry.rows = self::model(rows);
+        shown.set_row_data(place, entry);
+        model.set_executors_edited(true);
+    }
+    Ok(())
+}
+
+pub(super) fn choose_for_category(
+    ui: &AppWindow,
+    controller: &Controller,
+    project: &Path,
+    category: i32,
+    row: i32,
+    option: i32,
+) {
+    let model = ui.global::<IssuesModel>();
+    let place = usize::try_from(category).ok();
+    let entry = place.and_then(|place| model.get_category_executors().row_data(place));
+    if let Some(entry) = entry {
+        choose(&model, &controller.project_contents(project), &entry.rows, row, option);
+        model.set_executors_edited(true);
+    }
 }
 
 fn status_rows(board: &Board) -> ModelRc<IssueStatus> {
@@ -808,6 +1086,7 @@ mod tests {
             status: status.into(),
             category: category.map(Into::into),
             waiting,
+            executors: Vec::new(),
         };
         let listing = Listing {
             board: Board { categories: vec!["Parser".into()], ..Default::default() },

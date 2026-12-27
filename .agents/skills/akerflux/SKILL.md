@@ -130,18 +130,25 @@ af issue read 12
 af issue move 12 "In progress"
 af issue reply 12 --commit HASH "What changed and how it was checked"
 af issue reply 12 --ask "A question to the user"
+af issue who 12                            # who works on it; --category NAME for all of one
 af issue board                             # statuses and categories; -f FILE changes them
 af issue on --folder FOLDER                # keeps issues there and moves the present ones
 ```
 
 - "To do" is not an order. Start an issue when the user says so. The user can also
   name a category to start all of its issues.
+- Before you start an issue, look at `af issue who NUMBER`. If it names roles or
+  groups, the user wants subagents for it: follow `af skill show subagents`. If
+  nobody was chosen, ask the user once who works on these issues, you or which
+  subagents. Keep names with `af issue who --category NAME ROLE`, or
+  `af issue who NUMBER ROLE` for one issue. Do not ask again for the same category.
 - Keep statuses current yourself: move an issue when work on it starts, goes to a
   test, or ends.
 - The text of an issue belongs to the user. Put results and questions in replies.
 - Statuses and categories are yours to shape for the work. If `af issue board`
-  says that the user set them by hand, or the user chose the folder or turned
-  issues off, ask first. With "Allow all" on, nothing stops you, so ask in the chat.
+  says that the user set them by hand, `af issue who` says that the user chose the
+  executors, or the user chose the folder or turned issues off, ask first. With
+  "Allow all" on, nothing stops you, so ask in the chat.
 - Issues live in the Akerflux profile. Use a folder in the project only when the
   user wants that.
 - A subagent reads all issues and replies in the ones it was given, but cannot

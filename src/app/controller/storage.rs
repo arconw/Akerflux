@@ -1,8 +1,14 @@
 //! What a project gives its subagents: roles, notes, docs and skills.
 
 use super::*;
-use crate::project_storage::{Contents, ProjectStorage};
+use crate::project_storage::{Contents, Group, ProjectStorage, Role};
 use crate::store::ProjectSettings;
+
+/// What an executor of an issue can be.
+pub(crate) enum Setup {
+    Role(Role),
+    Group(Group),
+}
 
 /// What a new subagent gets besides its connector.
 #[derive(Default)]
@@ -29,6 +35,67 @@ impl Controller {
 
     pub fn project_storage(&mut self) -> &mut ProjectStorage {
         &mut self.storage
+    }
+
+    /// Saves a role or group that the user edited. If it had another name
+    /// before, groups, categories and issues follow.
+    pub(crate) fn save_setup(
+        &mut self,
+        project: &Path,
+        setup: &Setup,
+        old: &str,
+    ) -> Result<(), String> {
+        let name = match setup {
+            Setup::Role(role) => &role.name,
+            Setup::Group(group) => &group.name,
+        };
+        let renamed = name != old;
+        if renamed && self.project_contents(project).members(name).is_some() {
+            return Err(format!("There already is a role or group `{name}`."));
+        }
+        match setup {
+            Setup::Role(role) => self.storage.set_role(project, role)?,
+            Setup::Group(group) => self.storage.set_group(project, group)?,
+        }
+        self.storage.mark_by_user(project, name, true)?;
+        if renamed && !old.is_empty() {
+            self.storage.rename_in_groups(project, old, name)?;
+            self.change_issues(|store| store.rename_executor(project, old, name))?;
+            match setup {
+                Setup::Role(_) => self.storage.remove_role(project, old)?,
+                Setup::Group(_) => self.storage.remove_group(project, old)?,
+            }
+            self.storage.mark_by_user(project, old, false)?;
+        }
+        Ok(())
+    }
+
+    /// Where a role or group is used, for example “pair and 3 issues”.
+    pub(crate) fn setup_uses(&self, project: &Path, name: &str) -> Result<Option<String>, String> {
+        let groups = self.project_contents(project).groups;
+        let groups = groups.into_iter().filter(|group| group.roles.iter().any(|role| role == name));
+        let mut uses = groups.map(|group| group.name).collect::<Vec<_>>();
+        let (categories, issues) = self.issues.uses(project, name)?;
+        uses.extend(categories.into_iter().map(|category| format!("the category {category}")));
+        match issues {
+            0 => {}
+            1 => uses.push("1 issue".into()),
+            count => uses.push(format!("{count} issues")),
+        }
+        let last = uses.pop();
+        Ok(last.map(|last| match uses.is_empty() {
+            true => last,
+            false => format!("{} and {last}", uses.join(", ")),
+        }))
+    }
+
+    pub(crate) fn remove_setup(&mut self, project: &Path, name: &str) -> Result<(), String> {
+        if self.project_contents(project).group(name).is_some() {
+            self.storage.remove_group(project, name)?;
+        } else {
+            self.storage.remove_role(project, name)?;
+        }
+        self.storage.mark_by_user(project, name, false)
     }
 
     /// The approved skills from the `.akerflux` folder of a scope's project.
