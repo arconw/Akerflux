@@ -120,6 +120,7 @@ export component PixelActivity inherits Rectangle {
 export component Button inherits Rectangle {
     horizontal-stretch: 0;
     in property <string> text;
+    in property <bool> elide-text;
     in property <image> icon;
     in property <bool> has-icon;
     in property <bool> left-aligned;
@@ -154,6 +155,7 @@ export component Button inherits Rectangle {
         }
         Text {
             text: root.text;
+            overflow: root.elide-text ? elide : clip;
             font-size: root.font-size;
             font-weight: 500;
             color: root.primary ? Theme.accent-fg : Theme.text;

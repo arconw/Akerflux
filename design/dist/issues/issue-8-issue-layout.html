@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Issues list and dialog layout · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Issues list and dialog layout</h1></header>
+    <style>
+  .issue-list, .issue-dialog { max-width: 720px; margin-bottom: 24px; }
+  .issue-list { display: grid; gap: 6px; padding: 10px; background: var(--c-panel); }
+  .issue-list__bar, .issue-list__status, .issue-list__category, .issue-list__row,
+  .issue-section__head, .issue-event, .issue-reply__links {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
+  }
+  .issue-list__bar { justify-content: space-between; }
+  .issue-list__status, .issue-list__row {
+    width: 100%; padding: 0 8px; border: 0; border-radius: 6px;
+    color: var(--c-text); text-align: left; cursor: pointer;
+  }
+  .issue-list__status { min-height: 32px; background: var(--c-elevated); font-weight: 600; list-style: none; }
+  .issue-list__status::-webkit-details-marker { display: none; }
+  .issue-list__status svg, .issue-event svg { width: 14px; height: 14px; color: var(--c-muted); flex: none; }
+  .issue-list__status svg { transform: rotate(-90deg); }
+  details[open] > .issue-list__status svg { transform: none; }
+  .issue-list__category {
+    min-height: 27px; padding-left: 22px; color: var(--c-muted);
+    font-size: var(--fs-sm); font-weight: 600;
+  }
+  .issue-list__category::after { content: ""; height: 1px; background: var(--c-border); flex: 1; }
+  .issue-list__status .hint, .issue-list__title { flex: 1; }
+  .issue-list__title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .issue-list__row {
+    width: calc(100% - 34px); min-height: 30px; margin: 0 0 2px 34px;
+    background: var(--c-surface);
+  }
+  .issue-list__row:hover, .issue-list__status:hover { background-image: linear-gradient(var(--c-hover), var(--c-hover)); }
+  .issue-list__row--direct { width: calc(100% - 22px); margin: 3px 0 2px 22px; }
+  .issue-dialog {
+    display: flex; flex-direction: column; width: min(720px, 100%); max-height: 720px;
+    background: var(--c-surface);
+  }
+  .issue-dialog .dialog__head { align-items: center; justify-content: space-between; }
+  .issue-dialog .dialog__body { display: grid; gap: 10px; overflow-y: auto; }
+  .issue-meta { display: flex; align-items: end; gap: 8px; }
+  .issue-meta label, .issue-meta > div, .issue-section { display: grid; gap: 6px; }
+  .issue-meta label:first-child { flex: 1; }
+  .issue-section h4, .issue-field-label { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--c-muted); }
+  .issue-section .composer { margin: 0; }
+  .issue-section .composer__input {
+    width: 100%; min-height: 72px; border: 0; background: none;
+    color: var(--c-text); resize: vertical;
+  }
+  .issue-executors, .issue-reply {
+    padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-panel);
+  }
+  .issue-section__head { justify-content: space-between; }
+  .issue-event { padding: 4px 8px; color: var(--c-muted); font-size: var(--fs-sm); }
+  .issue-event p, .issue-reply p { margin: 0; }
+  .issue-event p { flex: 1; }
+  .issue-event time, .issue-reply time { flex: none; color: var(--c-muted); font-size: var(--fs-sm); }
+  .issue-event__chat { padding-left: 28px; }
+  .issue-reply { display: grid; gap: 6px; }
+  .issue-reply__links { margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--c-border); }
+  .issue-compose { padding: 10px 14px; border-top: 1px solid var(--c-border); }
+  .issue-compose .textarea { min-height: 56px; width: 100%; }
+</style>
+
+<section class="issue-list" aria-label="Issues tab">
+  <div class="issue-list__bar">
+    <span class="hint">Akerflux profile</span>
+    <button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> New issue</button>
+  </div>
+  <details open>
+    <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> To do <span class="hint">3</span></summary>
+    <div class="issue-list__category">Cleanup</div>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Remove leftover worktrees</span><span class="badge badge--warn">Waiting for you</span></button>
+    <div class="issue-list__category">Issues tab</div>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Review how issues are grouped</span></button>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Make status changes easier to scan</span></button>
+  </details>
+  <details open>
+    <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> In progress <span class="hint">1</span></summary>
+    <button class="issue-list__row issue-list__row--direct" type="button"><span class="issue-list__title">Adjust spacing in the chat list</span></button>
+  </details>
+  <details>
+    <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> Archive <span class="hint">1</span></summary>
+    <button class="issue-list__row issue-list__row--direct" type="button"><span class="issue-list__title">Try issue commands</span></button>
+  </details>
+</section>
+
+<section class="dialog issue-dialog" aria-label="Issue 8">
+  <div class="dialog__head"><h3>Issue 8</h3><button class="icon-btn" type="button" aria-label="Close issue"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="dialog__body">
+    <label class="issue-section"><span class="issue-field-label">Title</span><input class="input" type="text" value="Clarify the issue layout"></label>
+    <div class="issue-meta">
+      <label><span class="issue-field-label">Category</span><input class="input" type="text" value="Issues tab" placeholder="Optional"></label>
+      <div><span class="issue-field-label" id="issue-status-label">Status</span><button class="dropdown__btn" type="button" aria-labelledby="issue-status-label issue-status-value"><span id="issue-status-value">In progress</span> <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    </div>
+    <div class="issue-section">
+      <h4>Description</h4>
+      <div class="composer">
+        <textarea class="composer__input" aria-label="Issue description">Make the list hierarchy clear. The category labels should be easy to distinguish from the issues below them.</textarea>
+        <div class="composer__bar"><button class="icon-btn" type="button" aria-label="Attach files"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
+</svg></button><span class="composer__spacer"></span><button class="icon-btn" type="button" aria-label="Dictate"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="9" y="2" width="6" height="12" rx="3"/>
+  <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/>
+</svg></button></div>
+      </div>
+    </div>
+    <div class="issue-section issue-executors">
+      <div class="issue-section__head"><h4>Executors</h4><button class="btn btn--subtle" type="button">Change for this issue</button></div>
+      <div class="hint">From Issues tab: Developer</div>
+    </div>
+    <div class="issue-section">
+      <h4>Activity</h4>
+      <div class="issue-event"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7M12 7v5l3 2"/></svg><p>You moved it from To do to In progress</p><time>Dec 27, 14:02</time></div>
+      <div class="issue-event__chat"><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button></div>
+      <div class="issue-reply">
+        <div class="issue-section__head"><b>Developer</b><time>Dec 27, 14:40</time></div>
+        <p>Each issue has its own background. Category headings sit above an inset set of rows.</p>
+        <div class="issue-reply__links"><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h6M6 9h6a3 3 0 0 0 3-3V4"/><circle cx="6" cy="3" r="2"/><circle cx="15" cy="3" r="2"/><circle cx="17" cy="18" r="2"/></svg> Commit a1b2c3d</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="issue-section issue-compose">
+    <div class="issue-section__head"><h4>Reply</h4><span class="badge badge--warn">Waiting for you</span></div>
+    <textarea class="textarea" placeholder="Your answer" aria-label="Your answer"></textarea>
+    <div class="issue-section__head"><span class="hint">Wakes #48 “Issue layout”.</span><button class="btn btn--primary" type="button" disabled>Answer</button></div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button" style="margin-right:auto">Delete</button><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Save</button></div>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

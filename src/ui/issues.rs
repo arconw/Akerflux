@@ -252,6 +252,7 @@ fn list_rows(listing: &Listing, folded: impl Fn(&Status) -> bool) -> Vec<IssueRo
                 id: issue.id as i32,
                 text: issue.title.as_str().into(),
                 waiting: issue.waiting,
+                grouped,
                 ..Default::default()
             }));
         }
@@ -279,10 +280,9 @@ fn reply_row(controller: &Controller, project: &Path, entry: &Entry) -> IssueRep
         Some(author) => controller.thread(author.chat).map(|thread| thread.title.clone()),
         None => entry.work.as_ref().map(|author| author.title.clone()),
     };
-    let moved = match (&entry.from, &entry.to, &entry.work) {
-        (Some(from), Some(to), Some(_)) => format!("moved it from {from} to {to} for"),
-        (Some(from), Some(to), None) => format!("moved it from {from} to {to}"),
-        _ => "gave it to".into(),
+    let moved = match (&entry.from, &entry.to) {
+        (Some(from), Some(to)) => format!("moved it from {from} to {to}"),
+        _ => "assigned this issue".into(),
     };
     IssueReply {
         author: entry.author.as_ref().map_or("You", |author| author.title.as_str()).into(),
