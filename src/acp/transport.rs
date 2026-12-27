@@ -1218,6 +1218,13 @@ impl Connection {
         )
     }
 
+    /// Asks for the usage limits of the signed-in account. An adapter that does
+    /// not support it answers with a "method not found" error.
+    pub fn quota_status(&self, timeout: Duration) -> Result<Value> {
+        self.transport
+            .control_request(crate::acp::wire::QUOTA_STATUS_METHOD, &serde_json::json!({}), timeout)
+    }
+
     /// Creates a session rooted at an absolute working directory.
     ///
     /// The typed response drops the legacy `models` field, so the raw result is

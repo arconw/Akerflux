@@ -232,7 +232,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         "projects" => command_projects(globals, &rest[1..]),
         "skill" => command_skill(globals, &rest[1..]),
         "skills" => command_skills(globals, &rest[1..]),
-        name @ ("new" | "models" | "ls" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
+        name @ ("new" | "models" | "ls" | "limits" | "send" | "edit" | "read" | "wait" | "stop" | "rm" | "alias") => {
             short::command(globals, name, &rest[1..])
         }
         command => Err(CliError::Usage(format!(
@@ -634,7 +634,7 @@ fn command_workspace(globals: &Globals, args: &[String]) -> Result<i32, CliError
 fn command_subagents(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     let Some(action) = args.first().map(String::as_str) else {
         return Err(CliError::Usage(
-            "subagents requires connectors, list, create, read, send, edit, team, stop, watch, wait or delete"
+            "subagents requires connectors, limits, list, create, read, send, edit, team, stop, watch, wait or delete"
                 .into(),
         ));
     };
@@ -643,7 +643,7 @@ fn command_subagents(globals: &Globals, args: &[String]) -> Result<i32, CliError
         return command_subagents_wait(globals, &rest);
     }
     let params = match action {
-        "connectors" | "list" => {
+        "connectors" | "limits" | "list" => {
             ensure_positional(&rest, 0, "unexpected subagent arguments")?;
             json!({})
         }
@@ -2042,6 +2042,7 @@ fn print_value(globals: &Globals, command: &str, value: &Value) {
         "catalog" => print_catalog(value),
         "threads.list" => print_threads(value),
         "threads.read" => print_thread(value),
+        "subagents.limits" => short::print_limits(value),
         "subagents.read" if value.get("messages").is_some() => print_message_index(value),
         "subagents.read" if value.get("message").is_some() => {
             println!(
@@ -2530,8 +2531,9 @@ Commands:
                                     Adapter session import and reconnect
   sessions import INDEX... --listing-id ID
                                     Import one or more rows from the listing that issued them
-  subagents connectors|list|create|read|send|edit|team|stop|watch|wait|delete
+  subagents connectors|limits|list|create|read|send|edit|team|stop|watch|wait|delete
                                     Manage this chat's Akerflux subagents
+  subagents limits                  Usage limits of the connectors your children use
   subagents read THREAD_ID [--list [--type TYPE] | --message NUMBER]
                                     Read a child, its message index or one message
   subagents send THREAD_ID TEXT [--replace] [--urgent]

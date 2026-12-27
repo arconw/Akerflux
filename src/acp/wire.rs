@@ -21,6 +21,10 @@ pub const LEGACY_SESSION_SET_MODEL_METHOD: &str = "session/set_model";
 /// their default-off connector opt-in.
 pub const SESSION_STEERING_METHOD: &str = "_session/steering";
 
+/// Unstable ACP request for the usage limits of the account. It needs no
+/// session. The typed schema does not have it yet.
+pub const QUOTA_STATUS_METHOD: &str = "quota/status";
+
 /// One entry in the legacy `models.availableModels` list.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

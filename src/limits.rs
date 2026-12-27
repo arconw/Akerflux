@@ -1,0 +1,339 @@
+//! Usage limits of the account behind a connector, as the connector's own
+//! adapter or command reports them. Akerflux reads no credentials and calls no
+//! provider for this, and account names and plan descriptions are dropped.
+
+use crate::acp::{self, Launch};
+use crate::agents::{self, AgentId};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// Deadline for each request to the adapter, and for the command of
+/// Antigravity.
+const TIMEOUT: Duration = Duration::from_secs(20);
+/// An answer is repeated for this long, so an agent that asks in a loop does
+/// not start an adapter each time.
+const KEEP: Duration = Duration::from_secs(60);
+const METHOD_NOT_FOUND: i32 = -32601;
+const MAX_NAME: usize = 80;
+
+/// One measured limit. Every value is optional, because each connector reports
+/// a different part.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Limit {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used_percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// ISO 8601 duration, such as `PT5H`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+    /// `ok`, `warning` or `exceeded`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+
+/// Limits that share one allowance, for example those of a model group.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Pool {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `available`, `exhausted` or `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    pub limits: Vec<Limit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Reading {
+    Reported { read_at: String, pools: Vec<Pool> },
+    /// The connector works but has no limits to report.
+    NotReported { message: String },
+    Failed { message: String },
+}
+
+impl Reading {
+    fn not_reported(message: &str) -> Self {
+        Self::NotReported {
+            message: message.into(),
+        }
+    }
+
+    fn failed(message: impl Into<String>) -> Self {
+        Self::Failed {
+            message: message.into(),
+        }
+    }
+
+    fn reported(pools: Vec<Pool>) -> Self {
+        if pools.is_empty() {
+            return Self::not_reported("does not report usage limits for this account");
+        }
+        Self::Reported {
+            read_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            pools,
+        }
+    }
+}
+
+/// Recent readings, valid only for the launch settings they were made with.
+#[derive(Default)]
+pub struct Cache(Mutex<HashMap<AgentId, (Launch, Instant, Reading)>>);
+
+impl Cache {
+    /// Blocks until the connector answers. Call it from a worker thread.
+    pub fn read(&self, agent: AgentId, launch: Launch, workspace: &Path) -> Reading {
+        let entries = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((known, at, reading)) = entries().get(&agent)
+            && *known == launch
+            && at.elapsed() < KEEP
+        {
+            return reading.clone();
+        }
+        let reading = read(agent, launch.clone(), workspace);
+        if !matches!(reading, Reading::Failed { .. }) {
+            entries().insert(agent, (launch, Instant::now(), reading.clone()));
+        }
+        reading
+    }
+}
+
+/// Starts the connector for a moment and asks for its limits. No prompt is
+/// sent. `workspace` is the folder of a chat that uses the connector, so its
+/// settings apply here too.
+fn read(agent: AgentId, launch: Launch, workspace: &Path) -> Reading {
+    let template = agent.builtin_template();
+    if template == Some(AgentId::Antigravity)
+        && let Some(position) = launch.args.iter().position(|arg| arg == "acp")
+    {
+        return read_antigravity(&launch, position);
+    }
+    let result = acp::Connection::spawn(launch.current_dir(workspace)).and_then(|connection| {
+        let result = read_acp(&connection, template, workspace);
+        let _ = connection.shutdown();
+        result
+    });
+    match result {
+        Ok(status) => Reading::reported(acp_pools(&status)),
+        Err(acp::Error::Rpc { error, .. }) if error.code == METHOD_NOT_FOUND => {
+            Reading::not_reported("does not report usage limits")
+        }
+        Err(acp::Error::Rpc { error, .. }) if error.code == agents::AUTH_REQUIRED => {
+            Reading::failed("Sign-in required.")
+        }
+        Err(error) => Reading::failed(error.to_string()),
+    }
+}
+
+fn read_acp(
+    connection: &acp::Connection,
+    template: Option<AgentId>,
+    workspace: &Path,
+) -> acp::Result<Value> {
+    connection.initialize(TIMEOUT)?;
+    let status = connection.quota_status(TIMEOUT)?;
+    // Claude Code reads the account through a running session. One without a
+    // message costs nothing and leaves no transcript.
+    if template == Some(AgentId::ClaudeCode) && acp_pools(&status).is_empty() {
+        connection.new_session(workspace, TIMEOUT)?;
+        return connection.quota_status(TIMEOUT);
+    }
+    Ok(status)
+}
+
+/// `agy acp` has no request for limits, but the same program has a command for
+/// scripts. `position` is the place of `acp` in the launch arguments.
+fn read_antigravity(launch: &Launch, position: usize) -> Reading {
+    if agents::gemini_key(launch) {
+        return Reading::not_reported("does not report usage limits with an API key");
+    }
+    let mut command = std::process::Command::new(&launch.command);
+    command
+        .args(&launch.args[..position])
+        .args(["usage", "--json"])
+        .env_remove("AKERFLUX_GRANT")
+        .envs(launch.env.iter().map(|(key, value)| (key, value)));
+    agents::output_with_timeout(&mut command, TIMEOUT)
+        .and_then(|output| serde_json::from_slice::<Value>(&output).ok())
+        .and_then(|report| antigravity_pools(&report))
+        .map_or_else(
+            || Reading::failed("`usage --json` gave no answer. Check the Google sign-in."),
+            Reading::reported,
+        )
+}
+
+fn text(value: &Value, key: &str) -> Option<String> {
+    let words = value.get(key)?.as_str()?.split_whitespace().collect::<Vec<_>>();
+    let clean = words.join(" ").chars().filter(|c| !c.is_control()).take(MAX_NAME).collect::<String>();
+    (!clean.is_empty()).then_some(clean)
+}
+
+fn number(value: &Value, key: &str) -> Option<f64> {
+    value.get(key)?.as_f64()
+}
+
+fn percent(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+fn items<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+    value.get(key).and_then(Value::as_array).into_iter().flatten()
+}
+
+/// Decodes the unstable ACP `quota/status` result. Entries without an ID are
+/// skipped, as the protocol asks.
+fn acp_pools(status: &Value) -> Vec<Pool> {
+    let limit = |meter: &Value| {
+        Some(Limit {
+            id: text(meter, "meterId")?,
+            name: text(meter, "label"),
+            used_percent: number(meter, "usedPercent").map(percent),
+            used: number(meter, "used"),
+            limit: number(meter, "limit"),
+            remaining: number(meter, "remaining"),
+            unit: text(meter, "unit"),
+            window: text(meter, "window"),
+            resets_at: text(meter, "resetsAt"),
+            status: text(meter, "status"),
+        })
+    };
+    items(status, "pools")
+        .filter_map(|pool| {
+            Some(Pool {
+                id: text(pool, "poolId")?,
+                name: text(pool, "label"),
+                state: text(pool, "state"),
+                limits: items(pool, "meters").filter_map(limit).collect(),
+            })
+        })
+        .collect()
+}
+
+/// Decodes `agy usage --json`. It reports what is left, not what is used.
+/// `None` means the output has another shape.
+fn antigravity_pools(report: &Value) -> Option<Vec<Pool>> {
+    let limit = |bucket: &Value| {
+        let left = number(bucket, "remaining_fraction");
+        let name = text(bucket, "name");
+        Some(Limit {
+            id: text(bucket, "id")?,
+            name: name.map(|name| name.trim_end_matches(" Remaining").to_owned()),
+            used_percent: left.map(|left| percent((1.0 - left) * 100.0)),
+            remaining: number(bucket, "remaining_amount"),
+            window: text(bucket, "window").and_then(|window| match window.as_str() {
+                "5h" => Some("PT5H".into()),
+                "weekly" => Some("P7D".into()),
+                _ => None,
+            }),
+            resets_at: text(bucket, "reset_time"),
+            status: left.filter(|left| *left <= 0.0).map(|_| "exceeded".into()),
+            ..Limit::default()
+        })
+    };
+    let groups = report.pointer("/command/data/groups")?.as_array()?;
+    let pools = groups.iter().filter_map(|group| {
+        let name = text(group, "name")?;
+        let limits = items(group, "buckets").filter_map(limit).collect::<Vec<_>>();
+        // A group can hold only a description of the plan.
+        (!limits.is_empty()).then_some(Pool {
+            id: name.clone(),
+            name: Some(name),
+            state: None,
+            limits,
+        })
+    });
+    Some(pools.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn acp_pools_keep_numbers_and_drop_what_describes_the_account() {
+        let pools = acp_pools(&json!({"pools": [
+            {"poolId": "plan", "label": "Plan\nusage", "description": "Pro of Ann", "url": "https://example.com",
+             "state": "available", "meters": [
+                {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": 61.98, "window": "PT5H",
+                 "resetsAt": "2030-01-01T00:00:00Z", "_meta": {"account": "Ann"}},
+                {"label": "without an ID"},
+                {"meterId": "odd", "usedPercent": "many"}
+            ]},
+            {"poolId": "extra", "state": "unavailable", "meters": []},
+            "not a pool"
+        ]}));
+        assert_eq!(pools.len(), 2);
+        assert_eq!(pools[0].name.as_deref(), Some("Plan usage"));
+        assert_eq!(pools[0].limits.len(), 2);
+        assert_eq!(pools[0].limits[0].used_percent, Some(62.0));
+        assert_eq!(pools[0].limits[1].used_percent, None);
+        assert!(pools[1].limits.is_empty());
+        let shown = serde_json::to_string(&pools).expect("JSON");
+        assert!(!shown.contains("Ann") && !shown.contains("example.com"), "{shown}");
+    }
+
+    #[test]
+    fn antigravity_reports_what_is_left_and_it_is_shown_as_used() {
+        let report = |groups: Value| json!({"command": {"name": "usage", "data": {"groups": groups}}});
+        let pools = antigravity_pools(&report(json!([
+            {"name": "Gemini Models", "description": "Plan text", "buckets": [
+                {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly",
+                 "remaining_fraction": 0.595, "reset_time": "2030-01-01T00:00:00Z"},
+                {"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0},
+                {"id": "gemini-new", "name": "Unknown", "window": "lunar"}
+            ]},
+            {"name": "Shared pool", "description": "No numbers"}
+        ])))
+        .expect("known shape");
+        assert_eq!(pools.len(), 1, "a group without limits is left out");
+        let [weekly, short, unknown] = pools[0].limits.as_slice() else {
+            panic!("three limits: {pools:?}");
+        };
+        assert_eq!(weekly.name.as_deref(), Some("Weekly Limit"));
+        assert_eq!((weekly.used_percent, weekly.window.as_deref()), (Some(40.5), Some("P7D")));
+        assert_eq!((short.used_percent, short.status.as_deref()), (Some(100.0), Some("exceeded")));
+        assert_eq!((unknown.used_percent, unknown.window.as_deref()), (None, None));
+
+        assert_eq!(antigravity_pools(&report(json!([]))), Some(Vec::new()));
+        assert_eq!(antigravity_pools(&json!({"status": "ERROR"})), None);
+    }
+
+    /// Checks one installed connector, for example
+    /// `AKERFLUX_LIVE_LIMITS='antigravity=agy acp'`. Sends no prompt and prints
+    /// the names of the limits only.
+    #[test]
+    #[ignore = "set AKERFLUX_LIVE_LIMITS=CONNECTOR=COMMAND and run with --ignored"]
+    fn a_signed_in_connector_reports_its_limits() {
+        let setup = std::env::var("AKERFLUX_LIVE_LIMITS").expect("AKERFLUX_LIVE_LIMITS");
+        let (agent, command) = setup.split_once('=').expect("CONNECTOR=COMMAND");
+        let (command, args) = command.split_once(' ').unwrap_or((command, ""));
+        let launch = agents::launch_from_fields(command, args, "").expect("launch");
+        let folder = tempfile::tempdir().expect("folder");
+        match read(AgentId::parse(agent).expect("connector"), launch, folder.path()) {
+            Reading::Reported { pools, .. } => {
+                assert!(pools.iter().any(|pool| !pool.limits.is_empty()));
+                for (pool, limit) in pools.iter().flat_map(|pool| pool.limits.iter().map(move |limit| (pool, limit))) {
+                    println!("{agent}: {} / {}, window {:?}", pool.id, limit.id, limit.window);
+                }
+            }
+            other => println!("{agent}: {other:?}"),
+        }
+    }
+}

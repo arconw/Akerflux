@@ -39,6 +39,22 @@ fn main() {
     let list_session_id =
         flag(&args, "--list-session-id").unwrap_or_else(|| "alias-session".to_owned());
 
+    // `--quota now` answers `quota/status` at once, `--quota session` only
+    // with an open session. The `usage` command answers like Antigravity's.
+    let quota = flag(&args, "--quota");
+    let mut session_opened = false;
+    if args.iter().any(|arg| arg == "usage") {
+        mark(marker, "usage");
+        let report = json!({"command": {"name": "usage", "data": {"groups": [
+            {"name": "Gemini Models", "description": "Fixture plan", "buckets": [
+                {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly",
+                 "remaining_fraction": 0.595}
+            ]}
+        ]}}});
+        println!("{report}");
+        return;
+    }
+
     if mode == PROMPT_MARKER_MODE && prompt_release_file.is_none() {
         eprintln!("mode {PROMPT_MARKER_MODE} requires --prompt-release-file PATH");
         return;
@@ -167,7 +183,24 @@ fn main() {
                 );
                 respond(&mut writer, id, response);
             }
+            "quota/status" if quota.is_some() => {
+                mark(marker, "quota/status");
+                let pools = if quota.as_deref() == Some("session") && !session_opened {
+                    json!([])
+                } else {
+                    json!([
+                        {"poolId": "plan", "label": "Plan usage", "description": "Fixture plan",
+                         "state": "available", "meters": [
+                            {"meterId": "weekly", "label": "Weekly limit", "usedPercent": 100,
+                             "window": "P7D", "status": "exceeded"}
+                        ]},
+                        {"poolId": "extra", "label": "Extra usage", "state": "unavailable", "meters": []}
+                    ])
+                };
+                respond(&mut writer, id, json!({ "pools": pools }));
+            }
             "session/new" => {
+                session_opened = true;
                 mark(marker, "session/new");
                 if let Some(cwd) = message.pointer("/params/cwd").and_then(Value::as_str) {
                     mark(marker, &format!("new-session-cwd:{cwd}"));

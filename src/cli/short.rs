@@ -13,6 +13,7 @@ Subagents:
   af models CONNECTOR [MODEL]
                           List model IDs, and effort IDs for a model
   af ls                   List your subagents
+  af limits               Usage limits of the connectors your subagents use
   af send ID TEXT [--urgent|--replace]
                           Write to a subagent or another chat
   af edit ID ENTRY TEXT   Correct your message that still waits in a queue
@@ -69,6 +70,12 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
             show(globals, &value, |value| {
                 rows(value, "threads").for_each(|thread| println!("{}", chat_line(thread)));
             });
+            Ok(0)
+        }
+        "limits" => {
+            ensure_positional(&args, 0, "limits takes no arguments")?;
+            let value = call(globals, "subagents.limits", json!({}))?;
+            print_value(globals, "subagents.limits", &value);
             Ok(0)
         }
         "send" => send(globals, args),
@@ -136,6 +143,60 @@ fn chat_line(thread: &Value) -> String {
         line.push_str("\tworks in the background");
     }
     line
+}
+
+/// One block for each connector. Lines hold only what the connector reported.
+pub(super) fn print_limits(value: &Value) {
+    if rows(value, "connectors").next().is_none() {
+        println!("No subagents.");
+    }
+    for connector in rows(value, "connectors") {
+        let children = rows(connector, "children").map(|id| format!("#{id}")).collect::<Vec<_>>();
+        println!("{}\t{}\t{}", text(connector, "connector"), text(connector, "name"), children.join(" "));
+        match connector["status"].as_str() {
+            Some("reported") => {}
+            Some("not_reported") => println!("  {}", text(connector, "message")),
+            _ => println!("  failed: {}", text(connector, "message")),
+        }
+        for pool in rows(connector, "pools") {
+            let name = pool["name"].as_str().or(pool["id"].as_str()).unwrap_or("-");
+            if let Some(state) = pool["state"].as_str().filter(|state| *state != "available") {
+                println!("  {name}\t{state}");
+            }
+            for limit in rows(pool, "limits") {
+                println!("  {name}\t{}", limit_line(limit, chrono::Utc::now()));
+            }
+        }
+    }
+}
+
+fn limit_line(limit: &Value, now: chrono::DateTime<chrono::Utc>) -> String {
+    let unit = limit["unit"].as_str().map(|unit| format!(" {unit}")).unwrap_or_default();
+    let mut parts = limit["name"].as_str().map(str::to_owned).into_iter().collect::<Vec<_>>();
+    if let Some(percent) = limit["used_percent"].as_f64() {
+        parts.push(format!("{percent}% used"));
+    }
+    match (limit["used"].as_f64(), limit["limit"].as_f64()) {
+        (Some(used), Some(limit)) => parts.push(format!("{used} of {limit}{unit} used")),
+        (Some(used), None) => parts.push(format!("{used}{unit} used")),
+        (None, Some(limit)) => parts.push(format!("limit {limit}{unit}")),
+        (None, None) => {}
+    }
+    if let Some(remaining) = limit["remaining"].as_f64() {
+        parts.push(format!("{remaining}{unit} left"));
+    }
+    parts.extend(limit["status"].as_str().filter(|status| *status != "ok").map(str::to_owned));
+    let reset = limit["resets_at"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
+    if let Some(reset) = reset {
+        let minutes = (reset.to_utc() - now).num_minutes().max(0);
+        let (days, hours, minutes) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
+        parts.push(match (days, hours) {
+            (0, 0) => format!("resets in {minutes}m"),
+            (0, _) => format!("resets in {hours}h {minutes}m"),
+            _ => format!("resets in {days}d {hours}h"),
+        });
+    }
+    parts.join("\t")
 }
 
 /// Runs one operation for each chat and goes on after a failure.
@@ -576,4 +637,34 @@ fn alias_line(alias: &Value) -> String {
         _ => text(alias, "value"),
     };
     format!("{}\t{value}\t{}", text(alias, "name"), text(alias, "seen_by"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_limit_line_shows_only_what_was_reported() {
+        let now = chrono::DateTime::parse_from_rfc3339("2030-01-01T00:00:00Z").expect("date").to_utc();
+        for (limit, line) in [
+            (json!({"id": "a"}), ""),
+            (
+                json!({"id": "a", "name": "5-hour limit", "used_percent": 62.0, "status": "ok",
+                       "resets_at": "2030-01-01T03:10:59+01:00"}),
+                "5-hour limit\t62% used\tresets in 2h 10m",
+            ),
+            (
+                json!({"id": "a", "used_percent": 40.5, "status": "warning", "resets_at": "2030-01-05T06:00:00Z"}),
+                "40.5% used\twarning\tresets in 4d 6h",
+            ),
+            (json!({"id": "a", "remaining": 120.0, "unit": "credits"}), "120 credits left"),
+            (
+                json!({"id": "a", "used": 5.5, "limit": 20.0, "unit": "USD", "resets_at": "2029-12-31T00:00:00Z"}),
+                "5.5 of 20 USD used\tresets in 0m",
+            ),
+            (json!({"id": "a", "resets_at": "soon"}), ""),
+        ] {
+            assert_eq!(limit_line(&limit, now), line);
+        }
+    }
 }

@@ -662,7 +662,7 @@ fn expand_home(dir: &str, home: Option<&Path>) -> Option<PathBuf> {
 /// line. Used by Settings to label discovered adapters without blocking the UI.
 #[must_use]
 pub fn version(path: &Path, timeout: Duration) -> Option<String> {
-    let output = output_with_timeout(path, &["--version"], timeout)?;
+    let output = output_with_timeout(std::process::Command::new(path).arg("--version"), timeout)?;
     String::from_utf8_lossy(&output)
         .lines()
         .map(str::trim)
@@ -670,9 +670,11 @@ pub fn version(path: &Path, timeout: Duration) -> Option<String> {
         .map(|line| line.chars().take(120).collect())
 }
 
-fn output_with_timeout(path: &Path, args: &[&str], timeout: Duration) -> Option<Vec<u8>> {
-    let mut child = std::process::Command::new(path)
-        .args(args)
+pub(crate) fn output_with_timeout(
+    command: &mut std::process::Command,
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    let mut child = command
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

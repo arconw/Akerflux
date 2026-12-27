@@ -1,0 +1,49 @@
+<!-- @title: Usage limits of the children's connectors -->
+<style>
+  .cli { max-width: 860px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .limits { max-width: 860px; }
+</style>
+
+<p class="cli__note">A parent agent sees how much of each subscription its subagents have used, as far as the connector reports it. Akerflux shows the numbers and nothing more: it does not switch connectors, stop a child or hold a message back. The parent decides. The window does not change.</p>
+
+<h2 class="cli__state">All limits of the children's connectors</h2>
+<div class="code-block cli">$ af limits
+claude-code	Claude Code	#48 #49
+  Plan usage	5-hour limit	62% used	resets in 2h 10m
+  Plan usage	Weekly limit	18% used	resets in 4d 6h
+  Extra usage	unavailable
+codex	Codex	#51
+  codex	exhausted
+  codex	Weekly limit	100% used	exceeded	resets in 1d 3h
+  Credits	120 credits left
+antigravity	Antigravity	#52
+  Gemini Models	Weekly Limit	40.5% used	resets in 3d 1h
+  Gemini Models	Five Hour Limit	0% used
+opencode	OpenCode	#53
+  does not report usage limits</div>
+<p class="cli__note">One block for each connector, with the children that use it. Two connectors of the same kind can belong to two accounts, so they stay apart. A limit shows only what the connector reported: without a reset time there is no “resets in”.</p>
+
+<h2 class="cli__state">No answer</h2>
+<div class="code-block cli">$ af limits
+antigravity	Antigravity	#52
+  does not report usage limits with an API key
+codex	Codex	#51
+  failed: quota/status timed out after 20000 ms</div>
+<p class="cli__note">A connector without limits is not an error, and one that fails does not hide the others. A chat without subagents prints “No subagents.”</p>
+
+<h2 class="cli__state">Where the numbers come from</h2>
+<div class="row-list limits">
+  <div class="row-list__row"><span class="row-list__main">Claude Code<small>ACP <code>quota/status</code> in a session that gets no message</small></span></div>
+  <div class="row-list__row"><span class="row-list__main">Codex<small>ACP <code>quota/status</code></small></span></div>
+  <div class="row-list__row"><span class="row-list__main">Antigravity<small>Its own command <code>usage --json</code>, for a Google account</small></span></div>
+  <div class="row-list__row"><span class="row-list__main">OpenCode and custom connectors<small>ACP <code>quota/status</code>, once the agent supports it</small></span></div>
+</div>
+<p class="cli__note">Akerflux asks only when a parent runs the command, without a model call, and repeats an answer for one minute. It never reads a token or calls a provider itself. Account names, plan descriptions and links are left out.</p>
+
+<h2 class="cli__state">Chat permissions, Subagents</h2>
+<div class="row-list limits">
+  <div class="row-list__row"><span class="row-list__main">subagents.limits<small>Report the usage limits of the connectors that the caller's subagents use.</small></span><span class="row-list__meta">Allowed</span></div>
+</div>
+<p class="cli__note">The operation joins the existing list and follows the same rules as <code>subagents.list</code>.</p>

@@ -15,6 +15,7 @@ Use this workflow only when the user asks for subagents or accepts your suggesti
 - Stop: `af stop ID...` cancels the active turn of each child and stops the processes that child started, including detached ones on Linux. Stopping an idle child ends what its earlier turns left running. If a process survives, you receive an update that names it. `af stop --all` cancels covered running subchats. A top-level chat has standing authority over same-directory subchats and subchats in descendant workspaces. A subchat has standing authority over subchats in its descendant workspaces. An exact approval can cover another target. Bulk stop skips idle, cancelling and uncovered chats. Stop an uncovered one by ID to request approval. With `--json`, `subagents stop` returns a result for each stop, also when one fails to save. The user's Stop all action covers only direct children. Attribution distinguishes stops by `user` and `agent`. Children keep their session and transcript, and a later message continues them. The owning chat receives an update when another chat stops its child.
 - Wait: each finished child turn wakes you with a host `[Akerflux] Subagent update` prompt (queued while busy, with results coalesced), or block in-turn with `af wait ID... --timeout SECONDS`. A child that the user moved to another parent keeps its real state while you can see it. `gone` means deleted or out of your sight.
 - Read: `af read ID` prints the last reply. `af read ID --list` prints the last 20 messages (number, type, author, first line), `--all` adds older ones and tool calls. `af read ID NUMBER` prints one message in full.
+- Usage limits: `af limits` shows how much of its subscription each connector of your children has used and when a limit resets. See [Usage limits](#usage-limits).
 - Clean up: `af rm ID...`.
 
 ## Hierarchy
@@ -87,6 +88,30 @@ update when it is idle. Stop pauses delivery, and processing an update does not
 produce another peer update. Use `af threads unsubscribe ID`
 to stop updates. Deletion or loss of authority ends the subscription, and a
 host restart clears subscriptions.
+
+## Usage limits
+
+`af limits` prints one block for each connector that your children use, with
+their IDs and the limits as the connector reports them:
+
+```text
+claude-code	Claude Code	#48 #49
+  Plan usage	5-hour limit	62% used	resets in 2h 10m
+opencode	OpenCode	#53
+  does not report usage limits
+```
+
+- Ask before you hand out a large batch of work, or when a child fails because
+  of a limit. No model is called, and an answer is repeated for one minute, so
+  do not poll. `--json` adds `resets_at` and `read_at`.
+- A limit can cover only some models, as its name says. Compare it with the
+  models in `af ls`.
+- `does not report usage limits` means unknown, not unlimited. Do not guess a
+  number. An older Claude Code or Codex adapter may report limits after an update
+  in Settings. `failed:` gives the reason and does not affect the children.
+- Akerflux never switches a connector, stops a child or holds a message back
+  because of a limit. You decide: wait for the reset, or give the work to a child
+  on another connector. Ask the user before you leave the agreed setup.
 
 ## Interview the user
 

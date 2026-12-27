@@ -111,6 +111,9 @@ passes the connection check.
   `_session/steering`: a second `session/prompt` steers the running turn, except
   while an approval is open.
 
+A parent agent can read the [usage limits](usage-limits.md) of the connectors its
+subagents use.
+
 ### Antigravity sign-in
 
 Akerflux never reads or stores Google tokens; the adapter keeps its own login.

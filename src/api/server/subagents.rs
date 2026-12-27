@@ -140,6 +140,30 @@ pub(super) fn team_request(
     ))
 }
 
+/// The connectors of these chats, each with the chats that use it. The server
+/// adds what every connector reports.
+pub(super) fn connectors_in_use<'a>(
+    controller: &Controller,
+    children: impl Iterator<Item = &'a Thread>,
+) -> Value {
+    // Creation order, so dragging chats does not reorder the report.
+    let mut children = children.collect::<Vec<_>>();
+    children.sort_unstable_by_key(|child| child.id);
+    let mut connectors: Vec<(AgentId, Vec<u64>)> = Vec::new();
+    for child in children {
+        match connectors.iter_mut().find(|(agent, _)| *agent == child.agent) {
+            Some((_, ids)) => ids.push(child.id.get()),
+            None => connectors.push((child.agent, vec![child.id.get()])),
+        }
+    }
+    let settings = controller.agent_settings();
+    let rows = connectors
+        .into_iter()
+        .map(|(agent, ids)| json!({"connector": agent, "name": settings.name(agent), "children": ids}))
+        .collect::<Vec<_>>();
+    json!({ "connectors": rows })
+}
+
 pub(super) fn dispatch(
     controller: &mut Controller,
     parent: ThreadId,

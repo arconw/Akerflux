@@ -28,6 +28,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -291,6 +292,8 @@ struct CompletedCheck {
     peer: u64,
     id: Value,
     result: Value,
+    /// Also published as an `agents.check` event.
+    event: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -531,6 +534,7 @@ pub struct ApiServer {
     fingerprints: Fingerprints,
     published_revision: u64,
     terminal_revision: u64,
+    limits: Arc<crate::limits::Cache>,
     check_tx: Sender<CompletedCheck>,
     check_rx: Receiver<CompletedCheck>,
     shutdown: bool,
@@ -627,6 +631,7 @@ impl ApiServer {
             },
             published_revision: 0,
             terminal_revision: 0,
+            limits: Arc::default(),
             check_tx,
             check_rx,
             shutdown: false,
@@ -2323,12 +2328,14 @@ impl ApiServer {
             {
                 peer.queue_result(check.id, check.result.clone());
             }
-            self.emit(
-                controller,
-                vec!["agents".into()],
-                "agents.check",
-                check.result,
-            );
+            if check.event {
+                self.emit(
+                    controller,
+                    vec!["agents".into()],
+                    "agents.check",
+                    check.result,
+                );
+            }
         }
     }
 
@@ -2443,6 +2450,13 @@ impl ApiServer {
             self.start_agent_check(index, id, params, controller);
             return;
         }
+        if method == "subagents.limits" {
+            match self.dispatch(&caller, &method, params, controller) {
+                Ok(connectors) => self.start_limits_reply(index, id, connectors, controller),
+                Err(error) => self.peers[index].queue_error(id, &error),
+            }
+            return;
+        }
         let outcome = match method.as_str() {
             "events.subscribe" => self
                 .authorize(&caller, &method, controller)
@@ -2526,7 +2540,7 @@ impl ApiServer {
             .name(format!("akerflux-check-{}", agent.as_str()))
             .spawn(move || {
                 let result = check_json(agent, &command, &args, &env, timeout);
-                let _ = tx.send(CompletedCheck { peer, id, result });
+                let _ = tx.send(CompletedCheck { peer, id, result, event: true });
             });
         if let Err(error) = spawn
             && let Some(peer) = self.peers.get_mut(index)
@@ -2534,6 +2548,59 @@ impl ApiServer {
             peer.queue_error(
                 error_id,
                 &ApiError::internal(format!("could not start the agent check: {error}")),
+            );
+        }
+    }
+
+    /// Adds the limits to the listed connectors on a worker, because every
+    /// connector has to start for its answer.
+    fn start_limits_reply(
+        &mut self,
+        index: usize,
+        id: Value,
+        mut listed: Value,
+        controller: &Controller,
+    ) {
+        let rows = listed["connectors"].as_array_mut().map(std::mem::take).unwrap_or_default();
+        let jobs = rows
+            .into_iter()
+            .filter_map(|row| {
+                let agent = AgentId::parse(row["connector"].as_str()?)?;
+                let child = ThreadId::new(row["children"].get(0)?.as_u64()?);
+                Some((agent, controller.thread(child)?.workspace.clone(), row))
+            })
+            .collect::<Vec<_>>();
+        let (peer, tx) = (self.peers[index].id, self.check_tx.clone());
+        let (limits, launch) = (Arc::clone(&self.limits), controller.agent_launch_provider());
+        let error_id = id.clone();
+        let read = move |(agent, workspace, mut row): (AgentId, PathBuf, Value)| {
+            let reading = match launch(agent) {
+                Ok(launch) => limits.read(agent, launch, &workspace),
+                Err(error) => crate::limits::Reading::Failed { message: error.to_string() },
+            };
+            if let (Value::Object(row), Ok(Value::Object(reading))) =
+                (&mut row, serde_json::to_value(reading))
+            {
+                row.extend(reading);
+            }
+            row
+        };
+        let spawn = thread::Builder::new().name("akerflux-limits".into()).spawn(move || {
+            let connectors = thread::scope(|scope| {
+                let read = &read;
+                let jobs = jobs
+                    .into_iter()
+                    .map(|job| scope.spawn(move || read(job)))
+                    .collect::<Vec<_>>();
+                jobs.into_iter().filter_map(|job| job.join().ok()).collect::<Vec<_>>()
+            });
+            let result = json!({ "connectors": connectors });
+            let _ = tx.send(CompletedCheck { peer, id, result, event: false });
+        });
+        if let Err(error) = spawn {
+            self.peers[index].queue_error(
+                error_id,
+                &ApiError::internal(format!("could not start reading the limits: {error}")),
             );
         }
     }
@@ -3306,17 +3373,18 @@ impl ApiServer {
             let Caller::Parent { thread, .. } = caller else {
                 return Err(ApiError::permission_denied());
             };
-            if spec.id == "subagents.list" {
-                let threads = controller
-                    .threads()
-                    .iter()
-                    .filter(|target| {
-                        target
-                            .subagent
-                            .as_ref()
-                            .is_some_and(|child| child.parent == *thread)
-                            && self.chat_target_in_scope(controller, *thread, target.id)
-                    })
+            if matches!(spec.id, "subagents.list" | "subagents.limits") {
+                let children = controller.threads().iter().filter(|target| {
+                    target
+                        .subagent
+                        .as_ref()
+                        .is_some_and(|child| child.parent == *thread)
+                        && self.chat_target_in_scope(controller, *thread, target.id)
+                });
+                if spec.id == "subagents.limits" {
+                    return Ok(subagents::connectors_in_use(controller, children));
+                }
+                let threads = children
                     .map(|target| thread_summary_for_caller(self, caller, controller, target))
                     .collect::<Vec<_>>();
                 return Ok(json!({ "threads": threads }));

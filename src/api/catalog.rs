@@ -512,6 +512,15 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "subagents.limits",
+            "subagents",
+            "Report the usage limits of the connectors that the caller's subagents use, as far as each connector reports them. Starts each connector for a moment without a prompt; an answer is repeated for one minute.",
+            empty_params(),
+            result(json!({"connectors": {"type": "array"}}), &["connectors"]),
+            false,
+            false,
+        ),
+        spec(
             "subagents.create",
             "subagents",
             "Start a child chat with an enabled connector and optional model and reasoning effort IDs.",
@@ -1604,6 +1613,7 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "host.stop"
         | "threads.list"
         | "subagents.connectors"
+        | "subagents.limits"
         | "subagents.list"
         | "sessions.state"
         | "sessions.import"
@@ -1691,6 +1701,7 @@ pub(crate) fn in_scope_auto_allowed(operation: &str) -> bool {
             | "subagents.create"
             | "subagents.list"
             | "subagents.connectors"
+            | "subagents.limits"
             | "subagents.read"
             | "subagents.send"
             | "subagents.edit"

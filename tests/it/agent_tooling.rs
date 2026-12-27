@@ -261,6 +261,77 @@ fn a_rejected_model_names_the_choices_and_leaves_nothing_behind() {
 }
 
 #[test]
+fn a_parent_sees_the_limits_that_the_connectors_of_its_children_report() {
+    let mut setup = Setup::new();
+    let (project, root) = (setup.project.clone(), setup.root.path().canonicalize().unwrap());
+    let adapter = root.join("adapter.sh").display().to_string();
+    let marker = |id: &str| root.join(format!("{id}.calls"));
+    for (id, args) in [
+        ("claude-code", "--quota session"),
+        ("codex", "--quota now"),
+        ("antigravity", "acp"),
+    ] {
+        let calls = marker(id).display().to_string();
+        // Everything before `acp` belongs to the program, not to the adapter.
+        setup.controller.upsert_agent_setting(AgentSetting {
+            id: id.into(),
+            enabled: true,
+            command: adapter.clone(),
+            args: format!("--marker-file '{calls}' {args} --mode subagent-child"),
+            ..Default::default()
+        });
+    }
+    let parent = setup.chat(&project);
+    assert_eq!(setup.af(parent, &["limits"]).ok(), "No subagents.\n");
+
+    let mut add = |connector: &str| {
+        let line = setup.af(parent, &["new", connector, "Child"]).ok();
+        line.split('\t').next().unwrap().to_owned()
+    };
+    let children = ["claude-code", "codex", "codex", "antigravity", "opencode"].map(&mut add);
+    let calls = |id: &str| fs::read_to_string(marker(id)).unwrap_or_default();
+    let count = |id: &str, call: &str| calls(id).lines().filter(|line| *line == call).count();
+    let before = count("claude-code", "session/new");
+    assert_eq!(count("codex", "quota/status"), 0, "nothing is asked before the parent asks");
+
+    let [claude, codex, second, google, opencode] = &children;
+    let plan = "  Plan usage\tWeekly limit\t100% used\texceeded\n  Extra usage\tunavailable\n";
+    let expected = format!(
+        "claude-code\tClaude Code\t#{claude}\n{plan}\
+         codex\tCodex\t#{codex} #{second}\n{plan}\
+         antigravity\tAntigravity\t#{google}\n  Gemini Models\tWeekly Limit\t40.5% used\n\
+         opencode\tOpenCode\t#{opencode}\n  does not report usage limits\n"
+    );
+    assert_eq!(setup.af(parent, &["limits"]).ok(), expected);
+    let listed = setup.af(parent, &["--json", "subagents", "limits"]).ok();
+    let listed: Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(listed["connectors"][1]["status"], "reported");
+    assert_eq!(listed["connectors"][1]["pools"][0]["limits"][0]["window"], "P7D");
+    assert!(!listed.to_string().contains("Fixture plan"), "{listed}");
+
+    // The second call repeated the answers of the first one.
+    assert_eq!(count("claude-code", "quota/status"), 2);
+    assert_eq!(count("claude-code", "session/new"), before + 1);
+    assert_eq!(count("codex", "quota/status"), 1);
+    assert_eq!(count("antigravity", "usage"), 1);
+
+    // An API key has no limits to show, and a broken connector hides nothing.
+    for (id, command, env) in [("antigravity", &adapter, "GEMINI_API_KEY=fixture-key"), ("codex", &"/missing".into(), "")] {
+        let agent = akerflux::agents::AgentId::parse(id).unwrap();
+        let setting = setup.controller.agent_setting(agent).unwrap();
+        setup.controller.upsert_agent_setting(AgentSetting { command: command.clone(), env: env.into(), ..setting });
+    }
+    let changed = setup.af(parent, &["limits"]).ok();
+    assert!(changed.contains("\n  does not report usage limits with an API key\n"), "{changed}");
+    assert!(changed.contains("\n  failed: ACP command not found: /missing\n"), "{changed}");
+    assert!(changed.contains(plan), "{changed}");
+
+    // Another chat sees only the connectors of its own children.
+    let other = setup.chat(&project);
+    assert_eq!(setup.af(other, &["limits"]).ok(), "No subagents.\n");
+}
+
+#[test]
 fn a_message_to_a_chat_of_somebody_else_brings_the_reminder() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
