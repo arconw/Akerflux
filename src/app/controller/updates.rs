@@ -1,3 +1,4 @@
+use super::child_updates::ChildTurn;
 use super::connection::SetupError;
 use super::session_config::config_state_from;
 use super::*;
@@ -9,7 +10,7 @@ const MAX_REPLY: usize = 4000;
 const MAX_PENDING_REPLIES: usize = 40_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SubagentOutcome {
+pub(super) enum SubagentOutcome {
     Completed,
     Failed,
     Cancelled,
@@ -1297,14 +1298,42 @@ impl Controller {
         if outcome == SubagentOutcome::Completed && !child_thread.has_result(turn) {
             return;
         }
-        let title = child_title(child_thread);
+        self.report_child_turn(ChildTurn {
+            child,
+            turn,
+            outcome,
+            reason: reason.map(concise_reason).filter(|reason| !reason.is_empty()),
+            issuer,
+            user_started,
+        });
+    }
+
+    /// Sends the update about a finished child turn to its parent. `facts` are
+    /// the extra lines that Akerflux found out itself.
+    pub(super) fn deliver_turn_update(&mut self, finished: &ChildTurn, facts: &str) {
+        let &ChildTurn { child, turn, outcome, issuer, user_started, .. } = finished;
+        let Some(child_thread) = self.chat.thread(child) else {
+            return;
+        };
+        let Some(parent) = child_thread
+            .subagent
+            .as_ref()
+            .and_then(|subagent| self.chat.thread(subagent.parent))
+            .filter(|parent| !self.agents.is_missing(parent.agent))
+        else {
+            return;
+        };
+        let parent_id = parent.id;
         let mut line = format!(
             "- #{} \"{}\" ({}): turn {}",
             child_thread.id.get(),
-            title,
+            child_title(child_thread),
             child_thread.agent.as_str(),
             outcome.label()
         );
+        if outcome == SubagentOutcome::Completed && child_thread.only_used_tools(turn) {
+            line.push_str(" without a reply");
+        }
         if outcome == SubagentOutcome::StoppedByUser {
             line.push_str(". Wait for the user's instructions before resuming the child.");
         } else if outcome == SubagentOutcome::StoppedByAgent {
@@ -1322,16 +1351,15 @@ impl Controller {
         if matches!(
             outcome,
             SubagentOutcome::Failed | SubagentOutcome::Disconnected
-        ) && let Some(reason) = reason
-            .map(concise_reason)
-            .filter(|reason| !reason.is_empty())
+        ) && let Some(reason) = &finished.reason
         {
             line.push_str(": ");
-            line.push_str(&reason);
+            line.push_str(reason);
         }
         if user_started {
             line.push_str("; started by the user directly.");
         }
+        line.push_str(facts);
         if outcome == SubagentOutcome::Completed
             && let Some(reply) = self.reply_lines(parent, child_thread, turn)
         {
@@ -1456,6 +1484,9 @@ impl Controller {
             .thread(child)
             .and_then(|thread| thread.subagent.as_ref())
             .is_some_and(|subagent| subagent.parent == reader);
+        if is_parent {
+            self.drop_read_update(child, message);
+        }
         if is_parent
             && self
                 .chat

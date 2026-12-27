@@ -78,6 +78,22 @@ A child thread carries `Subagent { parent, model, effort, stopped_by }`. `stoppe
 
 Stopping a parent cancels only its current turn. Its children keep running, and their coalesced host notices stay in the parent's paused queue until an explicit send resumes dispatch. An agent stop does not notify the owner that issued it. `subagents wait` blocks inside the parent's turn instead and returns as soon as the child stops.
 
+`controller/child_updates.rs` decides when the parent hears about a finished child turn. It looks at the child's processes on another thread, so an update comes a moment after the turn.
+
+```mermaid
+flowchart TD
+    E[Turn completed] --> R{Reply?}
+    R -- yes --> D[Update the parent]
+    R -- no --> P{Processes running?}
+    P -- no --> D
+    P -- yes --> H[Hold]
+    H -- next turn ends --> R
+    H -- processes ended, 30 s idle --> D
+    H -- 10 min --> D
+```
+
+A turn that the adapter started itself ends after a few seconds of silence, so a silent one also waits out the 30 seconds without any process. Held updates are not saved: a restart ends the turns and processes they are about.
+
 Stop and delete also end the processes a subagent started (`controller/child_processes.rs`). Every adapter gets an `AKERFLUX_CHAT` environment marker, unique per host run and chat, that its commands inherit.
 
 ```mermaid

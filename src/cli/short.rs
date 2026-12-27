@@ -132,6 +132,9 @@ fn chat_line(thread: &Value) -> String {
     if let Some(queued) = thread["queued"].as_u64().filter(|queued| *queued > 0) {
         line.push_str(&format!("\t{queued} queued"));
     }
+    if thread["background_work"] == true {
+        line.push_str("\tworks in the background");
+    }
     line
 }
 

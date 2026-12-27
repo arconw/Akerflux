@@ -24,6 +24,27 @@ pub(crate) struct StartedProcess {
     pub name: String,
 }
 
+/// What finds the processes of one subagent, also from another thread.
+pub(super) struct WorkLookup {
+    marker: String,
+    adapter: Option<u32>,
+    pub first_tool: Option<Instant>,
+}
+
+impl WorkLookup {
+    pub(super) fn run(&self) -> Vec<Process> {
+        let Some(processes) = processes() else {
+            return Vec::new();
+        };
+        let marked = marked_processes(&processes, &self.marker);
+        let since_first_tool = self.first_tool.as_ref().map(Instant::elapsed);
+        started_work(&processes, &marked, self.adapter, since_first_tool)
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+}
+
 /// Processes of a stopped subagent that did not exit even when killed.
 pub(super) struct ProcessesLeft {
     pub child: ThreadId,
@@ -176,34 +197,30 @@ impl Controller {
         format!("{:016x}-{}", self.process_token, child.get())
     }
 
-    /// Everything the subagent started that still runs.
-    pub(super) fn started_processes(&self, child: ThreadId) -> Vec<Process> {
-        let Some(thread) = self
+    /// How to find what the subagent started, or `None` when it has not run
+    /// anything yet.
+    pub(super) fn work_lookup(&self, child: ThreadId) -> Option<WorkLookup> {
+        let thread = self
             .chat
             .thread(child)
-            .filter(|thread| thread.subagent.is_some())
-        else {
-            return Vec::new();
-        };
+            .filter(|thread| thread.subagent.is_some())?;
         let segment = thread.active_segment;
         let worker = segment.and_then(|segment| self.workers.get(&segment));
         // The adapter is not known yet, so its own processes would look like
         // leftovers. It has not run any command either.
         if worker.is_some_and(|worker| worker.state == RuntimeState::Alive && worker.setting_up) {
-            return Vec::new();
+            return None;
         }
-        let adapter = worker.map(|worker| worker.pid).filter(|pid| *pid != 0);
-        let since_first_tool = segment
-            .and_then(|segment| self.first_tools.get(&segment))
-            .map(Instant::elapsed);
-        let Some(processes) = processes() else {
-            return Vec::new();
-        };
-        let marked = marked_processes(&processes, &self.chat_marker(child));
-        started_work(&processes, &marked, adapter, since_first_tool)
-            .into_iter()
-            .cloned()
-            .collect()
+        Some(WorkLookup {
+            marker: self.chat_marker(child),
+            adapter: worker.map(|worker| worker.pid).filter(|pid| *pid != 0),
+            first_tool: segment.and_then(|segment| self.first_tools.get(&segment)).copied(),
+        })
+    }
+
+    /// Everything the subagent started that still runs.
+    pub(super) fn started_processes(&self, child: ThreadId) -> Vec<Process> {
+        self.work_lookup(child).map(|lookup| lookup.run()).unwrap_or_default()
     }
 
     /// Asks the processes to exit, then kills the rest in the background.

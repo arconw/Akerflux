@@ -1,0 +1,47 @@
+<!-- @title: Updates while a subagent works in the background -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__table { max-width: 760px; margin-bottom: 18px; }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__chat { max-width: 760px; margin: 8px 0 16px; padding: 14px; border: 1px solid var(--c-border); border-radius: 8px; }
+</style>
+
+<p class="lead">A subagent starts a command in the background and ends its turn without a reply. The parent is no longer woken for that. It hears from the subagent when there is something to tell, and after 10 minutes at the latest.</p>
+
+<h2 class="section-label">When the parent is told</h2>
+<div class="row-list cli__table">
+  <div class="row-list__row"><span class="row-list__main">The turn ended with a reply</span><span class="row-list__meta">At once, with the names of what still runs</span></div>
+  <div class="row-list__row"><span class="row-list__main">No reply, nothing runs</span><span class="row-list__meta">At once</span></div>
+  <div class="row-list__row"><span class="row-list__main">No reply, a process still runs</span><span class="row-list__meta">With the next reply of the subagent</span></div>
+  <div class="row-list__row"><span class="row-list__main">The process ended, the subagent stays idle</span><span class="row-list__meta">After 30 seconds</span></div>
+  <div class="row-list__row"><span class="row-list__main">The process does not end, such as a development server</span><span class="row-list__meta">After 10 minutes, once</span></div>
+</div>
+
+<h2 class="section-label">What the agent receives</h2>
+<p class="cli__note">A reply while something still runs:</p>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Parser" (codex): turn completed
+  Still running in the background: vite (48213).
+  Reply (message 345):
+  &gt; The page is ready at http://localhost:5173.
+Read more with …</div>
+<p class="cli__note">No reply for 10 minutes:</p>
+<div class="code-block cli">- #12 "Parser" (codex): turn completed without a reply
+  Still running in the background: vite (48213). This update waited 10 minutes for it.</div>
+<p class="cli__note">The process ended and the subagent did not continue:</p>
+<div class="code-block cli">- #12 "Parser" (codex): turn completed without a reply
+  Its background work has ended, and it did not go on by itself.</div>
+
+<h2 class="section-label">In the parent chat</h2>
+<div class="cli__chat"><div class="msg-notice">[Akerflux] Subagent update:<br>- #12 "Parser" (codex): turn completed<br>&nbsp;&nbsp;Still running in the background: vite (48213).<br>&nbsp;&nbsp;Reply (message 345):<br>Read more with …</div></div>
+
+<h2 class="section-label">Commands</h2>
+<div class="code-block cli">$ af ls
+12	idle	codex	gpt-5	high	Parser	works in the background</div>
+
+<ul class="open-questions">
+  <li><b><code>af wait</code></b> also waits while an update is held back, so the parent does not have to ask again.</li>
+  <li><b>A process that outlasted one update</b> does not hold back the next ones.</li>
+  <li><b>Failed and stopped turns</b> are reported at once, as before.</li>
+  <li><b>On macOS</b> a command that detached from the adapter is not seen, and on Windows none is, so the update comes at once there.</li>
+</ul>

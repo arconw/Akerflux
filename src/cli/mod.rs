@@ -833,10 +833,12 @@ fn subagent_wait_states(
                 .get("state")
                 .and_then(Value::as_str)
                 .unwrap_or("unknown");
-            running |= matches!(state, "running" | "cancelling");
+            running |= matches!(state, "running" | "cancelling")
+                || summary["background_work"] == true;
             states.push(json!({
                 "id": thread,
                 "state": state,
+                "background_work": summary["background_work"] == true,
                 "title": summary.get("title").and_then(Value::as_str).unwrap_or("")
             }));
         } else {
@@ -885,8 +887,13 @@ fn print_subagent_wait(globals: &Globals, states: &[Value], timed_out: bool) {
         );
     } else {
         for state in states {
+            let background = if state["background_work"] == true {
+                "\tworks in the background"
+            } else {
+                ""
+            };
             println!(
-                "{}\t{}\t{}",
+                "{}\t{}\t{}{background}",
                 state.get("id").and_then(Value::as_u64).unwrap_or(0),
                 state.get("state").and_then(Value::as_str).unwrap_or(""),
                 state.get("title").and_then(Value::as_str).unwrap_or("")

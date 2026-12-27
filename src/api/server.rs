@@ -5455,6 +5455,7 @@ fn thread_summary(controller: &Controller, thread: &Thread) -> Value {
         "status": thread.status,
         "queue": queue_metadata_json(thread),
         "queued": thread.queue.len(),
+        "background_work": controller.waits_for_background_work(thread.id),
         "messages": thread.messages.len(),
         "active_turn": thread.active_turn().map(|turn| turn.id.get()),
         "active_segment": thread.active_segment.map(|id| id.get()),

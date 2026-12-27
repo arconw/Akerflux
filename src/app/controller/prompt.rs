@@ -479,6 +479,7 @@ impl Controller {
         issuer: ThreadId,
     ) -> Result<(bool, Vec<StartedProcess>), String> {
         let stopped = self.stop_turn(id, StoppedBy::Agent, Some(issuer))?;
+        self.drop_held_update(id, Some(issuer));
         Ok((stopped, self.stop_started_processes(id)))
     }
 
@@ -491,6 +492,7 @@ impl Controller {
         issuer: Option<ThreadId>,
     ) -> Result<bool, String> {
         let stopped = self.stop_turn(id, StoppedBy::Agent, issuer)?;
+        self.drop_held_update(id, issuer);
         self.stop_started_processes(id);
         Ok(stopped)
     }

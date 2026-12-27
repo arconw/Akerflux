@@ -7,6 +7,7 @@
 
 mod aliases;
 mod child_processes;
+mod child_updates;
 mod connection;
 mod connectors;
 mod diff_view;
@@ -822,6 +823,8 @@ pub struct Controller {
     first_tools: HashMap<SegmentId, Instant>,
     /// Processes of each stopped subagent already noted in its transcript.
     stopped_processes: HashMap<ThreadId, Vec<child_processes::StartedProcess>>,
+    /// Finished child turns that their parents have not heard of yet.
+    child_updates: child_updates::ChildUpdates,
     processes_tx: Sender<child_processes::ProcessesLeft>,
     processes_rx: Receiver<child_processes::ProcessesLeft>,
     agent_turn_tails: HashMap<ThreadId, AgentTurnTail>,
@@ -988,6 +991,7 @@ impl Controller {
             process_token: getrandom::u64().unwrap_or_default(),
             first_tools: HashMap::new(),
             stopped_processes: HashMap::new(),
+            child_updates: child_updates::ChildUpdates::default(),
             processes_tx,
             processes_rx,
             agent_turn_tails: HashMap::new(),
@@ -1782,6 +1786,7 @@ impl Controller {
         if !backlog {
             changed |= self.poll_agent_turns();
         }
+        changed |= self.poll_child_updates();
         if changed {
             let _ = self.settle_session_identities();
             self.touch();

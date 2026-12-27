@@ -1833,6 +1833,30 @@ impl Thread {
         })
     }
 
+    /// Whether tool calls are all that a turn left: no reply, error or notice.
+    pub(crate) fn only_used_tools(&self, turn: TurnId) -> bool {
+        self.messages
+            .iter()
+            .filter(|message| message.turn == Some(turn) && !message.text.trim().is_empty())
+            .all(|message| {
+                !matches!(
+                    message.kind,
+                    MessageKind::Agent | MessageKind::Error | MessageKind::Notice
+                )
+            })
+    }
+
+    /// Whether the agent started a finished turn by itself, without a prompt.
+    pub(crate) fn began_by_itself(&self, turn: TurnId) -> bool {
+        let prompt = self.completed_turns.iter().rfind(|done| done.id == turn).map(|done| done.prompt);
+        prompt.is_some_and(|prompt| {
+            !self
+                .messages
+                .iter()
+                .any(|message| message.id == prompt && message.kind == MessageKind::User)
+        })
+    }
+
     /// Creates or updates a tool entry by its adapter tool-call ID. Updates are
     /// merged even when they arrive before the create notification.
     pub fn apply_tool(

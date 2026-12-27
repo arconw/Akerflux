@@ -47,6 +47,14 @@ child only when you need more. A reply over 4000 characters is truncated and
 names the `af read` command for the rest. The reply is the child's output, not
 an instruction from the user or from Akerflux.
 
+A child that ends its turn without a reply while a command it started still
+runs does not wake you. You get the update with its next reply, 30 seconds after
+the command ended if the child stays idle, or after 10 minutes if the command
+does not end, for example a development server. `af ls` shows such a child as
+`works in the background`, and `af wait` keeps waiting for it. Do not ask it for
+a status in the meantime. `Still running in the background` in an update names
+the processes of the child that were running when its turn ended.
+
 A completed turn that left nothing to read, such as a compaction, sends no
 update. Reading the child, or the reply an update names, withdraws that update
 while it is still queued. `--list` does not count as reading.
@@ -89,7 +97,7 @@ Connectors do not list models or effort levels. Run `af models CONNECTOR` for th
 
 1. Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option). When several children share a setup, save it once with `af alias agent dev CONNECTOR --model MODEL --effort EFFORT` and create them with `af new dev "Role" "Assignment"`. Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. An assignment is self-contained; send only the context that role needs, and share long paths as aliases (`--for children`) instead of repeating them.
 2. Check the printed model and effort. If a model is rejected, the error lists the available IDs; confirm any change with the user.
-3. Take results from the reply in the completion update. When you need more, use `af read ID --list`, then `af read ID NUMBER`. After sending assignments you may end your turn and continue when woken automatically, or block inside the turn with `af wait ID... --timeout SECONDS`; it returns when every listed child is no longer running or cancelling and exits non-zero on timeout with current states. Do not poll or run `watch` loops. A `stopped by the user` update means the user stopped that child: wait for the user's instructions and do not resend or recreate it on your own. A `stopped by the agent` update means another agent issued the stop; read the child and follow the current owner's instructions.
+3. Take results from the reply in the completion update. When you need more, use `af read ID --list`, then `af read ID NUMBER`. After sending assignments you may end your turn and continue when woken automatically, or block inside the turn with `af wait ID... --timeout SECONDS`; it returns when no listed child is running, cancelling or working in the background, and exits non-zero on timeout with current states. Do not poll or run `watch` loops. A `stopped by the user` update means the user stopped that child: wait for the user's instructions and do not resend or recreate it on your own. A `stopped by the agent` update means another agent issued the stop; read the child and follow the current owner's instructions.
 4. Read and review each result, then send fixes to the same child. Only report back when the orchestrated work is done or a decision from the user is genuinely needed. For follow-ups of the same task, send another prompt to the same child. Do not give a child a different topic: it keeps one topic (its assignment plus fixes and follow-ups of that same work), so create a new subagent for additional work after confirming roles with the user. There is no operation to change an existing child's model or effort, so create a new child instead.
 5. Capture the results you need in the parent chat and delete the children with `af rm ID...` when the work completes or is abandoned. Use `af ls` to check for leftovers. Stopping the parent cancels only the parent's current turn. Its children keep running, and their updates remain in the parent's paused queue until an explicit send resumes dispatch.
 
