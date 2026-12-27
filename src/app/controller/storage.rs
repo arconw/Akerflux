@@ -52,8 +52,16 @@ impl Controller {
     /// What a new session of a subagent hears first.
     pub(super) fn introduction(&self, thread: &Thread) -> Option<String> {
         thread.subagent.as_ref()?;
-        let text = self.project_contents(&thread.workspace).introduction(thread.role.as_deref());
-        let parts = text.into_iter().chain(worktrees::introduction(thread)).collect::<Vec<_>>();
+        let contents = self.project_contents(&thread.workspace);
+        let protected = thread.worktree.is_some() && contents.main_writable == Some(false);
+        let parts = contents
+            .introduction(thread.role.as_deref())
+            .into_iter()
+            .chain(worktrees::introduction(thread))
+            .chain(protected.then(|| {
+                format!("The main checkout in {} is read-only for you.", thread.workspace.display())
+            }))
+            .collect::<Vec<_>>();
         (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
 }

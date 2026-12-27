@@ -23,6 +23,7 @@ pub(super) fn rows(
 ) -> Result<Vec<ProjectItem>, String> {
     let project = project(scope)?;
     show_build_folders(ui, control, &project)?;
+    ui.set_main_read_only(control.project_contents(&project).main_writable == Some(false));
     let rows = control.project_worktrees(&project).into_iter().map(|(row, chat)| {
         let origin = chat.map_or_else(
             || "chat deleted".into(),
@@ -107,6 +108,14 @@ pub(super) fn remove(
     ui.set_content("".into());
     let accepted = (!accepted.is_empty()).then_some(accepted);
     control.remove_worktree(&project(scope)?, name, accepted)
+}
+
+pub(super) fn protect(
+    control: &mut Controller,
+    scope: &SettingsScope,
+    on: bool,
+) -> Result<(), String> {
+    control.project_storage().set_main_writable(&project(scope)?, !on)
 }
 
 pub(super) fn clean(

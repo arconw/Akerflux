@@ -1,0 +1,53 @@
+<!-- @title: Read-only main checkout for agents in worktrees -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .settings-dialog { position: static; display: flex; flex-direction: column; width: min(660px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .settings-dialog .dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .settings-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .settings-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .settings-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .settings-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+</style>
+
+<p class="cli__note">The user decides once for each project whether agents in worktrees may write to the main checkout. The answer stays in the profile. An agent without a worktree, for example a single agent with a small fix, is never affected.</p>
+
+<h2 class="cli__state">The first worktree of a project</h2>
+<div class="code-block cli">$ af new developer "Parser" --worktree parser "Fix issue 12"
+Ask the user once for this project: may agents in worktrees write to the main checkout? Save the answer with `af worktree protect on` (they may not) or `af worktree protect off`.</div>
+<p class="cli__note">The agent asks in the chat, in its own words, and saves the answer:</p>
+<div class="code-block cli">$ af worktree protect on
+The main checkout is read-only for agents in worktrees.</div>
+<p class="cli__note">An agent can save the first answer and turn the protection on. Only the user can turn it off again, in the project settings.</p>
+
+<h2 class="cli__state">Project settings, Worktrees</h2>
+<section class="dialog settings-dialog" aria-label="Project settings, Worktrees">
+  <div class="dialog__head">
+    <div><h3>app settings</h3><p>~/projects/app</p></div>
+    <button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button>
+  </div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Access</button>
+    <button class="btn btn--subtle" type="button">MCP</button>
+    <button class="btn btn--subtle" type="button">Skills</button>
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle" type="button">.akerflux</button>
+    <button class="btn btn--subtle is-active" type="button">Worktrees</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="row-list__row"><span class="row-list__main">Keep the main checkout read-only<small>Agents in worktrees can then change files only in their own copy. It counts from the next start of an agent and needs Linux with bubblewrap.</small></span><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Keep the main checkout read-only"></button></div>
+    <div class="dialog__head" style="padding: 0; border: 0"><p>Git worktrees that Akerflux made for subagents.</p></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">parser<small>#48 Parser · merged, clean · last used today</small></span><button class="btn" type="button">Remove</button></div>
+    </div>
+  </div>
+</section>
+
+<h2 class="cli__state">What the agent in the worktree sees</h2>
+<div class="code-block cli">$ echo x > ~/projects/app/src/main.rs
+bash: ~/projects/app/src/main.rs: Read-only file system</div>
+<p class="cli__note">It hears about it with its first message too. If the system cannot enforce the protection, the agent does not start and the chat says why:</p>
+<div class="code-block cli">The main checkout has to stay read-only for this agent, and that needs bubblewrap (bwrap). Install it, or let the user turn the protection off in the project settings, Worktrees.</div>

@@ -65,7 +65,7 @@ impl Setup {
 
         let adapter = path.join("adapter.sh");
         let script = format!(
-            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\ntee '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".in | '{FIXTURE}' \"$@\"\n",
+            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\ncat /proc/self/mountinfo > '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".mounts\ntee '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".in | '{FIXTURE}' \"$@\"\n",
             path.display()
         )
         .replace("tmp.$$'", "tmp.'$$");
@@ -124,6 +124,15 @@ impl Setup {
 
     fn env_file(&self, chat: u64) -> PathBuf {
         self.root.path().join("env").join(chat.to_string())
+    }
+
+    /// Whether the adapter of a chat sees `folder` as a read-only mount.
+    pub fn sees_read_only(&self, chat: u64, folder: &Path) -> bool {
+        let mounts = self.root.path().join(format!("env/{chat}.mounts"));
+        fs::read_to_string(mounts).unwrap().lines().any(|line| {
+            let fields = line.split(' ').collect::<Vec<_>>();
+            Path::new(fields[4]) == folder && fields[5].split(',').any(|option| option == "ro")
+        })
     }
 
     /// The texts of all prompts that the adapter of a chat has got.

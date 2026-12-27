@@ -2517,7 +2517,7 @@ Short commands for agents, also available as `af` (see `af help`):
   new, models, ls, send, edit, read, wait, stop, rm
                                     Subagents in one call with compact output
   alias [path|cmd|agent|rm]         Short names shared in a project
-  role [set|rm], note [add|rm], shared, worktree [rm|clean]
+  role [set|rm], note [add|rm], shared, worktree [rm|clean|protect]
                                     What a project has for its subagents
 
 Commands:

@@ -68,6 +68,9 @@ impl Controller {
     ) -> Result<Option<ChatWorktree>, String> {
         let project = ProjectSettings::workspace_key(&parent.workspace);
         let Some(name) = &place.worktree else { return Ok(None) };
+        if self.project_contents(&project).main_writable.is_none() {
+            return Err("Ask the user once for this project: may agents in worktrees write to the main checkout? Save the answer with `af worktree protect on` (they may not) or `af worktree protect off`.".into());
+        }
         let exists = |id| self.chat.thread(id).is_some();
         self.worktrees()?.reserve(&project, parent.folder(), name, child, exists).map(Some)
     }

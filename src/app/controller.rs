@@ -1978,6 +1978,10 @@ impl Controller {
             None => None,
         };
         let workspace = worktree.as_ref().map_or(workspace, |(_, own)| own.folder.clone());
+        let protect = worktree
+            .as_ref()
+            .map(|(_, own)| own.project.clone())
+            .filter(|project| self.project_contents(project).main_writable == Some(false));
         let introduction = thread
             .filter(|thread| existing.is_none() || thread.completed_turns.is_empty())
             .and_then(|thread| self.introduction(thread));
@@ -2046,6 +2050,7 @@ impl Controller {
             introduction,
             commands_hint,
             worktree,
+            protect,
             mcp_servers: mcp_servers.clone(),
             stop: Arc::clone(&stop),
         };

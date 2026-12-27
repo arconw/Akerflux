@@ -85,6 +85,18 @@ pub(super) fn prepare(
             let name = text("name")?;
             (vec!["worktree".into(), name.clone()], format!("Remove the worktree “{name}”."))
         }
+        "worktrees.protect" => {
+            let on = switched_on(params)?;
+            let protected = controller.project_contents(&project).main_writable == Some(false);
+            if protected && !on && !caller.is_owner() {
+                return Err(owner_action_required(spec.id));
+            }
+            let state = if on { "read-only" } else { "writable" };
+            (
+                vec!["main checkout".into(), state.into()],
+                format!("Make the main checkout {state} for agents in worktrees."),
+            )
+        }
         "worktrees.clean" => {
             let days = clean_days(params)?;
             let remove = params.optional_bool("remove")? == Some(true);
@@ -101,6 +113,10 @@ pub(super) fn prepare(
         return Err(ApiError::invalid_params("the text is too long"));
     }
     Ok(ProjectCall { project, target, reason })
+}
+
+fn switched_on(params: &Params) -> Result<bool, ApiError> {
+    params.optional_bool("on")?.ok_or_else(|| ApiError::invalid_params("on is required"))
 }
 
 fn clean_days(params: &Params) -> Result<u64, ApiError> {
@@ -155,7 +171,12 @@ fn worktrees_json(controller: &Controller, project: &Path) -> Result<Value, ApiE
     Ok(json!({
         "worktrees": rows,
         "checking": controller.checking_worktrees(),
-        "cleaning": store.cleaning(project)
+        "cleaning": store.cleaning(project),
+        "main_checkout": match controller.project_contents(project).main_writable {
+            Some(true) => "writable",
+            Some(false) => "read-only",
+            None => "not asked",
+        }
     }))
 }
 
@@ -208,6 +229,14 @@ pub(super) fn dispatch(
             controller
                 .remove_worktree(project, params.required_str("name")?, accepted)
                 .map_err(ApiError::invalid_state)?;
+            return worktrees_json(controller, project);
+        }
+        "worktrees.protect" => {
+            let writable = !switched_on(params)?;
+            controller
+                .project_storage()
+                .set_main_writable(project, writable)
+                .map_err(ApiError::store)?;
             return worktrees_json(controller, project);
         }
         "worktrees.clean" => {

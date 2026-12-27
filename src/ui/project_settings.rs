@@ -408,6 +408,10 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |remove| apply(&|_, control, scope| worktrees::clean(control, scope, remove))
     });
+    target.on_protect_main({
+        let apply = handler();
+        move |on| apply(&|_, control, scope| worktrees::protect(control, scope, on))
+    });
     target.on_refresh_worktrees({
         let (weak, control, scope) = (ui.as_weak(), control.clone(), scope.clone());
         // Git works in the background, so the list changes by itself. An error

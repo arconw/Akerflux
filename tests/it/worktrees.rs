@@ -17,7 +17,7 @@ use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub fn git(folder: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
     command.arg("-C").arg(folder).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]);
     command.args(["-c", "commit.gpgsign=false"]).args(args);
@@ -29,7 +29,7 @@ fn git(folder: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
-fn repository(folder: &Path) {
+pub fn repository(folder: &Path) {
     fs::create_dir_all(folder).unwrap();
     git(folder, &["init", "-q", "-b", "main"]);
     fs::write(folder.join("file.txt"), "one\n").unwrap();
@@ -336,6 +336,7 @@ fn an_agent_gets_works_in_and_cleans_up_a_worktree() {
     let project = setup.project.clone();
     repository(&project);
     let lead = setup.chat(&project);
+    setup.af(lead, &["worktree", "protect", "off"]).ok();
     let made = setup.af(lead, &["new", "codex", "Parser", "--worktree", "parser", "Fix it"]).ok();
     let id = made.split('\t').next().unwrap().to_owned();
     let folder = setup.profile.canonicalize().unwrap().join("p/project/w/parser");
@@ -373,6 +374,7 @@ fn only_the_user_can_throw_work_away() {
     let project = setup.project.clone();
     repository(&project);
     let lead = setup.chat(&project);
+    setup.af(lead, &["worktree", "protect", "off"]).ok();
     let made = setup.af(lead, &["new", "codex", "Lexer", "--worktree", "lexer"]).ok();
     let id = made.split('\t').next().unwrap().to_owned();
     let folder = setup.profile.canonicalize().unwrap().join("p/project/w/lexer");
@@ -399,6 +401,7 @@ fn a_project_without_a_repository_has_no_worktrees() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let lead = setup.chat(&project);
+    setup.af(lead, &["worktree", "protect", "off"]).ok();
     let failed = setup.af(lead, &["new", "codex", "Parser", "--worktree", "parser"]);
     assert!(failed.err.contains("not in a Git repository"), "{}", failed.err);
     assert_eq!(setup.af(lead, &["ls"]).ok(), "", "no subagent is left behind");
@@ -436,6 +439,12 @@ fn the_user_removes_a_worktree_and_old_build_folders_in_the_settings() {
     let row = || model.get_items().row_data(0).unwrap();
     until("the check", &|| row().description == "1 commit not merged");
     assert_eq!((row().name.as_str(), row().origin.as_str()), ("lexer", "chat deleted"));
+
+    assert!(!model.get_main_read_only());
+    model.invoke_protect_main(true);
+    assert!(model.get_main_read_only());
+    let contents = controller.borrow().project_contents(&bench.project);
+    assert_eq!(contents.main_writable, Some(false));
 
     model.invoke_clean_builds(false);
     until("the search", &|| !model.get_builds_size().is_empty());

@@ -232,9 +232,27 @@ fn worktree(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             let value = settled(&mut client, &base, value, busy)?;
             show(globals, &value["cleaning"], |cleaning| print_cleaning(cleaning));
         }
-        _ => return Err(CliError::Usage("worktree takes rm NAME or clean".into())),
+        "protect" => {
+            let answer = take_positional(&mut args, "on or off")?;
+            ensure_positional(&args, 0, "worktree protect takes on or off")?;
+            params["on"] = json!(match answer.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err(CliError::Usage("worktree protect takes on or off".into())),
+            });
+            let value = call(globals, "worktrees.protect", params)?;
+            show(globals, &value, |value| println!("{}", main_checkout(value)));
+        }
+        _ => {
+            let usage = "worktree takes rm NAME, clean, or protect on|off";
+            return Err(CliError::Usage(usage.into()));
+        }
     }
     Ok(0)
+}
+
+fn main_checkout(value: &Value) -> String {
+    format!("The main checkout is {} for agents in worktrees.", text(value, "main_checkout"))
 }
 
 fn print_cleaning(cleaning: &Value) {
@@ -306,7 +324,11 @@ pub(super) fn overview(globals: &Globals) -> String {
         add("Shared folder:", lines);
     }
     let trees = rows(&worktrees, "worktrees").map(|row| format!("- {}", worktree_line(row).replace('\t', ", ")));
-    add("Worktrees:", trees.collect());
+    let mut trees = trees.collect::<Vec<_>>();
+    if ["read-only", "writable"].iter().any(|state| worktrees["main_checkout"] == *state) {
+        trees.insert(0, main_checkout(&worktrees));
+    }
+    add("Worktrees:", trees);
     if parts.is_empty() {
         return "\n# This project\n\nIt has no roles, notes or shared paths yet.\n".into();
     }

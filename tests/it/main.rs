@@ -20,6 +20,7 @@ mod global_skills;
 mod grant_lifetime_spec;
 mod host_diagnostics_spec;
 mod import_batch_spec;
+mod main_checkout;
 mod managed_connections;
 mod mcp_connections;
 mod peer_send_spec;

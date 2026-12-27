@@ -33,6 +33,28 @@ flowchart TD
 - Files that Git ignores go with a removed worktree.
 - Only Linux tells whether a program works in the folder.
 
+## Read-only main checkout
+
+The user answers once for each project whether agents in worktrees may write to
+the main checkout. The orchestrating agent asks before the first worktree and
+saves the answer with `af worktree protect on|off`. It is kept in the profile and
+can be changed in the Worktrees tab. An agent can turn the protection on, and
+only the user can turn it off again. Agents without a worktree are never affected.
+
+With the protection, the adapter of such an agent starts through
+[bubblewrap](https://github.com/containers/bubblewrap)
+(`src/main_checkout.rs`). It and everything it starts see the files of the main
+checkout as a read-only mount, and no process in there can undo this.
+
+- `.git` stays writable, because commits in a worktree go there. An agent can
+  still move branches.
+- `sudo` does not work in such an agent.
+- It stops mistakes. An agent that asks a service outside, such as Docker or
+  `systemd-run`, to write for it is not stopped.
+- If it cannot be enforced (no Linux, no bubblewrap, or the home folder is inside
+  the checkout), the agent does not start and the chat says why.
+- A change counts from the next start of an agent.
+
 ## Old build folders
 
 Build folders take most of the space, so an old worktree can stay while these go.

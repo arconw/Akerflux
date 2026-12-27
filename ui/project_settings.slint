@@ -44,6 +44,8 @@ export global ProjectSettingsModel {
     in-out property <string> builds-size;
     callback allow-shared(bool);
     callback clean-builds(bool);
+    in-out property <bool> main-read-only;
+    callback protect-main(bool);
     callback refresh-worktrees;
     callback open-scope(string);
     callback select-tab(int);
@@ -234,6 +236,29 @@ export component ProjectSettingsDialog inherits Rectangle {
                             primary: true;
                             text: ProjectSettingsModel.tab == 4 ? "Add role" : "Add note";
                             clicked => { ProjectSettingsModel.edit(""); }
+                        }
+                    }
+                    if ProjectSettingsModel.tab == 7: HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text { text: "Keep the main checkout read-only"; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+                            Text {
+                                text: "Agents in worktrees can then change files only in their own copy. It counts from the next start of an agent and needs Linux with bubblewrap.";
+                                color: Theme.muted;
+                                font-size: Theme.font-size-sm;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Switch {
+                                checked: ProjectSettingsModel.main-read-only;
+                                accessible-role: checkbox;
+                                accessible-label: "Keep the main checkout read-only";
+                                accessible-checked: self.checked;
+                                toggled(value) => { ProjectSettingsModel.protect-main(value); }
+                            }
                         }
                     }
                     if ProjectSettingsModel.tab == 7: Text {

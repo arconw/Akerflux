@@ -98,11 +98,16 @@ pub struct Contents {
     /// Whether the user allows the `.akerflux` folder.
     pub allowed: bool,
     pub files: Vec<SharedFile>,
+    /// Whether agents in worktrees may write to the main checkout. `None`
+    /// until the user has been asked.
+    pub main_writable: Option<bool>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 struct Approvals {
     allowed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    main_writable: Option<bool>,
     /// The SHA-256 of the approved text, by file.
     #[serde(default)]
     approved: BTreeMap<String, String>,
@@ -355,6 +360,7 @@ impl ProjectStorage {
 
         let approvals = Self::approvals(&folder);
         contents.allowed = approvals.allowed;
+        contents.main_writable = approvals.main_writable;
         let root = self.shared_root(project).filter(|_| approvals.allowed);
         for (file, path) in root.map(|root| shared_paths(&root)).unwrap_or_default() {
             let (text, parsed) = match read_file(&path) {
@@ -464,6 +470,11 @@ impl ProjectStorage {
     /// Lets the project have a `.akerflux` folder, or stops using it.
     pub fn allow(&mut self, project: &Path, allowed: bool) -> Result<(), String> {
         self.change_approvals(project, |approvals| approvals.allowed = allowed)
+    }
+
+    /// Keeps the answer of the user about the main checkout.
+    pub fn set_main_writable(&mut self, project: &Path, writable: bool) -> Result<(), String> {
+        self.change_approvals(project, |approvals| approvals.main_writable = Some(writable))
     }
 
     /// Approves the text with this hash, which is the one the user has read.

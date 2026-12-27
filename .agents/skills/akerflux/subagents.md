@@ -52,6 +52,12 @@ Use one when children change the same repository at the same time.
   the commit you have checked out, so commit first what the child needs. The
   output has the path. The child is told to commit there. A branch that exists
   already is refused.
+- Before the first worktree of a project, ask the user once whether agents in
+  worktrees may write to the main checkout. Save the answer with
+  `af worktree protect on` (they may not) or `af worktree protect off`. The answer
+  is kept for the project, and `af skill show subagents` shows it. With `on`, the
+  system refuses their writes there; you are not affected, and only the user can
+  turn it off again.
 - `af worktree` lists them with what is not merged yet. Merge the branch, then
   `af rm ID`. Akerflux removes the worktree and its branch once its chat is
   deleted, every commit is in the branch it started from (or its upstream) and no

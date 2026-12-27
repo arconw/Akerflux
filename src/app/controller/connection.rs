@@ -62,6 +62,8 @@ pub(super) struct WorkerSetup {
     pub(super) introduction: Option<String>,
     pub(super) commands_hint: Option<String>,
     pub(super) worktree: Option<(crate::worktrees::Worktrees, crate::worktrees::ChatWorktree)>,
+    /// The project whose main checkout the agent must not change.
+    pub(super) protect: Option<PathBuf>,
     pub(super) mcp_servers: Vec<crate::acp::wire::McpServer>,
     pub(super) stop: Arc<AtomicBool>,
 }
@@ -108,6 +110,7 @@ pub(super) fn setup_connection(
     launch: &LaunchProvider,
     extra_env: &[(OsString, OsString)],
     mcp_servers: &[crate::acp::wire::McpServer],
+    protect: Option<&Path>,
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
 ) -> Result<SetupOutcome, SetupError> {
@@ -133,6 +136,9 @@ pub(super) fn setup_connection(
     }
     let launch_command = launch.command.clone();
     let key = agents::gemini_key(&launch);
+    if let Some(project) = protect {
+        launch = crate::main_checkout::protect(launch, project, workspace)?;
+    }
     let connection =
         Connection::spawn(launch.current_dir(workspace)).map_err(|error| error.to_string())?;
     let mut pending = Vec::new();

@@ -688,6 +688,7 @@ pub(super) fn worker_main(
         introduction,
         commands_hint,
         worktree,
+        protect,
         mcp_servers,
         stop,
         restore,
@@ -700,6 +701,7 @@ pub(super) fn worker_main(
         &launch,
         &extra_env,
         &mcp_servers,
+        protect.as_deref(),
         &stop,
         &commands,
     )) {
