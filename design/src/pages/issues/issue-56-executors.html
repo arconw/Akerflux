@@ -1,0 +1,164 @@
+<!-- @title: Executors of an issue -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .exec-dialog { position: static; display: flex; flex-direction: column; width: min(720px, 100%); margin: 8px 0 16px; padding: 0; color: var(--c-text); }
+  .exec-dialog .dialog__head { align-items: center; justify-content: space-between; }
+  .exec-dialog .dialog__head p { margin: 3px 0 0; color: var(--c-muted); }
+  .exec-dialog .project-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+  .exec-dialog .project-tabs .is-active { color: var(--c-accent); background: var(--c-selected); }
+  .exec-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+  .exec-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .exec-fields .input { flex: 1; }
+  .exec { display: grid; gap: 6px; }
+  .exec__head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .exec__head .hint { flex: 1; }
+  .exec__head .section-label { margin: 0; padding: 0; }
+  .exec__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .exec__row .dropdown__btn { width: 150px; justify-content: space-between; }
+  .exec__row .input { flex: 1; min-width: 180px; }
+  .exec__setup { margin: 0 0 4px; color: var(--c-faint); font-size: var(--fs-sm); }
+  .exec__setup--missing { color: var(--c-danger); }
+  .exec-text { min-height: 56px; padding: 10px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-bg); color: var(--c-text); font-size: var(--fs-md); }
+  .exec-fold { display: flex; align-items: center; gap: 6px; width: 100%; font-weight: 600; text-align: left; }
+  .exec-fold svg { width: 12px; height: 12px; }
+  .exec-editor { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--c-border); }
+  .exec-editor__buttons { display: flex; justify-content: flex-end; gap: 6px; }
+</style>
+
+<p class="lead">An issue can name who works on it: roles, groups of roles, and alternatives with a condition in plain words. A category can carry the same list for all its issues. The agent reads the conditions and decides. Akerflux does not evaluate them and starts nobody by itself.</p>
+
+<h2 class="cli__state">An issue with its own list</h2>
+<section class="dialog exec-dialog" aria-label="Issue 12">
+  <div class="dialog__head"><div><h3>Issue 12</h3></div><button class="icon-btn" type="button" aria-label="Close issue">{{icon:close}}</button></div>
+  <div class="dialog__body">
+    <div class="exec-fields"><input class="input" type="text" value="Search in all open files" aria-label="Title"><button class="dropdown__btn" type="button" aria-label="Status"><span>To do</span>{{icon:chevron-down}}</button></div>
+    <div class="exec-fields"><input class="input" type="text" value="Editor" aria-label="Category"></div>
+    <div class="exec">
+      <div class="exec__head"><span class="section-label">Executors</span><span class="hint"></span><button class="btn btn--subtle" type="button">Use the list of Editor</button><button class="btn btn--subtle" type="button">{{icon:plus}}Add</button></div>
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor 1"><span>pair</span>{{icon:chevron-down}}</button><input class="input" type="text" placeholder="Default" aria-label="Condition 1"><button class="icon-btn" type="button" aria-label="Move up" disabled>{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <p class="exec__setup">developer: codex, gpt-5, high · reviewer: claude-code, opus, max</p>
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor 2"><span>developer</span>{{icon:chevron-down}}</button><input class="input" type="text" value="Only texts or docs change" aria-label="Condition 2"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down">{{icon:chevron-down}}</button><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <p class="exec__setup">codex, gpt-5, high</p>
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor 3"><span>pair-open</span>{{icon:chevron-down}}</button><input class="input" type="text" value="The usage limit of codex is reached" aria-label="Condition 3"><button class="icon-btn" type="button" aria-label="Move up">{{icon:chevron-up}}</button><button class="icon-btn" type="button" aria-label="Move down" disabled>{{icon:chevron-down}}</button><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <p class="exec__setup">developer-open: opencode, openrouter/some-model · reviewer: claude-code, opus, max</p>
+    </div>
+    <div class="exec-text">The search field looks only in the current file. I want one list for all open files.</div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button" style="margin-right:auto">Delete</button><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Save</button></div>
+</section>
+<p class="cli__note">The first entry without a condition is the default. Entries with a condition are taken when it holds, the first match wins. A further entry without a condition is an alternative that the agent takes when the default cannot work. The menu lists groups, then roles. The line below shows the connector, the model with its provider, and the effort.</p>
+
+<h2 class="cli__state">Without a list of its own</h2>
+<section class="dialog exec-dialog" aria-label="Executors from the category">
+  <div class="dialog__body">
+    <div class="exec"><div class="exec__head"><span class="section-label">Executors</span><span class="hint">From Editor: pair, or developer if “Only texts or docs change”</span><button class="btn btn--subtle" type="button">Change for this issue</button></div></div>
+    <div class="exec"><div class="exec__head"><span class="section-label">Executors</span><span class="hint">Not chosen. The agent asks before it starts.</span><button class="btn btn--subtle" type="button">{{icon:plus}}Add</button></div></div>
+    <div class="exec">
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor"><span>tester</span>{{icon:chevron-down}}</button><input class="input" type="text" placeholder="Default" aria-label="Condition"><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <p class="exec__setup exec__setup--missing">There is no role or group with this name.</p>
+    </div>
+  </div>
+</section>
+<p class="cli__note">Three states: the list of the category, no list, and a role that was deleted. The list of an issue replaces the one of its category, they are not mixed. In a project without roles, Add opens the Roles tab of the project settings.</p>
+
+<h2 class="cli__state">Project settings, Roles: groups below the roles</h2>
+<section class="dialog exec-dialog" aria-label="Project settings, Roles">
+  <div class="dialog__head"><div><h3>app settings</h3><p>~/projects/app</p></div><button class="icon-btn" type="button" aria-label="Close settings">{{icon:close}}</button></div>
+  <nav class="project-tabs" aria-label="Project settings sections">
+    <button class="btn btn--subtle" type="button">Aliases</button>
+    <button class="btn btn--subtle is-active" type="button">Roles</button>
+    <button class="btn btn--subtle" type="button">Notes</button>
+    <button class="btn btn--subtle" type="button">Issues</button>
+  </nav>
+  <div class="dialog__body">
+    <div class="exec__head"><span class="hint">Setups and standing rules for new subagents.</span><button class="btn btn--primary" type="button">Add role</button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">developer<small>Profile · codex, gpt-5, high · Run the full test suite before you report.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">reviewer<small>Profile · claude-code, opus, max · Report problems, do not fix them.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+    </div>
+    <div class="exec__head"><span class="hint">Groups: roles that work on an issue together.</span><button class="btn" type="button">Add group</button></div>
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">pair<small>Profile · developer, reviewer · The reviewer checks each commit.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+    </div>
+    <div class="exec-editor">
+      <input class="input" type="text" value="pair" aria-label="Name">
+      <input class="input" type="text" value="developer, reviewer" aria-label="Roles, separated by commas">
+      <textarea class="textarea" rows="3" aria-label="How they work together">The reviewer checks each commit. The developer fixes what the reviewer finds, until nothing is left.</textarea>
+      <div class="exec-editor__buttons"><button class="btn btn--primary" type="button">Save</button><button class="btn" type="button">Cancel</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">A role can be in a group twice, for two developers. Roles and groups share one set of names. A renamed role or group keeps its place in groups, categories and issues. One that is still used can be deleted after a question that names where: “developer is in pair and 3 issues. Delete it?”</p>
+
+<h2 class="cli__state">Project settings, Issues: a list for each category</h2>
+<section class="dialog exec-dialog" aria-label="Project settings, Issues">
+  <div class="dialog__body">
+    <button class="exec-fold" type="button">{{icon:chevron-right}}Statuses</button>
+    <button class="exec-fold" type="button">{{icon:chevron-down}}Executors by category</button>
+    <div class="exec">
+      <div class="exec__head"><b>Editor</b><span class="hint"></span><button class="btn btn--subtle" type="button">{{icon:plus}}Add</button></div>
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor 1"><span>pair</span>{{icon:chevron-down}}</button><input class="input" type="text" placeholder="Default" aria-label="Condition 1"><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <div class="exec__row"><button class="dropdown__btn" type="button" aria-label="Executor 2"><span>developer</span>{{icon:chevron-down}}</button><input class="input" type="text" value="Only texts or docs change" aria-label="Condition 2"><button class="icon-btn" type="button" aria-label="Remove executor">{{icon:close}}</button></div>
+      <div class="exec__head"><b>Parser</b><span class="hint">Not chosen</span><button class="btn btn--subtle" type="button">{{icon:plus}}Add</button></div>
+      <div class="exec-editor__buttons"><button class="btn btn--primary" type="button">Save executors</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">Folded at first, like Statuses.</p>
+
+<h2 class="cli__state">The agent asks once</h2>
+<div class="code-block cli">Three issues are in Editor. Who should work on them?
+
+1. pair: developer (codex, gpt-5, high) and reviewer (claude-code, opus, max)
+2. Only developer, when just texts or docs change
+3. Another setup: tell me the connector, model and effort
+
+I will keep the answer for the whole category.</div>
+<p class="cli__note">It asks when the user tells it to start and neither the issue nor its category has a list. It offers the roles and groups that exist, saves new ones, and does not ask again for the same category.</p>
+
+<h2 class="cli__state">What an agent types</h2>
+<div class="code-block cli">$ af group set pair developer reviewer "The reviewer checks each commit."
+pair	developer, reviewer	profile
+$ af group
+pair	developer, reviewer	profile
+$ af issue who --category Editor pair developer="Only texts or docs change"
+Editor	pair, or developer if: Only texts or docs change
+$ af issue who 12
+From Editor
+  default	pair	The reviewer checks each commit.
+    af new developer	codex, gpt-5, high
+    af new reviewer	claude-code, opus, max
+  if: Only texts or docs change
+    af new developer	codex, gpt-5, high
+$ af issue who 12 pair pair-open="The usage limit of codex is reached"
+$ af issue who 12 --clear</div>
+<p class="cli__note"><code>NAME</code> is an entry without a condition, <code>NAME="CONDITION"</code> one with it. The call replaces the whole list. <code>--clear</code> goes back to the list of the category. <code>af issue new</code> takes the same as <code>--who</code>, and <code>af issue read</code> shows the list. The agent starts the subagents itself with <code>af new ROLE</code>.</p>
+<p class="cli__note">Subagents only read the lists and groups. What the user chose in the dialog or the settings, an agent changes only after asking. Without Allow all the change waits for an approval:</p>
+<div class="row-list" style="max-width: 660px">
+  <div class="row-list__row"><span class="row-list__main">Set the executors of issue 12: pair-open<small>Orchestrator · Issues</small></span><button class="btn" type="button">Deny</button><button class="btn btn--primary" type="button">Approve</button></div>
+</div>
+
+<h2 class="cli__state">Roles replace agent aliases</h2>
+<div class="code-block cli">$ af alias agent dev codex --model gpt-5
+Agent aliases are roles now: af role set dev codex --model gpt-5</div>
+<p class="cli__note">Agent aliases that exist become roles without rules when the app starts, so <code>af new dev</code> goes on working. If a role has the name already, the role stays. Path and command aliases do not change.</p>
+
+<h2 class="cli__state">Files</h2>
+<div class="code-block cli">~/.akerflux/p/app/
+  roles/developer.md
+  groups/pair.md         roles, and how they work together
+  issues/
+    board.json           executors of each category
+    12/issue.md          executors of this issue</div>
+<div class="code-block cli">---
+title: Search in all open files
+status: To do
+category: Editor
+executors:
+  - pair
+  - developer: "Only texts or docs change"
+---
+The search field looks only in the current file.</div>
+<p class="cli__note">Issues from before need no change. <code>groups/</code> also works in the <code>.akerflux</code> folder of a project, with the same approval of each file as <code>roles/</code>.</p>
