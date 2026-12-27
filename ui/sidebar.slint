@@ -10,13 +10,13 @@ export global AgentColors {
 
 // Official logos, unmodified. Sources and usage rules: docs/provider-icons.md.
 // Codex keeps the clear space built into its file, which extends past the cell.
-component ProviderIcon inherits Rectangle {
+export component ProviderIcon inherits Rectangle {
     in property <string> provider;
     in property <string> connector;
+    in property <float> scale: Settings.provider-logo-percent / 100;
 
     property <bool> has-logo: root.provider == "Claude Code" || root.provider == "Codex"
         || root.provider == "OpenCode" || root.provider == "Antigravity";
-    property <float> scale: Settings.provider-logo-percent / 100;
 
     width: round(26 * root.scale) * 1px;
     height: self.width;

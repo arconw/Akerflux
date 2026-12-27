@@ -1,8 +1,8 @@
 import { AdapterUpdatesModel } from "adapter_updates.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Settings, AgentConfig, CommandCandidate, Logic, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
+import { Theme, Settings, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, Check, PathPicker, NativePicker } from "widgets.slint";
-import { AgentColors } from "sidebar.slint";
+import { ProviderIcon } from "sidebar.slint";
 import { ApprovalSettings } from "approvals.slint";
 import { ProjectSettingsModel } from "project_settings.slint";
 import { McpSettingsPage } from "mcp_connections.slint";
@@ -395,18 +395,12 @@ component AgentCard inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             height: 28px;
-            Rectangle {
+            provider-icon := ProviderIcon {
                 y: (parent.height - self.height) / 2;
-                width: 26px;
-                height: 26px;
-                border-radius: 7px;
-                background: AgentColors.of(root.agent.template).with-alpha(18%);
-                Text {
-                    text: Logic.initial(root.agent.name);
-                    font-size: Theme.font-size-md;
-                    font-weight: 700;
-                    color: AgentColors.of(root.agent.template);
-                }
+                provider: root.agent.template;
+                connector: root.agent.name;
+                // The Provider logos setting is for the chat list.
+                scale: 1;
             }
             Text {
                 text: root.agent.name;

@@ -1,0 +1,193 @@
+<!-- @title: Provider icons for connectors in Settings -->
+<style>
+  .connector-demos { display: grid; gap: 14px; max-width: 760px; margin-bottom: 18px; }
+  .connector-demo { padding: 12px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .connector-demo__name { padding-bottom: 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+</style>
+
+<p class="lead">The connector cards in Settings → Agents show the same official provider logos as the chat list, instead of the first letter of the connector name.</p>
+
+<div class="connector-demos">
+  <div class="connector-demo theme-midnight">
+    <div class="connector-demo__name">Midnight</div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+        <span class="card__title">Claude Code</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/claude-agent-acp</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+        <span class="card__title">Codex (Work)</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/codex-acp</span></div>
+      </div>
+    </div>
+    <div class="card" style="opacity:.7">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+        <span class="card__title">OpenCode</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="false" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span>
+        <span class="card__title">Antigravity</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/antigravity</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="avatar">M</span>
+        <span class="card__title">My agent</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/my-agent</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="connector-demo theme-daylight">
+    <div class="connector-demo__name">Daylight</div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+        <span class="card__title">Claude Code</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/claude-agent-acp</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+        <span class="card__title">Codex (Work)</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/codex-acp</span></div>
+      </div>
+    </div>
+    <div class="card" style="opacity:.7">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+        <span class="card__title">OpenCode</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="false" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span>
+        <span class="card__title">Antigravity</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/antigravity</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="avatar">M</span>
+        <span class="card__title">My agent</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/my-agent</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="connector-demo theme-ember">
+    <div class="connector-demo__name">Ember</div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+        <span class="card__title">Claude Code</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/claude-agent-acp</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+        <span class="card__title">Codex (Work)</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/codex-acp</span></div>
+      </div>
+    </div>
+    <div class="card" style="opacity:.7">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+        <span class="card__title">OpenCode</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="false" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span>
+        <span class="card__title">Antigravity</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">~/.local/bin/antigravity</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card__head">
+        <span class="avatar">M</span>
+        <span class="card__title">My agent</span>
+        <span class="badge badge--ok">Detected</span>
+        <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Delete connector</button><span class="switch" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+      </div>
+      <div class="card__lines">
+        <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/my-agent</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Which logo:</b> it follows the provider, not the connector name, so "Codex (Work)" keeps the Codex logo.</li>
+  <li><b>Size:</b> always 100%, in the 26px cell the letter had, so names and paths do not move. Settings → Appearance → Provider logos still changes the chat list only.</li>
+  <li><b>Custom ACP connectors</b> have no provider logo and keep the letter tile.</li>
+  <li><b>A disabled connector</b> dims with its whole card, as before.</li>
+  <li><b>Add connector</b> keeps its plain text list of providers.</li>
+</ul>

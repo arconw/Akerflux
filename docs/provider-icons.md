@@ -1,7 +1,8 @@
 # Provider icons
 
-The chat list shows the official logo of each provider. The files in
-`ui/icons/providers/` are unmodified copies, downloaded on 2026-12-27.
+The chat list and the connector cards in Settings → Agents show the official
+logo of each provider. The files in `ui/icons/providers/` are unmodified copies,
+downloaded on 2026-12-27.
 
 | File | Source |
 | --- | --- |
@@ -18,8 +19,8 @@ The chat list shows the official logo of each provider. The files in
   registry is the old Blossom, which OpenAI asks not to use.
 - **OpenCode:** at least 16 × 20px, always 4:5, no recoloring. The logo has that
   size at 100%; the default of 70% shows it at 11 × 14px, below that minimum.
-- **Size:** Settings → Appearance → Provider logos scales all logos together,
-  50% to 150%. The default is 70%.
+- **Size:** Settings → Appearance → Provider logos scales the logos in the chat
+  list together, 50% to 150%. The default is 70%. Connector cards always use 100%.
 - Custom ACP connectors have no logo and show the first letter of their name.
 
 The logos are trademarks of their owners and only identify the provider.

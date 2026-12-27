@@ -2619,6 +2619,53 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
 }
 
 #[test]
+fn connector_cards_draw_provider_logos_at_a_fixed_size() {
+    use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    let providers: Vec<&str> = agents::SPECS.iter().map(|agent| agent.id.display_name()).collect();
+    let configs: Vec<AgentConfig> = providers
+        .iter()
+        .map(|provider| ("Renamed connector", *provider))
+        .chain([("My agent", "Custom ACP")])
+        .map(|(name, template)| AgentConfig {
+            name: name.into(),
+            template: template.into(),
+            enabled: true,
+            ..Default::default()
+        })
+        .collect();
+    ui.set_agent_configs(ModelRc::new(VecModel::from(configs)));
+    ui.set_threads(ModelRc::new(VecModel::<Thread>::default()));
+    ui.set_thread_groups(ModelRc::new(VecModel::<ThreadGroup>::default()));
+    ui.set_settings_page(2);
+    ui.window().set_size(slint::LogicalSize::new(1360.0, 980.0));
+    ui.show().unwrap();
+    ElementHandle::find_by_element_id(&ui, "Sidebar::settings-ta")
+        .next()
+        .expect("settings shortcut")
+        .mock_single_click(slint::platform::PointerEventButton::Left);
+
+    for percent in [50, 150] {
+        ui.global::<Settings>().set_provider_logo_percent(percent);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+        let logos: Vec<_> = ElementHandle::find_by_element_id(&ui, "ProviderIcon::logo").collect();
+        let labels: Vec<_> = logos.iter().filter_map(ElementHandle::accessible_label).collect();
+        assert_eq!(labels, providers, "each card shows its provider's logo");
+        let claude = logos
+            .iter()
+            .find(|logo| logo.accessible_label().as_deref() == Some("Claude Code"))
+            .unwrap();
+        assert_eq!(claude.size().width, 22.0, "cards ignore the chat list size of {percent}%");
+        let letters: Vec<_> = ElementHandle::find_by_element_id(&ui, "ProviderIcon::letter").collect();
+        assert_eq!(letters.len(), 1, "a custom connector keeps its letter");
+        assert_eq!(letters[0].size().width, 26.0);
+    }
+}
+
+#[test]
 fn sidebar_subagent_pill_reports_the_family_and_toggles_it() {
     use i_slint_backend_testing::ElementHandle;
     use std::time::Duration;

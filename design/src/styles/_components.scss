@@ -279,6 +279,8 @@
   &--opencode { --w: 16px; --h: 20px; --logo: url(providers/opencode-dark.svg); }
   &--antigravity { --w: 26px; --logo: url(providers/antigravity.svg); }
 }
+// Connector cards in Settings keep 100%; the Provider logos setting is for the chat list.
+.card__head .provider-icon { --logo-scale: 1; }
 html[data-theme='daylight'], .theme-daylight {
   .provider-icon--codex { --logo: url(providers/codex-light.svg); }
   .provider-icon--opencode { --logo: url(providers/opencode-light.svg); }
