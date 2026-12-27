@@ -32,7 +32,8 @@ npm run build   # writes dist/
 | --- | --- |
 | `.stepper[data-setting=KEY]` | Setting from `AK.settings` in `core.js`, ranges as in Settings |
 | `.stepper[data-min][data-max][data-step][data-value]` | Local stepper |
-| `[data-segmented][data-store=NAME]` | Segmented; `data-value` on each button; `data-store="theme"` switches the theme |
+| `[data-segmented][data-store=NAME]` | Segmented; `data-value` on each button |
+| `.dropdown[data-theme-dropdown=ID]` | Theme dropdown, filled by `core.js` |
 | `[role=switch]`, `.check` | Toggle; `data-store` saves the state |
 | `.dropdown[data-dropdown]` | Dropdown: `.dropdown__btn` with `data-toggle`, `.dropdown__menu[data-popover]` |
 | `[data-toggle="#id"]` | Shows or hides `#id` |

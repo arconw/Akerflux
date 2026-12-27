@@ -13,20 +13,79 @@
     <div class="design-nav__group"><a href="index.html">Overview</a><a href="colors.html" class="is-active" aria-current="page">Colors</a><a href="typography.html">Typography</a><a href="components.html">Components</a><a href="app.html">App</a><a href="settings.html">Settings</a><a href="dialogs.html">Dialogs</a></div>
     <div class="design-nav__tools">
       <div class="design-nav__label">Theme</div>
-      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
-        <button type="button" data-value="midnight">Midnight</button>
-        <button type="button" data-value="daylight">Daylight</button>
-        <button type="button" data-value="ember">Ember</button>
-      </div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
     </div>
   </nav>
   <main class="design-main">
     <header class="page-head"><h1>Colors</h1></header>
-    <p class="lead">Three palettes from <code>ui/theme.slint</code> (Midnight, Daylight, Ember). Swatches read the CSS variables that are compiled from <code>src/styles/_tokens.scss</code>, so the page always matches the build.</p>
+    <p class="lead">The palettes from <code>ui/theme.slint</code>: eight dark and four light. Swatches read the CSS variables that are compiled from <code>src/styles/_tokens.scss</code>, so the page always matches the build.</p>
 
 <div class="block">
   <h2>Midnight (default)</h2>
   <div class="theme-midnight palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Graphite</h2>
+  <div class="theme-graphite palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Ember</h2>
+  <div class="theme-ember palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Forest</h2>
+  <div class="theme-forest palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Ocean</h2>
+  <div class="theme-ocean palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Plum</h2>
+  <div class="theme-plum palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Rose</h2>
+  <div class="theme-rose palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Onyx</h2>
+  <div class="theme-onyx palette-frame">
     <div class="swatches" data-palette></div>
     <div class="section-label">ANSI 0–15</div>
     <div class="ansi" data-ansi></div>
@@ -43,8 +102,26 @@
 </div>
 
 <div class="block">
-  <h2>Ember</h2>
-  <div class="theme-ember palette-frame">
+  <h2>Paper</h2>
+  <div class="theme-paper palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Sage</h2>
+  <div class="theme-sage palette-frame">
+    <div class="swatches" data-palette></div>
+    <div class="section-label">ANSI 0–15</div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Lilac</h2>
+  <div class="theme-lilac palette-frame">
     <div class="swatches" data-palette></div>
     <div class="section-label">ANSI 0–15</div>
     <div class="ansi" data-ansi></div>

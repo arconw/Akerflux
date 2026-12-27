@@ -549,6 +549,21 @@ fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_stee
     }
 }
 
+/// The queue as the chat shows it. Host updates deliver themselves, so they
+/// appear only while the queue is paused and waits for the user.
+fn queue_rows(controller: &Controller, thread: &crate::domain::Thread) -> Vec<Queued> {
+    thread
+        .queue
+        .iter()
+        .filter(|entry| !entry.host || thread.dispatch_paused)
+        .map(|entry| queue_row(
+            entry,
+            thread.queued_peer.get(&entry.id),
+            controller.can_steer(thread.id, entry.id),
+        ))
+        .collect()
+}
+
 fn queue_preview(text: &str, screenshots: usize) -> SharedString {
     let mut chars = text.trim().chars();
     let prefix: String = chars.by_ref().take(160).collect();
@@ -842,6 +857,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
         ui.set_diff_status("Select a thread to see changes".into());
         ui.set_can_compact(false);
         ui.set_queue_paused(false);
+        ui.set_reply_pending(false);
         ui.set_compact_disabled_reason("".into());
         if view.diff_key.is_some() {
             view.diff_key = None;
@@ -867,15 +883,8 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     let switched = view.shown_thread != Some(id);
     view.transcript.reconcile(controller, view.pending_transcript.is_none().then_some(id));
     ui.set_queue_paused(thread.dispatch_paused);
-    let queue_rows = thread
-        .queue
-        .iter()
-        .map(|entry| queue_row(
-            entry,
-            thread.queued_peer.get(&entry.id),
-            controller.can_steer(id, entry.id),
-        ))
-        .collect::<Vec<_>>();
+    ui.set_reply_pending(thread.messages.last().is_some_and(|message| message.is_host_prompt()));
+    let queue_rows = queue_rows(controller, thread);
     if switched || !queue_matches(&view.queue, &queue_rows) {
         view.queue.set_vec(queue_rows);
     }
@@ -1374,16 +1383,20 @@ fn current_thread(ui: &AppWindow, view: &ViewState) -> Option<ThreadId> {
         .copied()
 }
 
+/// The queue entry behind a shown row; hidden host updates have no row.
 fn queue_entry(
     controller: &Controller,
+    view: &ViewState,
     thread: ThreadId,
     row: i32,
 ) -> Option<crate::domain::QueueEntryId> {
+    let shown = view.queue.row_data(row.max(0) as usize)?;
     controller
         .thread(thread)?
         .queue
-        .get(row.max(0) as usize)
+        .iter()
         .map(|entry| entry.id)
+        .find(|id| id.to_string() == shown.id.as_str())
 }
 
 /// Runs the desktop application with the production store and agent discovery.
@@ -2464,7 +2477,7 @@ impl AppBridge {
             ui.on_queue_steer(move |row| {
                 let Some(ui) = weak.upgrade() else { return };
                 let id = current_thread(&ui, &view.borrow());
-                let entry = id.and_then(|id| queue_entry(&controller.borrow(), id, row));
+                let entry = id.and_then(|id| queue_entry(&controller.borrow(), &view.borrow(), id, row));
                 if let (Some(id), Some(entry)) = (id, entry) {
                     controller.borrow_mut().steer(id, entry);
                     refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
@@ -2477,7 +2490,7 @@ impl AppBridge {
             ui.on_queue_send_now(move |row| {
                 let Some(ui) = weak.upgrade() else { return };
                 let id = current_thread(&ui, &view.borrow());
-                let entry = id.and_then(|id| queue_entry(&controller.borrow(), id, row));
+                let entry = id.and_then(|id| queue_entry(&controller.borrow(), &view.borrow(), id, row));
                 if let (Some(id), Some(entry)) = (id, entry) {
                     controller.borrow_mut().send_now(id, entry);
                     refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
@@ -2490,7 +2503,7 @@ impl AppBridge {
             ui.on_queue_cancel(move |row| {
                 let Some(ui) = weak.upgrade() else { return };
                 let id = current_thread(&ui, &view.borrow());
-                let entry = id.and_then(|id| queue_entry(&controller.borrow(), id, row));
+                let entry = id.and_then(|id| queue_entry(&controller.borrow(), &view.borrow(), id, row));
                 if let (Some(id), Some(entry)) = (id, entry) {
                     controller.borrow_mut().remove_queue(id, entry);
                     refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
@@ -2503,7 +2516,7 @@ impl AppBridge {
             ui.on_queue_edit(move |row, text| {
                 let Some(ui) = weak.upgrade() else { return };
                 let id = current_thread(&ui, &view.borrow());
-                let entry = id.and_then(|id| queue_entry(&controller.borrow(), id, row));
+                let entry = id.and_then(|id| queue_entry(&controller.borrow(), &view.borrow(), id, row));
                 if let (Some(id), Some(entry)) = (id, entry) {
                     controller
                         .borrow_mut()

@@ -43,10 +43,15 @@ component AppearancePage inherits VerticalLayout {
     Section { text: "INTERFACE"; }
     Row {
         label: "Theme";
-        Segmented {
+        theme := Dropdown {
             y: (parent.height - self.height) / 2;
             options: Theme.names;
-            index <=> Theme.index;
+            groups: Theme.groups;
+            group-count: 2;
+            opens-down: true;
+            align-right: true;
+            index: Theme.index;
+            selected(i) => { Theme.index = i; }
         }
     }
     Row {

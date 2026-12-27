@@ -1,3 +1,5 @@
+@use 'tokens';
+
 // Shared controls. Sizes follow ui/widgets.slint (Button 28px, IconButton 28px, Badge 18px, Stepper 28px).
 
 .btn {
@@ -135,6 +137,9 @@
     border: 1px solid var(--c-border-strong);
     box-shadow: 0 8px 24px #00000066;
   }
+  &--end &__menu { left: auto; right: 0; min-width: 200px; }
+  .design-nav__tools &__menu { top: auto; bottom: calc(100% + 4px); max-height: none; }
+  &__group { padding: 6px 8px 3px; font-size: var(--fs-xs); font-weight: 700; color: var(--c-faint); }
   &__item {
     display: flex;
     width: 100%;
@@ -281,9 +286,11 @@
 }
 // Connector cards in Settings keep 100%; the Provider logos setting is for the chat list.
 .card__head .provider-icon { --logo-scale: 1; }
-html[data-theme='daylight'], .theme-daylight {
-  .provider-icon--codex { --logo: url(providers/codex-light.svg); }
-  .provider-icon--opencode { --logo: url(providers/opencode-light.svg); }
+@each $name in tokens.$light {
+  html[data-theme='#{$name}'], .theme-#{$name} {
+    .provider-icon--codex { --logo: url(providers/codex-light.svg); }
+    .provider-icon--opencode { --logo: url(providers/opencode-light.svg); }
+  }
 }
 
 // PixelActivity (ui/widgets.slint): 2x2 dot with 3px cells; orbit column with 2px cells.

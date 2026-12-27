@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden host updates and framed agent messages · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Hidden host updates and framed agent messages</h1></header>
+    <style>
+  .frame-demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin: 8px 0 22px; }
+  .frame-demo__chat, .frame-demo__cell { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-bg); color: var(--c-text); }
+  .frame-demo__name { font-size: var(--fs-sm); font-weight: 700; color: var(--c-faint); }
+  .frame-demo__before .msg-agent { padding: 0; border: 0; }
+  .msg-agent p:last-child { margin-bottom: 0; }
+  .frame-demo__table { max-width: 760px; margin-bottom: 22px; }
+</style>
+
+<p class="lead">The chat no longer shows the updates that the host writes for the agent. Each agent message gets a thin frame in the theme color, so replies that follow each other stay apart.</p>
+
+<div class="frame-demo">
+  <div class="frame-demo__before"><h2 class="section-label">Before</h2><div class="frame-demo__chat">
+    <div class="msg-user">Fix the parser and tell me when the tests pass.</div>
+    <div class="msg-notice">[Akerflux] Subagent update:<br>- #12 "Parser" (codex): turn completed<br>Reply (message 345):<br>Read more with …</div>
+    <div class="msg-agent"><p>The reviewer found one real bug in the parser. The developer is fixing it now.</p></div>
+    <div class="msg-notice">[Akerflux] Subagent update:<br>- #12 "Parser" (codex): turn completed<br>Reply (message 352):<br>Read more with …</div>
+    <div class="msg-agent"><p>Fixed. All tests pass, and the change is described in <code>docs/parser.md</code>.</p></div>
+  </div></div>
+  <div><h2 class="section-label">Now</h2><div class="frame-demo__chat">
+    <div class="msg-user">Fix the parser and tell me when the tests pass.</div>
+    <div class="msg-agent"><p>The reviewer found one real bug in the parser. The developer is fixing it now.</p></div>
+    <div class="msg-agent"><p>Fixed. All tests pass, and the change is described in <code>docs/parser.md</code>.</p></div>
+  </div></div>
+</div>
+
+<h2 class="section-label">The frame in other themes</h2>
+<div class="frame-demo">
+  <div class="theme-midnight frame-demo__cell">
+    <div class="frame-demo__name">Midnight</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes, all of them.</p></div>
+  </div>
+  <div class="theme-ember frame-demo__cell">
+    <div class="frame-demo__name">Ember</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes, all of them.</p></div>
+  </div>
+  <div class="theme-daylight frame-demo__cell">
+    <div class="frame-demo__name">Daylight</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes, all of them.</p></div>
+  </div>
+  <div class="theme-paper frame-demo__cell">
+    <div class="frame-demo__name">Paper</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes, all of them.</p></div>
+  </div>
+</div>
+
+<h2 class="section-label">What the chat shows</h2>
+<div class="row-list frame-demo__table">
+  <div class="row-list__row"><span class="row-list__main">“[Akerflux] Subagent update” and “[Akerflux] Peer update”</span><span class="row-list__meta">Hidden</span></div>
+  <div class="row-list__row"><span class="row-list__main">The same updates in the queue while the agent works</span><span class="row-list__meta">Hidden</span></div>
+  <div class="row-list__row"><span class="row-list__main">The same updates in a paused queue</span><span class="row-list__meta">Shown, with Resume</span></div>
+  <div class="row-list__row"><span class="row-list__main">Warnings, errors, “Stopped by user”, messages between chats</span><span class="row-list__meta">Shown as before</span></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>The agent</b> still receives every update, and the transcript that agents read with <code>af read</code> still has them.</li>
+  <li><b>Frame:</b> 1px, the accent color at 22%, 10px corners, no fill. The user bubble has the same border and keeps its fill, so it stays the stronger of the two.</li>
+  <li><b>Copy chat</b> and message selection skip the hidden updates too.</li>
+  <li><b>A paused queue</b> shows a waiting update, because the agent does not continue until the user resumes it or sends a message.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

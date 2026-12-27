@@ -86,6 +86,7 @@ export component AppWindow inherits Window {
     in property <string> diff-status;
     in property <bool> can-compact;
     in property <bool> queue-paused;
+    in property <bool> reply-pending;
     in property <[DraftAttachment]> draft-attachments;
     in-out property <string> draft-text;
     in property <bool> native-file-hover;
@@ -487,6 +488,7 @@ export component AppWindow inherits Window {
                 child-confirm-parent-title: root.child-confirm-parent-title;
                 can-compact: root.can-compact;
                 queue-paused: root.queue-paused;
+                reply-pending: root.reply-pending;
                 draft-attachments: root.draft-attachments;
                 draft-text <=> root.draft-text;
                 file-hover: root.file-drop-target != "" && (file-drop.has-drag || root.native-file-hover);

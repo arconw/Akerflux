@@ -13,11 +13,7 @@
     <div class="design-nav__group"><a href="index.html" class="is-active" aria-current="page">Overview</a><a href="colors.html">Colors</a><a href="typography.html">Typography</a><a href="components.html">Components</a><a href="app.html">App</a><a href="settings.html">Settings</a><a href="dialogs.html">Dialogs</a></div>
     <div class="design-nav__tools">
       <div class="design-nav__label">Theme</div>
-      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
-        <button type="button" data-value="midnight">Midnight</button>
-        <button type="button" data-value="daylight">Daylight</button>
-        <button type="button" data-value="ember">Ember</button>
-      </div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
     </div>
   </nav>
   <main class="design-main">
@@ -27,7 +23,7 @@
 <div class="block">
   <h2>Pages</h2>
   <div class="grid-2">
-    <a class="specimen specimen--col" href="colors.html" style="text-decoration:none"><span class="label" style="color:var(--c-text)">Colors</span><span class="hint">Midnight, Daylight, Ember palettes, terminal ANSI slots, agent colors. Read from the compiled CSS.</span></a>
+    <a class="specimen specimen--col" href="colors.html" style="text-decoration:none"><span class="label" style="color:var(--c-text)">Colors</span><span class="hint">The theme palettes, terminal ANSI slots, agent colors. Read from the compiled CSS.</span></a>
     <a class="specimen specimen--col" href="typography.html" style="text-decoration:none"><span class="label" style="color:var(--c-text)">Typography</span><span class="hint">Font families, size tokens, and live controls for chat, input, agent and user font sizes, text spacing and interface scale.</span></a>
     <a class="specimen specimen--col" href="components.html" style="text-decoration:none"><span class="label" style="color:var(--c-text)">Components</span><span class="hint">Buttons, icon buttons, badges, segmented, dropdown, stepper, switch, check, inputs, pills, avatars, loaders, menus.</span></a>
     <a class="specimen specimen--col" href="app.html" style="text-decoration:none"><span class="label" style="color:var(--c-text)">App</span><span class="hint">Main window: threads, chat header, transcript, composer, right panel with Agent, Git or File Diff, Terminal.</span></a>

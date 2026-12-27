@@ -1440,6 +1440,143 @@ fn transcript_model_emits_exact_lazy_row_changes() {
 }
 
 #[test]
+fn host_prompts_stay_out_of_the_transcript_and_the_running_queue() {
+    i_slint_backend_testing::init_no_event_loop();
+    let controller = transcript_controller();
+    let thread = controller
+        .borrow_mut()
+        .create_thread(AgentId::OpenCode, transcript_workspace());
+    let host = |id| {
+        let mut message = transcript_message(id, MessageKind::User, "[Akerflux] Subagent update:");
+        message.host = true;
+        message.origin = Some(MessageOrigin::Host);
+        message
+    };
+    let mut receipt = host(4);
+    receipt.peer = Some(PeerMessage {
+        id: "peer-1".into(),
+        direction: PeerDirection::Outgoing,
+        recipient_thread: ThreadId::new(14),
+        status: PeerStatus::Queued,
+        turn: None,
+        reason: None,
+    });
+    controller.borrow_mut().test_seed_transcript(thread, vec![host(1)]);
+    controller.borrow_mut().select(thread);
+    let ui = AppWindow::new().unwrap();
+    let bridge = AppBridge::attach(&ui, controller.clone(), Rc::new(VecModel::default()));
+    let shown = || ui.get_items().iter().map(|item| item.id.to_string()).collect::<Vec<_>>();
+    assert!(shown().is_empty());
+    assert!(ui.get_reply_pending());
+
+    controller.borrow_mut().test_insert_transcript(
+        thread,
+        1,
+        vec![
+            transcript_message(2, MessageKind::Agent, "First reply"),
+            host(3),
+            receipt,
+            transcript_message(5, MessageKind::Agent, "Second reply"),
+        ],
+    );
+    bridge.refresh(&ui);
+    assert_eq!(shown(), ["message-2", "message-4", "message-5"]);
+    assert!(!ui.get_reply_pending());
+
+    controller.borrow_mut().test_mark_running(thread);
+    controller.borrow_mut().test_queue_host_prompt(thread, "[Akerflux] Subagent update:");
+    for text in ["typed", "typed later"] {
+        assert!(controller.borrow_mut().send(thread, text));
+    }
+    let queue = || ui.get_queue().iter().map(|row| row.text.to_string()).collect::<Vec<_>>();
+    bridge.refresh(&ui);
+    assert_eq!(queue(), ["typed", "typed later"]);
+    ui.invoke_queue_cancel(0);
+    assert_eq!(queue(), ["typed later"], "a row acts on its own entry");
+    let entries = |controller: &Controller| {
+        controller.thread(thread).unwrap().queue.iter().map(|entry| entry.host).collect::<Vec<_>>()
+    };
+    assert_eq!(entries(&controller.borrow()), [true, false]);
+
+    controller.borrow_mut().test_pause_queue(thread);
+    bridge.refresh(&ui);
+    assert_eq!(queue(), ["[Akerflux] Subagent update:", "typed later"]);
+}
+
+#[test]
+fn agent_messages_have_a_frame_around_their_text() {
+    use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    ui.set_threads(ModelRc::new(VecModel::from(vec![sidebar_thread(
+        "thread-1", "Chat", false, "idle",
+    )])));
+    ui.set_current_thread(0);
+    ui.set_items(ModelRc::new(VecModel::from(vec![
+        chat_item(&transcript_message(1, MessageKind::Agent, "A reply.")),
+        chat_item(&transcript_message(2, MessageKind::Agent, "")),
+    ])));
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 700.0));
+    ui.show().unwrap();
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(100));
+
+    let sizes = |id: &str| {
+        ElementHandle::find_by_element_id(&ui, id)
+            .map(|element| (element.absolute_position(), element.size()))
+            .collect::<Vec<_>>()
+    };
+    let (frames, bodies) = (sizes("AgentMessage::frame"), sizes("AgentMessage::body"));
+    assert!((frames[0].1.height - bodies[0].1.height - 24.0).abs() <= 0.1);
+    assert!((frames[0].1.width - bodies[0].1.width - 24.0).abs() <= 0.1);
+    assert!((bodies[0].0.x - frames[0].0.x - 12.0).abs() <= 0.1);
+    assert!(frames.get(1).is_none_or(|frame| frame.1.height == 0.0), "no frame without text");
+}
+
+#[test]
+fn theme_dropdown_lists_every_saved_theme() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::PointerEventButton;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    let theme = ui.global::<Theme>();
+    let names = theme.get_names().iter().map(|name| name.to_lowercase()).collect::<Vec<_>>();
+    assert_eq!(names, UiSettings::THEMES);
+    let groups = theme.get_groups().iter().collect::<Vec<_>>();
+    assert_eq!(groups.len(), names.len());
+    let mut backgrounds = HashSet::new();
+    for (index, name) in names.iter().enumerate() {
+        let settings = UiSettings { theme: name.clone(), ..Default::default() };
+        assert_eq!(settings.theme_index(), index as i32);
+        assert_eq!(UiSettings::theme_name(index as i32), name);
+        theme.set_index(index as i32);
+        assert_eq!(theme.get_dark(), groups[index] == "Dark", "{name}");
+        assert_eq!(theme.get_terminal().ansi.row_count(), 16, "{name}");
+        backgrounds.insert(theme.get_terminal().background.as_argb_encoded());
+    }
+    // Daylight, Sage and Lilac share a white terminal.
+    assert_eq!(backgrounds.len(), names.len() - 2);
+
+    theme.set_index(0);
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 800.0));
+    ui.show().unwrap();
+    for (id, index) in [("Sidebar::settings-ta", 0), ("SettingsDialog::nav-ta", 1), ("AppearancePage::theme", 0)] {
+        ElementHandle::find_by_element_id(&ui, id)
+            .nth(index)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .mock_single_click(PointerEventButton::Left);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    }
+    let options = ElementHandle::find_by_element_id(&ui, "Dropdown::item-ta").collect::<Vec<_>>();
+    assert_eq!(options.len(), names.len());
+    options[9].mock_single_click(PointerEventButton::Left);
+    assert_eq!(UiSettings::theme_name(ui.global::<Theme>().get_index()), "paper");
+}
+
+#[test]
 fn transcript_model_removes_replay_rows_from_high_indices() {
     let controller = transcript_controller();
     let thread = controller
@@ -2569,7 +2706,7 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
     ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
     ui.show().unwrap();
 
-    for theme in 0..3 {
+    for theme in 0..UiSettings::THEMES.len() as i32 {
         ui.global::<Theme>().set_index(theme);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
         let frame = ui.window().take_snapshot().unwrap();

@@ -500,9 +500,11 @@ component AgentMessage inherits FocusScope {
         && TranscriptSelection.is-selected(root.item.id, TranscriptSelection.revision);
     // Let streamed Markdown reflow within a two-line increment before moving the viewport.
     property <length> height-step: 2 * Settings.agent-font * Settings.text-spacing;
-    preferred-height: root.streaming
+    property <bool> framed: root.item.blocks.length > 0;
+    property <length> frame-padding: root.framed ? 10px * Settings.text-spacing : 0px;
+    preferred-height: 2 * root.frame-padding + (root.streaming
         ? ceil(body.preferred-height / root.height-step) * root.height-step
-        : body.preferred-height;
+        : body.preferred-height);
     min-height: self.preferred-height;
     focus-on-click: false;
     focus-on-tab-navigation: false;
@@ -525,19 +527,28 @@ component AgentMessage inherits FocusScope {
         return reject;
     }
 
-    Rectangle {
+    // The frame follows the text; the reserved streaming height stays below it.
+    frame := Rectangle {
+        y: 0px;
         width: parent.width;
-        height: parent.height;
-        border-radius: 8px;
+        height: body.height + 2 * root.frame-padding;
+        visible: root.framed;
+        border-radius: 10px;
         background: root.selected ? Theme.selected : transparent;
+        border-width: 1px;
+        border-color: root.selected ? Theme.accent : Theme.accent.with-alpha(22%);
     }
     body := MarkdownBody {
+        x: 12px;
+        y: root.frame-padding;
+        width: parent.width - 24px;
         height: self.preferred-height;
         item: root.item;
         index: root.index;
     }
     selection-area := SelectionArea {
-        height: body.height;
+        y: 0px;
+        height: frame.height;
         selection-row: root.item.id;
         focus-row => { root.focus(); }
         scroll-selection(delta) => { root.scroll-selection(delta); }

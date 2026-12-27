@@ -1,8 +1,6 @@
 use super::{ChatItem, ItemKind, MarkdownBlock, MarkdownCell, MarkdownRow, Shared, screenshots};
 use crate::app::Controller;
-use crate::domain::{
-    Message, MessageId, MessageKind, MessageOrigin, ThreadId, ToolStatus, host_notice_text,
-};
+use crate::domain::{Message, MessageId, MessageKind, MessageOrigin, ThreadId, ToolStatus};
 use i_slint_core::styled_text::get_raw_text;
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use std::{
@@ -137,11 +135,7 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
     ChatItem {
         id: message.id.to_string().into(),
         kind,
-        text: if message.host && message.peer.is_none() {
-            host_notice_text(&message.text).into()
-        } else {
-            message.text.clone().into()
-        },
+        text: message.text.clone().into(),
         user_text: if kind == ItemKind::User {
             user_styled_text(&message.text, &markers)
         } else {
@@ -364,9 +358,10 @@ impl TranscriptCache {
     }
 }
 
-/// Lazy Slint model over the selected thread's transcript. Only row identity
-/// and revisions are indexed eagerly; each visible row is materialized on the
-/// first `row_data` call and kept in a bounded LRU.
+/// Lazy Slint model over the selected thread's transcript, without the prompts
+/// the host wrote for the agent. Only row identity and revisions are indexed
+/// eagerly; each visible row is materialized on the first `row_data` call and
+/// kept in a bounded LRU.
 pub struct TranscriptModel {
     notify: ModelNotify,
     controller: Weak<RefCell<Controller>>,
@@ -400,6 +395,7 @@ impl TranscriptModel {
             thread
                 .messages
                 .iter()
+                .filter(|message| !message.is_host_prompt())
                 .map(|message| TranscriptRow {
                     id: message.id,
                     revision: controller.transcript_revision(thread.id, message.id),
@@ -421,7 +417,7 @@ impl TranscriptModel {
         const SLOW: usize = 64 * 1024;
         let expansions = self.expansions.borrow();
         let mut size = 0;
-        for message in thread.messages.iter().rev() {
+        for message in thread.messages.iter().rev().filter(|message| !message.is_host_prompt()) {
             let expansion = expansions.get(&(thread.id, message.id)).copied().unwrap_or_default();
             size += ROW + match message.kind {
                 MessageKind::Thinking if !expansion.thinking.unwrap_or(options.thinking_expanded) => 0,

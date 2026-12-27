@@ -2272,6 +2272,7 @@ fn stop_all_menu_stops_only_running_direct_children() {
         assert!(notices[0].contains("Stopping child"));
         assert!(notices[0].contains("Running child"));
         assert!(notices[0].contains("Wait for the user's instructions"));
+        assert_eq!(ui.get_queue().row_count(), 0, "the chat does not show the notice");
         assert_eq!(controller.thread_state(parent), "running");
         for child in [stopping, running] {
             assert!(
@@ -4601,7 +4602,8 @@ fn markdown_selection_crosses_block_boundaries() {
         let left = column.absolute_position().x;
         let right = left + column.size().width;
         assert!(column.size().width > 400.0);
-        assert!((agent.absolute_position().x - left - 2.0).abs() <= 1.0);
+        // 12px inside the message frame, 2px from MarkdownBody.
+        assert!((agent.absolute_position().x - left - 14.0).abs() <= 1.0);
         assert!((user.absolute_position().x + user.size().width - right).abs() <= 1.0);
         assert!(user.size().width < column.size().width / 2.0);
     }

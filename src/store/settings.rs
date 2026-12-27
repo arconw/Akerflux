@@ -220,24 +220,33 @@ impl UiSettings {
         (MIN_SCALE_PERCENT..=MAX_SCALE_PERCENT).contains(&percent) && percent % 5 == 0
     }
 
-    /// Maps a saved theme name to the three appearance choices. Unknown names
-    /// from older stores fall back to the default palette.
+    /// Saved theme names, in the order of `Theme.names` in `ui/theme.slint`.
+    pub const THEMES: [&'static str; 12] = [
+        "midnight", "graphite", "ember", "forest", "ocean", "plum", "rose", "onyx",
+        "daylight", "paper", "sage", "lilac",
+    ];
+
+    /// Maps a saved theme name to its appearance choice. Unknown names from
+    /// older stores fall back to the default palette.
     #[must_use]
     pub fn theme_index(&self) -> i32 {
-        match self.theme.to_ascii_lowercase().as_str() {
-            "daylight" | "light" => 1,
-            "ember" => 2,
-            _ => 0,
-        }
+        let name = match self.theme.to_ascii_lowercase() {
+            name if name == "light" => "daylight".into(),
+            name => name,
+        };
+        Self::THEMES
+            .iter()
+            .position(|theme| *theme == name)
+            .unwrap_or(0) as i32
     }
 
     #[must_use]
     pub fn theme_name(index: i32) -> &'static str {
-        match index {
-            1 => "daylight",
-            2 => "ember",
-            _ => "midnight",
-        }
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| Self::THEMES.get(index))
+            .copied()
+            .unwrap_or(Self::THEMES[0])
     }
 
     pub fn validate(&self) -> Result<(), String> {

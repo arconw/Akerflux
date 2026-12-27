@@ -49,13 +49,37 @@
     return value;
   };
 
-  AK.themes = ['midnight', 'daylight', 'ember'];
+  // Same order and groups as Theme.names in ui/theme.slint.
+  const THEME_GROUPS = [
+    ['Dark', ['Midnight', 'Graphite', 'Ember', 'Forest', 'Ocean', 'Plum', 'Rose', 'Onyx']],
+    ['Light', ['Daylight', 'Paper', 'Sage', 'Lilac']],
+  ];
+  AK.themes = THEME_GROUPS.flatMap(([, names]) => names.map((name) => name.toLowerCase()));
   AK.setTheme = (name) => {
     if (!AK.themes.includes(name)) return;
     document.documentElement.dataset.theme = name;
     AK.store.set('theme', name);
-    document.querySelectorAll('[data-store="theme"] button').forEach((b) => b.classList.toggle('is-active', b.dataset.value === name));
+    document.querySelectorAll('[data-theme-dropdown]').forEach((root) => root.querySelectorAll('.dropdown__item').forEach((item) => {
+      const on = item.dataset.value === name;
+      item.classList.toggle('is-active', on);
+      if (on) root.querySelector('.dropdown__btn span').textContent = item.textContent;
+    }));
   };
+
+  function renderThemeDropdowns() {
+    const arrow = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+    document.querySelectorAll('[data-theme-dropdown]').forEach((root) => {
+      const id = `dd-theme-${root.dataset.themeDropdown}`;
+      const items = THEME_GROUPS.map(([group, names]) => `<div class="dropdown__group">${group}</div>` +
+        names.map((name) => `<button class="dropdown__item" type="button" data-value="${name.toLowerCase()}">${name}</button>`).join('')).join('');
+      root.innerHTML = `<button class="dropdown__btn" type="button" data-toggle="#${id}" aria-expanded="false"><span></span>${arrow}</button>` +
+        `<div class="dropdown__menu" id="${id}" data-popover hidden>${items}</div>`;
+      root.querySelectorAll('.dropdown__item').forEach((item) => item.addEventListener('click', () => {
+        AK.setTheme(item.dataset.value);
+        openPopover(document.getElementById(id), false);
+      }));
+    });
+  }
 
   function openPopover(el, open) {
     el.hidden = !open;
@@ -80,7 +104,7 @@
   }
 
   function restoreStore(store, apply) {
-    if (!store || store === 'theme') return;
+    if (!store) return;
     const saved = AK.store.get(store, null);
     if (saved !== null) apply(saved);
   }
@@ -90,8 +114,7 @@
     const mark = (value) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('is-active', b.dataset.value === value));
     seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       mark(b.dataset.value);
-      if (store === 'theme') AK.setTheme(b.dataset.value);
-      else if (store) AK.store.set(store, b.dataset.value);
+      if (store) AK.store.set(store, b.dataset.value);
     }));
     restoreStore(store, mark);
   }
@@ -241,6 +264,7 @@
   });
 
   document.addEventListener('DOMContentLoaded', () => {
+    renderThemeDropdowns();
     AK.applyTheme();
     AK.init();
     renderPalettes();

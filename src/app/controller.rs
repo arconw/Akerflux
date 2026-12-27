@@ -1146,6 +1146,21 @@ impl Controller {
     }
 
     #[cfg(test)]
+    pub(crate) fn test_queue_host_prompt(&mut self, thread: ThreadId, text: &str) {
+        let chat = &mut self.chat;
+        if let Some(index) = chat.index_of(thread) {
+            chat.threads[index].deliver_host_prompt(&mut chat.ids, text.into(), "", "", false);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_pause_queue(&mut self, thread: ThreadId) {
+        if let Some(thread) = self.chat.thread_mut(thread) {
+            thread.dispatch_paused = true;
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn test_mark_running(&mut self, thread: ThreadId) {
         // Starts a domain turn without launching an adapter.
         let chat = &mut self.chat;

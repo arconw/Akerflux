@@ -222,17 +222,8 @@ impl HistoryEntry {
 }
 
 /// Starts every line of a subagent reply inside a host notice, so the reply
-/// can neither imitate a host line nor fill the owner's transcript.
+/// cannot imitate a host line.
 pub(crate) const REPLY_QUOTE: &str = "  > ";
-
-/// A host notice as the chat shows it, without the quoted replies. They stay
-/// readable in their own chats.
-pub(crate) fn host_notice_text(text: &str) -> String {
-    text.split('\n')
-        .filter(|line| !line.starts_with(REPLY_QUOTE.trim_end()))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
 
 impl Message {
     pub(crate) fn images(&self) -> impl Iterator<Item = &Screenshot> {
@@ -240,6 +231,12 @@ impl Message {
             .iter()
             .filter_map(Attachment::image)
             .chain(&self.screenshots)
+    }
+
+    /// A prompt the host wrote for the agent, such as a subagent update. The
+    /// chat does not show it. Receipts of sent peer messages are not prompts.
+    pub(crate) fn is_host_prompt(&self) -> bool {
+        self.host && self.kind == MessageKind::User && self.peer.is_none()
     }
 
     pub(crate) fn has_content(&self) -> bool {

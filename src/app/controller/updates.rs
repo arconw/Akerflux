@@ -2110,9 +2110,7 @@ mod tests {
             child.get(),
             second.get()
         )));
-        let shown = crate::domain::host_notice_text(&text);
-        assert!(!shown.contains("Done.") && !shown.contains('é'), "{shown}");
-        assert_eq!(shown.matches("turn completed").count(), 2);
+        assert_eq!(text.matches("turn completed").count(), 2);
     }
 
     #[test]

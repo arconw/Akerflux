@@ -1,9 +1,9 @@
 @use 'sass:list';
 @use 'sass:map';
 
-// Theme palettes mirror ui/theme.slint (Theme.pick: Midnight, Daylight, Ember).
+// Theme palettes mirror Theme.palettes in ui/theme.slint, in the same order.
 $themes: (
-  midnight: (
+  'midnight': (
     bg: #181a1f, panel: #1e2127, surface: #252932, elevated: #2c313b,
     border: #2f343e, border-strong: #3e4552,
     text: #dfe3ea, muted: #8e96a5, faint: #7c8492,
@@ -13,7 +13,77 @@ $themes: (
     add-bg: #3fb9501f, add-fg: #7fd48f, del-bg: #f851491f, del-fg: #f29191, hunk-bg: #74a7ff14,
     success: #6fd08c, warning: #e8c27a, danger: #f07178, info: #7cc7ff, scrim: #00000099
   ),
-  daylight: (
+  'graphite': (
+    bg: #1b1b1c, panel: #222223, surface: #2a2a2c, elevated: #323234,
+    border: #363638, border-strong: #4a4a4d,
+    text: #e6e6e6, muted: #a0a0a3, faint: #87878b,
+    accent: #b9c3d3, accent-fg: #17181a, accent-soft: #b9c3d326,
+    hover: #ffffff0d, selected: #b9c3d31f,
+    selection-bg: #b9c3d3, selection-fg: #17181a,
+    add-bg: #3fb9501f, add-fg: #86d096, del-bg: #f851491f, del-fg: #f09a96, hunk-bg: #b9c3d314,
+    success: #7fca93, warning: #e2c27f, danger: #ee7b7b, info: #8fc4ea, scrim: #00000099
+  ),
+  'ember': (
+    bg: #1a1715, panel: #211d1a, surface: #29241f, elevated: #322c26,
+    border: #3a332d, border-strong: #4b4239,
+    text: #eee6dd, muted: #a69888, faint: #8d7f72,
+    accent: #f2a65e, accent-fg: #1d140b, accent-soft: #f2a65e26,
+    hover: #ffffff0d, selected: #f2a65e1f,
+    selection-bg: #f2a65e, selection-fg: #1d140b,
+    add-bg: #8fc76a1f, add-fg: #a9d68c, del-bg: #f0786a1f, del-fg: #f2a090, hunk-bg: #f2a65e14,
+    success: #9ccf7a, warning: #ebc36f, danger: #ef7a68, info: #8cc4e8, scrim: #00000099
+  ),
+  'forest': (
+    bg: #151a17, panel: #1b211d, surface: #222a25, elevated: #2a342e,
+    border: #2e3932, border-strong: #425147,
+    text: #dfe9e1, muted: #93a598, faint: #7b8d81,
+    accent: #7fcf9a, accent-fg: #0d1811, accent-soft: #7fcf9a26,
+    hover: #ffffff0d, selected: #7fcf9a1f,
+    selection-bg: #7fcf9a, selection-fg: #0d1811,
+    add-bg: #56c2711f, add-fg: #97dba9, del-bg: #ee6d621f, del-fg: #f0a097, hunk-bg: #7fcf9a14,
+    success: #7fcf9a, warning: #e2c675, danger: #ec7c72, info: #83c5de, scrim: #00000099
+  ),
+  'ocean': (
+    bg: #10191d, panel: #152126, surface: #1b2a30, elevated: #22343b,
+    border: #263a42, border-strong: #39535e,
+    text: #dbe8ec, muted: #8da4ad, faint: #748b95,
+    accent: #4fc3d0, accent-fg: #07181b, accent-soft: #4fc3d026,
+    hover: #ffffff0d, selected: #4fc3d01f,
+    selection-bg: #4fc3d0, selection-fg: #07181b,
+    add-bg: #45bd831f, add-fg: #86d9b0, del-bg: #f0655f1f, del-fg: #f29b97, hunk-bg: #4fc3d014,
+    success: #6fd0a0, warning: #e6c57c, danger: #f07a78, info: #7cc4f2, scrim: #00000099
+  ),
+  'plum': (
+    bg: #1a1720, panel: #211d29, surface: #2a2534, elevated: #332d3f,
+    border: #393246, border-strong: #514764,
+    text: #e8e2f0, muted: #a296b3, faint: #897d9b,
+    accent: #b794f6, accent-fg: #170f24, accent-soft: #b794f626,
+    hover: #ffffff0d, selected: #b794f61f,
+    selection-bg: #b794f6, selection-fg: #170f24,
+    add-bg: #4fbd741f, add-fg: #90d8a5, del-bg: #f2606a1f, del-fg: #f39aa5, hunk-bg: #b794f614,
+    success: #7fd09a, warning: #e8c47e, danger: #f27788, info: #8fbff5, scrim: #00000099
+  ),
+  'rose': (
+    bg: #1d1618, panel: #251c1f, surface: #2e2327, elevated: #382b30,
+    border: #3f3036, border-strong: #59444c,
+    text: #f0e3e6, muted: #b0979e, faint: #967d85,
+    accent: #f48fb1, accent-fg: #220e16, accent-soft: #f48fb126,
+    hover: #ffffff0d, selected: #f48fb11f,
+    selection-bg: #f48fb1, selection-fg: #220e16,
+    add-bg: #72bf721f, add-fg: #a0d69c, del-bg: #ff5f501f, del-fg: #ff9e92, hunk-bg: #f48fb114,
+    success: #93cf8f, warning: #ebc27a, danger: #ff7566, info: #93c3ea, scrim: #00000099
+  ),
+  'onyx': (
+    bg: #000000, panel: #0b0b0c, surface: #151517, elevated: #1e1e21,
+    border: #28282c, border-strong: #404046,
+    text: #f0f0f2, muted: #a0a0a8, faint: #82828b,
+    accent: #5aa9ff, accent-fg: #04101d, accent-soft: #5aa9ff26,
+    hover: #ffffff0d, selected: #5aa9ff1f,
+    selection-bg: #5aa9ff, selection-fg: #04101d,
+    add-bg: #3fb9501f, add-fg: #7fd98f, del-bg: #f851491f, del-fg: #ff9c96, hunk-bg: #5aa9ff14,
+    success: #63d183, warning: #efc66e, danger: #ff7070, info: #70c4ff, scrim: #00000099
+  ),
+  'daylight': (
     bg: #f6f7f9, panel: #eef0f3, surface: #ffffff, elevated: #ffffff,
     border: #dde1e7, border-strong: #c9ced7,
     text: #1e2228, muted: #5c6470, faint: #7b828d,
@@ -23,27 +93,67 @@ $themes: (
     add-bg: #2ea0431f, add-fg: #1a7f37, del-bg: #cf222e17, del-fg: #b3261e, hunk-bg: #2d6be010,
     success: #1f9d55, warning: #a76a00, danger: #d33a3a, info: #1b7fc4, scrim: #1e222859
   ),
-  ember: (
-    bg: #1a1715, panel: #211d1a, surface: #29241f, elevated: #322c26,
-    border: #3a332d, border-strong: #4b4239,
-    text: #eee6dd, muted: #a69888, faint: #8d7f72,
-    accent: #f2a65e, accent-fg: #1d140b, accent-soft: #f2a65e26,
-    hover: #ffffff0d, selected: #f2a65e1f,
-    selection-bg: #f2a65e, selection-fg: #1d140b,
-    add-bg: #8fc76a1f, add-fg: #a9d68c, del-bg: #f0786a1f, del-fg: #f2a090, hunk-bg: #f2a65e14,
-    success: #9ccf7a, warning: #ebc36f, danger: #ef7a68, info: #8cc4e8, scrim: #00000099
+  'paper': (
+    bg: #f7f2e8, panel: #efe8da, surface: #fffcf5, elevated: #fffcf5,
+    border: #e0d6c3, border-strong: #cbbea6,
+    text: #2e2820, muted: #6b6051, faint: #827560,
+    accent: #a65a16, accent-fg: #ffffff, accent-soft: #a65a161f,
+    hover: #0000000a, selected: #a65a161a,
+    selection-bg: #a65a16, selection-fg: #ffffff,
+    add-bg: #5f9a3a1f, add-fg: #3f7020, del-bg: #cc3a2a17, del-fg: #a8321f, hunk-bg: #a65a1610,
+    success: #4c8a34, warning: #986400, danger: #c23b2b, info: #2a76a8, scrim: #2e282059
+  ),
+  'sage': (
+    bg: #f2f6f1, panel: #e7eee6, surface: #ffffff, elevated: #ffffff,
+    border: #d5dfd3, border-strong: #bccab9,
+    text: #1f2922, muted: #56655a, faint: #738276,
+    accent: #2f7d4f, accent-fg: #ffffff, accent-soft: #2f7d4f1f,
+    hover: #0000000a, selected: #2f7d4f1a,
+    selection-bg: #2f7d4f, selection-fg: #ffffff,
+    add-bg: #2ea0431f, add-fg: #1b7a38, del-bg: #cf3a3417, del-fg: #b02c26, hunk-bg: #2f7d4f10,
+    success: #26915a, warning: #96690a, danger: #cb3d38, info: #20799f, scrim: #1f292259
+  ),
+  'lilac': (
+    bg: #f7f5fb, panel: #eeeaf5, surface: #ffffff, elevated: #ffffff,
+    border: #dfd8ea, border-strong: #c9bfda,
+    text: #262130, muted: #625a70, faint: #7f768f,
+    accent: #7a4fd0, accent-fg: #ffffff, accent-soft: #7a4fd01f,
+    hover: #0000000a, selected: #7a4fd01a,
+    selection-bg: #7a4fd0, selection-fg: #ffffff,
+    add-bg: #2ea0431f, add-fg: #1b7a3c, del-bg: #d02c4817, del-fg: #b02440, hunk-bg: #7a4fd010,
+    success: #1f9460, warning: #9c6700, danger: #cf3450, info: #2f72c4, scrim: #26213059
   )
 );
 
-// Terminal ANSI slots 0-15, same order as ui/theme.slint terminal.ansi.
+// Terminal ANSI slots 0-15, same order as ui/theme.slint ansi.
 $ansi: (
-  midnight: (#3b404a, #f07178, #7fd48f, #e8c27a, #74a7ff, #c792ea, #7cc7ff, #dfe3ea,
+  'midnight': (#3b404a, #f07178, #7fd48f, #e8c27a, #74a7ff, #c792ea, #7cc7ff, #dfe3ea,
     #5c6470, #ff8a90, #9ee6ab, #f2d59c, #9cbeff, #d9b0f5, #a6dcff, #ffffff),
-  daylight: (#24292f, #cf222e, #1a7f37, #9a6700, #0969da, #8250df, #1b7fc4, #6e7781,
+  'graphite': (#424245, #ee7b7b, #86d096, #e2c27f, #86aef0, #c39ae0, #82c8d6, #e6e6e6,
+    #68686c, #ff9494, #a5e2b1, #efd6a3, #a9c6fb, #d8b8ee, #a8dfe9, #ffffff),
+  'ember': (#4b4239, #ef7a68, #a9d68c, #ebc36f, #8cc4e8, #d9a3e0, #7fd0c5, #eee6dd,
+    #6a5c4e, #ff9a87, #c3e8a8, #f5d891, #abd8f5, #e8bdee, #9fe3da, #fff8ef),
+  'forest': (#3a4a40, #ec7c72, #8fd6a3, #e2c675, #83b4ea, #c8a0dd, #7dcfc4, #dfe9e1,
+    #5f7165, #ff9a90, #b0e8bf, #f0da9b, #a8cdf6, #dcbdec, #a3e4db, #f7fff9),
+  'ocean': (#324852, #f07a78, #7ed6a8, #e6c57c, #74b2f2, #bfa0e8, #4fc3d0, #dbe8ec,
+    #58707a, #ff9896, #a3e8c5, #f3d9a1, #a0ccfa, #d6bff5, #8fe0ea, #f6fdff),
+  'plum': (#453c55, #f27788, #8ad6a2, #e8c47e, #8aaef8, #c79bf2, #80cbe0, #e8e2f0,
+    #6b5f80, #ff97a4, #ace7bd, #f4daa4, #aec8fd, #dcbdfa, #a7e0ef, #fdfaff),
+  'rose': (#4c3a41, #ff7566, #9ad398, #ebc27a, #8fb5ee, #e29bd6, #86ccd0, #f0e3e6,
+    #735c64, #ff998d, #bbe6b8, #f6d9a0, #b1cdf8, #f1bce8, #aae2e5, #fff8fa),
+  'onyx': (#3a3a40, #ff7070, #74d88a, #efc66e, #5aa9ff, #cf97f5, #6fd3e8, #f0f0f2,
+    #66666e, #ff9696, #9deaad, #f8dc9b, #93c7ff, #e0b8fb, #a0e5f3, #ffffff),
+  'daylight': (#24292f, #cf222e, #1a7f37, #9a6700, #0969da, #8250df, #1b7fc4, #6e7781,
     #57606a, #b3261e, #116329, #7d4e00, #1f4fb8, #6b3bbf, #146c94, #d0d7de),
-  ember: (#4b4239, #ef7a68, #a9d68c, #ebc36f, #8cc4e8, #d9a3e0, #7fd0c5, #eee6dd,
-    #6a5c4e, #ff9a87, #c3e8a8, #f5d891, #abd8f5, #e8bdee, #9fe3da, #fff8ef)
+  'paper': (#2e2820, #c23b2b, #3f7020, #8f6000, #2a68b0, #8a4a9e, #1f7a7a, #7a6f5f,
+    #655a4b, #a8321f, #315a17, #754d00, #1f4f8c, #70387f, #15605f, #d8cdb8),
+  'sage': (#1f2922, #cb3d38, #1b7a38, #8a6400, #1f68b8, #7e50b8, #157a80, #6b7a6f,
+    #56655a, #a92822, #125c28, #6d4e00, #184f92, #643b98, #0e6066, #cbd6c9),
+  'lilac': (#262130, #cf3450, #1b7a3c, #8f6200, #2f62c8, #8a46c8, #1a7690, #756c84,
+    #5f566e, #ab203a, #125c2c, #704c00, #2349a0, #6a32a2, #125a70, #d6cee2)
 );
+
+$light: ('daylight', 'paper', 'sage', 'lilac');
 
 // Agent colors are fixed across themes (AgentColors in ui/sidebar.slint).
 $agents: (claude: #d97757, codex: #10a37f, opencode: #a78bfa, antigravity: #4285f4);

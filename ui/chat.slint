@@ -141,6 +141,8 @@ export component ChatPane inherits Rectangle {
     in property <bool> right-visible;
     in property <bool> can-compact;
     in property <bool> queue-paused;
+    // The last message is a host prompt, which the transcript leaves out.
+    in property <bool> reply-pending;
     in property <[DraftAttachment]> draft-attachments;
     in-out property <string> draft-text;
     in property <bool> file-hover;
@@ -807,7 +809,7 @@ export component ChatPane inherits Rectangle {
                 height: parent.height + (root.item-count > 0 ? 12px : 0px);
                 spacing: 0;
 
-                if root.items.length == 0 && root.activity == "" && !root.transcript-loading: empty-state := VerticalLayout {
+                if root.items.length == 0 && root.activity == "" && !root.transcript-loading && !root.reply-pending: empty-state := VerticalLayout {
                     alignment: center;
                     spacing: 10px;
                     padding-top: 120px;
@@ -851,7 +853,7 @@ export component ChatPane inherits Rectangle {
                             if self.report-top >= 0px { TranscriptScroll.top(index, self.report-top); }
                         }
                         last: index == root.items.length - 1;
-                        streaming: self.last && root.running && root.activity == "";
+                        streaming: self.last && root.running && root.activity == "" && !root.reply-pending;
                         last-padding: root.thread.running && root.activity == "" ? 30px : 22px;
                         toggle-expanded(kind, expanded) => {
                             root.toggle-expanded(index, kind, expanded);

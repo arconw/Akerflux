@@ -224,6 +224,8 @@ export component Dropdown inherits Rectangle {
     // Shown instead of "—" when `index` is outside `options`.
     in property <string> value-label;
     in property <bool> opens-down;
+    // Keeps the popup inside a pane when the pill sits at its right edge.
+    in property <bool> align-right;
     // Opt-in search field in the popup. Matches the label, group and the
     // matching entry of `search-values` (value IDs); `selected` still gets the
     // original option index.
@@ -302,7 +304,7 @@ export component Dropdown inherits Rectangle {
     }
 
     popup := PopupWindow {
-        x: 0;
+        x: root.align-right ? root.width - self.width : 0px;
         y: root.opens-down ? root.height + 6px : -self.height - 6px;
         width: max(root.width, 280px);
         height: !root.searchable

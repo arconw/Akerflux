@@ -402,74 +402,257 @@ export struct AgentConfig {
     sign-in: string,
 }
 
+// The colors that define one theme. Theme derives the translucent ones.
+struct ThemePalette {
+    dark: bool,
+    bg: color,
+    panel: color,
+    surface: color,
+    elevated: color,
+    border: color,
+    border-strong: color,
+    text: color,
+    muted: color,
+    faint: color,
+    accent: color,
+    accent-fg: color,
+    added: color,
+    add-fg: color,
+    deleted: color,
+    del-fg: color,
+    success: color,
+    warning: color,
+    danger: color,
+    info: color,
+    // Terminal ANSI 0-15.
+    ansi: [color],
+}
+
 export global Theme {
-    // 0 Midnight, 1 Daylight, 2 Ember
+    // Index into the lists below. UiSettings::THEMES has the same order.
     in-out property <int> index: 0;
-    out property <[string]> names: ["Midnight", "Daylight", "Ember"];
-    out property <bool> dark: index != 1;
+    out property <[string]> names: [
+        "Midnight", "Graphite", "Ember", "Forest", "Ocean", "Plum", "Rose", "Onyx",
+        "Daylight", "Paper", "Sage", "Lilac",
+    ];
+    out property <[string]> groups: [
+        "Dark", "Dark", "Dark", "Dark", "Dark", "Dark", "Dark", "Dark",
+        "Light", "Light", "Light", "Light",
+    ];
+    property <[ThemePalette]> palettes: [
+        // Midnight
+        {
+            dark: true,
+            bg: #181a1f, panel: #1e2127, surface: #252932, elevated: #2c313b,
+            border: #2f343e, border-strong: #3e4552,
+            text: #dfe3ea, muted: #8e96a5, faint: #7c8492,
+            accent: #74a7ff, accent-fg: #0f1520,
+            added: #3fb950, add-fg: #7fd48f, deleted: #f85149, del-fg: #f29191,
+            success: #6fd08c, warning: #e8c27a, danger: #f07178, info: #7cc7ff,
+            ansi: [
+                #3b404a, #f07178, #7fd48f, #e8c27a, #74a7ff, #c792ea, #7cc7ff, #dfe3ea,
+                #5c6470, #ff8a90, #9ee6ab, #f2d59c, #9cbeff, #d9b0f5, #a6dcff, #ffffff,
+            ],
+        },
+        // Graphite
+        {
+            dark: true,
+            bg: #1b1b1c, panel: #222223, surface: #2a2a2c, elevated: #323234,
+            border: #363638, border-strong: #4a4a4d,
+            text: #e6e6e6, muted: #a0a0a3, faint: #87878b,
+            accent: #b9c3d3, accent-fg: #17181a,
+            added: #3fb950, add-fg: #86d096, deleted: #f85149, del-fg: #f09a96,
+            success: #7fca93, warning: #e2c27f, danger: #ee7b7b, info: #8fc4ea,
+            ansi: [
+                #424245, #ee7b7b, #86d096, #e2c27f, #86aef0, #c39ae0, #82c8d6, #e6e6e6,
+                #68686c, #ff9494, #a5e2b1, #efd6a3, #a9c6fb, #d8b8ee, #a8dfe9, #ffffff,
+            ],
+        },
+        // Ember
+        {
+            dark: true,
+            bg: #1a1715, panel: #211d1a, surface: #29241f, elevated: #322c26,
+            border: #3a332d, border-strong: #4b4239,
+            text: #eee6dd, muted: #a69888, faint: #8d7f72,
+            accent: #f2a65e, accent-fg: #1d140b,
+            added: #8fc76a, add-fg: #a9d68c, deleted: #f0786a, del-fg: #f2a090,
+            success: #9ccf7a, warning: #ebc36f, danger: #ef7a68, info: #8cc4e8,
+            ansi: [
+                #4b4239, #ef7a68, #a9d68c, #ebc36f, #8cc4e8, #d9a3e0, #7fd0c5, #eee6dd,
+                #6a5c4e, #ff9a87, #c3e8a8, #f5d891, #abd8f5, #e8bdee, #9fe3da, #fff8ef,
+            ],
+        },
+        // Forest
+        {
+            dark: true,
+            bg: #151a17, panel: #1b211d, surface: #222a25, elevated: #2a342e,
+            border: #2e3932, border-strong: #425147,
+            text: #dfe9e1, muted: #93a598, faint: #7b8d81,
+            accent: #7fcf9a, accent-fg: #0d1811,
+            added: #56c271, add-fg: #97dba9, deleted: #ee6d62, del-fg: #f0a097,
+            success: #7fcf9a, warning: #e2c675, danger: #ec7c72, info: #83c5de,
+            ansi: [
+                #3a4a40, #ec7c72, #8fd6a3, #e2c675, #83b4ea, #c8a0dd, #7dcfc4, #dfe9e1,
+                #5f7165, #ff9a90, #b0e8bf, #f0da9b, #a8cdf6, #dcbdec, #a3e4db, #f7fff9,
+            ],
+        },
+        // Ocean
+        {
+            dark: true,
+            bg: #10191d, panel: #152126, surface: #1b2a30, elevated: #22343b,
+            border: #263a42, border-strong: #39535e,
+            text: #dbe8ec, muted: #8da4ad, faint: #748b95,
+            accent: #4fc3d0, accent-fg: #07181b,
+            added: #45bd83, add-fg: #86d9b0, deleted: #f0655f, del-fg: #f29b97,
+            success: #6fd0a0, warning: #e6c57c, danger: #f07a78, info: #7cc4f2,
+            ansi: [
+                #324852, #f07a78, #7ed6a8, #e6c57c, #74b2f2, #bfa0e8, #4fc3d0, #dbe8ec,
+                #58707a, #ff9896, #a3e8c5, #f3d9a1, #a0ccfa, #d6bff5, #8fe0ea, #f6fdff,
+            ],
+        },
+        // Plum
+        {
+            dark: true,
+            bg: #1a1720, panel: #211d29, surface: #2a2534, elevated: #332d3f,
+            border: #393246, border-strong: #514764,
+            text: #e8e2f0, muted: #a296b3, faint: #897d9b,
+            accent: #b794f6, accent-fg: #170f24,
+            added: #4fbd74, add-fg: #90d8a5, deleted: #f2606a, del-fg: #f39aa5,
+            success: #7fd09a, warning: #e8c47e, danger: #f27788, info: #8fbff5,
+            ansi: [
+                #453c55, #f27788, #8ad6a2, #e8c47e, #8aaef8, #c79bf2, #80cbe0, #e8e2f0,
+                #6b5f80, #ff97a4, #ace7bd, #f4daa4, #aec8fd, #dcbdfa, #a7e0ef, #fdfaff,
+            ],
+        },
+        // Rose
+        {
+            dark: true,
+            bg: #1d1618, panel: #251c1f, surface: #2e2327, elevated: #382b30,
+            border: #3f3036, border-strong: #59444c,
+            text: #f0e3e6, muted: #b0979e, faint: #967d85,
+            accent: #f48fb1, accent-fg: #220e16,
+            added: #72bf72, add-fg: #a0d69c, deleted: #ff5f50, del-fg: #ff9e92,
+            success: #93cf8f, warning: #ebc27a, danger: #ff7566, info: #93c3ea,
+            ansi: [
+                #4c3a41, #ff7566, #9ad398, #ebc27a, #8fb5ee, #e29bd6, #86ccd0, #f0e3e6,
+                #735c64, #ff998d, #bbe6b8, #f6d9a0, #b1cdf8, #f1bce8, #aae2e5, #fff8fa,
+            ],
+        },
+        // Onyx
+        {
+            dark: true,
+            bg: #000000, panel: #0b0b0c, surface: #151517, elevated: #1e1e21,
+            border: #28282c, border-strong: #404046,
+            text: #f0f0f2, muted: #a0a0a8, faint: #82828b,
+            accent: #5aa9ff, accent-fg: #04101d,
+            added: #3fb950, add-fg: #7fd98f, deleted: #f85149, del-fg: #ff9c96,
+            success: #63d183, warning: #efc66e, danger: #ff7070, info: #70c4ff,
+            ansi: [
+                #3a3a40, #ff7070, #74d88a, #efc66e, #5aa9ff, #cf97f5, #6fd3e8, #f0f0f2,
+                #66666e, #ff9696, #9deaad, #f8dc9b, #93c7ff, #e0b8fb, #a0e5f3, #ffffff,
+            ],
+        },
+        // Daylight
+        {
+            dark: false,
+            bg: #f6f7f9, panel: #eef0f3, surface: #ffffff, elevated: #ffffff,
+            border: #dde1e7, border-strong: #c9ced7,
+            text: #1e2228, muted: #5c6470, faint: #7b828d,
+            accent: #2d6be0, accent-fg: #ffffff,
+            added: #2ea043, add-fg: #1a7f37, deleted: #cf222e, del-fg: #b3261e,
+            success: #1f9d55, warning: #a76a00, danger: #d33a3a, info: #1b7fc4,
+            ansi: [
+                #24292f, #cf222e, #1a7f37, #9a6700, #0969da, #8250df, #1b7fc4, #6e7781,
+                #57606a, #b3261e, #116329, #7d4e00, #1f4fb8, #6b3bbf, #146c94, #d0d7de,
+            ],
+        },
+        // Paper
+        {
+            dark: false,
+            bg: #f7f2e8, panel: #efe8da, surface: #fffcf5, elevated: #fffcf5,
+            border: #e0d6c3, border-strong: #cbbea6,
+            text: #2e2820, muted: #6b6051, faint: #827560,
+            accent: #a65a16, accent-fg: #ffffff,
+            added: #5f9a3a, add-fg: #3f7020, deleted: #cc3a2a, del-fg: #a8321f,
+            success: #4c8a34, warning: #986400, danger: #c23b2b, info: #2a76a8,
+            ansi: [
+                #2e2820, #c23b2b, #3f7020, #8f6000, #2a68b0, #8a4a9e, #1f7a7a, #7a6f5f,
+                #655a4b, #a8321f, #315a17, #754d00, #1f4f8c, #70387f, #15605f, #d8cdb8,
+            ],
+        },
+        // Sage
+        {
+            dark: false,
+            bg: #f2f6f1, panel: #e7eee6, surface: #ffffff, elevated: #ffffff,
+            border: #d5dfd3, border-strong: #bccab9,
+            text: #1f2922, muted: #56655a, faint: #738276,
+            accent: #2f7d4f, accent-fg: #ffffff,
+            added: #2ea043, add-fg: #1b7a38, deleted: #cf3a34, del-fg: #b02c26,
+            success: #26915a, warning: #96690a, danger: #cb3d38, info: #20799f,
+            ansi: [
+                #1f2922, #cb3d38, #1b7a38, #8a6400, #1f68b8, #7e50b8, #157a80, #6b7a6f,
+                #56655a, #a92822, #125c28, #6d4e00, #184f92, #643b98, #0e6066, #cbd6c9,
+            ],
+        },
+        // Lilac
+        {
+            dark: false,
+            bg: #f7f5fb, panel: #eeeaf5, surface: #ffffff, elevated: #ffffff,
+            border: #dfd8ea, border-strong: #c9bfda,
+            text: #262130, muted: #625a70, faint: #7f768f,
+            accent: #7a4fd0, accent-fg: #ffffff,
+            added: #2ea043, add-fg: #1b7a3c, deleted: #d02c48, del-fg: #b02440,
+            success: #1f9460, warning: #9c6700, danger: #cf3450, info: #2f72c4,
+            ansi: [
+                #262130, #cf3450, #1b7a3c, #8f6200, #2f62c8, #8a46c8, #1a7690, #756c84,
+                #5f566e, #ab203a, #125c2c, #704c00, #2349a0, #6a32a2, #125a70, #d6cee2,
+            ],
+        },
+    ];
+    property <ThemePalette> palette: root.palettes[root.index];
+    out property <bool> dark: palette.dark;
 
     callback theme-changed;
     changed index => { theme-changed(); }
 
-    pure function pick(a: color, b: color, c: color) -> color {
-        return index == 0 ? a : index == 1 ? b : c;
-    }
-
-    out property <color> bg: pick(#181a1f, #f6f7f9, #1a1715);
-    out property <color> panel: pick(#1e2127, #eef0f3, #211d1a);
-    out property <color> surface: pick(#252932, #ffffff, #29241f);
-    out property <color> elevated: pick(#2c313b, #ffffff, #322c26);
-    out property <color> border: pick(#2f343e, #dde1e7, #3a332d);
-    out property <color> border-strong: pick(#3e4552, #c9ced7, #4b4239);
-    out property <color> text: pick(#dfe3ea, #1e2228, #eee6dd);
-    out property <color> muted: pick(#8e96a5, #5c6470, #a69888);
-    out property <color> faint: pick(#7c8492, #7b828d, #8d7f72);
-    out property <color> accent: pick(#74a7ff, #2d6be0, #f2a65e);
-    out property <color> accent-fg: pick(#0f1520, #ffffff, #1d140b);
-    out property <color> accent-soft: pick(#74a7ff26, #2d6be01f, #f2a65e26);
-    out property <color> hover: pick(#ffffff0d, #0000000a, #ffffff0d);
-    out property <color> selected: pick(#74a7ff1f, #2d6be01a, #f2a65e1f);
+    out property <color> bg: palette.bg;
+    out property <color> panel: palette.panel;
+    out property <color> surface: palette.surface;
+    out property <color> elevated: palette.elevated;
+    out property <color> border: palette.border;
+    out property <color> border-strong: palette.border-strong;
+    out property <color> text: palette.text;
+    out property <color> muted: palette.muted;
+    out property <color> faint: palette.faint;
+    out property <color> accent: palette.accent;
+    out property <color> accent-fg: palette.accent-fg;
+    out property <color> accent-soft: accent.with-alpha(dark ? 15% : 12.2%);
+    out property <color> hover: dark ? #ffffff0d : #0000000a;
+    out property <color> selected: accent.with-alpha(dark ? 12.2% : 10.2%);
     // Selectable transcript and input text. The accent background with the
     // matching foreground stays legible in every theme.
-    out property <color> selection-bg: pick(#74a7ff, #2d6be0, #f2a65e);
-    out property <color> selection-fg: pick(#0f1520, #ffffff, #1d140b);
-    out property <color> add-bg: pick(#3fb9501f, #2ea0431f, #8fc76a1f);
-    out property <color> add-fg: pick(#7fd48f, #1a7f37, #a9d68c);
-    out property <color> del-bg: pick(#f851491f, #cf222e17, #f0786a1f);
-    out property <color> del-fg: pick(#f29191, #b3261e, #f2a090);
-    out property <color> hunk-bg: pick(#74a7ff14, #2d6be010, #f2a65e14);
-    out property <color> success: pick(#6fd08c, #1f9d55, #9ccf7a);
-    out property <color> warning: pick(#e8c27a, #a76a00, #ebc36f);
-    out property <color> danger: pick(#f07178, #d33a3a, #ef7a68);
-    out property <color> info: pick(#7cc7ff, #1b7fc4, #8cc4e8);
-    out property <color> scrim: pick(#00000099, #1e222859, #00000099);
+    out property <color> selection-bg: accent;
+    out property <color> selection-fg: accent-fg;
+    out property <color> add-bg: palette.added.with-alpha(12.2%);
+    out property <color> add-fg: palette.add-fg;
+    out property <color> del-bg: palette.deleted.with-alpha(dark ? 12.2% : 9%);
+    out property <color> del-fg: palette.del-fg;
+    out property <color> hunk-bg: accent.with-alpha(dark ? 7.9% : 6.3%);
+    out property <color> success: palette.success;
+    out property <color> warning: palette.warning;
+    out property <color> danger: palette.danger;
+    out property <color> info: palette.info;
+    out property <color> scrim: dark ? #00000099 : text.with-alpha(35%);
 
     // Terminal palette. The ANSI slots stay close to the theme accents so
     // colored output, diffs and prompts remain distinguishable in all themes.
     out property <TerminalColors> terminal: {
-        foreground: pick(#dfe3ea, #1e2228, #eee6dd),
-        background: pick(#181a1f, #ffffff, #1a1715),
-        cursor: pick(#74a7ff, #2d6be0, #f2a65e),
-        selection-background: pick(#74a7ff, #2d6be0, #f2a65e),
-        selection-foreground: pick(#0f1520, #ffffff, #1d140b),
-        ansi: [
-            pick(#3b404a, #24292f, #4b4239),
-            pick(#f07178, #cf222e, #ef7a68),
-            pick(#7fd48f, #1a7f37, #a9d68c),
-            pick(#e8c27a, #9a6700, #ebc36f),
-            pick(#74a7ff, #0969da, #8cc4e8),
-            pick(#c792ea, #8250df, #d9a3e0),
-            pick(#7cc7ff, #1b7fc4, #7fd0c5),
-            pick(#dfe3ea, #6e7781, #eee6dd),
-            pick(#5c6470, #57606a, #6a5c4e),
-            pick(#ff8a90, #b3261e, #ff9a87),
-            pick(#9ee6ab, #116329, #c3e8a8),
-            pick(#f2d59c, #7d4e00, #f5d891),
-            pick(#9cbeff, #1f4fb8, #abd8f5),
-            pick(#d9b0f5, #6b3bbf, #e8bdee),
-            pick(#a6dcff, #146c94, #9fe3da),
-            pick(#ffffff, #d0d7de, #fff8ef),
-        ],
+        foreground: text,
+        background: dark ? bg : surface,
+        cursor: accent,
+        selection-background: selection-bg,
+        selection-foreground: selection-fg,
+        ansi: palette.ansi,
     };
 
     // Typography. UI chrome uses these tokens; the transcript and input

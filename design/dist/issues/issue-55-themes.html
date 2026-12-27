@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More themes and a theme dropdown · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>More themes and a theme dropdown</h1></header>
+    <style>
+  .theme-demo { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 8px 0 22px; }
+  .theme-demo__cell { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-bg); color: var(--c-text); }
+  .theme-demo__name { font-size: var(--fs-md); font-weight: 700; }
+  .theme-demo__row { display: flex; align-items: center; gap: 8px; }
+  .theme-demo .msg-agent p { margin: 0; }
+  .theme-demo .ansi span { height: 14px; }
+  .theme-setting { max-width: 560px; min-height: 470px; padding: 4px 22px; border: 1px solid var(--c-border-strong); border-radius: 10px; background: var(--c-surface); }
+  .theme-setting .dropdown__menu { max-height: none; }
+</style>
+
+<p class="lead">Nine new themes join Midnight, Daylight and Ember. Twelve names do not fit in a row of buttons, so Settings → Appearance → Theme becomes a dropdown.</p>
+
+<h2 class="section-label">Settings → Appearance</h2>
+<div class="theme-setting">
+  <div class="section-label">Interface</div>
+  <div class="s-row">
+    <div class="s-row__label">Theme</div>
+    <div class="s-row__control"><div class="dropdown dropdown--end" data-theme-dropdown="issue"></div></div>
+  </div>
+</div>
+
+<h2 class="section-label" style="margin-top:22px">Themes</h2>
+<div class="theme-demo">
+  <div class="theme-midnight theme-demo__cell">
+    <div class="theme-demo__name">Midnight</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-graphite theme-demo__cell">
+    <div class="theme-demo__name">Graphite</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-ember theme-demo__cell">
+    <div class="theme-demo__name">Ember</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-forest theme-demo__cell">
+    <div class="theme-demo__name">Forest</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-ocean theme-demo__cell">
+    <div class="theme-demo__name">Ocean</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-plum theme-demo__cell">
+    <div class="theme-demo__name">Plum</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-rose theme-demo__cell">
+    <div class="theme-demo__name">Rose</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-onyx theme-demo__cell">
+    <div class="theme-demo__name">Onyx</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-daylight theme-demo__cell">
+    <div class="theme-demo__name">Daylight</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-paper theme-demo__cell">
+    <div class="theme-demo__name">Paper</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-sage theme-demo__cell">
+    <div class="theme-demo__name">Sage</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+  <div class="theme-lilac theme-demo__cell">
+    <div class="theme-demo__name">Lilac</div>
+    <div class="msg-user">Do the tests pass?</div>
+    <div class="msg-agent"><p>Yes. <a href="#colors">Report</a></p></div>
+    <div class="theme-demo__row"><button class="btn btn--primary" type="button">Send</button><span class="badge badge--ok">done</span><span class="badge badge--warn">running</span></div>
+    <div class="ansi" data-ansi></div>
+  </div>
+</div>
+
+<ul class="open-questions">
+  <li><b>The dropdown</b> lists the dark themes first, then the light ones, and marks the current one. A choice applies at once and is saved, as before.</li>
+  <li><b>Saved settings:</b> Midnight stays the default, and a saved Daylight or Ember stays selected. The colors of these three do not change.</li>
+  <li><b>Each theme</b> has its own terminal colors, diff colors and status colors. Text contrast is at least as high as in the three old themes.</li>
+</ul>
+
+<script>
+  // Show the open menu right away.
+  addEventListener('load', () => document.querySelector('[data-toggle="#dd-theme-issue"]').click());
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

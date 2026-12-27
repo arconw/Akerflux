@@ -159,12 +159,15 @@
   max-width: 82%;
   padding: 10px 14px;
   border-radius: 10px;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border-strong);
+  background: var(--c-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 22%, transparent);
   font-size: var(--font-user);
   line-height: var(--text-spacing);
 }
 .msg-agent {
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 22%, transparent);
+  border-radius: 10px;
   font-size: var(--font-agent);
   line-height: var(--text-spacing);
   p { margin: 0 0 .6em; }
