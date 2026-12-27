@@ -82,12 +82,16 @@ Agents are local ACP servers over stdio. Configure `command`, `args` and `env`
 in Settings, or keep the PATH defaults. Desktop and host launches import PATH
 from the user's login shell once at startup, so tools installed by version
 managers are found; set `AKERFLUX_NO_SHELL_ENV=1` to keep the inherited PATH.
-The Settings agent cards also offer
-**Download & Install** for the current OS and architecture. The managed catalog
-pins OpenCode 1.19.6, Codex ACP 2.12.1 with its Codex CLI 0.172.0 and Node.js
-24.11.1 runtime, the standalone Claude ACP 0.113.0 archive with its paired
-CLI, and Google's Antigravity adapter 1.6.2 from the ACP registry. Packages are staged and verified under `<profile>/managed/agents`; PATH,
-user-owned installations and CLI login data are left intact. Codex on musl Linux
+The Settings agent cards offer
+**Download & Install** for the current OS and architecture when no working copy
+is found, or when **Test** of the found one failed. A copy that you installed is
+used as it is and never updated by Akerflux. An installation takes the newest
+release. When the release list cannot be read, it takes the version of the
+managed catalog, which pins OpenCode 2.6.7, Codex ACP 2.12.1 with its Codex CLI
+0.172.0 and Node.js 24.11.1 runtime, the standalone Claude ACP 0.113.0 archive
+with its paired CLI, and Google's Antigravity adapter 1.6.2 from the ACP
+registry. Packages are staged and verified under `<profile>/managed/agents`;
+PATH, user-owned installations and CLI login data are left intact. Codex on musl Linux
 is reported as unsupported because no official portable Node build exists, and
 so is Antigravity, which has no musl build.
 The same operations are available as `akerflux agents catalog`,
@@ -97,10 +101,13 @@ The same operations are available as `akerflux agents catalog`,
 The desktop app checks for newer releases of installed managed packages at
 startup, every 2 hours, and when Settings → Agents opens. It offers them in a
 window and downloads only on request. Connectors move to a new package after it
-passes the connection check.
+passes the connection check. A package that fails it is removed, and one that no
+connector uses gets no update offers. OpenCode keeps one data folder for every
+copy: 1.x cannot open data that only 2.x has written.
 
 - **OpenCode:** `opencode` / `acp`. Verified with 1.19.6 for initialize,
-  streaming, cancel, session configuration, import/restart, handoff and fork.
+  streaming, cancel, session configuration, import/restart, handoff and fork,
+  and with 2.6.7 for installation, initialize and a new session.
 - **Codex:** official `codex-acp` (verified with
   `@agentclientprotocol/codex-acp` 2.12.1 and Codex CLI 0.172.0). Verified for
   initialize, prompts, import/restart, OpenCode-to-Codex handoff and compaction.

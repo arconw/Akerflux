@@ -1,0 +1,69 @@
+<!-- @title: An agent that is already installed -->
+<style>
+  .own__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .own__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .own__card { max-width: 860px; }
+  .own__table { max-width: 860px; }
+  .own__error { color: var(--c-danger); }
+</style>
+
+<p class="own__note">OpenCode speaks ACP itself, so a copy that you installed is all a connector needs. The card still offered <strong>Download &amp; Install</strong>. It fetched the version pinned in Akerflux, 1.19.6, which cannot open the data of OpenCode 2.x and stopped at once. The same rules apply to every connector.</p>
+
+<h2 class="own__state">Your own copy is in use</h2>
+<div class="card own__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+    <span class="card__title">OpenCode</span>
+    <span class="badge badge--ok">Detected</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Delete connector</button></div>
+  </div>
+  <div class="card__lines">
+    <div class="card__line"><span class="card__label">CLI</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+    <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+  </div>
+  <div class="card__status is-ok">Adapter detected. Test runs an ACP initialize handshake.</div>
+  <div class="card__status">This is your own copy. Akerflux does not update it.</div>
+</div>
+<p class="own__note">There is no install button and no update offer. A copy from Akerflux, if there is one, stays in the list of the <strong>Command</strong> field.</p>
+
+<h2 class="own__state">Your own copy does not start</h2>
+<div class="card own__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+    <span class="card__title">OpenCode</span>
+    <span class="badge badge--danger">Connection failed</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Download &amp; Install</button><button class="btn btn--subtle" type="button">Delete connector</button></div>
+  </div>
+</div>
+<p class="own__note">After a failed <strong>Test</strong> the button is back. It is also there when no copy is found.</p>
+
+<h2 class="own__state">Installing</h2>
+<div class="card own__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+    <span class="card__title">OpenCode</span>
+    <span class="badge badge--danger">Not installed</span>
+    <div class="card__actions"><button class="btn" type="button">Cancel</button></div>
+  </div>
+  <div class="card__status">Looking for the newest version.</div>
+</div>
+<p class="own__note">The newest release is downloaded. The pinned version is used only when the list of releases cannot be read.</p>
+
+<h2 class="own__state">The downloaded version does not start</h2>
+<div class="card own__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+    <span class="card__title">OpenCode</span>
+    <span class="badge badge--danger">Not installed</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Download &amp; Install</button></div>
+  </div>
+  <div class="card__status own__error">OpenCode 2.6.7 did not pass the connection check and was removed. The previous connection and settings were kept. (reason)</div>
+</div>
+<p class="own__note">Before, the broken package was remembered, and a connector added later started with it.</p>
+
+<h2 class="own__state">Who updates what</h2>
+<div class="row-list own__table">
+  <div class="row-list__row"><span class="row-list__main">A copy from Akerflux</span><span class="row-list__meta">Offered by Akerflux, used only after the connection check passes</span></div>
+  <div class="row-list__row"><span class="row-list__main">Your own copy</span><span class="row-list__meta">You, with the tool that installed it</span></div>
+  <div class="row-list__row"><span class="row-list__main">A copy from Akerflux that no connector uses</span><span class="row-list__meta">Not offered</span></div>
+</div>

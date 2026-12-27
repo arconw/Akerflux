@@ -386,6 +386,8 @@ export struct AgentConfig {
     status: string,
     // Actionable explanation for the current status; never contains env values.
     detail: string,
+    // The command is an executable that Akerflux did not install.
+    own-copy: bool,
     // Managed installation state, separate from the connection check above.
     managed: bool,
     managed-version: string,

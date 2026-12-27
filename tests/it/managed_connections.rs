@@ -906,6 +906,29 @@ fn live_managed_opencode_and_codex_install_and_initialize() {
     }
 }
 
+/// `AKERFLUX_TEST_OPENCODE_HOME` names a disposable home that OpenCode 2.x has
+/// created. OpenCode 1.x does not start there.
+#[test]
+#[ignore = "downloads the newest OpenCode release"]
+fn live_first_install_starts_on_the_data_of_opencode_2() {
+    let home = std::env::var("AKERFLUX_TEST_OPENCODE_HOME").expect("a disposable home");
+    let scratch = scratch();
+    let mut controller = Controller::load(None, fixture_launch());
+    controller.set_managed_root(scratch.path().join("managed"));
+    controller.enable_adapter_updates(akerflux::managed::releases::http_fetch());
+    let agent = controller
+        .create_connector(ConnectorTemplate::OpenCode, "OpenCode".into())
+        .expect("connector");
+    controller.set_agent_launch_env(agent, vec![("HOME".into(), home)]);
+    controller.start_managed_install(agent).expect("start live");
+    pump_controller(&mut controller, Duration::from_secs(600), |controller| {
+        !managed_running(controller, agent)
+    });
+    let status = controller.managed_status(agent);
+    println!("{status:?}");
+    assert_eq!(status.state, "installed", "{status:?}");
+}
+
 /// Publishes `version` of the Claude package and serves it from `archive`.
 #[cfg(unix)]
 fn publish_claude_update(controller: &mut Controller, version: &str, archive: &Path) {
@@ -1034,4 +1057,162 @@ fn a_failed_check_keeps_the_previous_package_and_later_stays_quiet() {
 
     publish_claude_update(&mut controller, "9.0.1", &broken);
     assert!(controller.adapter_update_view().open, "a newer release asks again");
+}
+
+/// An OpenCode package whose launcher answers ACP, or stops at once like an
+/// old version on the data of a newer one.
+#[cfg(unix)]
+fn opencode_archive(root: &Path, name: &str, works: bool) -> (PathBuf, String) {
+    let launcher = if works {
+        format!("#!/bin/sh\nexec '{FIXTURE}' --mode basic\n")
+    } else {
+        "#!/bin/sh\necho 'Database is not empty and has no session table' >&2\nexit 1\n".into()
+    };
+    synthetic_archive(root, name, &[("opencode", launcher.as_bytes())])
+}
+
+/// A connector that already runs the user's own copy of OpenCode.
+#[cfg(unix)]
+fn own_opencode(profile: &Path) -> (Controller, AgentId) {
+    std::fs::create_dir_all(profile).expect("profile");
+    let mut controller = Controller::load(None, fixture_launch());
+    controller.set_managed_root(profile.join("managed"));
+    controller.upsert_agent_setting(AgentSetting {
+        id: "opencode".into(),
+        enabled: true,
+        command: FIXTURE.into(),
+        args: "--mode basic".into(),
+        ..Default::default()
+    });
+    (controller, AgentId::OpenCode)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_first_install_downloads_the_newest_release() {
+    let scratch = scratch();
+    let (mut controller, agent) = own_opencode(&scratch.path().join("p"));
+    let (archive, digest) = opencode_archive(scratch.path(), "new.tar.gz", true);
+    let target = akerflux::managed::Target::current().expect("target");
+    let name = catalog::entry(agent).artifacts(target).expect("package")[0].name;
+    let url = format!("https://github.com/anomalyco/opencode/releases/download/v99.0.0/{name}");
+    controller.set_update_mirror(url.clone(), &archive);
+    let release = serde_json::json!({
+        "tag_name": "v99.0.0",
+        "assets": [{ "name": name, "browser_download_url": url, "digest": digest }],
+    });
+    controller.enable_adapter_updates(Arc::new(move |_| Ok(release.clone())));
+
+    controller.start_managed_install(agent).expect("start");
+    pump_controller(&mut controller, TIMEOUT, |controller| {
+        !managed_running(controller, agent)
+    });
+    let status = controller.managed_status(agent);
+    assert_eq!(status.state, "installed", "{status:?}");
+    assert_eq!(status.version.as_deref(), Some("99.0.0"));
+    assert!(status.selected);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_package_that_does_not_start_is_not_used_by_a_later_connector() {
+    let scratch = scratch();
+    let profile = scratch.path().join("p");
+    let (mut controller, agent) = own_opencode(&profile);
+    let before = controller.agent_setting(agent).unwrap();
+    let (archive, digest) = opencode_archive(scratch.path(), "old.tar.gz", false);
+    let root = profile.join("managed/agents/opencode/1.0.0");
+    let mut plan = claude_plan(&profile, &archive, &digest);
+    plan.agent = agent;
+    plan.version = "1.0.0".into();
+    plan.command = root.join("opencode");
+    plan.required = vec![plan.command.clone()];
+    plan.root = root.clone();
+
+    controller.start_managed_plan(plan).expect("start");
+    pump_controller(&mut controller, TIMEOUT, |controller| {
+        !managed_running(controller, agent)
+    });
+    let status = controller.managed_status(agent);
+    assert_eq!(status.state, "failed", "{status:?}");
+    assert_eq!(controller.agent_setting(agent).unwrap(), before);
+
+    assert!(controller.remove_connector(agent));
+    let again = controller
+        .create_connector(ConnectorTemplate::OpenCode, "OpenCode".into())
+        .expect("add again");
+    assert_eq!(controller.agent_setting(again).unwrap().command, "opencode");
+    assert!(controller.managed_settings().get("opencode").is_none());
+    assert!(!root.exists(), "the broken package stays on disk");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_update_is_offered_only_for_a_package_in_use() {
+    let scratch = scratch();
+    let (mut controller, team, archive) = two_claude_connectors(scratch.path());
+    let own = |controller: &mut Controller, agent| {
+        let setting = controller.agent_setting(agent).unwrap();
+        controller.upsert_agent_setting(AgentSetting {
+            command: FIXTURE.into(),
+            args: "--mode basic".into(),
+            ..setting
+        });
+    };
+    own(&mut controller, AgentId::ClaudeCode);
+    publish_claude_update(&mut controller, "9.0.0", &archive);
+    assert!(controller.available_update(AgentId::ClaudeCode).is_none());
+    assert!(controller.available_update(team).is_some());
+    assert!(controller.adapter_update_view().open);
+
+    own(&mut controller, team);
+    assert!(!controller.adapter_update_view().open);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_card_of_an_own_copy_offers_an_install_only_after_a_failed_test() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::ComponentHandle;
+    use slint::platform::PointerEventButton;
+
+    i_slint_backend_testing::init_no_event_loop();
+    let scratch = scratch();
+    let (controller, _) = own_opencode(&scratch.path().join("p"));
+    let ui = AppWindow::new().expect("headless window");
+    let configs = Rc::new(VecModel::from(vec![AgentConfig {
+        id: "opencode".into(),
+        name: "OpenCode".into(),
+        enabled: true,
+        can_install: true,
+        ..Default::default()
+    }]));
+    ui.set_agent_configs(ModelRc::from(configs.clone()));
+    let _bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(controller)), configs.clone());
+    // Any edit fills the card from the connector.
+    ui.invoke_agent_edited(0, "name".into(), "OpenCode".into());
+    ui.window().set_size(slint::LogicalSize::new(1360.0, 980.0));
+    ElementHandle::find_by_element_id(&ui, "Sidebar::settings-ta")
+        .next()
+        .expect("settings shortcut")
+        .mock_single_click(PointerEventButton::Left);
+    ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
+        .nth(2)
+        .expect("Agents page")
+        .mock_single_click(PointerEventButton::Left);
+    let offered = || {
+        ElementHandle::find_by_accessible_label(&ui, "Download & Install")
+            .next()
+            .is_some()
+    };
+    let show = |status: &str| {
+        let mut config = configs.row_data(0).expect("OpenCode card");
+        config.status = status.into();
+        configs.set_row_data(0, config);
+    };
+
+    show("failed");
+    assert!(offered(), "a copy that does not start can be replaced");
+    show("ready");
+    assert!(!offered(), "a working copy needs no download");
 }

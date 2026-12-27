@@ -7,7 +7,7 @@
 use crate::agents::AgentId;
 use serde_json::{Value, json};
 
-pub const OPENCODE_VERSION: &str = "1.19.6";
+pub const OPENCODE_VERSION: &str = "2.6.7";
 pub const CODEX_VERSION: &str = "2.12.1";
 pub const CODEX_RUNTIME_VERSION: &str = "0.172.0";
 pub const CODEX_NODE_VERSION: &str = "24.11.1";
@@ -331,8 +331,8 @@ fn unsupported_catalog_json(host: &str) -> Value {
 
 static OPENCODE_LINUX_X64: [Artifact; 1] = [artifact(
     "opencode-linux-x64.tar.gz",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64.tar.gz",
-    "sha256:47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz",
+    "sha256:528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217",
     ArchiveFormat::TarGz,
     0,
     "",
@@ -340,8 +340,8 @@ static OPENCODE_LINUX_X64: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_LINUX_ARM64: [Artifact; 1] = [artifact(
     "opencode-linux-arm64.tar.gz",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-arm64.tar.gz",
-    "sha256:5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-arm64.tar.gz",
+    "sha256:0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184",
     ArchiveFormat::TarGz,
     0,
     "",
@@ -349,8 +349,8 @@ static OPENCODE_LINUX_ARM64: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_LINUX_X64_MUSL: [Artifact; 1] = [artifact(
     "opencode-linux-x64-musl.tar.gz",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-x64-musl.tar.gz",
-    "sha256:2a22da39d0b69681272f4daeb51316244eda5c3d606d9e507d61bbf5c1b868a2",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64-musl.tar.gz",
+    "sha256:18c3cc58bf2b81da9722d435e7af45609d194b3a504dc2cbf5806785176451a6",
     ArchiveFormat::TarGz,
     0,
     "",
@@ -358,8 +358,8 @@ static OPENCODE_LINUX_X64_MUSL: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_LINUX_ARM64_MUSL: [Artifact; 1] = [artifact(
     "opencode-linux-arm64-musl.tar.gz",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-linux-arm64-musl.tar.gz",
-    "sha256:45407388777dfc1894591c9727c169f202ad92c75757038950630a0fbb12ca97",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-arm64-musl.tar.gz",
+    "sha256:5395ecbc685f6ead39d783c8fbb9cbdd0fbbd09b6435283e1ca7cb15f96074cc",
     ArchiveFormat::TarGz,
     0,
     "",
@@ -367,8 +367,8 @@ static OPENCODE_LINUX_ARM64_MUSL: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_MACOS_X64: [Artifact; 1] = [artifact(
     "opencode-darwin-x64.zip",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-darwin-x64.zip",
-    "sha256:39aabb10005059f80f007a119a33405dcd46325300993eb6cbcc961c7243dd31",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-darwin-x64.zip",
+    "sha256:b13e35a091aa5660a878ec47f572665c954259de610bdcbbe8377f2a6ee9350c",
     ArchiveFormat::Zip,
     0,
     "",
@@ -376,8 +376,8 @@ static OPENCODE_MACOS_X64: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_MACOS_ARM64: [Artifact; 1] = [artifact(
     "opencode-darwin-arm64.zip",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-darwin-arm64.zip",
-    "sha256:c0be3f34dde2fdcb31b25120f303c6ed5b69b828f16e5e0fbecff21a882adda1",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-darwin-arm64.zip",
+    "sha256:d9e33dc8611784f98bfdf290a43fa3cd08c6c3da81e241bea583fe09c728ce51",
     ArchiveFormat::Zip,
     0,
     "",
@@ -385,8 +385,8 @@ static OPENCODE_MACOS_ARM64: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_WINDOWS_X64: [Artifact; 1] = [artifact(
     "opencode-windows-x64.zip",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-windows-x64.zip",
-    "sha256:fa31c9ec0bac7611ab12699ef8e2fc4c173fb95ac977b09b189b255b8f559bcc",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-windows-x64.zip",
+    "sha256:f0714eb89b2dc8390b75f1a739f7ac6bd1a873b046db6673672dd9d8d939f1c2",
     ArchiveFormat::Zip,
     0,
     "",
@@ -394,8 +394,8 @@ static OPENCODE_WINDOWS_X64: [Artifact; 1] = [artifact(
 )];
 static OPENCODE_WINDOWS_ARM64: [Artifact; 1] = [artifact(
     "opencode-windows-arm64.zip",
-    "https://github.com/anomalyco/opencode/releases/download/v1.19.6/opencode-windows-arm64.zip",
-    "sha256:dc72cf0cc9d5b434607e83efc4d172b19020bbc749842681fa195a4c051a4deb",
+    "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-windows-arm64.zip",
+    "sha256:bef0125416678332c391f9ef3f806b4b83961350572017f8639c6ded2660c385",
     ArchiveFormat::Zip,
     0,
     "",

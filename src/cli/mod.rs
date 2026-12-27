@@ -329,6 +329,7 @@ fn run_host(globals: &Globals) -> Result<i32, CliError> {
     })?;
     let store = profile.store();
     let mut controller = Controller::production(Some(store));
+    controller.set_release_source(crate::managed::releases::http_fetch());
     server.apply_launch_environment(&mut controller);
     controller.set_mcp_servers(crate::mcp::acp_servers(&profile));
     controller.refresh_selected_diff();

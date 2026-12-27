@@ -73,6 +73,50 @@ pub(super) struct AdapterUpdates {
     queue: VecDeque<AgentId>,
 }
 
+/// Finds the newest release on the installer's thread.
+pub(super) struct ReleaseLookup {
+    fetch: FetchJson,
+    target: crate::managed::Target,
+    packages: PathBuf,
+    mirror: HashMap<String, PathBuf>,
+}
+
+impl ReleaseLookup {
+    /// A plan for the newest release, or `None` when `plan` is not older.
+    pub(super) fn newer_than(&self, plan: &Plan) -> Option<Plan> {
+        match releases::latest(plan.agent, self.target, &self.fetch) {
+            Ok(release) if is_newer(&release.version, &plan.version) => {
+                release_plan(&release, self.target, &self.packages, &self.mirror)
+            }
+            Ok(_) => None,
+            Err(error) => {
+                eprintln!("[updates] {}: {error}", plan.agent.display_name());
+                None
+            }
+        }
+    }
+}
+
+fn release_plan(
+    release: &Release,
+    target: crate::managed::Target,
+    packages: &Path,
+    mirror: &HashMap<String, PathBuf>,
+) -> Option<Plan> {
+    let mut plan = Plan::from_release(release, target, packages.join(&release.version))?;
+    for artifact in &mut plan.artifacts {
+        if let Some(path) = mirror.get(artifact.artifact.url) {
+            artifact.source = crate::managed::download::Source::Local(path.clone());
+        }
+    }
+    Some(plan)
+}
+
+/// Whether a connector launches exactly this package.
+fn runs_package(setting: &AgentSetting, package: &ManagedInstall) -> bool {
+    setting.command == package.command && setting.args == package.args
+}
+
 impl Default for AdapterUpdates {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
@@ -105,6 +149,26 @@ impl Controller {
     #[doc(hidden)]
     pub fn set_update_mirror(&mut self, url: impl Into<String>, path: impl Into<PathBuf>) {
         self.updates.mirror.insert(url.into(), path.into());
+    }
+
+    /// Lets installations look up the newest release without the periodic
+    /// check, which needs a window to offer its result in.
+    pub fn set_release_source(&mut self, fetch: FetchJson) {
+        self.updates.fetch = Some(fetch);
+    }
+
+    /// What a first installation needs to find the newest release.
+    pub(super) fn release_lookup(&self, template: AgentId) -> Option<ReleaseLookup> {
+        Some(ReleaseLookup {
+            fetch: self.updates.fetch.clone()?,
+            target: crate::managed::Target::current()?,
+            packages: self
+                .managed_root
+                .as_ref()?
+                .join("agents")
+                .join(template.template_key()),
+            mirror: self.updates.mirror.clone(),
+        })
     }
 
     /// Checks again when Settings → Agents opens.
@@ -181,10 +245,18 @@ impl Controller {
         changed
     }
 
-    /// The version a managed agent can move to, if any.
+    /// The version a connector that runs a managed package can move to, if any.
     #[must_use]
     pub fn available_update(&self, agent: AgentId) -> Option<AdapterUpdate> {
         let template = agent.builtin_template()?;
+        let package = self.managed.get(template.template_key())?;
+        self.agents
+            .get(agent)
+            .is_some_and(|setting| runs_package(setting, package))
+            .then(|| self.newer_release(template))?
+    }
+
+    fn newer_release(&self, template: AgentId) -> Option<AdapterUpdate> {
         let installed = &self.managed.get(template.template_key())?.version;
         let latest = &self.updates.latest.get(&template)?.version;
         is_newer(latest, installed).then(|| AdapterUpdate {
@@ -199,8 +271,22 @@ impl Controller {
     fn available_updates(&self) -> Vec<AdapterUpdate> {
         UPDATABLE
             .into_iter()
-            .filter_map(|agent| self.available_update(agent))
+            .filter(|template| {
+                self.managed
+                    .get(template.template_key())
+                    .is_some_and(|package| {
+                        self.connectors_of(*template)
+                            .any(|setting| runs_package(setting, package))
+                    })
+            })
+            .filter_map(|template| self.newer_release(template))
             .collect()
+    }
+
+    fn connectors_of(&self, template: AgentId) -> impl Iterator<Item = &AgentSetting> {
+        self.agents.agents.iter().filter(move |setting| {
+            AgentId::parse(&setting.id).is_some_and(|id| id.builtin_template() == Some(template))
+        })
     }
 
     #[must_use]
@@ -318,20 +404,14 @@ impl Controller {
             .cloned()
             .ok_or("no newer release is known")?;
         let target = crate::managed::Target::current().ok_or("unsupported platform")?;
-        let root = self
+        let packages = self
             .managed_root
             .as_ref()
             .ok_or("managed installation needs an Akerflux profile")?
             .join("agents")
-            .join(template.template_key())
-            .join(&release.version);
-        let mut plan = Plan::from_release(&release, target, root)
+            .join(template.template_key());
+        let plan = release_plan(&release, target, &packages, &self.updates.mirror)
             .ok_or("no managed package for this platform")?;
-        for artifact in &mut plan.artifacts {
-            if let Some(path) = self.updates.mirror.get(artifact.artifact.url) {
-                artifact.source = crate::managed::download::Source::Local(path.clone());
-            }
-        }
         // The connection check runs with the environment of a connector that
         // uses the current package.
         let connectors = std::iter::once(template)
@@ -350,7 +430,7 @@ impl Controller {
             .or_else(|| connectors.first())
             .copied()
             .ok_or("no connector uses this adapter")?;
-        self.start_managed_plan_for(agent, plan)?;
+        self.start_managed_plan_for(agent, plan, None)?;
         if let Some(job) = self.managed_jobs.get_mut(&agent) {
             job.replaces = Some(current);
         }
@@ -388,21 +468,15 @@ impl Controller {
                     template.display_name(),
                     outcome.check.detail
                 );
+                self.discard_package(&outcome.install);
                 Some("connection check failed".to_owned())
             }
             Ok(outcome) => {
                 let new = outcome.install;
                 self.managed.upsert(new.clone());
                 let moved = self
-                    .agents
-                    .agents
-                    .iter()
-                    .filter(|setting| {
-                        AgentId::parse(&setting.id)
-                            .is_some_and(|id| id.builtin_template() == Some(template))
-                            && setting.command == old.command
-                            && setting.args == old.args
-                    })
+                    .connectors_of(template)
+                    .filter(|setting| runs_package(setting, old))
                     .cloned()
                     .collect::<Vec<_>>();
                 for setting in moved {

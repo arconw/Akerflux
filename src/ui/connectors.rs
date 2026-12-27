@@ -66,7 +66,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
     };
     detect_agent(&mut config);
     if config.can_install {
-        apply_managed_status(&mut config, &controller.managed_status(id));
+        sync_managed(&mut config, controller, id);
         config.update_version = super::adapter_updates::update_version(controller, id).into();
     }
     Some(config)
@@ -156,6 +156,17 @@ fn apply_managed_status(config: &mut AgentConfig, status: &ManagedStatus) {
     );
 }
 
+fn sync_managed(config: &mut AgentConfig, controller: &Controller, agent: AgentId) {
+    let status = controller.managed_status(agent);
+    apply_managed_status(config, &status);
+    config.own_copy = !config.command_path.is_empty()
+        && !controller.is_managed_path(Path::new(config.command_path.as_str()));
+    if config.own_copy && matches!(status.state.as_str(), "idle" | "installed") {
+        config.install_status = "idle".into();
+        config.install_detail = "This is your own copy. Akerflux does not update it.".into();
+    }
+}
+
 pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, controller: &Controller) {
     let mut rows = cfgs
         .iter()
@@ -180,7 +191,7 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
                 return None;
             }
             if row.can_install {
-                apply_managed_status(&mut row, &controller.managed_status(agent));
+                sync_managed(&mut row, controller, agent);
                 row.update_version =
                     super::adapter_updates::update_version(controller, agent).into();
             }

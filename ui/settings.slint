@@ -435,7 +435,8 @@ component AgentCard inherits Rectangle {
                 text: "Update";
                 clicked => { AdapterUpdatesModel.update(root.agent.id); }
             }
-            if root.agent.can-install: Button {
+            if root.agent.can-install
+                && (root.installing || !root.agent.own-copy || root.agent.status == "failed"): Button {
                 y: (parent.height - self.height) / 2;
                 subtle: !root.installing;
                 text: root.install-button;

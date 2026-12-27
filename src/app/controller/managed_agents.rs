@@ -1,3 +1,4 @@
+use super::adapter_updates::ReleaseLookup;
 use super::*;
 
 impl Controller {
@@ -100,32 +101,63 @@ impl Controller {
                 target
             )
         })?;
-        let mut plan = plan;
-        // Reinstall must not fall back from a downloaded update to the older
-        // pinned package.
+        // Reinstall keeps the package that is there. Other versions come with an
+        // update, which moves every connector of the package.
         if let Some(record) = self.managed.get(template.template_key())
-            && managed::releases::is_newer(&record.version, pinned)
             && Path::new(&record.command).is_file()
             && let Some(mut reuse) = Plan::new(template, target, PathBuf::from(&record.dir))
         {
             reuse.version.clone_from(&record.version);
             reuse.artifacts.clear();
-            plan = reuse;
+            return self.start_managed_plan_for(agent, reuse, None);
         }
-        self.start_managed_plan_for(agent, plan)
+        // The pinned version ages: an old agent may not start on data that a
+        // newer one has written.
+        let lookup = self.release_lookup(template);
+        self.start_managed_plan_for(agent, plan, lookup)
+    }
+
+    /// Whether an executable lies in the packages that Akerflux installed.
+    #[must_use]
+    pub fn is_managed_path(&self, path: &Path) -> bool {
+        self.managed_root
+            .as_ref()
+            .is_some_and(|root| path.starts_with(root))
+    }
+
+    /// Removes a package that failed its check, unless a connector runs it.
+    pub(super) fn discard_package(&mut self, package: &ManagedInstall) {
+        let used = self
+            .agents
+            .agents
+            .iter()
+            .any(|setting| setting.command == package.command);
+        if used {
+            return;
+        }
+        self.managed
+            .installs
+            .retain(|install| install.command != package.command);
+        if let Some(root) = &self.managed_root
+            && Path::new(&package.dir).starts_with(root.join("agents"))
+            && let Err(error) = std::fs::remove_dir_all(&package.dir)
+        {
+            eprintln!("[managed] could not remove {}: {error}", package.dir);
+        }
     }
 
     /// Starts an explicit plan. Catalog installations use this internally;
     /// disposable tests provide local artifact sources with the same digests.
     #[doc(hidden)]
     pub fn start_managed_plan(&mut self, plan: Plan) -> Result<ManagedStatus, String> {
-        self.start_managed_plan_for(plan.agent, plan)
+        self.start_managed_plan_for(plan.agent, plan, None)
     }
 
     pub(super) fn start_managed_plan_for(
         &mut self,
         agent: AgentId,
-        plan: Plan,
+        mut plan: Plan,
+        lookup: Option<ReleaseLookup>,
     ) -> Result<ManagedStatus, String> {
         if self.agents.is_missing(agent) {
             return Err(LaunchError::MissingConnector.to_string());
@@ -156,8 +188,12 @@ impl Controller {
             agent: agent.as_str().into_owned(),
             state: "downloading".into(),
             progress: 0,
-            detail: format!("Preparing {} {}.", plan.agent.display_name(), plan.version),
-            version: Some(plan.version.clone()),
+            detail: if lookup.is_some() {
+                "Looking for the newest version.".into()
+            } else {
+                format!("Preparing {} {}.", plan.agent.display_name(), plan.version)
+            },
+            version: lookup.is_none().then(|| plan.version.clone()),
             installed: existing.is_some(),
             selected: false,
             check: None,
@@ -167,6 +203,9 @@ impl Controller {
         let join = match thread::Builder::new()
             .name(format!("akerflux-managed-{}", agent.as_str()))
             .spawn(move || {
+                if let Some(newest) = lookup.and_then(|lookup| lookup.newer_than(&plan)) {
+                    plan = newest;
+                }
                 let progress_tx = tx.clone();
                 let result = managed::install::install(
                     &plan,
@@ -319,6 +358,26 @@ impl Controller {
                                 "Installation failed: {error}. The previous connection and settings were kept."
                             )
                         };
+                    }
+                    Ok(outcome) if outcome.check.outcome == "failed" => {
+                        self.discard_package(&outcome.install);
+                        let persisted = self.managed.get(event.agent.template_key());
+                        job.status.state = if cancelled { "cancelled" } else { "failed" }.into();
+                        job.status.progress = 0;
+                        job.status.installed = persisted.is_some();
+                        job.status.version = persisted.map(|record| record.version.clone());
+                        job.status.detail = format!(
+                            "{} {} did not pass the connection check{}. The previous connection and settings were kept. {}",
+                            event.agent.display_name(),
+                            outcome.install.version,
+                            if Path::new(&outcome.install.dir).exists() {
+                                ""
+                            } else {
+                                " and was removed"
+                            },
+                            outcome.check.detail
+                        );
+                        job.status.check = Some(outcome.check);
                     }
                     Ok(outcome) => {
                         let record = outcome.install;
