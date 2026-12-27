@@ -55,6 +55,15 @@ does not end, for example a development server. `af ls` shows such a child as
 a status in the meantime. `Still running in the background` in an update names
 the processes of the child that were running when its turn ended.
 
+An update also carries what changed in Git since the turn began: new commits and
+whether they are pushed, and uncommitted files. No `Git` line means that there is
+nothing new, unless you may not read the child, so do not check it by hand. Akerflux looks at the folder of the
+child and at worktrees of the same repository that its tool calls name. The facts
+are about folders: when several chats work in one folder, the commits and files
+of the others show up too. `pushed` is as of the last fetch or push. Files that
+were uncommitted before the child's first turn since Akerflux started are left
+out until they change. A clone elsewhere is not looked at.
+
 A completed turn that left nothing to read, such as a compaction, sends no
 update. Reading the child, or the reply an update names, withdraws that update
 while it is still queued. `--list` does not count as reading.

@@ -6,6 +6,7 @@
 //! one place. Stale workers, stale tickets and mismatched sessions are dropped.
 
 mod aliases;
+mod child_git;
 mod child_processes;
 mod child_updates;
 mod connection;
@@ -87,7 +88,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const SETUP_TIMEOUT: Duration = Duration::from_secs(30);
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -825,6 +826,7 @@ pub struct Controller {
     stopped_processes: HashMap<ThreadId, Vec<child_processes::StartedProcess>>,
     /// Finished child turns that their parents have not heard of yet.
     child_updates: child_updates::ChildUpdates,
+    child_git: child_git::ChildGit,
     processes_tx: Sender<child_processes::ProcessesLeft>,
     processes_rx: Receiver<child_processes::ProcessesLeft>,
     agent_turn_tails: HashMap<ThreadId, AgentTurnTail>,
@@ -992,6 +994,7 @@ impl Controller {
             first_tools: HashMap::new(),
             stopped_processes: HashMap::new(),
             child_updates: child_updates::ChildUpdates::default(),
+            child_git: child_git::ChildGit::default(),
             processes_tx,
             processes_rx,
             agent_turn_tails: HashMap::new(),

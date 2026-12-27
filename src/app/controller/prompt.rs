@@ -1045,6 +1045,7 @@ impl Controller {
         {
             child.stopped_by = None;
         }
+        self.note_turn_start(thread_id, ticket.turn);
         self.stopped_processes.remove(&thread_id);
         self.agent_turn_tails.remove(&thread_id);
         let Some((agent, workspace, session_id, transcript_known, (screenshots, attachments))) =

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git facts in completion updates · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Git facts in completion updates</h1></header>
+    <style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__table { max-width: 760px; margin-bottom: 18px; }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__chat { max-width: 760px; margin: 8px 0 16px; padding: 14px; border: 1px solid var(--c-border); border-radius: 8px; }
+</style>
+
+<p class="lead">When a subagent finishes a turn, Akerflux adds what the parent otherwise checks by hand: new commits, whether they are pushed, and uncommitted files. When there is nothing to report, it adds nothing.</p>
+
+<h2 class="section-label">What the agent receives</h2>
+<p class="cli__note">Work in the folder of the chat:</p>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Parser" (codex): turn completed
+  Git, branch main: 2 new commits, not pushed; 1 uncommitted file.
+  &gt; 5d6e7f801 Add tests for empty input
+  &gt; 1a2b3c4d5 Parse empty input
+  &gt; uncommitted: docs/parser.md
+  Reply (message 345):
+  &gt; The parser accepts empty input now.
+Read more with …</div>
+<p class="cli__note">Work in another worktree of the repository:</p>
+<div class="code-block cli">  Git, branch fix-parser in /home/you/projects/website-parser: 3 new commits, 1 not pushed.</div>
+<p class="cli__note">A later turn that only pushes:</p>
+<div class="code-block cli">  Git: 2 commits from before now pushed.</div>
+
+<h2 class="section-label">In the parent chat</h2>
+<div class="cli__chat"><div class="msg-notice">[Akerflux] Subagent update:<br>- #12 "Parser" (codex): turn completed<br>&nbsp;&nbsp;Git, branch main: 2 new commits, not pushed; 1 uncommitted file.<br>&nbsp;&nbsp;Reply (message 345):<br>Read more with …</div></div>
+<p class="cli__note">Commit titles and file names are left out here, like the reply. The agent gets them.</p>
+
+<h2 class="section-label">What counts</h2>
+<div class="row-list cli__table">
+  <div class="row-list__row"><span class="row-list__main">New commit</span><span class="row-list__meta">Made since the turn began</span></div>
+  <div class="row-list__row"><span class="row-list__main">Pushed</span><span class="row-list__meta">On a remote branch, as of the last fetch or push</span></div>
+  <div class="row-list__row"><span class="row-list__main">Uncommitted file</span><span class="row-list__meta">Not the ones from before the first turn that did not change since</span></div>
+  <div class="row-list__row"><span class="row-list__main">Folder</span><span class="row-list__meta">The one of the chat, and worktrees the tool calls name</span></div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Facts about folders, not authors.</b> When several chats work in one folder, the commits and files of the others show up too.</li>
+  <li><b>Length:</b> up to 10 commits and 10 files are named, then "3 more".</li>
+  <li><b>Every outcome</b> gets the facts, also a failed or stopped turn.</li>
+  <li><b>A parent that may not read the subagent</b> gets no facts, as it gets no reply.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

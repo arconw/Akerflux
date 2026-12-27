@@ -1117,11 +1117,12 @@ fn user_started_child_completion_notice_marks_the_turn() {
             && controller
                 .thread(child)
                 .is_some_and(|thread| thread.completed_turns.len() == 2)
+            && host_updates(controller, parent)
+                .iter()
+                .map(|update| update.matches("turn completed").count())
+                .sum::<usize>()
+                == 2
     });
-    for _ in 0..10 {
-        controller.poll();
-        std::thread::sleep(Duration::from_millis(5));
-    }
     let updates = host_updates(&controller, parent);
     assert_eq!(updates.len(), 1);
     assert_eq!(
@@ -1131,6 +1132,57 @@ fn user_started_child_completion_notice_marks_the_turn() {
         updates[0]
     );
     assert!(updates[0].matches("turn completed").count() == 2);
+    controller.shutdown();
+}
+
+#[test]
+fn a_child_update_names_what_its_turn_left_in_git() {
+    let dir = temp_dir();
+    let folder = workspace(&dir, "child-git");
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&folder)
+            .args(["-c", "user.name=You", "-c", "user.email=you@example.com"])
+            .args(["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(output.status.success(), "{args:?}");
+    };
+    git(&["init", "-q"]);
+    let mut controller = Controller::load(None, subagent_provider("hang", "hang"));
+    let parent = controller.create_thread(AgentId::OpenCode, &folder);
+    let agent = controller
+        .create_connector(ConnectorTemplate::Codex, "Developer".into())
+        .expect("connector");
+    let child = controller
+        .create_subagent(parent, agent, "Developer", None, None)
+        .expect("child");
+    assert!(controller.send(parent, "hold"));
+    assert!(controller.send_subagent(child, "Commit".into()).expect("send"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(child) == "running"
+            && controller
+                .thread(child)
+                .and_then(|thread| thread.current_segment())
+                .is_some_and(|segment| segment.session_id.is_some())
+    });
+    // The start of the turn is noted on another thread.
+    std::thread::sleep(Duration::from_millis(500));
+    std::fs::write(folder.join("parser.rs"), "fn parse() {}").expect("write");
+    git(&["add", "parser.rs"]);
+    git(&["commit", "-q", "-m", "Add a parser"]);
+    std::fs::write(folder.join("notes.md"), "later").expect("write");
+    assert!(controller.stop(child));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        !host_updates(controller, parent).is_empty()
+    });
+    let update = host_updates(&controller, parent).remove(0);
+    let facts = "Git, branch main: 1 new commit, the repository has no remote; 1 uncommitted file.";
+    assert!(update.contains("turn stopped by the user"), "{update}");
+    assert!(update.contains(facts), "{update}");
+    assert!(update.contains(" Add a parser\n  > uncommitted: notes.md\n"), "{update}");
     controller.shutdown();
 }
 

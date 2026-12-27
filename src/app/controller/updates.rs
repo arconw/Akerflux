@@ -692,6 +692,7 @@ impl Controller {
                 last_update: Instant::now(),
             },
         );
+        self.note_turn_start(thread_id, ticket.turn);
         Some(ticket)
     }
 
@@ -1309,8 +1310,9 @@ impl Controller {
     }
 
     /// Sends the update about a finished child turn to its parent. `facts` are
-    /// the extra lines that Akerflux found out itself.
-    pub(super) fn deliver_turn_update(&mut self, finished: &ChildTurn, facts: &str) {
+    /// the extra lines that Akerflux found out itself. `git` names commits and
+    /// files, so it follows the same limit as the reply.
+    pub(super) fn deliver_turn_update(&mut self, finished: &ChildTurn, facts: &str, git: &str) {
         let &ChildTurn { child, turn, outcome, issuer, user_started, .. } = finished;
         let Some(child_thread) = self.chat.thread(child) else {
             return;
@@ -1360,6 +1362,9 @@ impl Controller {
             line.push_str("; started by the user directly.");
         }
         line.push_str(facts);
+        if !git.is_empty() && self.may_receive_reply(parent_id, child) {
+            line.push_str(git);
+        }
         if outcome == SubagentOutcome::Completed
             && let Some(reply) = self.reply_lines(parent, child_thread, turn)
         {

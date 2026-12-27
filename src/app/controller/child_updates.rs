@@ -6,6 +6,7 @@
 //! until then, but never longer than [`HOLD_LIMIT`], because a process such as
 //! a development server may not end at all.
 
+use super::child_git::GitLookup;
 use super::child_processes::{WorkLookup, describe};
 use super::idle::Process;
 use super::updates::SubagentOutcome;
@@ -44,6 +45,10 @@ struct Pending {
     lookup: Option<Lookup>,
     /// When the parent should first have heard of the child.
     since: Instant,
+    /// The first turn that the parent has not heard about.
+    from: TurnId,
+    /// What changed in Git until the turn ended.
+    git: String,
     held: bool,
     next_check: Instant,
     quiet_since: Option<Instant>,
@@ -54,6 +59,8 @@ struct Pending {
 struct Found {
     id: u64,
     work: Vec<Process>,
+    /// `None` when only the processes were looked at.
+    git: Option<String>,
 }
 
 pub(super) struct ChildUpdates {
@@ -91,13 +98,16 @@ impl ChildUpdates {
     }
 
     /// Looks at the machine on another thread, because the caller is the UI.
-    fn look(&mut self, work: Option<WorkLookup>) -> Lookup {
+    fn look(&mut self, work: Option<WorkLookup>, git: Option<GitLookup>, silent: bool, by_itself: bool) -> Lookup {
         self.next += 1;
         let id = self.next;
         let tx = self.tx.clone();
         thread::spawn(move || {
             let work = work.map(|lookup| lookup.run()).unwrap_or_default();
-            let _ = tx.send(Found { id, work });
+            // The turn after a held one reports the commits of both.
+            let told = !silent || work.is_empty() && !by_itself;
+            let git = git.map(|lookup| lookup.run(told));
+            let _ = tx.send(Found { id, work, git });
         });
         Lookup {
             id,
@@ -132,6 +142,13 @@ impl Controller {
             .any(|pending| pending.finished.child == child && pending.silent)
     }
 
+    /// Notes the repository of a child whose turn begins.
+    pub(super) fn note_turn_start(&mut self, child: ThreadId, turn: TurnId) {
+        if let Some(thread) = self.chat.thread(child).filter(|thread| thread.subagent.is_some()) {
+            self.child_git.begin(thread, turn);
+        }
+    }
+
     /// Tells the parent about a finished turn, at once or when there is
     /// something to tell.
     pub(super) fn report_child_turn(&mut self, finished: ChildTurn) {
@@ -144,26 +161,36 @@ impl Controller {
         let by_itself = silent && thread.began_by_itself(finished.turn);
         // This turn has the newer news. A silent one keeps the parent waiting.
         let mut since = Instant::now();
+        let mut from = finished.turn;
         self.child_updates.pending.retain(|pending| {
             let replaced = pending.finished.child == child && pending.silent;
-            if replaced && silent {
-                since = since.min(pending.since);
+            if replaced {
+                from = from.min(pending.from);
+                if silent {
+                    since = since.min(pending.since);
+                }
             }
             !replaced
         });
         let work = self
             .work_lookup(child)
             .filter(|lookup| completed && lookup.first_tool.is_some());
-        if work.is_none() && !by_itself {
-            self.deliver_turn_update(&finished, "");
+        let git = self
+            .chat
+            .thread(child)
+            .and_then(|thread| self.child_git.lookup(thread, from, finished.turn));
+        if work.is_none() && git.is_none() && !by_itself {
+            self.deliver_turn_update(&finished, "", "");
             return;
         }
-        let lookup = self.child_updates.look(work);
+        let lookup = self.child_updates.look(work, git, silent, by_itself);
         self.child_updates.pending.push(Pending {
             finished,
             silent,
             lookup: Some(lookup),
             since,
+            from,
+            git: String::new(),
             held: false,
             next_check: Instant::now(),
             quiet_since: None,
@@ -209,7 +236,7 @@ impl Controller {
                 pending.lookup.as_ref().is_some_and(|lookup| lookup.id == found.id)
             });
             if let Some(index) = position {
-                changed |= self.apply_child_work(index, found.work, now);
+                changed |= self.apply_child_work(index, found, now);
             }
         }
         let mut index = 0;
@@ -226,7 +253,7 @@ impl Controller {
                 .is_some_and(|lookup| now.saturating_duration_since(lookup.started) >= LOOKUP_LIMIT);
             if slow && !pending.held {
                 let pending = self.child_updates.pending.remove(index);
-                self.deliver_turn_update(&pending.finished, "");
+                self.deliver_turn_update(&pending.finished, "", "");
                 changed = true;
                 continue;
             }
@@ -258,13 +285,13 @@ impl Controller {
                 } else {
                     String::new()
                 };
-                self.deliver_turn_update(&pending.finished, &facts);
+                self.deliver_turn_update(&pending.finished, &facts, &pending.git);
                 changed = true;
                 continue;
             }
             if pending.lookup.is_none() && now >= pending.next_check {
                 let work = self.work_lookup(child);
-                let lookup = self.child_updates.look(work);
+                let lookup = self.child_updates.look(work, None, true, false);
                 self.child_updates.pending[index].lookup = Some(lookup);
             }
             index += 1;
@@ -273,11 +300,15 @@ impl Controller {
     }
 
     /// Takes in what a child still runs. Returns whether its parent was told.
-    fn apply_child_work(&mut self, index: usize, work: Vec<Process>, now: Instant) -> bool {
+    fn apply_child_work(&mut self, index: usize, found: Found, now: Instant) -> bool {
+        let work = found.work;
         let check_every = self.child_updates.check_every;
         let pending = &mut self.child_updates.pending[index];
         let child = pending.finished.child;
         pending.lookup = None;
+        if let Some(git) = found.git {
+            pending.git = git;
+        }
         pending.next_check = now + check_every;
         let outlasted = self.child_updates.outlasted.get(&child);
         let waits = work
@@ -299,7 +330,7 @@ impl Controller {
             return false;
         }
         let pending = self.child_updates.pending.remove(index);
-        self.deliver_turn_update(&pending.finished, &running_line(&work));
+        self.deliver_turn_update(&pending.finished, &running_line(&work), &pending.git);
         true
     }
 }

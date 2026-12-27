@@ -754,6 +754,7 @@ impl Controller {
             self.stop_processes(id, processes);
             self.stopped_processes.remove(&id);
             self.child_updates.forget(id);
+            self.child_git.forget(id);
         }
         if let Some(selected) = self.chat.selection {
             self.refresh_diff(selected);

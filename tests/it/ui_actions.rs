@@ -2243,7 +2243,16 @@ fn stop_all_menu_stops_only_running_direct_children() {
     drop(controller);
 
     pump_until(&bridge, &ui, |controller| {
-        controller.thread_state(stopping) == "idle" && controller.thread_state(running) == "idle"
+        // The updates follow the turns, after a look at the repository.
+        let told = |name: &str| {
+            controller.thread(parent).is_some_and(|thread| {
+                thread.queue.iter().any(|entry| entry.host && entry.text.contains(name))
+            })
+        };
+        controller.thread_state(stopping) == "idle"
+            && controller.thread_state(running) == "idle"
+            && told("Stopping child")
+            && told("Running child")
     });
     {
         let controller = bridge.controller.borrow();
