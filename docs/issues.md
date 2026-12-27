@@ -55,5 +55,5 @@ and the answer of the user clears it.
 | Chat of the project | yes | yes | yes | yes, asks if the user set it | no |
 | Subagent | yes | in an issue given to it with `--chat` | no | no | no |
 
-The [agent skill](../.agents/skills/akerflux/subagents.md) tells agents how to
+The [agent skill](../.agents/skills/akerflux/SKILL.md) tells agents how to
 work with issues.

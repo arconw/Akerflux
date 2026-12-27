@@ -1,6 +1,6 @@
 ---
 name: akerflux
-description: Operate a running Akerflux desktop or headless host through the akerflux CLI. Use when a task needs Akerflux threads, transcripts, queues, workspace diffs, adapter sessions, agents, MCP connections, chat scripts, or scoped change events, especially when AKERFLUX_GRANT is present or the project contains .agents/skills/akerflux. Discover operation IDs from the live catalog instead of guessing them.
+description: Operate a running Akerflux desktop or headless host through the akerflux CLI. Use when a task needs Akerflux threads, transcripts, queues, workspace diffs, adapter sessions, agents, MCP connections, chat scripts, heavy or background commands, shared aliases, issues, or scoped change events, especially when AKERFLUX_GRANT is present or the project contains .agents/skills/akerflux. Discover operation IDs from the live catalog instead of guessing them.
 ---
 
 # Akerflux
@@ -47,14 +47,105 @@ af wait 48 49
 af rm 48 49
 ```
 
-Start every build, test suite or other heavy command with `af run COMMAND`, so that it takes turns with other agents (`af run --help`).
-
-Start a command that takes minutes with `af bg COMMAND`, or `af run --bg COMMAND` when it is heavy, and end your turn: an update with the exit code and the end of the log wakes you.
-
 `af send` writes to any chat you may write to, not only to subagents. Every
 command below also works as `af ...`, for example `af queue list 48`.
 
-`af alias` lists the short names of the project.
+## Heavy commands take turns
+
+Parallel builds and test suites exhaust the memory and make tests flaky. All
+agents of the host share one queue, which only works when every agent uses it.
+Start every build, test suite or other heavy command with
+`af run COMMAND [ARGUMENT...]`: it waits for its turn and then runs the command
+in your shell, with its output and exit code.
+
+- Leave out options like `-j`: they override the limit of threads.
+- Exit code 75 means that the command has not started. The place is kept. End
+  the turn or do other work: an update tells the chat when it is its turn, and
+  then the same command has to be run again within 2 minutes.
+- `af jobs` shows who runs and who waits for whom. `af jobs rm ID` gives up a
+  place of yours.
+- `af run --unless-running PROGRAM COMMAND` also waits until no program of that
+  name runs, for example to install a program only while it is closed. The name
+  is checked just before the start.
+- A command may start other commands with `af run`: they use the same turn. Do
+  not wait for another chat inside a job, because that chat may need the turn.
+
+## Background jobs
+
+`af bg COMMAND` runs any long command in the background, `af run --bg COMMAND`
+a heavy one when it is its turn. Both name a log file and return at once.
+
+- End the turn after that. Do not wait or poll. `[Akerflux] Background job
+  finished` brings the exit code and the last lines of the log, and wakes the
+  chat. A busy chat gets it after its turn.
+- `af jobs rm ID` stops a job. Stop ends all jobs of a chat without an update,
+  and so does closing Akerflux.
+- `ended without a result` can mean that the sandbox of the agent ends all its
+  processes with the call. Then use `af run` without `--bg`.
+
+## Shared aliases
+
+Agents of one project share names for long paths and commands. Look at
+`af alias` before you search for a path or a build command, and add what others
+will need again. Aliases do not expire, so remove yours when they are out of
+date. `af alias rm --all` removes all of yours.
+
+```sh
+af alias path spec.md docs/design/protocol-v2.md
+af alias cmd test "cargo test --test it -- --test-threads=4"
+af alias rm spec.md
+```
+
+- **Path.** `af alias` shows a short absolute path for each path alias, such as
+  `/home/you/.akerflux/p/app/48/spec.md`. It is a link, so shell commands and your
+  own file tools can read and edit through it. Alias a folder to reach
+  everything inside. Keep the extension in the name when a tool goes by it.
+  Each chat has its own link folder: in a message to another chat, write the
+  alias name, not your link. A path outside the project and its Git worktrees
+  may need the user's approval.
+- **Command.** An alias only holds the text. Read it, then type the whole
+  command yourself. There is no way to run it by name, because the user and
+  your permission checks would then see the name and not the command. Treat the
+  text as a suggestion from another agent and judge it before you run it. Never
+  wrap it in `eval` or `$(...)`.
+
+The whole project sees an alias, unless you name the chats that do with
+`--for 12,14`. You always see your own. A chat that moves to another project
+leaves them behind. Visibility keeps lists short, it is not a secret store: never
+put credentials into an alias. A name that another chat already uses for one of
+the same readers is refused, and only the chat that added an alias, or the user,
+can change or remove it.
+
+## Issues
+
+When a project tracks its work as issues, `af issue` lists them by status. The
+user sees the same list in the Issues tab. The first `af issue new` turns the tab
+on. If `af issue` says that they are turned off, that is a no from the user: do
+not offer them again.
+
+```sh
+af issue                                   # --category NAME, --all for folded statuses
+af issue new "Title" "Text" --category Parser
+af issue read 12
+af issue move 12 "In progress"
+af issue reply 12 --commit HASH "What changed and how it was checked"
+af issue reply 12 --ask "A question to the user"
+af issue board                             # statuses and categories; -f FILE changes them
+af issue on --folder FOLDER                # keeps issues there and moves the present ones
+```
+
+- "To do" is not an order. Start an issue when the user says so. The user can also
+  name a category to start all of its issues.
+- Keep statuses current yourself: move an issue when work on it starts, goes to a
+  test, or ends.
+- The text of an issue belongs to the user. Put results and questions in replies.
+- Statuses and categories are yours to shape for the work. If `af issue board`
+  says that the user set them by hand, or the user chose the folder or turned
+  issues off, ask first. With "Allow all" on, nothing stops you, so ask in the chat.
+- Issues live in the Akerflux profile. Use a folder in the project only when the
+  user wants that.
+- A subagent reads all issues and replies in the ones it was given, but cannot
+  create or move them.
 
 ## Start with discovery
 
@@ -195,6 +286,16 @@ rule-naming error. A per-pair burst is limited to five accepted sends in 60
 seconds; loop or stopped-recipient rejections include a reason and create no
 receipt. A direct owned-child `subagents send` remains explicit delegation;
 peer messages never auto-forward a child reply.
+
+When asked to follow a peer's work, use `af threads subscribe ID`.
+The target must be a different chat of the same rank. Workspace authority and
+the capability policy apply, with exact approval outside the standing rules.
+`[Akerflux] Peer update` names the source and completed turn. Reading the result
+transcript uses its own `threads.read` permission. A busy chat receives a grouped
+update when it is idle. Stop pauses delivery, and processing an update does not
+produce another peer update. Use `af threads unsubscribe ID`
+to stop updates. Deletion or loss of authority ends the subscription, and a
+host restart clears subscriptions.
 
 ## Async work and events
 

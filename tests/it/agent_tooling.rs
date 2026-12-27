@@ -472,6 +472,28 @@ fn a_command_alias_is_text_and_never_a_way_to_run_it() {
 }
 
 #[test]
+fn every_agent_learns_to_queue_heavy_commands_and_to_read_an_alias_first() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    setup.owner("threads.send", json!({ "thread": lead, "text": "Fix a typo" }));
+    let child = setup.child(lead, "Parser");
+    setup.af(lead, &["send", &child.to_string(), "Fix the parser"]).ok();
+    for chat in [lead, child] {
+        setup.until("the prompt", |setup| !setup.prompts(chat).is_empty());
+        let prompt = setup.prompts(chat).remove(0);
+        assert!(prompt.contains("heavy command with `af run COMMAND`"), "{prompt}");
+    }
+
+    let general = setup.af(lead, &["skill", "show"]).ok();
+    for part in ["`af run COMMAND [ARGUMENT...]`", "judge it before you run it", "wrap it in `eval`"] {
+        assert!(general.contains(part), "{part} is missing in {general}");
+    }
+    let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();
+    assert!(guide.contains("`af skill show`"), "it names the general skill: {guide}");
+}
+
+#[test]
 fn an_agent_alias_fills_in_the_setup_of_a_subagent() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
