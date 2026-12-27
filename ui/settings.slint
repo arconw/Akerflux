@@ -79,6 +79,48 @@ component AppearancePage inherits VerticalLayout {
         }
     }
 
+    Section { text: "CHAT LIST"; }
+    Row {
+        label: "Chat row height";
+        chat-row-height := Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.chat-row-height;
+            minimum: 24;
+            maximum: 64;
+            suffix: " px";
+        }
+    }
+    Row {
+        label: "Subagent row height";
+        subagent-row-height := Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.subagent-row-height;
+            minimum: 24;
+            maximum: 64;
+            suffix: " px";
+        }
+    }
+    Row {
+        label: "Gap between chats";
+        chat-row-gap := Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.chat-row-gap;
+            minimum: 0;
+            maximum: 16;
+            suffix: " px";
+        }
+    }
+    Row {
+        label: "Gap inside threads";
+        subagent-row-gap := Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.subagent-row-gap;
+            minimum: 0;
+            maximum: 16;
+            suffix: " px";
+        }
+    }
+
     Section { text: "FONT SIZE"; }
     Row {
         label: "Chat";

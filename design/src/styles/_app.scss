@@ -51,7 +51,7 @@
 .sb-row {
   position: relative;
   // One line. A larger provider logo makes the row taller.
-  height: max(30px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
+  height: max(var(--chat-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -60,7 +60,7 @@
   cursor: pointer;
   &:hover { background: var(--c-hover); }
   &.is-selected { background: var(--c-selected); }
-  &--sub { height: max(28px, 6px + round(nearest, 26px * var(--logo-scale), 1px)); margin-left: 16px; }
+  &--sub { height: max(var(--subagent-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px)); margin-left: 16px; }
   // Two-line rows of earlier issue pages.
   &:has(.sb-row__meta) { height: 52px; }
   &--sub:has(.sb-row__meta) { height: 42px; }
@@ -82,6 +82,12 @@
   font-size: calc(var(--fs-md) * var(--logo-scale));
 }
 .sb-children { display: flex; flex-direction: column; }
+.sb-entries { gap: var(--chat-row-gap); }
+.sb-descendants {
+  gap: var(--subagent-row-gap);
+  padding-top: var(--subagent-row-gap);
+  .sb-row--sub { margin-left: 25px; }
+}
 // The only sign in a row that a chat waits for the user or failed.
 .sb-mark {
   width: 8px;

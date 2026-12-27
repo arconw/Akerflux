@@ -4695,12 +4695,14 @@ fn markdown_selection_crosses_block_boundaries() {
         .find_all()[1]
         .mock_single_click(PointerEventButton::Left);
     assert!(!ui.global::<Settings>().get_diff_wrap(), "File Diff scrolls by default");
-    let diff_lines = ElementHandle::find_by_element_id(&ui, "AppearancePage::diff-lines")
+    ElementHandle::find_by_element_id(&ui, "SettingsDialog::page-scroll")
         .next()
-        .expect("File Diff line setting");
-    diff_lines.scroll(0.0, -1_000.0);
+        .expect("Appearance settings scroll area")
+        .scroll(0.0, -1_000.0);
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(600));
-    diff_lines
+    ElementHandle::find_by_element_id(&ui, "AppearancePage::diff-lines")
+        .next()
+        .expect("File Diff line setting")
         .query_descendants()
         .match_id("Segmented::seg-ta")
         .find_first()

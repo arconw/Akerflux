@@ -14,6 +14,10 @@
   --ui-scale: 1;
   --tool-lines: 2;
   --logo-scale: 0.7;
+  --chat-row-height: 36px;
+  --subagent-row-height: 28px;
+  --chat-row-gap: 0px;
+  --subagent-row-gap: 0px;
   --agent-claude: #d97757;
   --agent-codex: #10a37f;
   --agent-opencode: #a78bfa;
@@ -1366,7 +1370,7 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
 
 .sb-row {
   position: relative;
-  height: max(30px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
+  height: max(var(--chat-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1381,7 +1385,7 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   background: var(--c-selected);
 }
 .sb-row--sub {
-  height: max(28px, 6px + round(nearest, 26px * var(--logo-scale), 1px));
+  height: max(var(--subagent-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px));
   margin-left: 16px;
 }
 .sb-row:has(.sb-row__meta) {
@@ -1450,6 +1454,18 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
 .sb-children {
   display: flex;
   flex-direction: column;
+}
+
+.sb-entries {
+  gap: var(--chat-row-gap);
+}
+
+.sb-descendants {
+  gap: var(--subagent-row-gap);
+  padding-top: var(--subagent-row-gap);
+}
+.sb-descendants .sb-row--sub {
+  margin-left: 25px;
 }
 
 .sb-mark {

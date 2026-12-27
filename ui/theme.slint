@@ -681,6 +681,10 @@ export global Settings {
     in-out property <int> scale-percent: 100;
     // Provider logos in the chat list, in percent of a 26px column.
     in-out property <int> provider-logo-percent: 70;
+    in-out property <int> chat-row-height: 36;
+    in-out property <int> subagent-row-height: 28;
+    in-out property <int> chat-row-gap: 0;
+    in-out property <int> subagent-row-gap: 0;
     in property <float> content-zoom: 1;
     // 0 Custom, 1 Chat Name, 2 Date.
     in-out property <int> thread-sort-by: 0;
@@ -702,6 +706,10 @@ export global Settings {
 
     changed scale-percent => { settings-changed(); }
     changed provider-logo-percent => { settings-changed(); }
+    changed chat-row-height => { settings-changed(); }
+    changed subagent-row-height => { settings-changed(); }
+    changed chat-row-gap => { settings-changed(); }
+    changed subagent-row-gap => { settings-changed(); }
     changed thread-sort-by => { settings-changed(); }
     changed thread-sort-ascending => { settings-changed(); }
     changed chat-font => { settings-changed(); }

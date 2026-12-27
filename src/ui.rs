@@ -1337,6 +1337,10 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     let ui_settings = ui.global::<Settings>();
     ui_settings.set_scale_percent(settings.scale_percent);
     ui_settings.set_provider_logo_percent(settings.provider_logo_percent);
+    ui_settings.set_chat_row_height(settings.chat_row_height);
+    ui_settings.set_subagent_row_height(settings.subagent_row_height);
+    ui_settings.set_chat_row_gap(settings.chat_row_gap);
+    ui_settings.set_subagent_row_gap(settings.subagent_row_gap);
     ui_settings.set_thread_sort_by(settings.thread_list.sort_by as i32);
     ui_settings.set_thread_sort_ascending(settings.thread_list.ascending);
     ui_settings.set_chat_font(settings.chat_font_size);
@@ -1362,6 +1366,10 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         default_agent: AgentId::parse(ui.get_new_thread_default_agent().as_str()),
         scale_percent: settings.get_scale_percent(),
         provider_logo_percent: settings.get_provider_logo_percent(),
+        chat_row_height: settings.get_chat_row_height(),
+        subagent_row_height: settings.get_subagent_row_height(),
+        chat_row_gap: settings.get_chat_row_gap(),
+        subagent_row_gap: settings.get_subagent_row_gap(),
         theme: UiSettings::theme_name(theme).into(),
         sidebar_width: ui.get_sidebar_width(),
         collapsed_thread_groups: previous.collapsed_thread_groups.clone(),

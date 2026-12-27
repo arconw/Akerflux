@@ -845,6 +845,10 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
         default_agent: Some(AgentId::Codex),
         scale_percent: 125,
         provider_logo_percent: 85,
+        chat_row_height: 40,
+        subagent_row_height: 32,
+        chat_row_gap: 6,
+        subagent_row_gap: 3,
         theme: "ember".into(),
         sidebar_width: 311.0,
         collapsed_thread_groups: ["folder:/project".to_owned()].into(),
@@ -882,6 +886,10 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     legacy_object.remove("text_spacing_percent");
     legacy_object.remove("diff_wrap");
     legacy_object.remove("provider_logo_percent");
+    legacy_object.remove("chat_row_height");
+    legacy_object.remove("subagent_row_height");
+    legacy_object.remove("chat_row_gap");
+    legacy_object.remove("subagent_row_gap");
     legacy_object.remove("right_tab_version");
     legacy_object.insert("right_tab".into(), serde_json::json!(2));
     let loaded: UiSettings = serde_json::from_value(legacy).expect("load older UI settings");
@@ -889,6 +897,10 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     assert_eq!(loaded.text_spacing_percent, 120);
     assert!(!loaded.diff_wrap, "older profiles keep one row per line");
     assert_eq!(loaded.provider_logo_percent, 70, "older profiles get the smaller logos");
+    assert_eq!(loaded.chat_row_height, 36);
+    assert_eq!(loaded.subagent_row_height, 28);
+    assert_eq!(loaded.chat_row_gap, 0);
+    assert_eq!(loaded.subagent_row_gap, 0);
     assert_eq!(loaded.right_tab, 3, "the old terminal tab stays terminal");
     assert_eq!(
         loaded.right_tab_version,

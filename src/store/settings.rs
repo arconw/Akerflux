@@ -39,6 +39,10 @@ pub struct UiSettings {
     pub default_agent: Option<AgentId>,
     pub scale_percent: i32,
     pub provider_logo_percent: i32,
+    pub chat_row_height: i32,
+    pub subagent_row_height: i32,
+    pub chat_row_gap: i32,
+    pub subagent_row_gap: i32,
     pub theme: String,
     pub sidebar_width: f32,
     pub thread_list: ThreadListSettings,
@@ -96,6 +100,10 @@ impl Default for UiSettings {
             default_agent: None,
             scale_percent: 100,
             provider_logo_percent: DEFAULT_PROVIDER_LOGO_PERCENT,
+            chat_row_height: 36,
+            subagent_row_height: 28,
+            chat_row_gap: 0,
+            subagent_row_gap: 0,
             theme: "midnight".into(),
             sidebar_width: 272.0,
             thread_list: ThreadListSettings::default(),
@@ -126,6 +134,10 @@ struct LegacyUiSettings {
     default_agent: Option<AgentId>,
     scale_percent: i32,
     provider_logo_percent: i32,
+    chat_row_height: i32,
+    subagent_row_height: i32,
+    chat_row_gap: i32,
+    subagent_row_gap: i32,
     theme: String,
     sidebar_width: f32,
     thread_list: ThreadListSettings,
@@ -155,6 +167,10 @@ impl Default for LegacyUiSettings {
             default_agent: ui.default_agent,
             scale_percent: ui.scale_percent,
             provider_logo_percent: ui.provider_logo_percent,
+            chat_row_height: ui.chat_row_height,
+            subagent_row_height: ui.subagent_row_height,
+            chat_row_gap: ui.chat_row_gap,
+            subagent_row_gap: ui.subagent_row_gap,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
@@ -189,6 +205,10 @@ impl<'de> Deserialize<'de> for UiSettings {
             default_agent: ui.default_agent,
             scale_percent: ui.scale_percent,
             provider_logo_percent: ui.provider_logo_percent,
+            chat_row_height: ui.chat_row_height,
+            subagent_row_height: ui.subagent_row_height,
+            chat_row_gap: ui.chat_row_gap,
+            subagent_row_gap: ui.subagent_row_gap,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
@@ -264,6 +284,20 @@ impl UiSettings {
                 "provider logo size {} must be {MIN_PROVIDER_LOGO_PERCENT}..={MAX_PROVIDER_LOGO_PERCENT} in steps of 5",
                 self.provider_logo_percent
             ));
+        }
+        for (name, value, range) in [
+            ("chat row height", self.chat_row_height, 24..=64),
+            ("subagent row height", self.subagent_row_height, 24..=64),
+            ("gap between chats", self.chat_row_gap, 0..=16),
+            ("gap inside threads", self.subagent_row_gap, 0..=16),
+        ] {
+            if !range.contains(&value) {
+                return Err(format!(
+                    "{name} must be {}..={} px",
+                    range.start(),
+                    range.end()
+                ));
+            }
         }
         if !(100..=160).contains(&self.text_spacing_percent) || self.text_spacing_percent % 5 != 0 {
             return Err("text spacing must be 100..=160 in steps of 5".into());

@@ -1,0 +1,35 @@
+<!-- @title: Chat list row heights and gaps -->
+<div class="grid-2">
+  <section class="specimen specimen--col" aria-label="Settings, Appearance">
+    <!-- @include partials/settings/chat-list.html -->
+  </section>
+  <div class="app__sidebar" aria-label="Chat list preview">
+    <div class="sb-scroll">
+      <div class="sb-children sb-entries">
+        <div>
+          <div class="sb-row is-selected">
+            <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+            <span class="sb-row__title">Website</span>
+          </div>
+          <div class="sb-family">
+            <button type="button" class="pill" data-collapse-target="#spacing-example" aria-expanded="true">2 subagents {{icon:chevron-up}}</button>
+          </div>
+          <div class="sb-children sb-descendants" id="spacing-example">
+            <div class="sb-row sb-row--sub">
+              <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+              <span class="sb-row__title">Design</span>
+            </div>
+            <div class="sb-row sb-row--sub">
+              <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+              <span class="sb-row__title">Development</span>
+            </div>
+          </div>
+        </div>
+        <div class="sb-row">
+          <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+          <span class="sb-row__title">Release notes</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

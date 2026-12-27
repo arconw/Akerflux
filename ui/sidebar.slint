@@ -119,6 +119,7 @@ component ThreadRow inherits Rectangle {
     in property <int> index;
     // The pointer is dragging a chat over the visible list.
     in property <bool> drop-active;
+    in property <length> gap-before;
     in property <Thread> thread;
     in property <bool> selected;
     // Parents with children render a family pill under the title.
@@ -134,10 +135,11 @@ component ThreadRow inherits Rectangle {
     property <bool> row-hover: ta.has-hover && !ThreadDrag.active;
     property <length> drag-y: ThreadDrag.y - root.absolute-position.y;
     // The edges of a chat are places next to it, its middle is a place under
-    // it. A subagent has no level below, so it only has edges.
+    // it. A subagent has no level below, so it only has edges. The gap
+    // above a row also accepts a drop before it.
     property <float> drop-edge: root.thread.subagent ? 0.5 : 0.28;
     property <ThreadDropKind> drop-zone: !root.drop-active || ThreadDrag.row == root.index
-        || root.drag-y < 0px || root.drag-y >= root.height ? ThreadDropKind.none
+        || root.drag-y < -root.gap-before || root.drag-y >= root.height ? ThreadDropKind.none
         : root.drag-y < root.height * root.drop-edge ? ThreadDropKind.before
         : root.drag-y >= root.height * (1 - root.drop-edge) ? ThreadDropKind.after
         : ThreadDropKind.under;
@@ -154,7 +156,9 @@ component ThreadRow inherits Rectangle {
     property <ThreadDrop> landing: ThreadDrag.plan.landing;
     property <bool> landing-under: root.landing.kind == ThreadDropKind.under && root.landing.row == root.index;
     // One line. A larger provider logo makes the row taller.
-    property <length> main-height: max(root.thread.subagent ? 28px : 30px, provider-icon.height + 6px);
+    property <length> main-height: max(
+        (root.thread.subagent ? Settings.subagent-row-height : Settings.chat-row-height) * 1px,
+        provider-icon.height + 6px);
     property <length> activity-cell: 2px;
     // Up to 80% of the row's main area, with a 1px gap between cells.
     property <int> activity-rows: max(4, floor((root.main-height * 0.8 + 1px) / (root.activity-cell + 1px)));
@@ -688,12 +692,14 @@ export component Sidebar inherits Rectangle {
                             }
                         }
                     }
-                    for index in (group.collapsed ? [] : group.rows): thread-family := VerticalLayout {
+                    for index[position] in (group.collapsed ? [] : group.rows): thread-family := VerticalLayout {
+                        padding-top: position > 0 ? Settings.chat-row-gap * 1px : 0px;
                         property <bool> children-open: true;
                         property <[int]> child-rows: index < root.children.length ? root.children[index].rows : [];
                         property <bool> subagents-running: index < root.threads.length && root.threads[index].subagents-running;
                         ThreadRow {
                             index: index;
+                            gap-before: thread-family.padding-top;
                             drop-active: thread-scroll.drop-active;
                             thread: root.threads[index];
                             selected: index == root.current;
@@ -710,8 +716,11 @@ export component Sidebar inherits Rectangle {
                             remove => { root.remove(index); }
                         }
                         for child in (thread-family.children-open ? thread-family.child-rows : []): Rectangle {
-                            height: subagent-row.height;
+                            property <length> gap: Settings.subagent-row-gap * 1px;
+                            height: subagent-row.height + self.gap;
                             subagent-row := ThreadRow {
+                                y: parent.gap;
+                                gap-before: parent.gap;
                                 x: 25px;
                                 width: parent.width - self.x;
                                 index: child;

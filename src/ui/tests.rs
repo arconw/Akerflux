@@ -2671,6 +2671,91 @@ fn sidebar_children(rows: &[i32], count: usize) -> ModelRc<ThreadChildren> {
 }
 
 #[test]
+fn appearance_controls_both_sidebar_row_heights_and_gaps() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use slint::platform::PointerEventButton;
+    use std::time::Duration;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let controller = transcript_controller();
+    let _bridge = AppBridge::attach(&ui, controller.clone(), Rc::new(VecModel::default()));
+    ui.set_threads(ModelRc::new(VecModel::from(vec![
+        sidebar_thread("parent", "Parent", false, "idle"),
+        sidebar_thread("child-1", "Child one", true, "idle"),
+        sidebar_thread("child-2", "Child two", true, "idle"),
+        sidebar_thread("sibling", "Sibling", false, "idle"),
+    ])));
+    ui.set_thread_groups(ModelRc::new(VecModel::from(vec![ThreadGroup {
+        rows: ModelRc::new(VecModel::from(vec![0, 3])),
+        ..Default::default()
+    }])));
+    ui.set_thread_children(sidebar_children(&[1, 2], 4));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(1360.0, 980.0));
+    ui.show().unwrap();
+    mock_elapsed_time(Duration::from_millis(100));
+
+    let row = |label: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .find(|element| element.size().width > 100.0)
+            .unwrap_or_else(|| panic!("no sidebar row {label}"))
+    };
+    let measure = || {
+        let [parent, first, second, sibling] =
+            ["Parent", "Child one", "Child two", "Sibling"].map(row);
+        let gap = |above: &ElementHandle, below: &ElementHandle| {
+            below.absolute_position().y - above.absolute_position().y - above.size().height
+        };
+        [
+            parent.size().height,
+            first.size().height,
+            second.size().height,
+            sibling.size().height,
+            gap(&parent, &first),
+            gap(&first, &second),
+            gap(&second, &sibling),
+        ]
+    };
+    assert_eq!(measure(), [60.0, 28.0, 28.0, 36.0, 0.0, 0.0, 0.0]);
+    ElementHandle::find_by_element_id(&ui, "Sidebar::settings-ta")
+        .next()
+        .unwrap()
+        .mock_single_click(PointerEventButton::Left);
+    ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
+        .nth(1)
+        .unwrap()
+        .mock_single_click(PointerEventButton::Left);
+    for id in [
+        "AppearancePage::chat-row-height",
+        "AppearancePage::subagent-row-height",
+        "AppearancePage::chat-row-gap",
+        "AppearancePage::subagent-row-gap",
+    ] {
+        ElementHandle::find_by_element_id(&ui, id)
+            .next()
+            .unwrap()
+            .query_descendants()
+            .match_inherits("IconButton")
+            .find_all()[1]
+            .mock_single_click(PointerEventButton::Left);
+    }
+    mock_elapsed_time(Duration::from_millis(100));
+    assert_eq!(measure(), [61.0, 29.0, 29.0, 37.0, 1.0, 1.0, 1.0]);
+    let controller = controller.borrow();
+    let settings = controller.ui_settings();
+    assert_eq!(
+        (
+            settings.chat_row_height,
+            settings.subagent_row_height,
+            settings.chat_row_gap,
+            settings.subagent_row_gap,
+        ),
+        (37, 29, 1, 1)
+    );
+}
+
+#[test]
 fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
     use i_slint_backend_testing::ElementHandle;
 
@@ -3037,9 +3122,9 @@ fn sidebar_rows_are_one_line_and_tooltips_carry_the_details() {
 
     for (label, height) in [
         ("Website", 28.0),
-        ("Parent chat", 30.0 + 24.0),
+        ("Parent chat", 36.0 + 24.0),
         ("Failed child", 28.0),
-        ("Waiting chat", 30.0),
+        ("Waiting chat", 36.0),
     ] {
         assert_eq!(element(label).size().height, height, "{label}");
     }
@@ -3235,8 +3320,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         "the grid fits the old 8px dot box"
     );
 
-    for (label, main_height, row_center) in [("Parent chat", 30.0, 15.0), ("Child one", 28.0, 14.0)]
-    {
+    for (label, main_height) in [("Parent chat", 36.0), ("Child one", 28.0)] {
         let row = row(label);
         let top = row.absolute_position().y;
         let bottom = top + row.size().height;
@@ -3246,7 +3330,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
             .unwrap_or_else(|| panic!("column for {label}"));
         let relative = center(&column) - top;
         assert!(
-            (relative - row_center).abs() <= 2.0,
+            (relative - main_height / 2.0).abs() <= 2.0,
             "{label} column is vertically centered: {relative}"
         );
         let ratio = column.size().height / main_height;

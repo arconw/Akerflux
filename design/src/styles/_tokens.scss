@@ -178,6 +178,10 @@ $agents: (claude: #d97757, codex: #10a37f, opencode: #a78bfa, antigravity: #4285
   --ui-scale: 1;
   --tool-lines: 2;
   --logo-scale: 0.7;
+  --chat-row-height: 36px;
+  --subagent-row-height: 28px;
+  --chat-row-gap: 0px;
+  --subagent-row-gap: 0px;
 
   @each $name, $agent in $agents {
     --agent-#{$name}: #{$agent};
