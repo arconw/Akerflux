@@ -357,6 +357,11 @@ fn show_replies(
     let entries = details.entries.iter().map(|entry| reply_row(controller, project, entry));
     sync_rows(rows, entries.collect());
     model.set_waiting(details.issue.waiting);
+    let worker = controller.issue_worker(project, details).and_then(|id| controller.thread(id));
+    model.set_worker(match worker {
+        Some(chat) => format!("Wakes #{} “{}”.", chat.id.get(), chat.title).into(),
+        None => "No chat works on this issue yet.".into(),
+    });
 }
 
 fn status_row(model: &IssuesModel<'_>, status: &str) -> i32 {
@@ -584,7 +589,7 @@ fn open_dialog(
 fn unsaved(ui: &AppWindow, state: &IssuesUi) -> bool {
     let model = ui.global::<IssuesModel>();
     state.dialog.as_ref().is_some_and(|dialog| Fields::shown(&model) != dialog.was)
-        || model.get_waiting() && !model.get_answer().trim().is_empty()
+        || !model.get_answer().trim().is_empty()
 }
 
 fn save(ui: &AppWindow, controller: &mut Controller, state: &IssuesUi) -> Result<(), String> {
@@ -616,12 +621,27 @@ fn save(ui: &AppWindow, controller: &mut Controller, state: &IssuesUi) -> Result
     let inherited = board.executors_of(&dialog.was.category).unwrap_or_default().1;
     let known = [&*dialog.was.executors, inherited].concat();
     controller.check_executors(&dialog.project, &shown.executors, &known)?;
-    controller
-        .change_issues(|store| match dialog.id {
-            Some(id) => store.change(&dialog.project, id, &change, None),
-            None => store.create(&dialog.project, &change),
-        })
-        .map(drop)
+    let Some(id) = dialog.id else {
+        return controller.change_issues(|store| store.create(&dialog.project, &change)).map(drop);
+    };
+    controller.change_issue_for_user(&dialog.project, id, &change)?;
+    send_answer(ui, controller, &dialog.project, id)
+}
+
+/// Sends the reply that the user typed, if there is one.
+fn send_answer(
+    ui: &AppWindow,
+    controller: &mut Controller,
+    project: &Path,
+    id: u64,
+) -> Result<(), String> {
+    let model = ui.global::<IssuesModel>();
+    let text = model.get_answer().trim().to_owned();
+    if !text.is_empty() {
+        controller.reply_for_user(project, id, Entry { text, ..Default::default() }, false)?;
+        model.set_answer("".into());
+    }
+    Ok(())
 }
 
 /// Closes the dialog. It must not hold a borrow, because the microphone
@@ -856,11 +876,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 let Some(Dialog { project, id: Some(id), .. }) = &state.dialog else {
                     return Ok(false);
                 };
-                let model = ui.global::<IssuesModel>();
-                let text = model.get_answer().trim().to_owned();
-                let entry = Entry { text, ..Default::default() };
-                controller.change_issues(|store| store.reply(project, *id, entry, false))?;
-                model.set_answer("".into());
+                send_answer(ui, controller, project, *id)?;
                 Ok(false)
             });
         }

@@ -1622,7 +1622,7 @@ impl Controller {
         true
     }
 
-    fn resume_host_notifications(&mut self, thread_id: ThreadId) {
+    pub(super) fn resume_host_notifications(&mut self, thread_id: ThreadId) {
         if self.pending_cli.contains_key(&thread_id) {
             return;
         }

@@ -780,6 +780,8 @@ pub struct Controller {
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
     issues: crate::issues::IssueStore,
     issues_revision: u64,
+    /// What the user did to issues, until the chats can be woken.
+    issue_news: Vec<(ThreadId, String)>,
     aliases: aliases::SharedAliases,
     storage: crate::project_storage::ProjectStorage,
     worktrees: worktrees::SharedWorktrees,
@@ -962,6 +964,7 @@ impl Controller {
             launch_env: HashMap::new(),
             issues: Default::default(),
             issues_revision: 0,
+            issue_news: Vec::new(),
             aliases: aliases::SharedAliases::default(),
             storage: Default::default(),
             worktrees: Default::default(),
@@ -1835,6 +1838,7 @@ impl Controller {
         }
         changed |= self.poll_child_updates();
         changed |= self.poll_interrupted_work();
+        changed |= self.deliver_issue_news();
         if changed {
             let _ = self.settle_session_identities();
             self.touch();

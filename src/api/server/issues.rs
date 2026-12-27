@@ -361,15 +361,19 @@ pub(super) fn dispatch(
                 return Err(ApiError::invalid_params("pass status, category or chat"));
             }
             let id = params.required_u64("issue")?;
-            let issue = controller
-                .change_issues(|store| store.change(project, id, &change, author.as_ref()))
-                .map_err(ApiError::invalid_state)?;
+            let issue = match &author {
+                Some(_) => controller
+                    .change_issues(|store| store.change(project, id, &change, author.as_ref())),
+                None => controller.change_issue_for_user(project, id, &change),
+            };
+            let issue = issue.map_err(ApiError::invalid_state)?;
             Ok(issue_json(&issue))
         }
         "issues.reply" => {
             on(controller, project)?;
             let work = work(params, project, controller)?;
             let ask = params.optional_bool("ask")? == Some(true);
+            let by_user = author.is_none();
             let entry = Entry {
                 author,
                 text: params.required_str("text")?.to_owned(),
@@ -378,9 +382,11 @@ pub(super) fn dispatch(
                 ..Default::default()
             };
             let id = params.required_u64("issue")?;
-            controller
-                .change_issues(|store| store.reply(project, id, entry, ask))
-                .map_err(ApiError::invalid_params)?;
+            let replied = match by_user {
+                true => controller.reply_for_user(project, id, entry, ask),
+                false => controller.change_issues(|store| store.reply(project, id, entry, ask)),
+            };
+            replied.map_err(ApiError::invalid_params)?;
             Ok(json!({ "replied": true }))
         }
         "issues.delete" => {

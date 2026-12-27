@@ -153,6 +153,11 @@ af issue on --folder FOLDER                # keeps issues there and moves the pr
   "Allow all" on, nothing stops you, so ask in the chat.
 - Issues live in the Akerflux profile. Use a folder in the project only when the
   user wants that.
+- `[Akerflux] The user changed an issue` wakes you when the user replies in an
+  issue or moves it: the chat that asked with `--ask`, else the one that the issue
+  was given to with `--chat`, else the last one that wrote in it. The lines after
+  `>` are the words of the user. Do what they ask, or what the rule of the new
+  status says, and reply in the issue. A move needs no answer by itself.
 - A subagent reads all issues and replies in the ones it was given, but cannot
   create or move them.
 

@@ -1,0 +1,142 @@
+//! The user replies in an issue or moves it, and the chat that works on it is
+//! woken.
+
+use crate::agent_tooling::Setup;
+use crate::issues::Window;
+use akerflux::app::Controller;
+use akerflux::domain::ThreadId;
+use serde_json::json;
+
+const START: &str = "[Akerflux] The user changed an issue:\n";
+
+/// What a chat was told about issues, without the first line.
+fn news(controller: &Controller, chat: u64) -> Vec<String> {
+    let chat = controller.thread(ThreadId::new(chat)).unwrap();
+    let texts = chat.messages.iter().filter(|message| message.host);
+    texts.filter_map(|message| message.text.strip_prefix(START)).map(Into::into).collect()
+}
+
+#[track_caller]
+fn next(setup: &mut Setup, chat: u64, count: usize) -> String {
+    setup.until("the news", |setup| news(&setup.controller, chat).len() == count);
+    news(&setup.controller, chat).pop().unwrap()
+}
+
+#[test]
+fn the_chat_that_works_on_an_issue_hears_the_user() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let child = setup.child(lead, "Developer");
+    let of_user = |setup: &mut Setup, method: &'static str, issue: u64, more: serde_json::Value| {
+        let mut params = json!({ "workspace": setup.project, "issue": issue });
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        setup.owner(method, params);
+    };
+    setup.af(lead, &["issue", "new", "Fix the parser"]).ok();
+    setup.af(lead, &["issue", "new", "Untouched"]).ok();
+    // No agent has touched the issues yet.
+    of_user(&mut setup, "issues.reply", 2, json!({ "text": "Anybody?" }));
+
+    // What agents do wakes nobody.
+    setup.af(lead, &["issue", "move", "1", "In progress", "--chat", &child.to_string()]).ok();
+    setup.af(child, &["issue", "reply", "1", "Started"]).ok();
+    // Neither do the words of the issue.
+    of_user(&mut setup, "issues.edit", 1, json!({ "title": "Fix the lexer" }));
+    of_user(&mut setup, "issues.reply", 1, json!({ "text": "Also the tabs.\n\nAnd spaces." }));
+    let told = next(&mut setup, child, 1);
+    let reply = "- Issue 1 \"Fix the lexer\": replied\n  > Also the tabs.\n  >\n  > And spaces.\n`af issue read";
+    assert!(told.starts_with(reply), "{told}");
+    assert!(news(&setup.controller, lead).is_empty());
+
+    // An answer goes to the chat that asked.
+    setup.af(lead, &["issue", "reply", "1", "--ask", "Which release?"]).ok();
+    // It was stopped and holds an update about its subagent, which goes first.
+    setup.controller.stop(ThreadId::new(lead));
+    setup.af(lead, &["send", &child.to_string(), "Check the docs"]).ok();
+    let held = |setup: &Setup| setup.controller.thread(ThreadId::new(lead)).unwrap().queue.len();
+    setup.until("the held update", |setup| held(setup) > 0);
+    of_user(&mut setup, "issues.reply", 1, json!({ "text": "The next one" }));
+    assert!(next(&mut setup, lead, 1).contains("  > The next one\n"));
+    assert_eq!(held(&setup), 0);
+
+    let board = json!({ "statuses": [{ "name": "To do" }, { "name": "In progress" },
+        { "name": "Test", "rule": "Run all tests" }], "categories": [] });
+    setup.owner("issues.set_board", json!({ "workspace": project, "board": board }));
+    of_user(&mut setup, "issues.move", 1, json!({ "status": "Test" }));
+    let told = next(&mut setup, child, 2);
+    let moved = "- Issue 1 \"Fix the lexer\": moved from In progress to Test\n  Rule of Test: Run all tests\n";
+    assert!(told.starts_with(moved), "{told}");
+    of_user(&mut setup, "issues.move", 1, json!({ "status": "Test" }));
+
+    // The user can give the issue to another chat with the same move.
+    let other = setup.chat(&project);
+    of_user(&mut setup, "issues.move", 1, json!({ "status": "In progress", "chat": other }));
+    next(&mut setup, other, 1);
+
+    // A deleted chat hands over to the one before it.
+    for gone in [other, child] {
+        setup.owner("threads.delete", json!({ "thread": gone }));
+    }
+    of_user(&mut setup, "issues.reply", 1, json!({ "text": "x".repeat(3000) }));
+    let told = next(&mut setup, lead, 2);
+    assert!(told.contains("\n  The reply goes on, read the issue.\n") && told.len() < 2300, "{told}");
+}
+
+#[test]
+fn the_dialog_names_the_chat_and_a_busy_one_hears_everything_at_once() {
+    let window = Window::new();
+    let model = window.model();
+    window.issue("The text", None);
+    let chat = window.chat;
+    let told = || news(&window.controller.borrow(), chat.get());
+    let state = || window.controller.borrow().thread_state(chat);
+    window.controller.borrow_mut().send(chat, "cancel me");
+    window.until("the turn", || state() == "running");
+
+    model.invoke_open_issue(1);
+    let wakes = format!("Wakes #{} “", chat.get());
+    assert!(model.get_worker().starts_with(&wakes), "{}", model.get_worker());
+    assert!(window.element("Send the answer").is_some());
+    model.set_answer("The next one".into());
+    model.invoke_send_answer();
+    assert_eq!(model.get_problem(), "");
+    assert!(window.element("Send the reply").is_some(), "the user can reply without a question");
+
+    // Saving also sends what is typed.
+    model.set_answer("And hurry".into());
+    model.set_status(1);
+    model.invoke_close(false);
+    assert!(model.get_open(), "a typed reply is not lost silently");
+    model.set_question("".into());
+    model.invoke_save();
+    assert_eq!(model.get_problem(), "");
+    assert!(!model.get_open());
+    assert_eq!(window.saved(1).entries.last().unwrap().text, "And hurry");
+    window.bridge.pump(&window.ui);
+    assert!(told().is_empty(), "the chat is busy");
+
+    // The stop holds, and the next words of the user end it.
+    assert!(window.controller.borrow_mut().stop(chat));
+    window.until("the stop", || state() == "idle");
+    window.bridge.pump(&window.ui);
+    assert!(told().is_empty(), "what the user did before does not undo the stop");
+    model.invoke_open_issue(1);
+    model.set_answer("Go on".into());
+    model.invoke_send_answer();
+    model.invoke_close(false);
+    assert!(!model.get_open());
+    window.until("the news", || !told().is_empty());
+    let all = told();
+    assert_eq!(all.len(), 1);
+    let lines = all[0].lines().filter(|line| line.starts_with("- ")).collect::<Vec<_>>();
+    let title = "- Issue 1 \"Fix the parser\": ";
+    let expected = ["replied", "moved from To do to In progress", "replied", "replied"].map(|what| format!("{title}{what}"));
+    assert_eq!(lines, expected);
+
+    model.invoke_new_issue();
+    model.set_title("Second".into());
+    model.invoke_save();
+    model.invoke_open_issue(2);
+    assert_eq!(model.get_worker(), "No chat works on this issue yet.");
+}

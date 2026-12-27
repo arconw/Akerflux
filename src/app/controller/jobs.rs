@@ -77,27 +77,35 @@ impl Controller {
     /// Wakes the chats whose jobs have finished, once for all results.
     fn deliver_job_reports(&mut self) -> bool {
         const FOOTER: &str = "If you already handled this result, continue without repeating work.";
-        let mut changed = false;
-        while let Some(chat) = self
-            .job_reports
-            .finished
-            .iter()
-            .map(|(chat, _)| *chat)
-            .find(|chat| self.presence(*chat) != Presence::Busy)
-        {
-            let reports = std::mem::take(&mut self.job_reports.finished);
-            let (own, others): (Vec<_>, Vec<_>) =
-                reports.into_iter().partition(|(id, _)| *id == chat);
-            self.job_reports.finished = others;
-            changed = true;
-            if self.presence(chat) == Presence::Idle {
-                let title = if own.len() == 1 { "job" } else { "jobs" };
-                let lines = own.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n");
-                let text = format!("[Akerflux] Background {title} finished:\n{lines}\n{FOOTER}");
-                self.deliver_peer_update(chat, text);
-            }
+        let mut finished = std::mem::take(&mut self.job_reports.finished);
+        let count = finished.len();
+        let ready = self.take_ready(&mut finished);
+        let changed = finished.len() != count;
+        self.job_reports.finished = finished;
+        for (chat, own) in ready {
+            let title = if own.len() == 1 { "job" } else { "jobs" };
+            let lines = own.join("\n");
+            let text = format!("[Akerflux] Background {title} finished:\n{lines}\n{FOOTER}");
+            self.deliver_peer_update(chat, text);
         }
         changed
+    }
+
+    /// Takes the texts for idle chats out of `waiting`, and drops those for
+    /// deleted ones. The texts for busy chats stay.
+    pub(super) fn take_ready(
+        &self,
+        waiting: &mut Vec<(ThreadId, String)>,
+    ) -> BTreeMap<ThreadId, Vec<String>> {
+        let mut ready = BTreeMap::<_, Vec<_>>::new();
+        for (chat, text) in std::mem::take(waiting) {
+            match self.presence(chat) {
+                Presence::Busy => waiting.push((chat, text)),
+                Presence::Idle => ready.entry(chat).or_default().push(text),
+                Presence::Gone => {}
+            }
+        }
+        ready
     }
 
     /// Whether a job of the chat goes on and will wake it.

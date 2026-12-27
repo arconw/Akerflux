@@ -46,6 +46,8 @@ export global IssuesModel {
     in-out property <[IssueReply]> replies;
     in-out property <bool> waiting;
     in-out property <string> answer;
+    // Which chat wakes up when the user replies or moves the issue.
+    in-out property <string> worker;
     in-out property <string> problem;
     // "" | "discard" | "delete"
     in-out property <string> question;
@@ -615,21 +617,29 @@ export component IssueDialog inherits Rectangle {
                             font-weight: 700;
                         }
                         for reply in IssuesModel.replies: ReplyRow { reply: reply; }
-                        if IssuesModel.waiting: VerticalLayout {
+                        if IssuesModel.number != 0: VerticalLayout {
                             spacing: 6px;
-                            HorizontalLayout {
+                            if IssuesModel.waiting: HorizontalLayout {
                                 alignment: start;
                                 Badge { text: IssuesModel.mark; fg: Theme.warning; bg: Theme.warning.with-alpha(12%); }
                             }
-                            TextArea { text <=> IssuesModel.answer; height: 64px; placeholder: "Your answer"; }
+                            TextArea { text <=> IssuesModel.answer; height: 64px; placeholder: IssuesModel.waiting ? "Your answer" : "Your reply"; }
                             HorizontalLayout {
-                                alignment: end;
+                                spacing: 8px;
+                                Text {
+                                    text: IssuesModel.worker;
+                                    color: Theme.faint;
+                                    font-size: Theme.font-size-sm;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
                                 Button {
-                                    text: "Answer";
+                                    text: IssuesModel.waiting ? "Answer" : "Reply";
                                     primary: true;
                                     enabled: IssuesModel.answer != "";
                                     accessible-role: button;
-                                    accessible-label: "Send the answer";
+                                    accessible-label: IssuesModel.waiting ? "Send the answer" : "Send the reply";
                                     accessible-action-default => { self.clicked(); }
                                     clicked => { IssuesModel.send-answer(); }
                                 }

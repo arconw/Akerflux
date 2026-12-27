@@ -76,6 +76,25 @@ Akerflux does not evaluate conditions and starts nobody. A renamed role or group
 keeps its place. A name that nothing has any more stays in the list and is shown
 as missing.
 
+## The user replies or moves an issue
+
+The chat that works on the issue is woken with what changed
+(`src/app/controller/issues.rs`). It is the first of these that still exists in
+the project:
+
+1. while the issue waits for the user, the chat that asked;
+2. the chat that the issue was given to last, or that a reply named as the one
+   that did the work;
+3. the last chat that replied or moved it.
+
+A busy chat gets the update after its turn, several changes together. A chat that
+the user stopped wakes up as with a typed message, but not for changes from
+before the stop: they come with the next update. If messages of the
+user are still in its queue, the update waits until the user goes on with them.
+An issue that no agent touched wakes nobody, and neither do changes by agents.
+Updates are not saved: after a restart the issue itself has the reply and the
+move.
+
 ## Who can do what
 
 | | Read | Reply | Create, move | Statuses, folder, executors | Text, delete |
