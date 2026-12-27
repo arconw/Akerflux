@@ -462,6 +462,11 @@ fn file_link_reveals_a_line_in_unchanged_source() {
         .expect("Ask appears over the source line")
         .mock_single_click(PointerEventButton::Left);
     assert!(ui.get_draft_text().contains("release notes.txt:72"));
+
+    // The form Antigravity writes.
+    let url = format!("file://{path}#L40-L42");
+    assert!(ui.global::<MarkdownSelection>().invoke_open_file_link(url.into()));
+    pump_until(&bridge, &ui, |_| git.get_diff_link_location() == "release notes.txt:40");
 }
 
 fn unavailable_media_links_report_the_reason() {

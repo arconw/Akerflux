@@ -72,7 +72,7 @@ impl Adapter {
             .create_connector(ConnectorTemplate::Antigravity, "Antigravity".into())
             .expect("connector");
         let setting = controller.agent_setting(agent).expect("setting");
-        assert_eq!(setting.command, "antigravity");
+        assert_eq!(setting.command, "agy");
         assert_eq!(setting.args, "acp --process-per-session");
         controller.upsert_agent_setting(AgentSetting {
             command: FIXTURE.into(),
@@ -236,6 +236,56 @@ fn an_antigravity_subagent_reports_to_its_parent() {
     );
     assert!(adapter.calls().contains("Review this change"));
     controller.shutdown();
+}
+
+/// Antigravity steers with a second prompt, which ends the first request while
+/// the turn goes on.
+#[test]
+fn a_second_prompt_steers_the_running_turn() {
+    for (mode, steered) in [("prompt-steer", true), ("prompt-steer-refused", false)] {
+        let adapter = Adapter::new();
+        let mut controller = adapter.controller();
+        let agent = adapter.connector(&mut controller, "");
+        let setting = controller.agent_setting(agent).expect("setting");
+        controller.upsert_agent_setting(AgentSetting {
+            args: adapter.args(mode),
+            steering: true,
+            ..setting
+        });
+        let thread = controller.create_thread(agent, &adapter.workspace);
+        assert!(controller.send(thread, "first task"));
+        pump(&mut controller, |controller| {
+            transcript(controller, thread).contains("working:first task")
+        });
+        assert!(controller.send(thread, "adjust plan"));
+        let entry = controller.thread(thread).expect("thread").queue[0].id;
+        assert!(controller.steer(thread, entry));
+        if steered {
+            pump(&mut controller, |controller| {
+                transcript(controller, thread).contains("steered:adjust plan")
+                    && controller.thread(thread).expect("thread").queue.is_empty()
+            });
+            let state = controller.thread(thread).expect("thread");
+            assert!(state.completed_turns.is_empty(), "still the same turn");
+            assert_eq!(controller.thread_state(thread), "running");
+            assert!(controller.stop(thread));
+        }
+        // A refused message stays queued and becomes the next turn.
+        pump(&mut controller, |controller| controller.thread_state(thread) == "idle");
+        let state = controller.thread(thread).expect("thread");
+        let sent = state.messages.iter().filter(|message| message.text == "adjust plan");
+        assert_eq!(sent.count(), 1, "{}", transcript(&controller, thread));
+        assert!(state.queue.is_empty());
+        if !steered {
+            assert!(transcript(&controller, thread).contains("reply:adjust plan"));
+        }
+        assert!(
+            adapter.calls().contains("joined:first task\n\nWhen referring"),
+            "hints are kept apart from the message: {}",
+            adapter.calls()
+        );
+        controller.shutdown();
+    }
 }
 
 fn card(command: &Path, args: String) -> AgentConfig {

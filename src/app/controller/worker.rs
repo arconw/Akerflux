@@ -13,6 +13,12 @@ struct PendingSteer {
     entry: QueueEntryId,
 }
 
+/// Some adapters join text blocks without a separator, so a hint would run into
+/// the user's last word and end up in the title of the chat.
+fn hint_block(hint: &str) -> ContentBlock {
+    ContentBlock::from(format!("\n\n{hint}"))
+}
+
 struct Worker {
     worker: u64,
     segment: SegmentId,
@@ -21,10 +27,12 @@ struct Worker {
     connection: Connection,
     prompt_capabilities: acp::wire::PromptCapabilities,
     session_capabilities: acp::wire::SessionCapabilities,
-    supports_steering: bool,
+    steering: acp::wire::Steering,
     pending_title: Option<RequestId>,
     current: Option<(TurnTicket, RequestId)>,
     pending_steers: HashMap<RequestId, PendingSteer>,
+    /// The prompt that a steering prompt took over from, until it ends.
+    superseded: Option<(RequestId, PendingSteer)>,
     permissions: HashMap<u64, ClientRequest>,
     pending_configs: HashMap<RequestId, PendingConfigRequest>,
     next_permission: u64,
@@ -74,22 +82,22 @@ impl Worker {
         let slash_command = text.trim_start().starts_with('/');
         let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, handoff.as_ref());
         if !slash_command && let Some(hint) = self.workspace_hint.take() {
-            blocks.push(ContentBlock::from(hint));
+            blocks.push(hint_block(&hint));
         }
         if let Some(hint) = skills_hint && !slash_command {
-            blocks.push(ContentBlock::from(hint));
+            blocks.push(hint_block(&hint));
         }
         if let Some(hint) = mcp_hint && !slash_command {
-            blocks.push(ContentBlock::from(hint));
+            blocks.push(hint_block(&hint));
         }
         if self.mention_file_links && !slash_command {
-            blocks.push(ContentBlock::from("When referring to code in this workspace, use a Markdown link like [src/main.rs:42](/absolute/workspace/path/src/main.rs:42). Clicking it opens File Diff at that line. Use the actual absolute file path and one-based line number. Wrap destinations that contain spaces in angle brackets.".to_owned()));
+            blocks.push(hint_block("When referring to code in this workspace, use a Markdown link like [src/main.rs:42](/absolute/workspace/path/src/main.rs:42). Clicking it opens File Diff at that line. Use the actual absolute file path and one-based line number. Wrap destinations that contain spaces in angle brackets."));
             self.mention_file_links = false;
         }
         // Agents only recognize a slash command when it is the whole prompt, so
         // the one-time hint waits for the next regular message.
         if !slash_command && let Some(hint) = self.commands_hint.take() {
-            blocks.push(ContentBlock::from(hint));
+            blocks.push(hint_block(&hint));
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {
@@ -145,7 +153,19 @@ impl Worker {
             .current
             .as_ref()
             .is_some_and(|(current, _)| *current == ticket);
-        if !self.supports_steering || !current_matches {
+        if self.steering == acp::wire::Steering::Unsupported || !current_matches {
+            let _ = self.send(WorkerEventKind::SteerFinished {
+                ticket,
+                entry,
+                session: self.session.clone(),
+                result: SteerResult::NotSent,
+            });
+            return;
+        }
+        // Antigravity refuses a second prompt while it waits for an answer.
+        if self.steering == acp::wire::Steering::Prompt
+            && (self.superseded.is_some() || !self.permissions.is_empty())
+        {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket,
                 entry,
@@ -166,7 +186,18 @@ impl Worker {
             return;
         }
         let blocks = self.prompt_blocks(&text, &screenshots, &attachments, None);
-        match self.connection.start_steering(&self.session, blocks) {
+        let started = if self.steering == acp::wire::Steering::Prompt {
+            self.connection.start_prompt(&self.session, blocks)
+        } else {
+            self.connection.start_steering(&self.session, blocks)
+        };
+        match started {
+            Ok(id) if self.steering == acp::wire::Steering::Prompt => {
+                self.superseded = self
+                    .current
+                    .replace((ticket, id))
+                    .map(|(_, replaced)| (replaced, PendingSteer { ticket, entry }));
+            }
             Ok(id) => {
                 self.pending_steers
                     .insert(id, PendingSteer { ticket, entry });
@@ -184,7 +215,8 @@ impl Worker {
 
     fn fail_pending_steers(&mut self, message: &str) {
         let pending_steers = std::mem::take(&mut self.pending_steers);
-        for pending in pending_steers.into_values() {
+        let superseded = self.superseded.take().map(|(_, pending)| pending);
+        for pending in pending_steers.into_values().chain(superseded) {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket: pending.ticket,
                 entry: pending.entry,
@@ -290,6 +322,32 @@ impl Worker {
             });
             return false;
         }
+        if let Some((replaced, pending)) = self.superseded.take() {
+            let refused = result.is_err()
+                && self.current.as_ref().is_some_and(|(_, current)| *current == id);
+            if refused {
+                // The turn goes on under its first prompt.
+                self.current = Some((pending.ticket, replaced));
+            } else if replaced != id {
+                self.superseded = Some((replaced, pending));
+                return self.finish_prompt(id, result);
+            }
+            let _ = self.send(WorkerEventKind::SteerFinished {
+                ticket: pending.ticket,
+                entry: pending.entry,
+                session: self.session.clone(),
+                result: if refused { SteerResult::NotSent } else { SteerResult::Injected },
+            });
+            return false;
+        }
+        self.finish_prompt(id, result)
+    }
+
+    fn finish_prompt(
+        &mut self,
+        id: RequestId,
+        result: Result<serde_json::Value, RpcError>,
+    ) -> bool {
         let Some((ticket, current)) = self.current.take() else {
             return false;
         };
@@ -658,7 +716,7 @@ pub(super) fn worker_main(
         mut models,
         prompt_capabilities,
         session_capabilities,
-        supports_steering,
+        steering,
         replay,
         reopenable,
         mut pending,
@@ -671,7 +729,7 @@ pub(super) fn worker_main(
             models,
             prompt_capabilities,
             session_capabilities,
-            supports_steering,
+            steering,
             replay,
             reopenable,
             pending,
@@ -683,7 +741,7 @@ pub(super) fn worker_main(
             models,
             prompt_capabilities,
             session_capabilities,
-            supports_steering,
+            steering,
             replay,
             reopenable,
             pending,
@@ -751,10 +809,11 @@ pub(super) fn worker_main(
         connection,
         prompt_capabilities,
         session_capabilities,
-        supports_steering,
+        steering,
         pending_title: None,
         current: None,
         pending_steers: HashMap::new(),
+        superseded: None,
         permissions: HashMap::new(),
         pending_configs: HashMap::new(),
         next_permission: 1,
@@ -789,7 +848,7 @@ pub(super) fn worker_main(
         models: models.map(|models| *models),
         replay,
         supports_images: worker.prompt_capabilities.image,
-        supports_steering: worker.supports_steering,
+        supports_steering: worker.steering != acp::wire::Steering::Unsupported,
         pid,
         reopenable,
     }) {

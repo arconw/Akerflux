@@ -110,7 +110,7 @@ fn login_hint_from_paths(agent: AgentId, root: &Path, command: &str) -> String {
         }
         AgentId::Antigravity => agent
             .login_hint()
-            .replace("`antigravity ", &format!("`{} ", shell_words::quote(command))),
+            .replace("`agy ", &format!("`{} ", shell_words::quote(command))),
         AgentId::ClaudeCode => {
             let cli = claude_cli(root).display().to_string();
             let cli = shell_words::quote(&cli);

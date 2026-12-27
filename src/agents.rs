@@ -124,7 +124,6 @@ impl AgentId {
             Self::ClaudeCode => "claude",
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
-            // Google's own installer names the same binary `agy`.
             Self::Antigravity => "agy",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.cli(),
@@ -140,7 +139,8 @@ impl AgentId {
             Self::ClaudeCode => "claude-agent-acp",
             Self::Codex => "codex-acp",
             Self::OpenCode => "opencode",
-            Self::Antigravity => "antigravity",
+            // The ACP registry package names the same program `antigravity`.
+            Self::Antigravity => "agy",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.adapter(),
                 None => "",
@@ -171,7 +171,7 @@ impl AgentId {
             Self::Codex => "Run `codex login`, then test the agent again.",
             Self::OpenCode => "Run `opencode auth login`, then test the agent again.",
             Self::Antigravity => {
-                "Choose Sign in with Google in Settings → Agents, or add GEMINI_API_KEY=your-key to the connector's Env. Without a browser, run `antigravity acp --login` in a terminal."
+                "Choose Sign in with Google in Settings → Agents, or add GEMINI_API_KEY=your-key to the connector's Env. Without a browser, run `agy acp --login` in a terminal."
             }
             Self::Connector { .. } => {
                 "Sign in using this connector's environment, then test it again."
@@ -740,7 +740,7 @@ mod tests {
         assert_eq!(AgentId::Codex.adapter(), "codex-acp");
         assert_eq!(AgentId::OpenCode.adapter(), "opencode");
         assert_eq!(AgentId::OpenCode.default_args(), "acp");
-        assert_eq!(AgentId::Antigravity.adapter(), "antigravity");
+        assert_eq!(AgentId::Antigravity.adapter(), "agy");
         assert_eq!(
             AgentId::Antigravity.default_args(),
             "acp --process-per-session"

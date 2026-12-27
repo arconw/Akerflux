@@ -20,6 +20,10 @@ const LIST_REPEAT_MODE: &str = "list-repeat";
 const GOOGLE_AUTH_MODE: &str = "google-auth";
 /// The same, but the browser sign-in never finishes.
 const GOOGLE_AUTH_STUCK_MODE: &str = "google-auth-stuck";
+/// Takes a second prompt into the running turn, like Antigravity.
+const PROMPT_STEER_MODE: &str = "prompt-steer";
+/// The same, but the second prompt is refused.
+const PROMPT_STEER_REFUSED_MODE: &str = "prompt-steer-refused";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -479,6 +483,31 @@ fn main() {
                     }
                     send_update(&mut writer, &format!("reply:{prompt}"));
                     respond(&mut writer, id, json!({ "stopReason": "end_turn" }));
+                    continue;
+                }
+                if mode.starts_with(PROMPT_STEER_MODE) {
+                    let joined: String = message["params"]["prompt"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|block| block["text"].as_str())
+                        .collect();
+                    mark(marker, &format!("joined:{joined}"));
+                    if prompt_count == 1 {
+                        send_update(&mut writer, &format!("working:{prompt}"));
+                        pending_prompt = id;
+                    } else if prompt_count > 2 {
+                        send_update(&mut writer, &format!("reply:{prompt}"));
+                        respond(&mut writer, id, json!({ "stopReason": "end_turn" }));
+                    } else if mode == PROMPT_STEER_REFUSED_MODE {
+                        respond_error(&mut writer, id, -32603, "Can't add this prompt");
+                        let first = pending_prompt.take();
+                        respond(&mut writer, first, json!({ "stopReason": "end_turn" }));
+                    } else {
+                        let first = pending_prompt.replace(id.unwrap_or_default());
+                        respond(&mut writer, first, json!({ "stopReason": "end_turn" }));
+                        send_update(&mut writer, &format!("steered:{prompt}"));
+                    }
                     continue;
                 }
                 if mode.starts_with("compact") && prompt.starts_with("/compact") {
@@ -2582,6 +2611,9 @@ fn initialize(
                     { "id": "oauth-personal", "name": "Continue with Google" },
                     { "id": "gemini-api-key", "name": "Gemini API key" }
                 ]);
+            }
+            if mode.starts_with(PROMPT_STEER_MODE) {
+                response["agentCapabilities"]["_meta"] = json!({ "antigravity": {} });
             }
             if mode.starts_with("steer") {
                 response["_meta"] = json!({ "steering": { "supported": true } });

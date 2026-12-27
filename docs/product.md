@@ -22,7 +22,7 @@ Chat links to audio and video files in the workspace open in the system player, 
 - **Session warnings:** ACP notices stay visible in the transcript. Repeated instruction-budget and model-resume warnings appear once per distinct warning.
 - **Tool calls:** first 2 lines shown, rest collapsed; expand/collapse.
 - **Message select mode:** the Select button over the transcript checks whole messages to copy the chat, copy checked messages, or quote them into the composer.
-- **Queue:** input sent while the agent is running is queued (like CLIs). Each item: send now, edit, cancel. A connector can opt into steering so eligible queued rows also offer Steer while the adapter advertises `_session/steering`; confirmed injection joins the active turn, while unconsumed or uncertain results keep the row safely queued. A parent agent can steer its child the same way with `af send ID TEXT --urgent`; it is refused, not queued, when steering is unavailable. Stop interrupts the turn and sends the first queued message; a second Stop keeps the queue paused.
+- **Queue:** input sent while the agent is running is queued (like CLIs). Each item: send now, edit, cancel. A connector can opt into steering so eligible queued rows also offer Steer while the adapter supports it; confirmed injection joins the active turn, while unconsumed or uncertain results keep the row safely queued. A parent agent can steer its child the same way with `af send ID TEXT --urgent`; it is refused, not queued, when steering is unavailable. Stop interrupts the turn and sends the first queued message; a second Stop keeps the queue paused.
 - **Composer controls:** permission mode (manual, accept, plan, bypass), fast mode, reasoning, model.
 - **Voice input.** Dictate into the composer with a local Whisper model, an optional Parakeet TDT v3 model, or an OpenAI-compatible `/v1/audio/transcriptions` API. `Ctrl+Shift+Space` toggles recording, `Esc` cancels, and the transcript is inserted at the caret. Download models and configure providers in Settings → Voice input. The API key field accepts the key itself or a reference to a key file, `{file:PATH}` (for example `{file:~/key/openai}`; absolute or `~/` paths only). The settings keep only the reference, and the file is checked when recording starts and read again for the request. `install.sh` enables `voice-capture` and `voice-local` when their dependencies are installed. Parakeet is available in builds with `voice-parakeet`.
 - **Pasted text attachments:** pastes up to 256 KiB stay inline in the draft; larger pastes up to 100 MiB are saved as `.txt` files under `<profile>/pasted-text/` and attached as files. Inline markers read the start of the text (for example `[Lorem ipsum dolor sit…]`) and are disambiguated with a number when they collide.
@@ -105,8 +105,11 @@ passes the connection check.
   initialize, prompts, import/restart, OpenCode-to-Codex handoff and compaction.
 - **Claude Code:** used with the managed Claude ACP adapter. Automated tests
   cover its contract with the ACP fixture.
-- **Antigravity:** `antigravity` / `acp --process-per-session`, checked with 1.6.2
-  against a local mock of the Gemini API, not with a Google account.
+- **Antigravity:** `agy` / `acp --process-per-session`. Verified with 1.6.4 and a
+  Google account for initialize, streaming, session configuration, approvals,
+  cancel, compaction, import/restart and subagents as parent and child. It has no
+  `_session/steering`: a second `session/prompt` steers the running turn, except
+  while an approval is open.
 
 ### Antigravity sign-in
 
@@ -114,7 +117,7 @@ Akerflux never reads or stores Google tokens; the adapter keeps its own login.
 
 - **Google account:** press **Sign in with Google** in the connector's card in
   Settings → Agents and finish in the browser. Without a browser, run
-  `antigravity acp --login` in a terminal.
+  `agy acp --login` in a terminal.
 - **Gemini API key:** add `GEMINI_API_KEY=your-key` to the connector's Env. The
   key then takes precedence over the Google login. It is stored in the profile's
   settings as plain text, like every connector variable. Google checks the key

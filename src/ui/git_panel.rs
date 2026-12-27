@@ -1302,6 +1302,14 @@ impl GitPanel {
 }
 
 fn parse_file_link(destination: &str) -> Option<(PathBuf, Option<usize>)> {
+    // Antigravity writes `file:///path#L10` or `#L10-L12`.
+    if destination.starts_with("file:///") {
+        let url = url::Url::parse(destination).ok()?;
+        let line = url.fragment().and_then(|fragment| {
+            fragment.strip_prefix('L')?.split('-').next()?.parse().ok()
+        });
+        return Some((url.to_file_path().ok()?, line.filter(|line| *line > 0)));
+    }
     let (path, line) = destination
         .rsplit_once(':')
         .and_then(|(path, line)| Some((path, Some(line.parse::<usize>().ok()?))))

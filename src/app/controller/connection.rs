@@ -72,7 +72,7 @@ pub(super) enum SetupOutcome {
         models: Option<Box<LegacySessionModelState>>,
         prompt_capabilities: acp::wire::PromptCapabilities,
         session_capabilities: acp::wire::SessionCapabilities,
-        supports_steering: bool,
+        steering: acp::wire::Steering,
         replay: Vec<SessionNotification>,
         /// Whether the adapter advertises `session/load` or `session/resume`.
         reopenable: bool,
@@ -154,7 +154,7 @@ pub(super) fn setup_connection(
         let _ = connection.shutdown();
         return Err(error.to_string().into());
     }
-    let supports_steering = acp::wire::initialize_supports_steering(&initialized);
+    let steering = acp::wire::initialize_steering(&initialized);
     let mcp_capabilities = &initialized.agent_capabilities.mcp_capabilities;
     mcp_servers.retain(|server| match server {
         crate::acp::wire::McpServer::Http(_) => mcp_capabilities.http,
@@ -177,7 +177,7 @@ pub(super) fn setup_connection(
                 &initialized.auth_methods,
                 prompt_capabilities,
                 session_capabilities,
-                supports_steering,
+                steering,
                 &mcp_servers,
                 stop,
                 commands,
@@ -192,7 +192,7 @@ pub(super) fn setup_connection(
                 workspace,
                 prompt_capabilities,
                 session_capabilities,
-                supports_steering,
+                steering,
                 &mcp_servers,
                 stop,
                 commands,
@@ -209,7 +209,7 @@ pub(super) fn setup_connection(
                 &initialized.auth_methods,
                 prompt_capabilities,
                 session_capabilities,
-                supports_steering,
+                steering,
                 &mcp_servers,
                 stop,
                 commands,
@@ -250,7 +250,7 @@ pub(super) fn setup_connection(
         models: response.models.map(Box::new),
         prompt_capabilities,
         session_capabilities,
-        supports_steering,
+        steering,
         replay: Vec::new(),
         pending,
     })
@@ -266,7 +266,7 @@ fn resume_existing(
     auth_methods: &[acp::AuthMethod],
     prompt_capabilities: acp::wire::PromptCapabilities,
     session_capabilities: acp::wire::SessionCapabilities,
-    supports_steering: bool,
+    steering: acp::wire::Steering,
     mcp_servers: &[crate::acp::wire::McpServer],
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
@@ -302,7 +302,7 @@ fn resume_existing(
         models: None,
         prompt_capabilities,
         session_capabilities,
-        supports_steering,
+        steering,
         replay: Vec::new(),
         pending,
     })
@@ -316,7 +316,7 @@ fn load_existing(
     workspace: &Path,
     prompt_capabilities: acp::wire::PromptCapabilities,
     session_capabilities: acp::wire::SessionCapabilities,
-    supports_steering: bool,
+    steering: acp::wire::Steering,
     mcp_servers: &[crate::acp::wire::McpServer],
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
@@ -375,7 +375,7 @@ fn load_existing(
                             models: None,
                             prompt_capabilities,
                             session_capabilities,
-                            supports_steering,
+                            steering,
                             replay,
                             pending,
                         });

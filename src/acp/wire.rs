@@ -79,17 +79,36 @@ pub fn client_capabilities() -> ClientCapabilities {
     )
 }
 
-/// Whether the adapter advertised the `_session/steering` extension in its
-/// top-level initialize `_meta.steering.supported` flag.
+/// How an adapter takes input for a running turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steering {
+    Unsupported,
+    /// The `_session/steering` extension.
+    Extension,
+    /// A second `session/prompt`. The first one then ends at once with
+    /// `end_turn` and the turn goes on under the second.
+    Prompt,
+}
+
+/// Reads the steering support from the top-level `_meta.steering.supported`
+/// flag. Antigravity has no flag for its own way and is known by its metadata.
 #[must_use]
-pub fn initialize_supports_steering(response: &InitializeResponse) -> bool {
-    response
+pub fn initialize_steering(response: &InitializeResponse) -> Steering {
+    let extension = response
         .meta
         .as_ref()
         .and_then(|meta| meta.get("steering"))
         .and_then(|steering| steering.get("supported"))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
+        .and_then(serde_json::Value::as_bool);
+    if extension == Some(true) {
+        return Steering::Extension;
+    }
+    let antigravity = response
+        .agent_capabilities
+        .meta
+        .as_ref()
+        .is_some_and(|meta| meta.contains_key("antigravity"));
+    if antigravity { Steering::Prompt } else { Steering::Unsupported }
 }
 
 /// Parsed `_session/steering` outcomes defined by the extension.
