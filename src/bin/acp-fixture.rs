@@ -1135,9 +1135,13 @@ fn main() {
                     .pointer("/params/value")
                     .cloned()
                     .unwrap_or(Value::Null);
-                if mode == "config-fail" && config_id == "model" && value == json!("gpt-5") {
+                if mode == "config-fail"
+                    && (config_id == "model" && value == json!("gpt-5")
+                        || config_id == "mode" && value == json!("code"))
+                {
                     respond_error(&mut writer, id, -32602, "value is not allowed");
-                    settle_config(&mut writer, marker, &mut config_settle, "model-failed");
+                    let name = format!("{config_id}-failed");
+                    settle_config(&mut writer, marker, &mut config_settle, &name);
                     continue;
                 }
                 if mode == "config-notify-fail" && config_id == "model" {

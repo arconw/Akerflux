@@ -155,6 +155,9 @@ impl Controller {
                         )
                     })
                     .collect();
+                if let Some(agent) = loaded_agent {
+                    self.remember_modes(agent, &state);
+                }
                 self.configs.insert(thread_id, state);
                 self.config_tracking.insert(thread_id, tracking);
                 self.pending_config
@@ -199,6 +202,16 @@ impl Controller {
                         self.cli_errors.remove(&thread_id);
                         self.resume_host_notifications(thread_id);
                     }
+                }
+                // A chat keeps the mode it started in when the default changes.
+                if loaded_agent.is_some_and(|agent| {
+                    self.agents.get(agent).is_some_and(|setting| !setting.default_mode.is_empty())
+                }) && self
+                    .chat
+                    .thread(thread_id)
+                    .is_some_and(|thread| thread.active_segment == Some(event.segment))
+                {
+                    self.remember_settings(thread_id);
                 }
                 let title = self
                     .chat

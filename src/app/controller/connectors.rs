@@ -80,6 +80,24 @@ impl Controller {
         self.touch();
     }
 
+    /// Keeps the modes a session offers, so that Settings can list them.
+    pub(super) fn remember_modes(&mut self, agent: AgentId, state: &SessionConfigState) {
+        let modes = state.options.iter().find_map(|option| match &option.control {
+            ConfigControl::Select { choices, .. } if option.category == "mode" => Some(
+                choices
+                    .iter()
+                    .map(|choice| AgentMode { id: choice.value.clone(), name: choice.label.clone() })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        });
+        if let Some(modes) = modes.filter(|modes| !modes.is_empty())
+            && let Some(setting) = self.agents.get(agent).cloned()
+        {
+            self.upsert_agent_setting(AgentSetting { modes, ..setting });
+        }
+    }
+
     pub fn remove_connector(&mut self, agent: AgentId) -> bool {
         if self.agents.get(agent).is_none() {
             return false;

@@ -37,6 +37,19 @@
     <div class="card__line"><span class="card__label">CLI</span><i class="dot-ok"></i><span class="card__mono">/home/you/.local/bin/codex</span></div>
     <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/home/you/.config/akerflux/managed/agents/codex/2.12.1/runtime/bin/codex-acp</span></div>
   </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>New chats and subagents start in this mode. Existing chats keep theirs.</span></div>
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-mode-1" aria-expanded="false"><span>Adapter default</span>{{icon:chevron-down}}</button>
+      <div class="dropdown__menu" id="dd-mode-1" data-popover hidden>
+        <button class="dropdown__item is-active" type="button">Adapter default</button>
+        <button class="dropdown__item" type="button">Read-only</button>
+        <button class="dropdown__item" type="button">Workspace access</button>
+        <button class="dropdown__item" type="button">Auto review</button>
+        <button class="dropdown__item" type="button">Full access</button>
+      </div>
+    </div>
+  </div>
   <div class="card__edit card__fields">
     <span>Name</span><input class="input" value="Codex" aria-label="Name">
     <span>Command</span><input class="input input--mono" value="/home/you/.config/akerflux/managed/agents/codex/2.12.1/runtime/bin/codex-acp" aria-label="Command">
@@ -62,6 +75,17 @@
   <div class="card__lines">
     <div class="card__line"><span class="card__label">CLI</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
     <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/usr/bin/opencode</span></div>
+  </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>New chats and subagents start in this mode. Existing chats keep theirs.</span></div>
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-mode-2" aria-expanded="false"><span>Adapter default</span>{{icon:chevron-down}}</button>
+      <div class="dropdown__menu" id="dd-mode-2" data-popover hidden>
+        <button class="dropdown__item is-active" type="button">Adapter default</button>
+        <button class="dropdown__item" type="button">Build</button>
+        <button class="dropdown__item" type="button">Plan</button>
+      </div>
+    </div>
   </div>
   <div class="card__edit card__fields">
     <span>Name</span><input class="input" value="OpenCode" aria-label="Name">
@@ -89,6 +113,20 @@
     <div class="card__line"><span class="card__label">CLI</span><i class="dot-ok"></i><span class="card__mono">/home/you/.local/bin/claude</span></div>
     <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/home/you/.config/akerflux/managed/agents/claude-code/0.113.0/claude-agent-acp</span></div>
   </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>New chats and subagents start in this mode. Existing chats keep theirs.</span></div>
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-mode-3" aria-expanded="false"><span>Adapter default</span>{{icon:chevron-down}}</button>
+      <div class="dropdown__menu" id="dd-mode-3" data-popover hidden>
+        <button class="dropdown__item is-active" type="button">Adapter default</button>
+        <button class="dropdown__item" type="button">Manual</button>
+        <button class="dropdown__item" type="button">Accept edits</button>
+        <button class="dropdown__item" type="button">Plan</button>
+        <button class="dropdown__item" type="button">Auto</button>
+        <button class="dropdown__item" type="button">Bypass permissions</button>
+      </div>
+    </div>
+  </div>
   <div class="card__edit card__fields">
     <span>Name</span><input class="input" value="Claude Code (Private)" aria-label="Name">
     <span>Command</span><input class="input input--mono" value="/home/you/.config/akerflux/managed/agents/claude-code/0.113.0/claude-agent-acp" aria-label="Command">
@@ -114,6 +152,20 @@
   <div class="card__lines">
     <div class="card__line"><span class="card__label">CLI</span><i class="dot-ok"></i><span class="card__mono">/home/you/.local/bin/claude</span></div>
     <div class="card__line"><span class="card__label">ACP</span><i class="dot-ok"></i><span class="card__mono">/bin/bash</span></div>
+  </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>New chats and subagents start in this mode. Existing chats keep theirs.</span></div>
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-mode-4" aria-expanded="false"><span>Adapter default</span>{{icon:chevron-down}}</button>
+      <div class="dropdown__menu" id="dd-mode-4" data-popover hidden>
+        <button class="dropdown__item is-active" type="button">Adapter default</button>
+        <button class="dropdown__item" type="button">Manual</button>
+        <button class="dropdown__item" type="button">Accept edits</button>
+        <button class="dropdown__item" type="button">Plan</button>
+        <button class="dropdown__item" type="button">Auto</button>
+        <button class="dropdown__item" type="button">Bypass permissions</button>
+      </div>
+    </div>
   </div>
   <div class="card__edit card__fields">
     <span>Name</span><input class="input" value="Claude Code 2" aria-label="Name">

@@ -43,7 +43,7 @@ mod session_identity_tests;
 #[cfg(test)]
 mod tests;
 
-use connection::{ExistingSession, SetupError, WorkerSetup};
+use connection::{ExistingSession, SetupError, StartMode, WorkerSetup};
 use worker::{commands_hint_for, worker_main};
 use workspace::workspace_missing_message;
 
@@ -82,7 +82,7 @@ use crate::managed::{
 };
 use crate::skills::{Skill, SkillError, SkillsSettings};
 use crate::store::{
-    AgentSetting, AgentSettings, PersistedState, PolicySettings, Store, UiSettings,
+    AgentMode, AgentSetting, AgentSettings, PersistedState, PolicySettings, Store, UiSettings,
 };
 use crate::voice::{VoiceRoots, VoiceSettings};
 use serde::Serialize;
@@ -2056,8 +2056,21 @@ impl Controller {
             .filter(|segment| existing.is_some() || segment.session_id.is_none())
             .map(|segment| segment.settings.clone())
             .unwrap_or_default();
+        let start_mode = self
+            .agents
+            .get(agent)
+            .filter(|_| existing.is_none())
+            .and_then(AgentSetting::start_mode)
+            .map(|default| StartMode {
+                default,
+                used: thread_id
+                    .and_then(|id| self.chat.thread(id)?.segment(segment))
+                    .map(|segment| segment.settings.clone())
+                    .unwrap_or_default(),
+            });
         let setup = WorkerSetup {
             restore,
+            start_mode,
             worker: worker_id,
             segment,
             agent,

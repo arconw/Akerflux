@@ -6009,3 +6009,131 @@ fn restarted_app_reopens_a_chat_with_its_chosen_model() {
     );
     controller.shutdown();
 }
+
+fn set_default_mode(controller: &mut Controller, agent: AgentId, mode: &str) {
+    let setting = controller.agent_setting(agent).expect("setting");
+    controller.upsert_agent_setting(AgentSetting {
+        enabled: true,
+        default_mode: mode.into(),
+        ..setting
+    });
+}
+
+#[test]
+fn new_chats_and_subagents_start_in_the_default_mode_of_the_connector() {
+    let dir = temp_dir();
+    let store = Store::new(dir.path().join("state.json"));
+    let launch = fixture("subagent-child");
+    let mut controller = Controller::load(Some(store.clone()), launch.clone());
+    let folder = workspace(&dir, "default-mode");
+    let mode = |controller: &Controller, chat| config_current(controller, chat, "mode");
+
+    set_default_mode(&mut controller, AgentId::Codex, "");
+    let old = controller.create_thread(AgentId::Codex, folder.clone());
+    assert!(controller.send(old, "first"));
+    pump_until(&mut controller, TIMEOUT, |controller| outcomes(controller, old).len() == 1);
+    assert_eq!(mode(&controller, old).as_deref(), Some("ask"));
+    let known = controller.agent_setting(AgentId::Codex).expect("setting").modes;
+    let known = known.iter().map(|mode| (mode.id.as_str(), mode.name.as_str()));
+    assert_eq!(known.collect::<Vec<_>>(), [("ask", "Ask"), ("code", "Code")]);
+
+    set_default_mode(&mut controller, AgentId::Codex, "code");
+    let chat = controller.create_thread(AgentId::Codex, folder.clone());
+    let child = controller
+        .create_subagent(old, AgentId::Codex, "Child", None, None)
+        .expect("child");
+    assert!(controller.send(chat, "first"));
+    assert!(controller.send_subagent(child, "first".into()).expect("send"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        [chat, child].iter().all(|id| outcomes(controller, *id).len() == 1)
+    });
+    assert_eq!(mode(&controller, chat).as_deref(), Some("code"));
+    assert_eq!(mode(&controller, child).as_deref(), Some("code"));
+    assert_eq!(mode(&controller, old).as_deref(), Some("ask"), "open chats keep their mode");
+    assert_eq!(texts(&controller, chat, MessageKind::Notice), Vec::<String>::new());
+
+    // The mode belongs to the chat now: the default can change without it.
+    set_default_mode(&mut controller, AgentId::Codex, "");
+    assert!(controller.save().expect("save"));
+    controller.shutdown();
+    let mut controller = Controller::load(Some(store), launch);
+    assert!(controller.send(chat, "second"));
+    pump_until(&mut controller, TIMEOUT, |controller| outcomes(controller, chat).len() == 2);
+    assert_eq!(mode(&controller, chat).as_deref(), Some("code"));
+
+    // A mode that the user picked wins over the default.
+    set_default_mode(&mut controller, AgentId::Codex, "code");
+    assert!(controller.configure_from_user(chat, "mode", ConfigSelection::Value("ask".into())));
+    controller.set_worker_idle(Duration::from_millis(1));
+    pump_until(&mut controller, TIMEOUT, |controller| controller.agent_released(chat));
+    controller.set_worker_idle(Duration::from_secs(600));
+    assert!(controller.send(chat, "third"));
+    pump_until(&mut controller, TIMEOUT, |controller| outcomes(controller, chat).len() == 3);
+    assert_eq!(mode(&controller, chat).as_deref(), Some("ask"));
+    controller.shutdown();
+}
+
+#[test]
+fn a_chat_switched_to_another_connector_gets_the_default_mode_there() {
+    let dir = temp_dir();
+    let mut controller = controller(&dir, "subagent-child");
+    set_default_mode(&mut controller, AgentId::OpenCode, "");
+    set_default_mode(&mut controller, AgentId::Codex, "code");
+    let chat = controller.create_thread(AgentId::OpenCode, workspace(&dir, "switch-mode"));
+    assert!(controller.send(chat, "first"));
+    pump_until(&mut controller, TIMEOUT, |controller| outcomes(controller, chat).len() == 1);
+    assert_eq!(config_current(&controller, chat, "mode").as_deref(), Some("ask"));
+
+    controller.change_cli(chat, AgentId::Codex, false).expect("switch");
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread(chat).expect("chat").agent == AgentId::Codex
+    });
+    assert_eq!(config_current(&controller, chat, "mode").as_deref(), Some("code"));
+    let segments = &controller.thread(chat).expect("chat").segments;
+    let modes = segments.iter().map(|segment| segment.settings["mode"].as_str());
+    assert_eq!(modes.collect::<Vec<_>>(), ["ask", "code"]);
+    controller.shutdown();
+}
+
+#[test]
+fn a_default_mode_also_works_for_adapters_with_only_legacy_modes() {
+    let dir = temp_dir();
+    let mut controller = controller(&dir, "modes");
+    set_default_mode(&mut controller, AgentId::OpenCode, "code");
+    let chat = controller.create_thread(AgentId::OpenCode, workspace(&dir, "legacy-mode"));
+    controller.connect(chat).expect("connect");
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        !controller.session_config(chat).options.is_empty()
+    });
+    let option = controller.session_config(chat).options.remove(0);
+    assert!(option.legacy_mode);
+    assert_eq!(config_current(&controller, chat, &option.id).as_deref(), Some("code"));
+    controller.shutdown();
+}
+
+#[test]
+fn a_chat_says_when_its_default_mode_could_not_be_set() {
+    for (fixture_mode, wanted, notice) in [
+        (
+            "config",
+            "auto",
+            "The default mode auto was not set: the adapter does not offer it here. This chat is in Ask.",
+        ),
+        (
+            "config-fail",
+            "code",
+            "The default mode code was not set: the adapter refused it. This chat is in Ask.",
+        ),
+        ("basic", "auto", "The default mode auto was not set: this adapter has no modes."),
+    ] {
+        let dir = temp_dir();
+        let mut controller = controller(&dir, fixture_mode);
+        set_default_mode(&mut controller, AgentId::OpenCode, wanted);
+        let chat = controller.create_thread(AgentId::OpenCode, workspace(&dir, "no-mode"));
+        assert!(controller.send(chat, "hello"));
+        pump_until(&mut controller, TIMEOUT, |controller| outcomes(controller, chat).len() == 1);
+        assert_eq!(outcomes(&controller, chat), [TurnOutcome::Completed], "the chat goes on");
+        assert_eq!(texts(&controller, chat, MessageKind::Notice), [notice]);
+        controller.shutdown();
+    }
+}

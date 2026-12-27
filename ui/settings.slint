@@ -530,6 +530,37 @@ component AgentCard inherits Rectangle {
                 }
             }
             HorizontalLayout {
+                min-height: 38px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+                    Text {
+                        text: "Default permission mode";
+                        font-size: Theme.font-size-md;
+                        font-weight: 600;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: root.agent.mode-names.length > 1
+                            ? "New chats and subagents start in this mode. Existing chats keep theirs."
+                            : "Open a chat on this connector once to see its modes here.";
+                        font-size: Theme.font-size-sm;
+                        color: Theme.faint;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.agent.mode-names.length > 1: default-mode := Dropdown {
+                    y: (parent.height - self.height) / 2;
+                    options: root.agent.mode-names;
+                    index: root.agent.mode-index;
+                    opens-down: true;
+                    align-right: true;
+                    selected(i) => { root.edited("default-mode", root.agent.mode-ids[i]); }
+                }
+            }
+            HorizontalLayout {
                 height: 38px;
                 spacing: 12px;
                 VerticalLayout {

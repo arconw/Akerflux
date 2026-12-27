@@ -1,4 +1,4 @@
-use super::connection::{SetupOutcome, setup_connection};
+use super::connection::{SetupOutcome, StartMode, setup_connection};
 use super::prompt::{attachment_blocks, image_block};
 use super::*;
 
@@ -656,6 +656,54 @@ fn restore_settings(
     }
 }
 
+/// Puts a new session into its mode. Returns a notice for the chat when the
+/// default mode of the connector could not be set.
+fn select_start_mode(
+    connection: &Connection,
+    session: &SessionId,
+    start: &StartMode,
+    options: &mut Vec<SessionConfigOption>,
+    modes: &mut Option<Box<SessionModeState>>,
+    models: &mut Option<Box<LegacySessionModelState>>,
+) -> Option<String> {
+    let find = |options: &[SessionConfigOption], modes: &Option<Box<SessionModeState>>| {
+        super::session_config::config_state_from(options.to_vec(), modes.as_deref().cloned(), None)
+            .options
+            .into_iter()
+            .find_map(|option| match option.control {
+                ConfigControl::Select { current, choices } if option.category == "mode" => {
+                    Some((option.id, current, choices))
+                }
+                _ => None,
+            })
+    };
+    let name = &start.default.name;
+    let Some((id, _, choices)) = find(options, modes) else {
+        return Some(format!("The default mode {name} was not set: this adapter has no modes."));
+    };
+    let used = start.used.get(&id);
+    let wanted = used.unwrap_or(&start.default.id).clone();
+    let offered = choices.iter().any(|choice| choice.value == wanted);
+    restore_settings(
+        connection,
+        session,
+        &BTreeMap::from([(id, wanted.clone())]),
+        options,
+        modes,
+        models,
+    );
+    let (_, current, choices) = find(options, modes)?;
+    if used.is_some() || current == wanted {
+        return None;
+    }
+    let current = choices
+        .iter()
+        .find(|choice| choice.value == current)
+        .map_or(current.as_str(), |choice| choice.label.as_str());
+    let reason = if offered { "the adapter refused it" } else { "the adapter does not offer it here" };
+    Some(format!("The default mode {name} was not set: {reason}. This chat is in {current}."))
+}
+
 /// Tells a new session about the Akerflux commands it can run.
 pub(super) fn commands_hint_for(may_delegate: bool, subagent: bool) -> String {
     let mut hint = String::new();
@@ -692,6 +740,7 @@ pub(super) fn worker_main(
         mcp_servers,
         stop,
         restore,
+        start_mode,
     } = setup;
     let made = worktree.map_or(Ok(()), |(worktrees, own)| worktrees.create(&own));
     let outcome = match made.map_err(SetupError::from).and_then(|()| setup_connection(
@@ -812,6 +861,9 @@ pub(super) fn worker_main(
         return;
     }
     restore_settings(&connection, &session, &restore, &mut config_options, &mut modes, &mut models);
+    let mode_notice = start_mode.and_then(|start| {
+        select_start_mode(&connection, &session, &start, &mut config_options, &mut modes, &mut models)
+    });
     let pid = connection.pid();
     let mut worker = Worker {
         worker,
@@ -866,6 +918,9 @@ pub(super) fn worker_main(
         reopenable,
     }) {
         return;
+    }
+    if let Some(message) = mode_notice {
+        worker.send(WorkerEventKind::Notice { message });
     }
     if stop.load(Ordering::SeqCst) {
         worker.dismiss_permissions();

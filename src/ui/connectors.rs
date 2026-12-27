@@ -2,6 +2,7 @@ use super::{AgentConfig, AppWindow, CommandCandidate, Shared, ViewState, refresh
 use crate::agents::{self, AgentId, ConnectorTemplate};
 use crate::app::{Controller, login_hint};
 use crate::managed::{self, ManagedStatus};
+use crate::store::{AgentMode, AgentSetting};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{
     cell::RefCell,
@@ -49,6 +50,8 @@ pub(super) fn agent_from_config(config: &AgentConfig) -> Option<AgentId> {
 fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
     let setting = controller.agent_setting(id)?;
     let enabled = setting.is_enabled();
+    let mut modes = AgentConfig::default();
+    sync_modes(&mut modes, &setting);
     let mut config = AgentConfig {
         id: setting.id.into(),
         name: controller.agent_settings().name(id).into(),
@@ -62,7 +65,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         env: setting.env.into(),
         enabled,
         steering: setting.steering,
-        ..Default::default()
+        ..modes
     };
     detect_agent(&mut config);
     if config.can_install {
@@ -70,6 +73,25 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         config.update_version = super::adapter_updates::update_version(controller, id).into();
     }
     Some(config)
+}
+
+/// Lists the known modes after the adapter's own default. A saved mode stays in
+/// the list when the last session did not offer it.
+fn sync_modes(config: &mut AgentConfig, setting: &AgentSetting) {
+    let mut modes = vec![AgentMode { id: String::new(), name: "Adapter default".into() }];
+    modes.extend(setting.modes.iter().cloned());
+    if !modes.iter().any(|mode| mode.id == setting.default_mode) {
+        modes.extend(setting.start_mode());
+    }
+    let index = modes.iter().position(|mode| mode.id == setting.default_mode);
+    config.mode_index = index.unwrap_or(0) as i32;
+    let set = |model: &mut ModelRc<SharedString>, values: Vec<SharedString>| {
+        if !model.iter().eq(values.iter().cloned()) {
+            *model = ModelRc::new(VecModel::from(values));
+        }
+    };
+    set(&mut config.mode_ids, modes.iter().map(|mode| mode.id.as_str().into()).collect());
+    set(&mut config.mode_names, modes.iter().map(|mode| mode.name.as_str().into()).collect());
 }
 
 /// Antigravity signs in from its card. The other adapters use their own CLI.
@@ -187,6 +209,7 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
                 row.enabled = setting.is_enabled();
                 row.sign_in = sign_in_method(agent, &setting.env).into();
                 row.steering = setting.steering;
+                sync_modes(&mut row, setting);
             } else if controller.agent_settings().is_missing(agent) {
                 return None;
             }
@@ -392,9 +415,10 @@ pub(super) fn bind(
                     setting.steering = value == "1";
                     a.steering = setting.steering;
                 }
+                "default-mode" => setting.default_mode = value.to_string(),
                 _ => return,
             }
-            if !matches!(field.as_str(), "name" | "steering") {
+            if !matches!(field.as_str(), "name" | "steering" | "default-mode") {
                 *checks.borrow_mut().entry(agent).or_insert(0) += 1;
                 cancel_sign_in(&sign_ins, agent);
                 detect_agent(&mut a);
@@ -405,7 +429,7 @@ pub(super) fn bind(
             controller.upsert_agent_setting(setting);
             if let Some(ui) = weak.upgrade() {
                 sync_configs(&ui, &cfgs, &controller);
-                if matches!(field.as_str(), "name" | "steering") {
+                if matches!(field.as_str(), "name" | "steering" | "default-mode") {
                     refresh(&ui, &controller, &mut view.borrow_mut());
                 }
             }

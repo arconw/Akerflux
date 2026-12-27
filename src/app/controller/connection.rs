@@ -46,9 +46,17 @@ impl From<&str> for SetupError {
     }
 }
 
+pub(super) struct StartMode {
+    pub(super) default: crate::store::AgentMode,
+    /// What the chat used before. Its mode wins over the default.
+    pub(super) used: BTreeMap<String, String>,
+}
+
 pub(super) struct WorkerSetup {
     /// Session settings chosen before an idle release.
     pub(super) restore: BTreeMap<String, String>,
+    /// The mode of a new session. Reopened sessions have none.
+    pub(super) start_mode: Option<StartMode>,
     pub(super) worker: u64,
     pub(super) segment: SegmentId,
     pub(super) agent: AgentId,

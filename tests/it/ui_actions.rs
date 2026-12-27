@@ -188,6 +188,7 @@ fn slint_callbacks_cover_persistence_queue_edit_handoff_fork_and_diff() {
     persistence_and_rename();
     queue_edit_send_now_cancel_and_stop();
     queue_steer_button_respects_opt_in_and_capability();
+    the_connector_card_sets_the_default_mode();
     context_handoff_through_the_edit_dialog();
     historical_fork_through_the_fork_dialog();
     empty_transcript_keeps_the_placeholder_visible();
@@ -2981,6 +2982,59 @@ fn queue_edit_send_now_cancel_and_stop() {
         outcomes(&bridge.controller.borrow(), thread).last(),
         Some(&TurnOutcome::Cancelled)
     );
+}
+
+fn the_connector_card_sets_the_default_mode() {
+    let dir = scratch();
+    let workspace = dir.path().join("mode");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    let launch: LaunchProvider = Arc::new(|_agent| {
+        Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--mode", "config"]))
+    });
+    let mut controller = Controller::load(None, launch);
+    let setting = controller.agent_setting(AgentId::Codex).expect("codex setting");
+    controller.upsert_agent_setting(AgentSetting { enabled: true, ..setting });
+    let thread = controller.create_thread(AgentId::Codex, workspace.clone());
+    let (ui, bridge) = window(controller);
+    bridge.controller.borrow_mut().connect(thread).expect("connect");
+    pump_until(&bridge, &ui, |controller| {
+        !controller.session_config(thread).options.is_empty()
+    });
+    let row = || {
+        let rows = ui.get_agent_configs();
+        rows.iter().find(|row| row.id == "codex").expect("codex row")
+    };
+    let names = |row: &AgentConfig| row.mode_names.iter().map(String::from).collect::<Vec<_>>();
+    assert_eq!(names(&row()), ["Adapter default", "Ask", "Code"]);
+    assert_eq!(row().mode_index, 0);
+
+    ui.window().set_size(LogicalSize::new(1360.0, 980.0));
+    ElementHandle::find_by_element_id(&ui, "Sidebar::settings-ta")
+        .next()
+        .expect("settings button")
+        .mock_single_click(PointerEventButton::Left);
+    ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
+        .nth(2)
+        .expect("Agents page")
+        .mock_single_click(PointerEventButton::Left);
+    let dropdowns = ElementHandle::find_by_element_id(&ui, "AgentCard::default-mode");
+    let [dropdown] = &dropdowns.collect::<Vec<_>>()[..] else {
+        panic!("only the connector with known modes has the dropdown");
+    };
+    dropdown.mock_single_click(PointerEventButton::Left);
+    // The popup is right-aligned and opens 6px below; rows of 30px after 5px.
+    let (corner, size) = (dropdown.absolute_position(), dropdown.size());
+    let position = LogicalPosition::new(
+        corner.x + size.width - 140.0,
+        corner.y + size.height + 6.0 + 5.0 + 2.5 * 30.0,
+    );
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert_eq!(row().mode_index, 2);
+    let setting = bridge.controller.borrow().agent_setting(AgentId::Codex).unwrap();
+    assert_eq!(setting.default_mode, "code");
+    bridge.controller.borrow_mut().shutdown();
 }
 
 fn queue_steer_button_respects_opt_in_and_capability() {

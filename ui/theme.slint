@@ -385,6 +385,10 @@ export struct AgentConfig {
     enabled: bool,
     // Per-connector opt-in for steering queued input into a running turn.
     steering: bool,
+    // Modes for new chats: "Adapter default" with an empty ID, then the known ones.
+    mode-ids: [string],
+    mode-names: [string],
+    mode-index: int,
     // "ready" | "no-adapter" | "missing" | "checking" | "signing-in" | "connected" | "login-required" | "failed"
     status: string,
     // Actionable explanation for the current status; never contains env values.

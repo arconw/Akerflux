@@ -1764,6 +1764,42 @@ fn host_cli_drives_fixture_turns_options_and_queue() {
 }
 
 #[test]
+fn the_cli_sets_the_default_mode_of_a_connector() {
+    let scratch = scratch();
+    let profile = scratch.path().join("profile");
+    let folder = workspace(scratch.path(), "default-mode");
+    save_agent_state(&profile, "config");
+    let _host = Host::start(&profile);
+    let set = |mode| ["agents", "config", "opencode", "--default-mode", mode];
+
+    // The modes are unknown before the first session, so any ID is accepted.
+    let value = cli_json(&profile, None, &set("code"));
+    assert_eq!(value["agent"]["default_mode"], "code");
+    assert_eq!(value["agent"]["modes"], serde_json::json!([]));
+    let created =
+        cli_json(&profile, None, &["threads", "create", "opencode", folder.to_str().unwrap()]);
+    let id = thread_id(&created).to_string();
+    cli_json(&profile, None, &["threads", "send", &id, "hello"]);
+    let read = wait_for(
+        &profile,
+        |value| value["thread"]["completed_turns"][0]["outcome"] == "completed",
+        &["threads", "read", &id],
+    );
+    let options = read["config"]["options"].as_array().expect("options");
+    let mode = options.iter().find(|option| option["category"] == "mode").expect("mode");
+    assert_eq!(mode["control"]["current"], "code");
+
+    let (_, error, _) = cli_failure(&profile, None, &set("auto"));
+    assert_eq!(
+        error["error"]["message"],
+        "this connector has no mode auto; its modes are ask, code"
+    );
+    let value = cli_json(&profile, None, &set(""));
+    assert_eq!(value["agent"]["default_mode"], "");
+    assert_eq!(value["agent"]["modes"][1], serde_json::json!({"id": "code", "name": "Code"}));
+}
+
+#[test]
 fn host_cli_lists_imports_and_reconnects_adapter_sessions() {
     let scratch = scratch();
     let profile = scratch.path().join("profile");

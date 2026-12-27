@@ -15,8 +15,8 @@ pub(crate) use project_settings::{AccessSettings, ProjectSettings, ScopedSetting
 
 pub use crate::skills::{Skill, SkillError, SkillsSettings, normalize_skill_name};
 pub use settings::{
-    AgentSetting, AgentSettings, DEFAULT_MAX_SUBAGENTS, MAX_MAX_SUBAGENTS, MAX_SCALE_PERCENT,
-    MIN_MAX_SUBAGENTS, MIN_SCALE_PERCENT, PeerSendPolicy, PolicySettings,
+    AgentMode, AgentSetting, AgentSettings, DEFAULT_MAX_SUBAGENTS, MAX_MAX_SUBAGENTS,
+    MAX_SCALE_PERCENT, MIN_MAX_SUBAGENTS, MIN_SCALE_PERCENT, PeerSendPolicy, PolicySettings,
     ThreadListSettings, ThreadSortBy, UiSettings,
 };
 

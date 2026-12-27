@@ -1078,6 +1078,7 @@ fn command_agents(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
         "config" => {
             let enabled = take_value(&mut rest, "--enabled")?;
             let steering = take_value(&mut rest, "--steer-running-turns")?;
+            let default_mode = take_value(&mut rest, "--default-mode")?;
             let command = take_value(&mut rest, "--command")?;
             let args_value = take_value(&mut rest, "--args")?;
             let env = take_value(&mut rest, "--env")?;
@@ -1103,6 +1104,9 @@ fn command_agents(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
                         ));
                     }
                 });
+            }
+            if let Some(default_mode) = default_mode {
+                params["default_mode"] = json!(default_mode);
             }
             if let Some(command) = command {
                 params["command"] = json!(command);

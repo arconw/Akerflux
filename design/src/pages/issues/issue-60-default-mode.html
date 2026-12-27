@@ -1,0 +1,63 @@
+<!-- @title: Default permission mode of a connector -->
+<style>
+  .dm__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .dm__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .dm__card { max-width: 860px; }
+  .dm__table { max-width: 860px; }
+  .dm__notice { max-width: 860px; padding: 8px 12px; border: 1px solid var(--c-border); border-radius: 8px; color: var(--c-muted); font-size: var(--fs-md); }
+</style>
+
+<p class="dm__note">Every new Antigravity chat started in Default and asked for everything until Auto was chosen in that chat. The card of each connector in Settings → Agents now has a default mode.</p>
+
+<h2 class="dm__state">Settings → Agents, a mode is chosen</h2>
+<div class="card dm__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--ok">Detected</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button></div>
+  </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>New chats and subagents start in this mode. Existing chats keep theirs.</span></div>
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-default-mode" aria-expanded="false"><span>Auto</span>{{icon:chevron-down}}</button>
+      <div class="dropdown__menu" id="dd-default-mode" data-popover hidden>
+        <button class="dropdown__item" type="button">Adapter default</button>
+        <button class="dropdown__item" type="button">Default</button>
+        <button class="dropdown__item is-active" type="button">Auto</button>
+        <button class="dropdown__item" type="button">Accept edits</button>
+        <button class="dropdown__item" type="button">Plan</button>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="dm__note">The list holds the modes that the last session of this connector offered, with the names the adapter gives them. <strong>Adapter default</strong> is the first entry and the initial choice: Akerflux then sets no mode, as before.</p>
+
+<h2 class="dm__state">No chat was opened yet</h2>
+<div class="card dm__card">
+  <div class="card__head">
+    <span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--ok">Detected</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button><button class="btn btn--subtle" type="button">Delete connector</button></div>
+  </div>
+  <div class="card__setting">
+    <div><b>Default permission mode</b><span>Open a chat on this connector once to see its modes here.</span></div>
+  </div>
+</div>
+<p class="dm__note">An adapter names its modes only when a session starts, so <strong>Test</strong> cannot list them.</p>
+
+<h2 class="dm__state">The mode is not available in a new chat</h2>
+<div class="dm__notice">The default mode Auto was not set: the adapter does not offer it here. This chat is in Default.</div>
+<p class="dm__note">The chat goes on in the mode of the adapter. The offer can depend on the account and the model: Antigravity 1.6.4 has no Auto with only an API key. The other reasons are “the adapter refused it” and “this adapter has no modes”.</p>
+
+<h2 class="dm__state">Which chats use it</h2>
+<div class="row-list dm__table">
+  <div class="row-list__row"><span class="row-list__main">New chat, fork or subagent</span><span class="row-list__meta">The default mode of its connector</span></div>
+  <div class="row-list__row"><span class="row-list__main">Chat switched to another connector</span><span class="row-list__meta">The default mode of the new connector</span></div>
+  <div class="row-list__row"><span class="row-list__main">Reopened or moved chat</span><span class="row-list__meta">The mode it had</span></div>
+  <div class="row-list__row"><span class="row-list__main">Imported session</span><span class="row-list__meta">The mode the adapter reports</span></div>
+</div>
+
+<h2 class="dm__state">Command line</h2>
+<p class="dm__note"><code>akerflux --owner agents config CONNECTOR_ID --default-mode auto</code> sets it, an empty value removes it. <code>agents list</code> shows <code>default_mode</code> and the known <code>modes</code>.</p>

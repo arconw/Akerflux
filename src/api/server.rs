@@ -3973,6 +3973,16 @@ impl ApiServer {
                 if let Some(steering) = params.optional_bool("steering")? {
                     setting.steering = steering;
                 }
+                if let Some(mode) = params.optional_str("default_mode")? {
+                    let known = setting.modes.iter().map(|mode| mode.id.as_str()).collect::<Vec<_>>();
+                    if !mode.is_empty() && !known.is_empty() && !known.contains(&mode) {
+                        return Err(ApiError::invalid_params(format!(
+                            "this connector has no mode {mode}; its modes are {}",
+                            known.join(", ")
+                        )));
+                    }
+                    setting.default_mode = mode.to_owned();
+                }
                 if let Some(command) = params.optional_str("command")? {
                     if command.trim().is_empty() {
                         return Err(ApiError::invalid_params("command must not be empty"));
@@ -5910,6 +5920,8 @@ fn agent_rows(controller: &Controller) -> Vec<Value> {
                 "peer_send": setting.peer_send,
                 "enabled": setting.is_enabled(),
                 "steering": setting.steering,
+                "default_mode": setting.default_mode,
+                "modes": setting.modes,
                 "available": command_path.is_some(),
                 "status": status,
                 "detail": detail,

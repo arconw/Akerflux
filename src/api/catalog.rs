@@ -762,6 +762,8 @@ pub fn operations() -> Vec<OperationSpec> {
                             "type": "object",
                             "properties": {
                                 "id": string(),
+                                "default_mode": string(),
+                                "modes": json!({ "type": "array" }),
                                 "peer_send": {"type":"string", "enum":["default", "approval", "deny"]}
                             }
                         }
@@ -775,12 +777,13 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "agents.config",
             "agents",
-            "Update one adapter's enabled state, steering opt-in and launch fields.",
+            "Update one adapter's enabled state, steering opt-in, default mode and launch fields. An empty default mode leaves the choice to the adapter.",
             params(
                 json!({
                     "agent": string(),
                     "enabled": boolean(),
                     "steering": boolean(),
+                    "default_mode": string(),
                     "command": string(),
                     "args": string(),
                     "env": string(),
@@ -794,6 +797,8 @@ pub fn operations() -> Vec<OperationSpec> {
                         "type": "object",
                         "properties": {
                             "id": string(),
+                            "default_mode": string(),
+                            "modes": json!({ "type": "array" }),
                             "peer_send": {"type":"string", "enum":["default", "approval", "deny"]}
                         }
                     }

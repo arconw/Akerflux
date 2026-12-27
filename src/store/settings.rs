@@ -351,6 +351,20 @@ pub struct AgentSetting {
     /// Per-connector opt-in for `_session/steering`. Defaults off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steering: bool,
+    /// ID of the mode that new sessions start in. Empty leaves it to the adapter.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub default_mode: String,
+    /// The modes that the last session of this connector offered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<AgentMode>,
+}
+
+/// One session mode that an adapter offers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentMode {
+    pub id: String,
+    pub name: String,
 }
 
 /// Owner-configured admission policy for sends made by chats using a connector.
@@ -366,6 +380,18 @@ pub enum PeerSendPolicy {
 impl AgentSetting {
     pub fn is_enabled(&self) -> bool {
         self.enabled && !self.archived
+    }
+
+    /// The default mode with the name its adapter gives it.
+    pub fn start_mode(&self) -> Option<AgentMode> {
+        if self.default_mode.is_empty() {
+            return None;
+        }
+        let known = self.modes.iter().find(|mode| mode.id == self.default_mode);
+        Some(known.cloned().unwrap_or_else(|| AgentMode {
+            id: self.default_mode.clone(),
+            name: self.default_mode.clone(),
+        }))
     }
 }
 
