@@ -1,0 +1,46 @@
+<!-- @title: An issue wakes its agent -->
+<style>
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__note a { color: var(--c-accent); }
+  .wake { display: grid; gap: 8px; max-width: 690px; margin: 8px 0 16px; padding: 12px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-surface); }
+  .wake__reply { padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 8px; font-size: var(--fs-md); }
+  .wake__reply b { display: block; margin-bottom: 4px; }
+  .wake__foot { display: flex; align-items: center; gap: 8px; }
+  .wake__foot .hint { flex: 1; }
+</style>
+
+<p class="lead">When the user replies in an issue or moves it, the chat that works on it wakes up with what changed. Until now it saw this only when it read the issue again. The issues themselves are on the page of the <a href="issue-51-issues-tab.html">Issues tab</a>.</p>
+
+<h2 class="cli__state">Below the replies of an issue</h2>
+<div class="wake">
+  <div class="wake__reply"><b>Orchestrator</b>One list for all open files. 41 tests pass.</div>
+  <textarea class="textarea" rows="2" placeholder="Your reply" aria-label="Your reply"></textarea>
+  <div class="wake__foot"><span class="hint">Wakes #48 “Search developer”.</span><button class="btn btn--primary" type="button">Reply</button></div>
+</div>
+<div class="wake">
+  <span><span class="badge badge--warn">Waiting for you</span></span>
+  <textarea class="textarea" rows="2" placeholder="Your answer" aria-label="Your answer"></textarea>
+  <div class="wake__foot"><span class="hint">Wakes #41 “Orchestrator”.</span><button class="btn btn--primary" type="button">Answer</button></div>
+</div>
+<div class="wake">
+  <textarea class="textarea" rows="2" placeholder="Your reply" aria-label="Your reply"></textarea>
+  <div class="wake__foot"><span class="hint">No chat works on this issue yet.</span><button class="btn btn--primary" type="button">Reply</button></div>
+</div>
+<p class="cli__note">The field was there only while the issue waited for an answer. Now every saved issue has it. The line next to the button names the chat that wakes up, also for a new status that is saved with the dialog. <b>Save</b> sends a typed reply too.</p>
+
+<h2 class="cli__state">Which chat</h2>
+<p class="cli__note">1. While the issue waits for the user: the chat that asked. 2. The chat that the issue was given to last with <code>--chat</code>, or that a reply named as the one that did the work. 3. The last chat that replied or moved it. Deleted chats and chats of other projects are passed over. If there is none, nobody wakes up: an issue that no agent touched is not an order to start.</p>
+<p class="cli__note">When a subagent wakes up, its parent hears about the turn as always.</p>
+
+<h2 class="cli__state">What the agent receives</h2>
+<div class="code-block cli">[Akerflux] The user changed an issue:
+- Issue 12 "Search in all open files": moved from Test to In progress
+  Rule of In progress: commit in small steps
+- Issue 12 "Search in all open files": replied
+  &gt; Closed files too, please.
+`af issue read NUMBER` shows all of it. If you already handled this, continue without repeating work.</div>
+<p class="cli__note">The words after <code>&gt;</code> are from the user. A long reply is cut after 2000 characters. If the user saves a new description together with a new status, the line says so. The chat does not show the update itself, like every host update.</p>
+<p class="cli__note">A busy chat gets it when its turn ends, a stopped one wakes up as with a typed message. What the user did before the stop does not undo the stop, it comes with the next update. Several changes come together. Changes that agents make wake nobody, and neither does a new title, description, category or list of executors alone.</p>
+<p class="cli__note">An update that was not delivered is lost when Akerflux closes. The issue still has the reply and the move.</p>
