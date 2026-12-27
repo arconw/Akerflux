@@ -257,6 +257,33 @@
   background: color-mix(in srgb, var(--c, var(--c-muted)) 18%, transparent);
 }
 
+// ProviderIcon (ui/sidebar.slint): official logo files from ui/icons/providers, uncropped.
+// The clear space inside each file may extend past the 26px cell.
+.provider-icon {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: var(--w);
+    height: var(--h, var(--w));
+    transform: translate(-50%, -50%);
+    background: var(--logo) center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+  &--claude { --w: 22px; --logo: url(providers/claude.svg); }
+  &--codex { --w: 42px; --logo: url(providers/codex-dark.svg); }
+  &--opencode { --w: 16px; --h: 20px; --logo: url(providers/opencode-dark.svg); }
+  &--antigravity { --w: 26px; --logo: url(providers/antigravity.svg); }
+}
+html[data-theme='daylight'], .theme-daylight {
+  .provider-icon--codex { --logo: url(providers/codex-light.svg); }
+  .provider-icon--opencode { --logo: url(providers/opencode-light.svg); }
+}
+
 // PixelActivity (ui/widgets.slint): 2x2 dot with 3px cells; orbit column with 2px cells.
 .dot-loader {
   display: inline-grid;

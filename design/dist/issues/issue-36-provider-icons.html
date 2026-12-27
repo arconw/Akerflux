@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provider icons in the chat list · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Provider icons in the chat list</h1></header>
+    <style>
+  .provider-demos { margin-bottom: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; max-width: 900px; }
+  .provider-demo { padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .provider-demo__name { padding: 2px 10px 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+</style>
+
+<p class="lead">Every chat in the list, subagents included, shows the official logo of its provider instead of the first letter of the connector name.</p>
+
+<div class="provider-demos">
+  <div class="provider-demo theme-midnight">
+    <div class="provider-demo__name">Midnight</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta">Codex (Work)</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta">Antigravity</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta is-run">Running…</div></div></div>
+    <div class="sb-row"><span class="avatar">M</span><div class="sb-row__body"><div class="sb-row__title">Try a local model</div><div class="sb-row__meta">My agent</div></div></div>
+  </div>
+  <div class="provider-demo theme-daylight">
+    <div class="provider-demo__name">Daylight</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta">Codex (Work)</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta">Antigravity</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta is-run">Running…</div></div></div>
+    <div class="sb-row"><span class="avatar">M</span><div class="sb-row__body"><div class="sb-row__title">Try a local model</div><div class="sb-row__meta">My agent</div></div></div>
+  </div>
+  <div class="provider-demo theme-ember">
+    <div class="provider-demo__name">Ember</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Fix the import dialog</div><div class="sb-row__meta">Codex (Work)</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">OpenCode</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta">Antigravity</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta is-run">Running…</div></div></div>
+    <div class="sb-row"><span class="avatar">M</span><div class="sb-row__body"><div class="sb-row__title">Try a local model</div><div class="sb-row__meta">My agent</div></div></div>
+  </div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Which logo:</b> it follows the provider, not the connector name, so a renamed Codex connector keeps the Codex icon.</li>
+  <li><b>Look:</b> the logos keep their own colors and have no tinted tile behind them. Codex and OpenCode have a light and a dark file; the theme picks one.</li>
+  <li><b>Size:</b> logos are about 20px tall in the same 26px column, so titles do not move.</li>
+  <li><b>Custom ACP connectors</b> have no provider logo and keep the letter tile.</li>
+  <li><b>Codex</b> uses the OpenAI Blossom: OpenAI publishes no separate Codex symbol, only the Blossom next to the word "Codex".</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

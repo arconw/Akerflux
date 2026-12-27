@@ -2534,6 +2534,68 @@ fn sidebar_children(rows: &[i32], count: usize) -> ModelRc<ThreadChildren> {
 }
 
 #[test]
+fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
+    use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
+    let mut providers: Vec<&str> = agents::SPECS
+        .iter()
+        .map(|agent| agent.id.display_name())
+        .collect();
+    if !providers.contains(&"Antigravity") {
+        providers.push("Antigravity");
+    }
+    let mut threads: Vec<Thread> = providers
+        .iter()
+        .map(|provider| Thread {
+            agent: "Renamed connector".into(),
+            agent_template: (*provider).into(),
+            ..sidebar_thread(provider, "Chat", false, "idle")
+        })
+        .collect();
+    threads.push(Thread {
+        agent: "My agent".into(),
+        agent_template: "Custom ACP".into(),
+        ..sidebar_thread("custom", "Chat", false, "idle")
+    });
+    let rows: Vec<i32> = (0..threads.len() as i32).collect();
+    ui.set_thread_children(sidebar_children(&[], threads.len()));
+    ui.set_threads(ModelRc::new(VecModel::from(threads)));
+    ui.set_thread_groups(ModelRc::new(VecModel::from(vec![ThreadGroup {
+        rows: ModelRc::new(VecModel::from(rows)),
+        ..Default::default()
+    }])));
+    ui.set_current_thread(0);
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
+    ui.show().unwrap();
+
+    for theme in 0..3 {
+        ui.global::<Theme>().set_index(theme);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+        let frame = ui.window().take_snapshot().unwrap();
+        let logos: Vec<_> = ElementHandle::find_by_element_id(&ui, "ProviderIcon::logo").collect();
+        let labels: Vec<_> = logos.iter().filter_map(ElementHandle::accessible_label).collect();
+        assert_eq!(labels, providers, "each provider has a logo, whatever its connector is called");
+        for (logo, provider) in logos.iter().zip(&providers) {
+            let (at, size) = (logo.absolute_position(), logo.size());
+            let colors: std::collections::HashSet<_> = (at.y as u32..(at.y + size.height) as u32)
+                .flat_map(|y| (at.x as u32..(at.x + size.width) as u32).map(move |x| (x, y)))
+                .map(|(x, y)| frame.as_slice()[(y * frame.width() + x) as usize])
+                .collect();
+            assert!(colors.len() > 2, "{provider} is drawn in theme {theme}");
+        }
+        assert_eq!(
+            ElementHandle::find_by_element_id(&ui, "ProviderIcon::letter").count(),
+            1,
+            "a custom connector keeps its letter"
+        );
+    }
+}
+
+#[test]
 fn sidebar_subagent_pill_reports_the_family_and_toggles_it() {
     use i_slint_backend_testing::ElementHandle;
     use std::time::Duration;

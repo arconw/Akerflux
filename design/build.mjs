@@ -2,7 +2,7 @@
 // Pages: src/pages/**/*.html, first line `<!-- @title: ... -->`.
 // Sections: `<!-- @include partials/x.html -->` (paths relative to src/).
 // Styles: src/styles/main.scss. Scripts: SCRIPTS below, concatenated in order.
-import { copyFile, readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
+import { copyFile, cp, readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
@@ -91,4 +91,5 @@ await mkdir(path.join(distDir, 'assets'), { recursive: true });
 await writeFile(path.join(distDir, 'assets', 'app.css'), css);
 await writeFile(path.join(distDir, 'assets', 'app.js'), js);
 await copyFile(path.join(iconDir, 'akerflux.png'), path.join(distDir, 'assets', 'akerflux.png'));
+await cp(path.join(iconDir, 'providers'), path.join(distDir, 'assets', 'providers'), { recursive: true });
 console.log(`built ${pages.length} pages, css ${css.length} B, js ${js.length} B -> design/dist/`);

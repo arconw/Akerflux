@@ -8,6 +8,43 @@ export global AgentColors {
     }
 }
 
+// Official logos, unmodified. Sources and usage rules: docs/provider-icons.md.
+// Codex keeps the clear space built into its file, which extends past the cell.
+component ProviderIcon inherits Rectangle {
+    in property <string> provider;
+    in property <string> connector;
+
+    property <bool> has-logo: root.provider == "Claude Code" || root.provider == "Codex"
+        || root.provider == "OpenCode" || root.provider == "Antigravity";
+
+    width: 26px;
+    height: 26px;
+
+    if root.has-logo: logo := Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.provider == "Codex" ? 42px : root.provider == "OpenCode" ? 16px
+            : root.provider == "Claude Code" ? 22px : 26px;
+        height: root.provider == "OpenCode" ? 20px : self.width;
+        source: root.provider == "Claude Code" ? @image-url("icons/providers/claude.svg")
+            : root.provider == "Codex" ? (Theme.dark ? @image-url("icons/providers/codex-dark.svg") : @image-url("icons/providers/codex-light.svg"))
+            : root.provider == "OpenCode" ? (Theme.dark ? @image-url("icons/providers/opencode-dark.svg") : @image-url("icons/providers/opencode-light.svg"))
+            : @image-url("icons/providers/antigravity.svg");
+        accessible-role: image;
+        accessible-label: root.provider;
+    }
+    if !root.has-logo: letter := Rectangle {
+        border-radius: 7px;
+        background: AgentColors.of(root.provider).with-alpha(18%);
+        Text {
+            text: Logic.initial(root.connector);
+            font-size: Theme.font-size-md;
+            font-weight: 700;
+            color: AgentColors.of(root.provider);
+        }
+    }
+}
+
 component ThreadRow inherits Rectangle {
     in property <Thread> thread;
     in property <bool> selected;
@@ -64,19 +101,10 @@ component ThreadRow inherits Rectangle {
                     padding-right: 6px;
                     spacing: 10px;
 
-                    // Agent avatar
-                    Rectangle {
+                    ProviderIcon {
                         y: (parent.height - self.height) / 2;
-                        width: 26px;
-                        height: 26px;
-                        border-radius: 7px;
-                        background: AgentColors.of(root.thread.agent-template).with-alpha(18%);
-                        Text {
-                            text: Logic.initial(root.thread.agent);
-                            font-size: Theme.font-size-md;
-                            font-weight: 700;
-                            color: AgentColors.of(root.thread.agent-template);
-                        }
+                        provider: root.thread.agent-template;
+                        connector: root.thread.agent;
                     }
 
                     VerticalLayout {

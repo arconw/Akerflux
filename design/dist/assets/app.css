@@ -572,6 +572,47 @@ svg {
   background: color-mix(in srgb, var(--c, var(--c-muted)) 18%, transparent);
 }
 
+.provider-icon {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.provider-icon::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: var(--w);
+  height: var(--h, var(--w));
+  transform: translate(-50%, -50%);
+  background: var(--logo) center/100% 100% no-repeat;
+  pointer-events: none;
+}
+.provider-icon--claude {
+  --w: 22px;
+  --logo: url(providers/claude.svg);
+}
+.provider-icon--codex {
+  --w: 42px;
+  --logo: url(providers/codex-dark.svg);
+}
+.provider-icon--opencode {
+  --w: 16px;
+  --h: 20px;
+  --logo: url(providers/opencode-dark.svg);
+}
+.provider-icon--antigravity {
+  --w: 26px;
+  --logo: url(providers/antigravity.svg);
+}
+
+html[data-theme=daylight] .provider-icon--codex, .theme-daylight .provider-icon--codex {
+  --logo: url(providers/codex-light.svg);
+}
+html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-icon--opencode {
+  --logo: url(providers/opencode-light.svg);
+}
+
 .dot-loader {
   display: inline-grid;
   grid-template-columns: 3px 3px;
