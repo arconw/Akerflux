@@ -1,6 +1,6 @@
 # Wave 6.3 independent baseline test report
 
-**Status: baseline FAIL for the new contract after fixture blocker corrections — 4 passed, 12 failed in `tests/grant_lifetime_spec.rs`; 16 passed, 1 failed in `tests/content_authority_spec.rs` after the permitted #17 revoked-case update.** The accepted product tree was preserved unchanged. No product file was edited, no commit was made, and no `.ctx` or secret material was read. All commands were run from `/home/arcon/dev/akerflux` with the environment cleared by `env -u AKERFLUX_CALLER -u AKERFLUX_GRANT -u AKERFLUX_ENDPOINT -u AKERFLUX_PROFILE`. Synthetic credentials were passed only in child environments, never in argv or report output.
+**Status: baseline FAIL for the new contract after fixture blocker corrections — 4 passed, 12 failed in `tests/grant_lifetime_spec.rs`; 16 passed, 1 failed in `tests/content_authority_spec.rs` after the permitted #17 revoked-case update.** The accepted product tree was preserved unchanged. No product file was edited, no commit was made, and no `.ctx` or secret material was read. All commands were run from `/home/you/projects/akerflux` with the environment cleared by `env -u AKERFLUX_CALLER -u AKERFLUX_GRANT -u AKERFLUX_ENDPOINT -u AKERFLUX_PROFILE`. Synthetic credentials were passed only in child environments, never in argv or report output.
 
 ## Fingerprints
 

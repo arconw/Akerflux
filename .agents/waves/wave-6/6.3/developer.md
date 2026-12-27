@@ -22,7 +22,7 @@ Status: **not complete**. The independent `grant_lifetime_spec` suite has 4 fail
 
 ## Verification
 
-Commands run from `/home/arcon/dev/akerflux` on the final code (after the chat-first settlement change). Runner: `.tmp/regress/run.sh`, logs in `.tmp/regress/*.log`, summary in `.tmp/regress/summary.txt`.
+Commands run from `/home/you/projects/akerflux` on the final code (after the chat-first settlement change). Runner: `.tmp/regress/run.sh`, logs in `.tmp/regress/*.log`, summary in `.tmp/regress/summary.txt`.
 
 | Suite | Result |
 | --- | --- |
