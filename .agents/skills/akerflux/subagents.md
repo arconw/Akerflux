@@ -53,6 +53,11 @@ values. If the change conflicts with the agreed setup, ask whether it applies
 to all children, this kind of task or this child. Otherwise continue. Changes
 you make through the CLI do not emit this update.
 
+The user can drag chats between parents. The update then says that a chat is
+no longer your subagent, or that it is one now. A chat that was moved away is
+missing from `subagents list`, and `subagents wait` reports it as `deleted`,
+although it still exists. Do not recreate it.
+
 When asked to follow a peer's work, use `akerflux --json threads subscribe THREAD_ID`.
 The target must be a different chat of the same rank. Workspace authority and
 the capability policy apply, with exact approval outside the standing rules.

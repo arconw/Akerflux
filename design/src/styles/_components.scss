@@ -258,18 +258,18 @@
 }
 
 // ProviderIcon (ui/sidebar.slint): official logo files from ui/icons/providers, uncropped.
-// The clear space inside each file may extend past the 26px cell.
+// The clear space inside each file may extend past the cell. Sizes are for 100%.
 .provider-icon {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: round(nearest, 26px * var(--logo-scale), 1px);
+  height: round(nearest, 26px * var(--logo-scale), 1px);
   flex: none;
   &::before {
     content: '';
     position: absolute;
     inset: 50% auto auto 50%;
-    width: var(--w);
-    height: var(--h, var(--w));
+    width: calc(var(--w) * var(--logo-scale));
+    height: calc(var(--h, var(--w)) * var(--logo-scale));
     transform: translate(-50%, -50%);
     background: var(--logo) center / 100% 100% no-repeat;
     pointer-events: none;

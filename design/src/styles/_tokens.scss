@@ -67,6 +67,7 @@ $agents: (claude: #d97757, codex: #10a37f, opencode: #a78bfa, antigravity: #4285
   --text-spacing: 1.2;
   --ui-scale: 1;
   --tool-lines: 2;
+  --logo-scale: 0.7;
 
   @each $name, $agent in $agents {
     --agent-#{$name}: #{$agent};

@@ -21,6 +21,7 @@
   // Ranges and defaults from Settings (ui/theme.slint) and ui/settings.slint.
   AK.settings = {
     'scale': { min: 75, max: 150, step: 5, def: 100, suffix: '%', css: ['--ui-scale', (v) => String(v / 100)] },
+    'provider-logo': { min: 50, max: 150, step: 5, def: 70, suffix: '%', css: ['--logo-scale', (v) => String(v / 100)] },
     'chat-font': { min: 10, max: 24, step: 1, def: 13, suffix: ' px', css: ['--font-chat', (v) => v + 'px'] },
     'input-font': { min: 10, max: 24, step: 1, def: 14, suffix: ' px', css: ['--font-input', (v) => v + 'px'] },
     'agent-font': { min: 10, max: 24, step: 1, def: 14, suffix: ' px', css: ['--font-agent', (v) => v + 'px'] },

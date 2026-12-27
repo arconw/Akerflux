@@ -14,9 +14,12 @@ The chat list shows the official logo of each provider. The files in
 
 - **Codex:** OpenAI publishes no separate Codex symbol, only the Blossom next to
   the word "Codex". Its rules ask for the complete file with the built-in clear
-  space, so the 42px image extends past its 26px cell. The Codex icon in the ACP
+  space, so the 42px image extends past its 26px cell (sizes at 100%). The Codex icon in the ACP
   registry is the old Blossom, which OpenAI asks not to use.
-- **OpenCode:** at least 16 × 20px, always 4:5, no recoloring.
+- **OpenCode:** at least 16 × 20px, always 4:5, no recoloring. The logo has that
+  size at 100%; the default of 70% shows it at 11 × 14px, below that minimum.
+- **Size:** Settings → Appearance → Provider logos scales all logos together,
+  50% to 150%. The default is 70%.
 - Custom ACP connectors have no logo and show the first letter of their name.
 
 The logos are trademarks of their owners and only identify the provider.

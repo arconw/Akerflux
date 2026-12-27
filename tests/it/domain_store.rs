@@ -850,6 +850,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     let ui = UiSettings {
         default_agent: Some(AgentId::Codex),
         scale_percent: 125,
+        provider_logo_percent: 85,
         theme: "ember".into(),
         sidebar_width: 311.0,
         collapsed_thread_groups: ["folder:/project".to_owned()].into(),
@@ -886,12 +887,14 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     legacy_object.remove("git_manager_enabled");
     legacy_object.remove("text_spacing_percent");
     legacy_object.remove("diff_wrap");
+    legacy_object.remove("provider_logo_percent");
     legacy_object.remove("right_tab_version");
     legacy_object.insert("right_tab".into(), serde_json::json!(2));
     let loaded: UiSettings = serde_json::from_value(legacy).expect("load older UI settings");
     assert!(!loaded.git_manager_enabled);
     assert_eq!(loaded.text_spacing_percent, 120);
     assert!(!loaded.diff_wrap, "older profiles keep one row per line");
+    assert_eq!(loaded.provider_logo_percent, 70, "older profiles get the smaller logos");
     assert_eq!(loaded.right_tab, 3, "the old terminal tab stays terminal");
     assert_eq!(
         loaded.right_tab_version,
@@ -916,6 +919,11 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     assert!(invalid_tab.validate().is_ok(), "terminal index is valid");
     invalid_tab.right_tab = 4;
     assert!(invalid_tab.validate().is_err());
+
+    for (percent, valid) in [(50, true), (150, true), (45, false), (155, false), (72, false)] {
+        let ui = UiSettings { provider_logo_percent: percent, ..UiSettings::default() };
+        assert_eq!(ui.validate().is_ok(), valid, "{percent}");
+    }
 
     let mut invalid = ui;
     invalid.chat_font_size = 0.0;

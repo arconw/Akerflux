@@ -1312,6 +1312,7 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui.global::<Theme>().set_index(settings.theme_index());
     let ui_settings = ui.global::<Settings>();
     ui_settings.set_scale_percent(settings.scale_percent);
+    ui_settings.set_provider_logo_percent(settings.provider_logo_percent);
     ui_settings.set_thread_sort_by(settings.thread_list.sort_by as i32);
     ui_settings.set_thread_sort_ascending(settings.thread_list.ascending);
     ui_settings.set_chat_font(settings.chat_font_size);
@@ -1336,6 +1337,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
     UiSettings {
         default_agent: AgentId::parse(ui.get_new_thread_default_agent().as_str()),
         scale_percent: settings.get_scale_percent(),
+        provider_logo_percent: settings.get_provider_logo_percent(),
         theme: UiSettings::theme_name(theme).into(),
         sidebar_width: ui.get_sidebar_width(),
         collapsed_thread_groups: previous.collapsed_thread_groups.clone(),

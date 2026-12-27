@@ -978,6 +978,41 @@ fn user_option_changes_on_child_notify_parent_once_and_coalesce() {
 }
 
 #[test]
+fn a_dragged_subagent_wakes_idle_parents_and_waits_for_busy_ones() {
+    use akerflux::app::DropSpot;
+    let dir = temp_dir();
+    let marker = dir.path().join("moved.marker");
+    let mut controller = Controller::load(None, fixture_with_marker("cancel", marker.clone()));
+    let folder = workspace(&dir, "moved");
+    let idle = controller.create_thread(AgentId::OpenCode, folder.clone());
+    let busy = controller.create_thread(AgentId::OpenCode, folder.clone());
+    let chat = controller.create_thread(AgentId::Codex, folder);
+    controller.rename(chat, "Images");
+    assert!(controller.send(busy, "cancel later"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(busy) == "running"
+    });
+
+    assert!(controller.move_thread(chat, DropSpot::Under(busy)).expect("move"));
+    assert_eq!(controller.thread(busy).expect("busy").queue.len(), 1);
+    assert_eq!(controller.thread(busy).expect("busy").messages.len(), 1, "the turn goes on");
+
+    assert!(controller.move_thread(chat, DropSpot::Under(idle)).expect("move"));
+    assert_eq!(controller.thread_state(idle), "running", "the update starts a turn");
+    let updates = host_updates(&controller, busy);
+    assert_eq!(updates.len(), 1, "both moves share the waiting update");
+    assert!(updates[0].contains("into this chat from the top level"), "{}", updates[0]);
+    assert!(updates[0].contains("out of this chat to another parent chat"), "{}", updates[0]);
+    let updates = host_updates(&controller, idle);
+    assert_eq!(updates.len(), 1);
+    assert!(updates[0].contains("into this chat from another parent chat"), "{}", updates[0]);
+    let log = wait_for_marker(&marker, "prompt:[Akerflux] Subagent update:", TIMEOUT);
+    assert_eq!(log.matches("prompt:[Akerflux]").count(), 1, "{log}");
+    assert!(host_updates(&controller, chat).is_empty(), "the moved chat is not prompted");
+    controller.shutdown();
+}
+
+#[test]
 fn rejected_noop_and_cli_child_options_do_not_notify_parent() {
     let dir = temp_dir();
     let mut controller = Controller::load(None, subagent_provider("basic", "config-fail"));

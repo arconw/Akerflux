@@ -61,6 +61,19 @@ component AppearancePage inherits VerticalLayout {
         }
     }
 
+    Row {
+        label: "Provider logos";
+        hint: "Size in the chat list";
+        provider-logo-size := Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.provider-logo-percent;
+            minimum: 50;
+            maximum: 150;
+            step: 5;
+            suffix: "%";
+        }
+    }
+
     Section { text: "FONT SIZE"; }
     Row {
         label: "Chat";

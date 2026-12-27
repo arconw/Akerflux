@@ -110,6 +110,7 @@ flowchart TD
 ```
 
 - A subagent dropped at the top level becomes a user-created chat. A chat dropped under another one becomes a real subagent of it, with everything that means for reading, stopping and completion updates.
+- A new parent link is reported to the old and the new parent as a subagent update (`notify_parents_moved`): it wakes an idle parent, follows the turn of a busy one and waits in a paused queue. Neither update names the other parent, which can be outside the reader's authority.
 - An ACP session is tied to its folder, so another project always means a new session. It keeps the model and mode, and gets the transcript with the next prompt through the same handoff as a CLI change. Subagents move with their parent.
 
 ## Peer send

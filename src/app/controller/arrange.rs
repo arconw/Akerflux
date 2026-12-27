@@ -123,11 +123,13 @@ impl Controller {
         }))
     }
 
-    /// Carries out a drop. Returns whether anything changed.
+    /// Carries out a drop and tells the parents that lose or get the chat.
+    /// Returns whether anything changed.
     pub fn move_thread(&mut self, id: ThreadId, spot: DropSpot) -> Result<bool, String> {
         let Some(plan) = self.plan_move(id, spot)? else {
             return Ok(false);
         };
+        let old_parent = self.parent_of(id);
         if let Some(folder) = &plan.project {
             for moved in self.deletion_subtree(id) {
                 self.change_project(moved, folder)?;
@@ -161,6 +163,9 @@ impl Controller {
             DropSpot::Before(target) => self.chat.place_thread(id, Some(target), child),
             DropSpot::After(target) => self.chat.place_thread(id, Some(target), !child),
             DropSpot::Under(_) | DropSpot::Project(_) => self.chat.place_thread(id, None, false),
+        }
+        if plan.new_parent {
+            self.notify_parents_moved(id, old_parent, plan.parent);
         }
         self.touch();
         Ok(true)
@@ -403,6 +408,67 @@ mod tests {
         // Under a chat of another project the workspace follows the parent.
         assert!(f.drop(f.two, DropSpot::Under(f.solo)).unwrap());
         assert_eq!(f.controller.thread(f.two).unwrap().workspace, f.dir.path().join("alpha"));
+    }
+
+    #[test]
+    fn a_new_parent_is_reported_to_the_old_and_the_new_parent() {
+        let mut f = fixture();
+        // Paused parents keep their updates readable in the queue.
+        for id in [f.lead, f.solo, f.far] {
+            f.controller.chat.thread_mut(id).unwrap().dispatch_paused = true;
+        }
+        let one = f.one.get();
+        let take = |f: &mut Fixture| {
+            [f.lead, f.solo, f.far].map(|id| {
+                let queue = std::mem::take(&mut f.controller.chat.thread_mut(id).unwrap().queue);
+                assert!(queue.iter().all(|entry| entry.host) && queue.len() <= 1);
+                let text = queue.into_iter().map(|entry| entry.text).collect::<String>();
+                assert!(text.is_empty() || text.starts_with("[Akerflux] Subagent update:\n- #"));
+                let mut line = text.lines().nth(1).unwrap_or_default().to_owned();
+                line.truncate(line.find(", and you get").unwrap_or(line.len()));
+                line
+            })
+        };
+        let left = |place: &str| {
+            format!(
+                "- #{one} \"one\" (codex): the user moved it out of this chat to {place}. \
+                 It is no longer your subagent"
+            )
+        };
+        let joined = |place: &str| {
+            format!(
+                "- #{one} \"one\" (codex): the user moved it into this chat from {place}. \
+                 It is now your subagent"
+            )
+        };
+        let none = String::new;
+
+        // Another place in the same family, and a family that changes project.
+        assert!(f.drop(f.one, DropSpot::After(f.two)).unwrap());
+        assert!(f.drop(f.lead, DropSpot::Before(f.far)).unwrap());
+        assert!(f.drop(f.lead, DropSpot::Before(f.solo)).unwrap());
+        assert_eq!(take(&mut f), [none(), none(), none()]);
+
+        assert!(f.drop(f.one, DropSpot::Under(f.solo)).unwrap());
+        assert_eq!(
+            take(&mut f),
+            [left("another parent chat"), joined("another parent chat"), none()]
+        );
+        assert!(f.drop(f.one, DropSpot::After(f.lead)).unwrap());
+        assert_eq!(take(&mut f), [none(), left("the top level"), none()]);
+        // Under a parent of another project.
+        assert!(f.drop(f.one, DropSpot::Under(f.far)).unwrap());
+        assert_eq!(take(&mut f), [none(), none(), joined("the top level")]);
+        f.controller.set_max_subagents(1).unwrap();
+        assert!(f.drop(f.one, DropSpot::Under(f.lead)).is_err());
+        assert_eq!(take(&mut f), [none(), none(), none()], "a refused drop is not reported");
+
+        // Moves that wait together arrive as one update.
+        f.controller.set_max_subagents(5).unwrap();
+        assert!(f.drop(f.one, DropSpot::Under(f.lead)).unwrap());
+        assert!(f.drop(f.two, DropSpot::Before(f.lead)).unwrap());
+        let queue = &f.controller.thread(f.lead).unwrap().queue;
+        assert_eq!((queue.len(), queue[0].text.matches("the user moved it").count()), (1, 2));
     }
 
     #[test]

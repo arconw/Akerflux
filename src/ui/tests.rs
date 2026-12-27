@@ -2590,6 +2590,32 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
             "a custom connector keeps its letter"
         );
     }
+
+    let title_x = || {
+        let row = ElementHandle::find_by_element_id(&ui, "ThreadRow::provider-icon").next().unwrap();
+        row.absolute_position().x + row.size().width
+    };
+    let mut titles = Vec::new();
+    for (percent, claude, codex, letter) in [(50, 11.0, 21.0, 13.0), (70, 15.4, 29.4, 18.0), (150, 33.0, 63.0, 39.0)] {
+        ui.global::<Settings>().set_provider_logo_percent(percent);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+        let width = |id: &str, label: &str| {
+            ElementHandle::find_by_element_id(&ui, id)
+                .find(|item| label.is_empty() || item.accessible_label().as_deref() == Some(label))
+                .unwrap()
+                .size()
+                .width
+        };
+        for (actual, expected) in [
+            (width("ProviderIcon::logo", "Claude Code"), claude),
+            (width("ProviderIcon::logo", "Codex"), codex),
+            (width("ProviderIcon::letter", ""), letter),
+        ] {
+            assert!((actual - expected).abs() < 0.1, "{actual} instead of {expected} at {percent}%");
+        }
+        titles.push(title_x());
+    }
+    assert!(titles.is_sorted() && titles[0] < titles[2], "titles follow the logo column");
 }
 
 #[test]

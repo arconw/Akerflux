@@ -4443,6 +4443,14 @@ fn markdown_selection_crosses_block_boundaries() {
         .match_inherits("IconButton")
         .find_all()[1]
         .mock_single_click(PointerEventButton::Left);
+    assert_eq!(ui.global::<Settings>().get_provider_logo_percent(), 70);
+    ElementHandle::find_by_element_id(&ui, "AppearancePage::provider-logo-size")
+        .next()
+        .expect("provider logo size setting")
+        .query_descendants()
+        .match_inherits("IconButton")
+        .find_all()[1]
+        .mock_single_click(PointerEventButton::Left);
     assert!(!ui.global::<Settings>().get_diff_wrap(), "File Diff scrolls by default");
     let diff_lines = ElementHandle::find_by_element_id(&ui, "AppearancePage::diff-lines")
         .next()
@@ -4468,6 +4476,7 @@ fn markdown_selection_crosses_block_boundaries() {
     bridge.save().expect("save appearance settings");
     assert_eq!(store.load().unwrap().ui.text_spacing_percent, spacing + 5);
     assert!(store.load().unwrap().ui.diff_wrap, "the File Diff choice is saved");
+    assert_eq!(store.load().unwrap().ui.provider_logo_percent, 75);
 
     let label = ElementHandle::find_by_element_id(&ui, "ChatPane::workspace-label")
         .next()

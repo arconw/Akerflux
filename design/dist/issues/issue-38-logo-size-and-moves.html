@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smaller provider logos and move updates · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Smaller provider logos and move updates</h1></header>
+    <style>
+  .logo-demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; max-width: 900px; margin-bottom: 18px; }
+  .logo-demo { padding: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); }
+  .logo-demo__name { padding: 2px 10px 8px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .cli { max-width: 760px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__table { max-width: 760px; margin-bottom: 18px; }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cli__chat { max-width: 760px; margin: 8px 0 16px; padding: 14px; border: 1px solid var(--c-border); border-radius: 8px; }
+</style>
+
+<p class="lead">Provider logos in the chat list are 30% smaller, and Settings → Appearance changes their size. When a drag gives a chat another parent, the old and the new parent chat are told.</p>
+
+<h2 class="section-label">Settings → Appearance → Interface</h2>
+<div class="block" style="max-width:640px;margin-bottom:18px">
+  <div class="s-row">
+    <div><div class="s-row__label">Provider logos</div><div class="s-row__hint">Size in the chat list</div></div>
+    <div class="s-row__control"><div class="stepper" data-setting="provider-logo"><button type="button" data-step="-1" aria-label="Decrease">−</button><span class="stepper__value"></span><button type="button" data-step="1" aria-label="Increase">+</button></div></div>
+  </div>
+</div>
+
+<div class="logo-demos">
+  <div class="logo-demo" style="--logo-scale:1">
+    <div class="logo-demo__name">Before: 100%</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-family"><span class="pill">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta">Antigravity</div></div></div>
+    <div class="sb-row"><span class="avatar">M</span><div class="sb-row__body"><div class="sb-row__title">Try a local model</div><div class="sb-row__meta">My agent</div></div></div>
+  </div>
+  <div class="logo-demo">
+    <div class="logo-demo__name">Now: 70% by default, follows the control above</div>
+    <div class="sb-row is-selected"><span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><div class="sb-row__body"><div class="sb-row__title">Review the release notes</div><div class="sb-row__meta">Claude Code</div></div></div>
+    <div class="sb-family"><span class="pill">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span><div class="sb-row__body"><div class="sb-row__title">Check the test plan</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span><div class="sb-row__body"><div class="sb-row__title">Find the setup guide</div><div class="sb-row__meta">Idle</div></div></div>
+    <div class="sb-row"><span class="provider-icon provider-icon--antigravity" role="img" aria-label="Antigravity"></span><div class="sb-row__body"><div class="sb-row__title">Plan the settings page</div><div class="sb-row__meta">Antigravity</div></div></div>
+    <div class="sb-row"><span class="avatar">M</span><div class="sb-row__body"><div class="sb-row__title">Try a local model</div><div class="sb-row__meta">My agent</div></div></div>
+  </div>
+</div>
+
+<ul class="open-questions" style="margin-bottom:22px">
+  <li><b>Range:</b> 50% to 150% in steps of 5, 70% by default. 100% is the size from before this change.</li>
+  <li><b>What scales:</b> the logo, its column and the letter tile of a custom connector, so titles and the subagent pill move with it. Row heights and text sizes stay.</li>
+  <li><b>Where:</b> chats, subagents and the label of a dragged chat. The size applies at once and is saved with the other settings.</li>
+</ul>
+
+<h2 class="section-label">Who is told about a drag</h2>
+<div class="row-list cli__table">
+  <div class="row-list__row"><span class="row-list__main">Out of a parent, to the top level</span><span class="row-list__meta">Old parent</span></div>
+  <div class="row-list__row"><span class="row-list__main">Under a parent, from the top level</span><span class="row-list__meta">New parent</span></div>
+  <div class="row-list__row"><span class="row-list__main">From one parent to another</span><span class="row-list__meta">Both</span></div>
+  <div class="row-list__row"><span class="row-list__main">Same parent: new place in the list, or a whole family to another project</span><span class="row-list__meta">Nobody</span></div>
+</div>
+
+<h2 class="section-label">What the agent receives</h2>
+<p class="cli__note">The old parent:</p>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Images" (codex): the user moved it out of this chat to the top level. It is no longer your subagent, and you get no more updates about it. The move did not stop or delete it. Act on this only if it affects your current work.
+Read more with …</div>
+<p class="cli__note">The new parent:</p>
+<div class="code-block cli">[Akerflux] Subagent update:
+- #12 "Images" (codex): the user moved it into this chat from another parent chat. It is now your subagent, and you get its updates. Act on this only if it affects your current work.
+Read more with …</div>
+
+<h2 class="section-label">In the parent chat</h2>
+<div class="cli__chat"><div class="msg-notice">[Akerflux] Subagent update:<br>- #12 "Images" (codex): the user moved it into this chat from the top level. It is now your subagent, and you get its updates. Act on this only if it affects your current work.<br>Read more with …</div></div>
+
+<ul class="open-questions">
+  <li><b>An idle parent wakes up</b> and gets the update as a turn, as with every other subagent update. Otherwise it could keep waiting for a chat that is no longer its subagent.</li>
+  <li><b>A busy parent</b> gets it after the current turn. Several moves, and other subagent updates that wait, arrive together.</li>
+  <li><b>A stopped parent</b> stays stopped. The update waits in its queue until the next message.</li>
+  <li><b>The other parent</b> is not named, because it can be in a project this chat has no access to.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

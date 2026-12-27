@@ -1387,6 +1387,41 @@ impl Controller {
         self.deliver_subagent_update(parent.id, &line);
     }
 
+    /// Tells the parents concerned that the user gave a chat another parent.
+    /// Neither text names the other parent: it can be in a project that the
+    /// reader has no access to.
+    pub(super) fn notify_parents_moved(&mut self, child: ThreadId, old: Option<ThreadId>, new: Option<ThreadId>) {
+        const ADVICE: &str = "Act on this only if it affects your current work.";
+        let Some(thread) = self.chat.thread(child) else {
+            return;
+        };
+        let name = format!(
+            "- #{} \"{}\" ({}): the user moved it",
+            child.get(),
+            child_title(thread),
+            thread.agent.as_str(),
+        );
+        let place = |parent: Option<ThreadId>| {
+            if parent.is_some() { "another parent chat" } else { "the top level" }
+        };
+        let left = format!(
+            "{name} out of this chat to {}. It is no longer your subagent, and you get no more updates about it. The move did not stop or delete it. {ADVICE}",
+            place(new),
+        );
+        let joined = format!(
+            "{name} into this chat from {}. It is now your subagent, and you get its updates. {ADVICE}",
+            place(old),
+        );
+        for (parent, line) in [(old, left), (new, joined)] {
+            let Some(parent) = parent.and_then(|id| self.chat.thread(id)) else {
+                continue;
+            };
+            if !self.agents.is_missing(parent.agent) {
+                self.deliver_subagent_update(parent.id, &line);
+            }
+        }
+    }
+
     /// Adds a line to the owner's pending subagent update, or wakes the owner
     /// with a new one.
     fn deliver_subagent_update(&mut self, parent_id: ThreadId, line: &str) {

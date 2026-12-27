@@ -7,6 +7,10 @@ use std::collections::{BTreeSet, HashSet};
 
 pub const MIN_SCALE_PERCENT: i32 = 75;
 pub const MAX_SCALE_PERCENT: i32 = 150;
+/// Size of the provider logos in the chat list; 100 is a 26px column.
+pub const MIN_PROVIDER_LOGO_PERCENT: i32 = 50;
+pub const MAX_PROVIDER_LOGO_PERCENT: i32 = 150;
+pub const DEFAULT_PROVIDER_LOGO_PERCENT: i32 = 70;
 pub const DEFAULT_MAX_SUBAGENTS: usize = 10;
 pub const MIN_MAX_SUBAGENTS: usize = 1;
 pub const MAX_MAX_SUBAGENTS: usize = 50;
@@ -34,6 +38,7 @@ pub struct ThreadListSettings {
 pub struct UiSettings {
     pub default_agent: Option<AgentId>,
     pub scale_percent: i32,
+    pub provider_logo_percent: i32,
     pub theme: String,
     pub sidebar_width: f32,
     pub thread_list: ThreadListSettings,
@@ -90,6 +95,7 @@ impl Default for UiSettings {
         Self {
             default_agent: None,
             scale_percent: 100,
+            provider_logo_percent: DEFAULT_PROVIDER_LOGO_PERCENT,
             theme: "midnight".into(),
             sidebar_width: 272.0,
             thread_list: ThreadListSettings::default(),
@@ -119,6 +125,7 @@ impl Default for UiSettings {
 struct LegacyUiSettings {
     default_agent: Option<AgentId>,
     scale_percent: i32,
+    provider_logo_percent: i32,
     theme: String,
     sidebar_width: f32,
     thread_list: ThreadListSettings,
@@ -147,6 +154,7 @@ impl Default for LegacyUiSettings {
         Self {
             default_agent: ui.default_agent,
             scale_percent: ui.scale_percent,
+            provider_logo_percent: ui.provider_logo_percent,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
@@ -180,6 +188,7 @@ impl<'de> Deserialize<'de> for UiSettings {
         Ok(UiSettings {
             default_agent: ui.default_agent,
             scale_percent: ui.scale_percent,
+            provider_logo_percent: ui.provider_logo_percent,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
@@ -236,6 +245,15 @@ impl UiSettings {
             return Err(format!(
                 "scale {} must be {MIN_SCALE_PERCENT}..={MAX_SCALE_PERCENT} in steps of 5",
                 self.scale_percent
+            ));
+        }
+        if !(MIN_PROVIDER_LOGO_PERCENT..=MAX_PROVIDER_LOGO_PERCENT)
+            .contains(&self.provider_logo_percent)
+            || self.provider_logo_percent % 5 != 0
+        {
+            return Err(format!(
+                "provider logo size {} must be {MIN_PROVIDER_LOGO_PERCENT}..={MAX_PROVIDER_LOGO_PERCENT} in steps of 5",
+                self.provider_logo_percent
             ));
         }
         if !(100..=160).contains(&self.text_spacing_percent) || self.text_spacing_percent % 5 != 0 {

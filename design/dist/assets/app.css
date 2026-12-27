@@ -13,6 +13,7 @@
   --text-spacing: 1.2;
   --ui-scale: 1;
   --tool-lines: 2;
+  --logo-scale: 0.7;
   --agent-claude: #d97757;
   --agent-codex: #10a37f;
   --agent-opencode: #a78bfa;
@@ -575,16 +576,16 @@ svg {
 
 .provider-icon {
   position: relative;
-  width: 26px;
-  height: 26px;
+  width: round(nearest, 26px * var(--logo-scale), 1px);
+  height: round(nearest, 26px * var(--logo-scale), 1px);
   flex: none;
 }
 .provider-icon::before {
   content: "";
   position: absolute;
   inset: 50% auto auto 50%;
-  width: var(--w);
-  height: var(--h, var(--w));
+  width: calc(var(--w) * var(--logo-scale));
+  height: calc(var(--h, var(--w)) * var(--logo-scale));
   transform: translate(-50%, -50%);
   background: var(--logo) center/100% 100% no-repeat;
   pointer-events: none;
@@ -983,7 +984,14 @@ html[data-theme=daylight] .provider-icon--opencode, .theme-daylight .provider-ic
 
 .sb-family {
   height: 24px;
-  padding: 2px 0 0 46px;
+  padding: 2px 0 0 calc(20px + round(nearest, 26px * var(--logo-scale), 1px));
+}
+
+.sb-row .avatar {
+  width: round(nearest, 26px * var(--logo-scale), 1px);
+  height: round(nearest, 26px * var(--logo-scale), 1px);
+  border-radius: calc(7px * var(--logo-scale));
+  font-size: calc(var(--fs-md) * var(--logo-scale));
 }
 
 .sb-children {
