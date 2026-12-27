@@ -1,16 +1,8 @@
+use crate::support::scratch;
 use akerflux::git_panel::{Action, Operation, Repository, Side};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-
-fn scratch() -> tempfile::TempDir {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-git-panel");
-    fs::create_dir_all(&path).unwrap();
-    tempfile::Builder::new()
-        .prefix("git-")
-        .tempdir_in(path)
-        .unwrap()
-}
 
 fn git(path: &Path, args: &[&str]) -> String {
     let output = Command::new("git")

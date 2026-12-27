@@ -17,6 +17,7 @@
 #![cfg(unix)]
 #![allow(clippy::too_many_lines)]
 
+use crate::support::scratch;
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
@@ -25,19 +26,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
-use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch() -> TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/20");
-    fs::create_dir_all(&root).expect("create host diagnostics test root");
-    tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(root)
-        .expect("create scratch")
-}
 
 fn sanitize(command: &mut Command) -> &mut Command {
     command

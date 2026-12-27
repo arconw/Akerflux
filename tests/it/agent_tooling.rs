@@ -1,7 +1,7 @@
 //! The short `af` commands and the shared aliases, called the way an agent
 //! calls them: through the PATH and the credential its adapter was given.
 
-use crate::support::{owner_call, require_approvals};
+use crate::support::{owner_call, require_approvals, scratch};
 use akerflux::api::{ApiServer, Profile};
 use akerflux::aliases::{Alias, AliasValue, Audience};
 use akerflux::app::{Controller, DropSpot};
@@ -53,9 +53,7 @@ impl Setup {
     }
 
     fn with_approvals(required: bool) -> Self {
-        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
-        fs::create_dir_all(&base).unwrap();
-        let root = tempfile::Builder::new().prefix("af-").tempdir_in(base).unwrap();
+        let root = scratch();
         let path = root.path().canonicalize().unwrap();
         let (project, profile) = (path.join("project"), path.join("p"));
         fs::create_dir_all(project.join("docs")).unwrap();
@@ -411,9 +409,7 @@ fn a_path_outside_the_project_needs_approval_of_that_exact_alias() {
 #[test]
 fn the_user_sees_and_deletes_every_alias_in_the_project_settings() {
     i_slint_backend_testing::init_no_event_loop();
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
-    fs::create_dir_all(&base).unwrap();
-    let root = tempfile::tempdir_in(base).unwrap();
+    let root = scratch();
     let project = root.path().canonicalize().unwrap();
     let mut controller = Controller::production(None);
     let (first, second) = (

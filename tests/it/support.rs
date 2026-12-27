@@ -4,6 +4,13 @@ use akerflux::api::{Client, Profile, read_owner_token};
 use serde_json::{Value, json};
 use std::path::Path;
 
+/// A temporary directory with a short path. A checkout can be anywhere, and a
+/// host inside it could exceed the length limit of a Unix socket path.
+pub fn scratch() -> tempfile::TempDir {
+    let root = std::env::temp_dir().canonicalize().expect("temporary directory");
+    tempfile::Builder::new().prefix("af-").tempdir_in(root).expect("scratch directory")
+}
+
 /// Turns the global "Allow all" off in a fresh profile, for tests of the
 /// approval flow. Call before the host or controller reads the profile.
 pub fn require_approvals(profile: &Path) {

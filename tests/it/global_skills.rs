@@ -5,6 +5,7 @@
 
 #![allow(clippy::too_many_lines)]
 
+use crate::support::scratch;
 use akerflux::acp::Launch;
 use akerflux::agents::AgentId;
 use akerflux::app::{Controller, LaunchProvider};
@@ -24,20 +25,6 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch_root() -> PathBuf {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/09-global-skills");
-    fs::create_dir_all(&root).expect("create global skills scratch root");
-    root
-}
-
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(scratch_root())
-        .expect("create isolated global skills dir")
-}
 
 fn workspace(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);

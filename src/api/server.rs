@@ -6003,7 +6003,7 @@ mod tests {
     fn unsettled_deletion_fails_closed_on_every_direct_exact_path() {
         use std::os::unix::fs::PermissionsExt;
 
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("unsettled-deletion-authority-")
@@ -6137,7 +6137,7 @@ mod tests {
 
     #[test]
     fn active_peer_approval_overrides_connector_deny_and_revocation_is_final() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("peer-send-approval-policy-")
@@ -6199,7 +6199,7 @@ mod tests {
 
     #[test]
     fn an_approved_team_messages_inside_itself_only() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("subagent-team-")
@@ -6292,7 +6292,7 @@ mod tests {
 
     #[test]
     fn fresh_peer_send_to_missing_target_is_authorized_before_generic_not_found() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("peer-send-missing-target-")
@@ -6353,7 +6353,7 @@ mod tests {
 
     #[test]
     fn session_approval_binding_uses_durable_observations_not_picker_state() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("durable-session-observation-")
@@ -6418,7 +6418,7 @@ mod tests {
 
     #[test]
     fn approval_bindings_prefer_grant_callers() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("approval-binding-priority-")
@@ -6444,7 +6444,7 @@ mod tests {
 
     #[test]
     fn same_directory_subagent_stop_requires_exact_approval_from_subchat() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("same-directory-stop-authority-")
@@ -6548,7 +6548,7 @@ mod tests {
 
     #[test]
     fn bulk_stop_selects_only_covered_running_subchats_without_requests() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("bulk-stop-authority-")
@@ -6682,7 +6682,7 @@ mod tests {
 
     #[test]
     fn agent_created_chat_uses_its_own_workspace_authority_and_no_parent_approval() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("agent-created-authority-")
@@ -6807,7 +6807,7 @@ mod tests {
 
     #[test]
     fn prepared_destination_and_connector_are_resolved_once_per_dispatch() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("prepared-destination-")
@@ -6894,7 +6894,7 @@ mod tests {
 
     #[test]
     fn workspace_destinations_are_canonicalized_and_must_exist() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("canonical-workspace-")
@@ -6960,7 +6960,7 @@ mod tests {
 
     #[test]
     fn parent_event_snapshots_filter_threads_selection_and_diffs() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("authority-event-snapshot-")
@@ -7000,7 +7000,7 @@ mod tests {
 
     #[test]
     fn terminal_grant_without_chat_binding_has_no_discovery_workspace() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("terminal-grant-discovery-")
@@ -7090,7 +7090,7 @@ mod tests {
     fn parent_summaries_hide_content_and_content_routes_keep_the_transcript_gate() {
         use crate::domain::{IdGenerator, Message, MessageId, MessageKind};
 
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("authority-transcript-gate-")
@@ -7210,7 +7210,7 @@ mod tests {
 
     #[test]
     fn diff_refresh_schedules_no_job_until_action_and_read_gates_pass() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("content-refresh-chat-")
@@ -7299,7 +7299,7 @@ mod tests {
 
     #[test]
     fn unbound_refresh_needs_exact_gates_and_non_owner_move_returns_null_diff() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("content-refresh-unbound-")
@@ -7435,7 +7435,7 @@ mod tests {
 
     #[test]
     fn owner_revocation_refuses_damaged_active_grants_and_keeps_the_genuine_pair() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("grant-revoke-integrity-")
@@ -7576,7 +7576,7 @@ mod tests {
 
     #[test]
     fn revoked_exact_read_blocks_the_transcript_gate_despite_explicit_read_allow() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("content-revoked-read-")
@@ -7662,7 +7662,7 @@ mod tests {
 
     #[test]
     fn untargeted_permissions_list_obeys_chat_rules_and_newly_allowed_operations_ignore_old_requests() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("permissions-list-authority-")
@@ -7750,7 +7750,7 @@ mod tests {
 
     #[test]
     fn parent_event_subscriptions_retain_each_still_authorized_scope() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("authority-event-scopes-")
@@ -7802,7 +7802,7 @@ mod tests {
 
     #[test]
     fn parent_event_subscription_reports_pending_when_all_thread_scopes_are_unauthorized() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("authority-event-pending-")
@@ -7846,7 +7846,7 @@ mod tests {
 
     #[test]
     fn project_operations_follow_folder_authority_and_do_not_create_duplicate_requests() {
-        let scratch = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let scratch = std::env::temp_dir();
         std::fs::create_dir_all(&scratch).unwrap();
         let directory = tempfile::tempdir_in(scratch).unwrap();
         let profile = Profile::new(directory.path().join("profile"));
@@ -7882,7 +7882,7 @@ mod tests {
 
     #[test]
     fn global_allow_all_covers_active_profile_mcp_connections() {
-        let scratch = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let scratch = std::env::temp_dir();
         std::fs::create_dir_all(&scratch).unwrap();
         let directory = tempfile::tempdir_in(scratch).unwrap();
         let profile = Profile::new(directory.path().join("profile"));
@@ -7926,7 +7926,7 @@ mod tests {
 
     #[test]
     fn chat_rules_apply_across_groups_and_local_access_stays_non_owner() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new().prefix("chat-policy-").tempdir_in(root).unwrap();
         let profile = Profile::new(directory.path().join("profile"));
@@ -7966,7 +7966,7 @@ mod tests {
 
     #[test]
     fn parent_grants_are_automatic_and_scope_child_lifecycle() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("subagents-")
@@ -8140,7 +8140,7 @@ mod tests {
 
     #[test]
     fn in_scope_subagent_creation_is_allowed_but_out_of_scope_thread_create_pends() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("subagent-create-authority-")
@@ -8253,7 +8253,7 @@ mod tests {
 
     #[test]
     fn session_configure_defaults_to_canonical_workspace_authority_under_chat_rules() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("session-configure-authority-")
@@ -8312,7 +8312,7 @@ mod tests {
 
     #[test]
     fn chat_authority_uses_strict_workspace_ancestry_and_approval() {
-        let temp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let temp_root = std::env::temp_dir();
         std::fs::create_dir_all(&temp_root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("chat-authority-")
@@ -8739,7 +8739,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn unbound_creates_and_moves_bind_their_exact_canonical_destination() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("unbound-destination-authority-")
@@ -8891,7 +8891,7 @@ mod tests {
 
     #[test]
     fn parent_read_waits_for_exact_user_approval_and_resumes_afterward() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("approval-lifecycle-")
@@ -9042,7 +9042,7 @@ mod tests {
 
     #[test]
     fn profile_allowlist_block_creates_a_request_and_approval_satisfies_it() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("approval-policy-")
@@ -9106,7 +9106,7 @@ mod tests {
 
     #[test]
     fn explicit_profile_allowlist_allows_parent_read_without_a_request() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("approval-policy-allow-")
@@ -9157,7 +9157,7 @@ mod tests {
 
     #[test]
     fn subagent_limit_blocks_extra_children_and_delete_frees_a_slot() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("subagent-limit-")
@@ -9329,7 +9329,7 @@ mod tests {
 
     #[test]
     fn only_the_owner_can_change_the_subagent_limit() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("subagent-limit-owner-")
@@ -9444,7 +9444,7 @@ mod tests {
     /// A chat or terminal caller that targets a descendant chat, so a bound
     /// caller is in scope. Standing read authority is granted only when asked.
     fn read_fixture(parent: bool, standing: bool) -> ReadFixture {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
         let directory = tempfile::Builder::new()
             .prefix("threads-read-gate-")

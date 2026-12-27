@@ -13,6 +13,7 @@
 
 #![allow(clippy::too_many_lines)]
 
+use crate::support::scratch as tempdir;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -26,19 +27,6 @@ const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 const TURN_TIMEOUT: Duration = Duration::from_secs(15);
 const CHILD_TIMEOUT: Duration = Duration::from_secs(10);
-
-fn scratch_root() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-stop-lock-spec");
-    std::fs::create_dir_all(&root).expect("create scratch root");
-    root
-}
-
-fn tempdir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(scratch_root())
-        .expect("create scratch dir")
-}
 
 /// Runs the CLI with a clean environment. The surrounding test runner may set
 /// `AKERFLUX_*` variables for its own session; inheriting them would point the

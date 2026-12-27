@@ -1226,7 +1226,7 @@ fn truncated_diffs_are_visible_with_files_and_without_them() {
 #[cfg(unix)]
 #[test]
 fn service_api_publishes_desktop_controller_changes() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+    let root = std::env::temp_dir();
     std::fs::create_dir_all(&root).expect("test root");
     let dir = tempfile::Builder::new()
         .prefix("service-api-")

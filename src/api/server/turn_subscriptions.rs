@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn peer_completions_are_coalesced_and_unsubscribe_or_delete_stops_delivery() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        let root = std::env::temp_dir();
         let directory = tempfile::tempdir_in(root).unwrap();
         let parent = directory.path().join("work");
         let child = parent.join("component");

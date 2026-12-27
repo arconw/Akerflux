@@ -14,6 +14,7 @@
 
 #![allow(clippy::too_many_lines)]
 
+use crate::support::scratch;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -58,15 +59,6 @@ fn agent_configs() -> Rc<VecModel<AgentConfig>> {
             ..Default::default()
         },
     ]))
-}
-
-fn ui_scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/18-stop-all/ui");
-    std::fs::create_dir_all(&root).expect("create UI scratch root");
-    tempfile::Builder::new()
-        .prefix("akerflux-ui-")
-        .tempdir_in(root)
-        .expect("create UI scratch")
 }
 
 fn window(controller: Controller) -> (AppWindow, AppBridge) {
@@ -214,7 +206,7 @@ fn wait_child_idle(bridge: &AppBridge, ui: &AppWindow, child: ThreadId) {
 
 fn menu_scenarios() {
     // --- Menu states: zero child, all idle, mixed; parent idle and running.
-    let dir = ui_scratch();
+    let dir = scratch();
     let mut controller = Controller::load(None, ui_fixture());
     let parent = controller.create_thread(AgentId::OpenCode, dir.path());
     let (ui, bridge) = window(controller);
@@ -368,7 +360,7 @@ fn menu_scenarios() {
     bridge.controller.borrow_mut().shutdown();
 
     // --- Stop all effect with the parent running and two running children.
-    let dir = ui_scratch();
+    let dir = scratch();
     let mut controller = Controller::load(None, ui_fixture());
     let parent = controller.create_thread(AgentId::OpenCode, dir.path());
     let agent = controller
@@ -500,7 +492,7 @@ fn menu_scenarios() {
     );
 
     // --- The Stop item cancels only the parent turn.
-    let dir = ui_scratch();
+    let dir = scratch();
     let mut controller = Controller::load(None, ui_fixture());
     let parent = controller.create_thread(AgentId::OpenCode, dir.path());
     let agent = controller
@@ -733,13 +725,7 @@ fn numeric_field(result: &Value, names: &[&str]) -> Option<u64> {
 
 #[test]
 fn agent_bulk_stop_reports_each_running_child() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/18-stop-all");
-    std::fs::create_dir_all(&root).expect("create scratch root");
-    let dir = tempfile::Builder::new()
-        .prefix("cli-")
-        .tempdir_in(root)
-        .expect("scratch");
-    let host = Host::start(dir);
+    let host = Host::start(scratch());
     host.configure("opencode", "subagent-parent-stop-all");
     host.configure("codex", "slow-turn");
     let parent = host.create_thread("opencode");

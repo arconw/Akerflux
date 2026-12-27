@@ -4,6 +4,7 @@
 //! The tests use the deterministic ACP fixture through the saved agent launch
 //! settings, so no Claude Code adapter is started.
 
+use crate::support::scratch;
 use akerflux::api::{ApiServer, HostStartError, Profile};
 use akerflux::app::Controller;
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
@@ -21,16 +22,6 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch() -> tempfile::TempDir {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/09-local-api-cli/tests");
-    std::fs::create_dir_all(&root).expect("create API test root");
-    tempfile::Builder::new()
-        .prefix("api-")
-        .tempdir_in(root)
-        .expect("temporary API profile")
-}
 
 fn workspace(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);

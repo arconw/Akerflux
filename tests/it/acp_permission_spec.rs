@@ -4,6 +4,7 @@
 //! Run:
 //!   cargo test --test acp_permission_spec -- --test-threads=1
 
+use crate::support::scratch;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -13,19 +14,6 @@ use serde_json::Value;
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(20);
-
-fn scratch_root() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/acp-permission");
-    std::fs::create_dir_all(&root).expect("create scratch root");
-    root
-}
-
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(scratch_root())
-        .expect("create scratch")
-}
 
 fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
     let mut command = Command::new(BIN);

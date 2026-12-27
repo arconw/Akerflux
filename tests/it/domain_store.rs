@@ -1,5 +1,6 @@
 //! Headless checks for chat transitions and the versioned local store.
 
+use crate::support::scratch as temp_dir;
 use akerflux::agents::AgentId;
 use akerflux::domain::{
     Branch, ChatState, ContextHandoff, FinishOutcome, FinishedTurn, HistoryEntry, MessageKind,
@@ -12,13 +13,6 @@ use akerflux::store::{
 };
 use serde_json::Value;
 use std::fs;
-
-fn temp_dir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("akerflux-domain-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("temporary test directory")
-}
 
 fn started(outcome: SendOutcome) -> TurnTicket {
     match outcome {

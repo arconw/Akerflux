@@ -20,7 +20,7 @@ fn missing_launch() -> LaunchProvider {
 }
 
 fn scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+    let root = std::env::temp_dir();
     fs::create_dir_all(&root).expect("scratch root");
     tempfile::tempdir_in(root).expect("scratch directory")
 }

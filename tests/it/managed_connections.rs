@@ -4,6 +4,7 @@
 //! Claude Code CLI and adapter are never launched. Live OpenCode and Codex
 //! installs are opt-in with `--ignored`.
 
+use crate::support::scratch;
 use akerflux::acp::Launch;
 use akerflux::agents::{self, AgentId, ConnectorTemplate};
 use akerflux::app::{CheckState, Controller, LaunchProvider, UpdatePhase, UpdateState};
@@ -30,16 +31,6 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(".tmp/akerflux-acp/13-managed-connections/tests");
-    std::fs::create_dir_all(&root).expect("create managed test root");
-    tempfile::Builder::new()
-        .prefix("m-")
-        .tempdir_in(root)
-        .expect("temporary managed profile")
-}
 
 fn fixture_launch() -> LaunchProvider {
     Arc::new(|_agent| Ok(Launch::new(FIXTURE).args(["--mode", "basic"])))

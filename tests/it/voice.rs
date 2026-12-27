@@ -1,18 +1,10 @@
 //! Voice provider persistence and default selection. The API key itself must
 //! never appear in `state.json`; only the Secret Service or key-file reference.
 
+use crate::support::scratch;
 use akerflux::store::{PersistedState, Store, UiSettings};
 use akerflux::voice::{self, DefaultTranscriber, Transcriber, VoiceProvider, VoiceProviderKind, VoiceRoots, VoiceSettings};
 use std::path::PathBuf;
-
-fn scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/voice/integration");
-    std::fs::create_dir_all(&root).expect("voice integration root");
-    tempfile::Builder::new()
-        .prefix("voice-")
-        .tempdir_in(root)
-        .expect("temporary voice profile")
-}
 
 fn api() -> VoiceProvider {
     VoiceProvider {

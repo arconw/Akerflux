@@ -2,6 +2,7 @@
 //!
 //! Every profile and workspace lives under `.tmp/akerflux-acp/10-batch-import`.
 
+use crate::support::scratch;
 use akerflux::agents::AgentId;
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
 use serde_json::Value;
@@ -12,16 +13,6 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch() -> tempfile::TempDir {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/10-batch-import/tests");
-    std::fs::create_dir_all(&root).expect("create batch import test root");
-    tempfile::Builder::new()
-        .prefix("batch-")
-        .tempdir_in(root)
-        .expect("temporary profile")
-}
 
 struct Host {
     child: Child,

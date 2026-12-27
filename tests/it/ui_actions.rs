@@ -4,6 +4,7 @@
 //! Slint's headless testing backend and the deterministic ACP fixture to drive
 //! the actual `AppBridge` callbacks and models without a compositor.
 
+use crate::support::scratch;
 use akerflux::acp::Launch;
 use akerflux::agents::AgentId;
 use akerflux::app::{Controller, LaunchProvider};
@@ -49,16 +50,6 @@ fn agent_configs() -> Rc<VecModel<AgentConfig>> {
             ..Default::default()
         },
     ]))
-}
-
-fn scratch() -> tempfile::TempDir {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/08-integration/ui");
-    std::fs::create_dir_all(&root).expect("create UI scratch root");
-    tempfile::Builder::new()
-        .prefix("akerflux-ui-")
-        .tempdir_in(root)
-        .expect("temporary UI directory")
 }
 
 fn window(controller: Controller) -> (AppWindow, AppBridge) {

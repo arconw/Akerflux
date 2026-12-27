@@ -2,6 +2,7 @@
 //! agent skill. Every profile and workspace lives under
 //! `.tmp`.
 
+use crate::support::scratch;
 use akerflux::api::{ApiServer, Profile};
 use akerflux::app::Controller;
 use akerflux::ui::{AgentConfig, AppBridge, AppWindow, ChatPermissionsModel, NativePicker};
@@ -25,15 +26,6 @@ fn fixture_command() -> Command {
         .env_remove("AKERFLUX_ENDPOINT")
         .env_remove("AKERFLUX_PROFILE");
     command
-}
-
-fn scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
-    fs::create_dir_all(&root).expect("create terminal skill test root");
-    tempfile::Builder::new()
-        .prefix("terminal-")
-        .tempdir_in(root)
-        .expect("temporary terminal skill profile")
 }
 
 fn workspace(root: &Path, name: &str) -> PathBuf {

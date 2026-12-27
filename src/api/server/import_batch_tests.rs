@@ -3,7 +3,7 @@ use crate::app::{ImportSession, ImportState};
 use std::sync::Arc;
 
 fn scratch(prefix: &str) -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+    let root = std::env::temp_dir();
     std::fs::create_dir_all(&root).expect("scratch root");
     tempfile::Builder::new()
         .prefix(prefix)

@@ -1,5 +1,6 @@
 //! MCP registration, chat authority and bridge policy using disposable profiles.
 
+use crate::support::scratch;
 use akerflux::acp::Launch;
 use akerflux::agents::AgentId;
 use akerflux::app::{Controller, LaunchProvider};
@@ -22,15 +23,6 @@ use std::time::{Duration, Instant};
 const ACP_FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const TIMEOUT: Duration = Duration::from_secs(15);
-
-fn scratch() -> tempfile::TempDir {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp");
-    fs::create_dir_all(&root).expect("create MCP integration test root");
-    tempfile::Builder::new()
-        .prefix("mcp-integration-")
-        .tempdir_in(root)
-        .expect("temporary MCP profile")
-}
 
 fn window(controller: Controller) -> (AppWindow, AppBridge) {
     i_slint_backend_testing::init_no_event_loop();

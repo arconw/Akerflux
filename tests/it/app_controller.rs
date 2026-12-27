@@ -1,5 +1,6 @@
 //! Headless controller checks against the deterministic ACP fixture.
 
+use crate::support::scratch as temp_dir;
 use akerflux::acp::Launch;
 use akerflux::agents::{AgentId, ConnectorTemplate};
 use akerflux::app::{ConfigControl, ConfigSelection, Controller, LaunchProvider, WorkspaceTarget};
@@ -1131,13 +1132,6 @@ fn user_started_child_completion_notice_marks_the_turn() {
     );
     assert!(updates[0].matches("turn completed").count() == 2);
     controller.shutdown();
-}
-
-fn temp_dir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("akerflux-app-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("temporary directory")
 }
 
 fn workspace(dir: &tempfile::TempDir, name: &str) -> std::path::PathBuf {

@@ -11,6 +11,7 @@
 
 #![allow(clippy::too_many_lines)]
 
+use crate::support::scratch;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -26,20 +27,6 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 // ---------------------------------------------------------------------------
 // Host and CLI helpers
 // ---------------------------------------------------------------------------
-
-fn scratch_root() -> PathBuf {
-    let root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".tmp/akerflux-acp/08-discovery-reads");
-    std::fs::create_dir_all(&root).expect("create scratch root");
-    root
-}
-
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("run-")
-        .tempdir_in(scratch_root())
-        .expect("create scratch")
-}
 
 fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
     let mut command = Command::new(BIN);

@@ -1,6 +1,7 @@
 //! The Antigravity connector against a fixture that refuses sessions until the
 //! client signs in, as Google's adapter does. No account or network is used.
 
+use crate::support::scratch;
 use akerflux::agents::{self, AgentId, CheckError, ConnectorTemplate};
 use akerflux::app::Controller;
 use akerflux::domain::ThreadId;
@@ -17,13 +18,6 @@ use std::time::{Duration, Instant};
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
 const KEY: &str = "GEMINI_API_KEY=fixture-key";
-
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("akerflux-antigravity-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("temporary directory")
-}
 
 struct Adapter {
     _dir: tempfile::TempDir,
