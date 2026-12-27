@@ -12,7 +12,7 @@ flowchart LR
     App <--> Diff[workspace diff snapshots]
     UI <--> Git[Git panel jobs]
     Sessions <--> ACP[ACP client and stdio transport]
-    ACP <--> CLIs[OpenCode, Codex, Claude Code]
+    ACP <--> CLIs[OpenCode, Codex, Claude Code, Antigravity]
 ```
 
 | Building block | Ownership |
@@ -214,6 +214,6 @@ Use the adapter's advertised list, load, resume, fork, configuration, commands, 
 
 The right tabs persist as 0 Agent, 1 Git, 2 File Diff, 3 Terminal. When loading an older store without `right_tab_version`, the terminal index 2 migrates to 3 and the old Git Manager switch is ignored. The `alpha` Cargo feature and the installer flag are compatibility aliases.
 
-[ACP v1](https://agentclientprotocol.com/protocol/v1/overview) · [OpenCode ACP](https://opencode.ai/docs/cli/acp/) · [Codex adapter](https://github.com/agentclientprotocol/codex-acp) · [Claude Code adapter](https://github.com/agentclientprotocol/claude-agent-acp)
+[ACP v1](https://agentclientprotocol.com/protocol/v1/overview) · [OpenCode ACP](https://opencode.ai/docs/cli/acp/) · [Codex adapter](https://github.com/agentclientprotocol/codex-acp) · [Claude Code adapter](https://github.com/agentclientprotocol/claude-agent-acp) · [ACP registry](https://github.com/agentclientprotocol/registry) (Antigravity)
 
 The CLI and built-in MCP bridge dispatch through the same local API catalog and caller authorization. See [Local API and agent operations](product.md) for entry points and configuration.

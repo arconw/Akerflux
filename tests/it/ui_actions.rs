@@ -876,11 +876,11 @@ fn named_connectors_in_the_chat_picker() {
         .expect("template dropdown");
     picker.mock_single_click(PointerEventButton::Left);
     // Popup item positions are popup-relative; the popup opens 6px above the
-    // dropdown with 4 rows of 30px plus 10px padding.
+    // dropdown with 5 rows of 30px plus 10px padding.
     let option = ElementHandle::find_by_element_id(&ui, "Dropdown::item-ta")
         .nth(2)
         .expect("OpenCode template option");
-    let popup_y = picker.absolute_position().y - (4.0 * 30.0 + 10.0) - 6.0;
+    let popup_y = picker.absolute_position().y - (5.0 * 30.0 + 10.0) - 6.0;
     let at = LogicalPosition::new(
         picker.absolute_position().x + option.absolute_position().x + option.size().width / 2.0,
         popup_y + option.absolute_position().y + option.size().height / 2.0,

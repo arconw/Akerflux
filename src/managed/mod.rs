@@ -26,6 +26,9 @@ pub struct ManagedCheckStatus {
     pub protocol_version: Option<u16>,
     pub agent_info: Option<String>,
     pub auth_methods: Vec<String>,
+    /// The package itself works, even when an account is still missing.
+    #[serde(skip)]
+    pub usable: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -86,7 +89,7 @@ pub fn login_hint_for_command(agent: AgentId, command: &str) -> Option<String> {
                 .find(|candidate| candidate.file_name().is_some_and(|name| name == "runtime"))?;
             runtime.parent()?
         }
-        AgentId::OpenCode | AgentId::ClaudeCode => path.parent()?,
+        AgentId::OpenCode | AgentId::ClaudeCode | AgentId::Antigravity => path.parent()?,
         AgentId::Connector { .. } => return None,
     };
     Some(login_hint_from_paths(agent, root, command))
@@ -105,6 +108,9 @@ fn login_hint_from_paths(agent: AgentId, root: &Path, command: &str) -> String {
             let command = shell_words::quote(command);
             format!("Run `{command} auth login`, then test the agent again.")
         }
+        AgentId::Antigravity => agent
+            .login_hint()
+            .replace("`antigravity ", &format!("`{} ", shell_words::quote(command))),
         AgentId::ClaudeCode => {
             let cli = claude_cli(root).display().to_string();
             let cli = shell_words::quote(&cli);
@@ -155,9 +161,11 @@ pub fn check_status_with_login(
                 protocol_version: Some(check.protocol_version),
                 agent_info,
                 auth_methods: methods,
+                usable: true,
             }
         }
         Err(error) => {
+            let usable = matches!(error, CheckError::SignInRequired);
             let message = error.to_string();
             let lower = message.to_ascii_lowercase();
             let sign_in = ["auth", "login", "sign in", "sign-in", "unauthorized"]
@@ -177,6 +185,7 @@ pub fn check_status_with_login(
                 protocol_version: None,
                 agent_info: None,
                 auth_methods: Vec::new(),
+                usable,
             }
         }
     }

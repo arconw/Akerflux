@@ -42,6 +42,7 @@ pub fn extract(
             extract_tar_gz(source, destination, strip_components, limits, cancel)
         }
         ArchiveFormat::Zip => extract_zip(source, destination, strip_components, limits, cancel),
+        ArchiveFormat::Raw => Err("a bare executable is not an archive".into()),
     }
 }
 

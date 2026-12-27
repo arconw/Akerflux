@@ -16,6 +16,7 @@
   --agent-claude: #d97757;
   --agent-codex: #10a37f;
   --agent-opencode: #a78bfa;
+  --agent-antigravity: #4285f4;
 }
 
 html[data-theme=midnight], .theme-midnight {

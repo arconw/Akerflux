@@ -4,7 +4,7 @@
 
 <h1>Akerflux</h1>
 
-A native desktop app for **Codex, Claude Code and OpenCode**, built with Rust and Slint. Split work across agents, follow each conversation and review Git changes beside the chat.
+A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Split work across agents, follow each conversation and review Git changes beside the chat.
 
 <p align="center">
   <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
@@ -58,7 +58,7 @@ See the [install script](install.sh) for optional voice dependencies.
 
 </details>
 
-Open **Settings → Agents → Add connector**. Choose a template and use your existing ACP adapter or select **Download & Install** where available. Sign in through the agent’s CLI. Click **+** beside **Threads** and choose a project folder.
+Open **Settings → Agents → Add connector**. Choose a template and use your existing ACP adapter or select **Download & Install** where available. Sign in through the agent’s CLI, or on its card for Antigravity. Click **+** beside **Threads** and choose a project folder.
 
 ## Working with agents
 

@@ -15,6 +15,11 @@ const LIST_MARKER_MODE: &str = "list-marker-pages";
 const LIST_MARKER_TIMEOUT: Duration = Duration::from_secs(5);
 const LIST_ENDLESS_MODE: &str = "list-endless";
 const LIST_REPEAT_MODE: &str = "list-repeat";
+/// Refuses sessions until the client signs in, like Google's adapters. A Google
+/// login is saved in `--saved-login`; an API key is needed in every process.
+const GOOGLE_AUTH_MODE: &str = "google-auth";
+/// The same, but the browser sign-in never finishes.
+const GOOGLE_AUTH_STUCK_MODE: &str = "google-auth-stuck";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -100,6 +105,9 @@ fn main() {
     let mut prompt_count = 0u64;
     let mut loaded = false;
     let mut client_compaction = false;
+    let google_auth = matches!(mode.as_str(), GOOGLE_AUTH_MODE | GOOGLE_AUTH_STUCK_MODE);
+    let saved_login = flag(&args, "--saved-login").map(PathBuf::from);
+    let mut signed_in = !google_auth || saved_login.as_ref().is_some_and(|path| path.exists());
 
     loop {
         let Some(message) = read_message(&mut reader) else {
@@ -109,6 +117,33 @@ fn main() {
         let id = message.get("id").cloned();
         match method {
             "" => {}
+            "authenticate" if google_auth => {
+                let method = message
+                    .pointer("/params/methodId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                mark(marker, &format!("authenticate {method}"));
+                match method {
+                    "gemini-api-key"
+                        if std::env::var("GEMINI_API_KEY").is_ok_and(|key| !key.is_empty()) =>
+                    {
+                        signed_in = true;
+                        respond(&mut writer, id, json!({}));
+                    }
+                    "oauth-personal" if mode == GOOGLE_AUTH_STUCK_MODE => {}
+                    "oauth-personal" => {
+                        if let Some(path) = &saved_login {
+                            std::fs::write(path, "fixture").expect("save the fixture login");
+                        }
+                        signed_in = true;
+                        respond(&mut writer, id, json!({}));
+                    }
+                    _ => respond_error(&mut writer, id, -32602, "GEMINI_API_KEY is not set"),
+                }
+            }
+            "session/new" | "session/load" | "session/resume" | "session/list" if !signed_in => {
+                respond_error(&mut writer, id, -32000, "Authentication required");
+            }
             "initialize" => {
                 client_compaction = message
                     .pointer("/params/clientCapabilities/session/compaction")
@@ -2509,7 +2544,10 @@ fn initialize(
                 "list-load" | "list-load-partial" | "list-load-tools" | "list-load-compact" => {
                     (true, true, false)
                 }
-                "list-load-resume" | "list-load-resume-exit-after-turn" => (true, true, true),
+                "list-load-resume"
+                | "list-load-resume-exit-after-turn"
+                | GOOGLE_AUTH_MODE
+                | GOOGLE_AUTH_STUCK_MODE => (true, true, true),
                 "list-pages" | "list-empty" | "list-error" | "list-title" | "list-alias"
                 | "list-delay-pages" | LIST_MARKER_MODE | LIST_ENDLESS_MODE | LIST_REPEAT_MODE => {
                     (false, true, false)
@@ -2539,6 +2577,12 @@ fn initialize(
                 ],
                 "agentInfo": { "name": "fixture-agent", "version": "1.0.0" }
             });
+            if mode.starts_with(GOOGLE_AUTH_MODE) {
+                response["authMethods"] = json!([
+                    { "id": "oauth-personal", "name": "Continue with Google" },
+                    { "id": "gemini-api-key", "name": "Gemini API key" }
+                ]);
+            }
             if mode.starts_with("steer") {
                 response["_meta"] = json!({ "steering": { "supported": true } });
             }

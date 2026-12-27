@@ -7,7 +7,12 @@ use crate::managed::releases::{
 };
 use std::collections::VecDeque;
 
-const UPDATABLE: [AgentId; 3] = [AgentId::ClaudeCode, AgentId::Codex, AgentId::OpenCode];
+const UPDATABLE: [AgentId; 4] = [
+    AgentId::ClaudeCode,
+    AgentId::Codex,
+    AgentId::OpenCode,
+    AgentId::Antigravity,
+];
 
 type CheckResults = Vec<(AgentId, Result<Release, String>)>;
 
@@ -377,7 +382,7 @@ impl Controller {
         };
         let failure = match result {
             Err(error) => Some(error.to_string()),
-            Ok(outcome) if outcome.check.outcome != "available" => {
+            Ok(outcome) if !outcome.check.usable => {
                 eprintln!(
                     "[updates] {}: {}",
                     template.display_name(),

@@ -8,7 +8,10 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -16,6 +19,17 @@ struct AgentCheckOutcome {
     agent: AgentId,
     revision: u64,
     result: Result<agents::AgentCheck, agents::CheckError>,
+}
+
+/// How long the user has to finish signing in in the browser.
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+type SignIns = Rc<RefCell<HashMap<AgentId, Arc<AtomicBool>>>>;
+
+fn cancel_sign_in(sign_ins: &SignIns, agent: AgentId) {
+    if let Some(cancel) = sign_ins.borrow_mut().remove(&agent) {
+        cancel.store(true, Ordering::SeqCst);
+    }
 }
 
 struct CandidateVersion {
@@ -44,6 +58,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         cli: id.cli().into(),
         command: setting.command.into(),
         args: setting.args.into(),
+        sign_in: sign_in_method(id, &setting.env).into(),
         env: setting.env.into(),
         enabled,
         steering: setting.steering,
@@ -55,6 +70,19 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         config.update_version = super::adapter_updates::update_version(controller, id).into();
     }
     Some(config)
+}
+
+/// Antigravity signs in from its card. The other adapters use their own CLI.
+fn sign_in_method(agent: AgentId, env: &str) -> &'static str {
+    if agent.builtin_template() != Some(AgentId::Antigravity) {
+        return "";
+    }
+    let key = agents::parse_env(env).is_ok_and(|env| {
+        env.iter()
+            .rfind(|(name, _)| name == agents::GEMINI_KEY)
+            .is_some_and(|(_, value)| !value.is_empty())
+    });
+    if key { "api-key" } else { "google" }
 }
 
 pub(super) fn agent_defaults(controller: &Controller) -> Vec<AgentConfig> {
@@ -146,6 +174,7 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
                 row.name = controller.agent_settings().name(agent).into();
                 row.name_entry = setting.name.as_str().into();
                 row.enabled = setting.is_enabled();
+                row.sign_in = sign_in_method(agent, &setting.env).into();
                 row.steering = setting.steering;
             } else if controller.agent_settings().is_missing(agent) {
                 return None;
@@ -226,6 +255,7 @@ pub(super) fn bind(
     let agent_checks = Rc::new(RefCell::new(HashMap::<AgentId, u64>::new()));
     let agent_check_result: Arc<Mutex<Vec<AgentCheckOutcome>>> = Arc::new(Mutex::new(Vec::new()));
     let candidate_versions: Arc<Mutex<Vec<CandidateVersion>>> = Arc::new(Mutex::new(Vec::new()));
+    let sign_ins = SignIns::default();
     let check_timer = Timer::default();
     {
         let cfgs = agent_configs.clone();
@@ -268,11 +298,12 @@ pub(super) fn bind(
                     if checks.borrow().get(&outcome.agent).copied() != Some(outcome.revision) {
                         continue;
                     }
-                    let Some((row, mut config)) = cfgs.iter().enumerate().find(|(_, config)| agent_from_config(config) == Some(outcome.agent) && config.status == "checking") else {
+                    let Some((row, mut config)) = cfgs.iter().enumerate().find(|(_, config)| agent_from_config(config) == Some(outcome.agent) && matches!(config.status.as_str(), "checking" | "signing-in")) else {
                         continue;
                     };
                     match outcome.result {
                         Ok(check) => {
+                            let signed_in = config.status == "signing-in";
                             config.status = "connected".into();
                             let agent = check
                                 .agent_info
@@ -284,7 +315,9 @@ pub(super) fn bind(
                                 .iter()
                                 .map(crate::acp::AuthMethod::name)
                                 .collect::<Vec<_>>();
-                            config.detail = if methods.is_empty() {
+                            config.detail = if signed_in {
+                                "Signed in. Chats can use this connector.".into()
+                            } else if methods.is_empty() {
                                 format!(
                                     "Initialize succeeded: protocol v{}, {agent}.",
                                     check.protocol_version
@@ -321,6 +354,7 @@ pub(super) fn bind(
     {
         let (weak, cfgs, controller) = (ui.as_weak(), agent_configs.clone(), controller.clone());
         let checks = agent_checks.clone();
+        let sign_ins = sign_ins.clone();
         let view = view.clone();
         ui.on_agent_edited(move |i, field, value| {
             let i = i as usize;
@@ -351,6 +385,7 @@ pub(super) fn bind(
             }
             if !matches!(field.as_str(), "name" | "steering") {
                 *checks.borrow_mut().entry(agent).or_insert(0) += 1;
+                cancel_sign_in(&sign_ins, agent);
                 detect_agent(&mut a);
                 cfgs.set_row_data(i, a);
             } else if field == "steering" {
@@ -474,6 +509,62 @@ pub(super) fn bind(
 
     {
         let cfgs = agent_configs.clone();
+        let checks = agent_checks.clone();
+        let results = agent_check_result.clone();
+        let sign_ins = sign_ins.clone();
+        ui.on_agent_sign_in(move |i| {
+            let i = i as usize;
+            let Some(mut config) = cfgs.row_data(i) else {
+                return;
+            };
+            let Some(agent) = agent_from_config(&config) else {
+                return;
+            };
+            cancel_sign_in(&sign_ins, agent);
+            let revision = {
+                let mut checks = checks.borrow_mut();
+                let revision = checks.entry(agent).or_insert(0);
+                *revision += 1;
+                *revision
+            };
+            if config.status == "signing-in" {
+                detect_agent(&mut config);
+                cfgs.set_row_data(i, config);
+                return;
+            }
+            config.status = "signing-in".into();
+            config.detail = "Continue in your browser.".into();
+            cfgs.set_row_data(i, config.clone());
+            let cancel = Arc::new(AtomicBool::new(false));
+            sign_ins.borrow_mut().insert(agent, cancel.clone());
+            let command = config.command.to_string();
+            let args = config.args.to_string();
+            let env = config.env.to_string();
+            let slot = results.clone();
+            std::thread::spawn(move || {
+                // Chats start their own adapter process, so a new one must
+                // find the saved account too.
+                let result = agents::launch_from_fields(&command, &args, &env)
+                    .map_err(agents::CheckError::Launch)
+                    .and_then(|launch| {
+                        agents::sign_in_with_google(launch, &cancel, SIGN_IN_TIMEOUT)
+                    })
+                    .and_then(|()| {
+                        agents::check_fields(&command, &args, &env, Duration::from_secs(8))
+                    });
+                if let Ok(mut pending) = slot.lock() {
+                    pending.push(AgentCheckOutcome {
+                        agent,
+                        revision,
+                        result,
+                    });
+                }
+            });
+        });
+    }
+
+    {
+        let cfgs = agent_configs.clone();
         let controller = controller.clone();
         ui.on_agent_install(move |i| {
             let i = i as usize;
@@ -512,7 +603,9 @@ pub(super) fn bind(
         let cfgs = agent_configs.clone();
         ui.on_agents_rescan(move || {
             for i in 0..cfgs.row_count() {
-                if let Some(mut a) = cfgs.row_data(i) {
+                if let Some(mut a) = cfgs.row_data(i)
+                    && a.status != "signing-in"
+                {
                     detect_agent(&mut a);
                     cfgs.set_row_data(i, a);
                 }
@@ -554,6 +647,7 @@ pub(super) fn bind(
             let mut controller = controller.borrow_mut();
             if controller.remove_connector(agent) {
                 agent_checks.borrow_mut().remove(&agent);
+                cancel_sign_in(&sign_ins, agent);
                 let default = controller
                     .ui_settings()
                     .default_agent

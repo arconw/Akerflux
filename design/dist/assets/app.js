@@ -167,7 +167,7 @@
     });
     document.querySelectorAll('[data-agents]').forEach((el) => {
       const style = getComputedStyle(document.documentElement);
-      el.innerHTML = ['claude', 'codex', 'opencode'].map((a) => {
+      el.innerHTML = ['claude', 'codex', 'opencode', 'antigravity'].map((a) => {
         const value = style.getPropertyValue('--agent-' + a).trim();
         return `<div class="swatch"><div class="swatch__chip" style="background:var(--agent-${a})"></div>` +
           `<div class="swatch__meta"><b>${a}</b><code>${value}</code></div></div>`;

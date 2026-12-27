@@ -281,6 +281,7 @@ export component AppWindow inherits Window {
     callback connector-removed(int);
     callback agent-test(int);
     callback agent-install(int);
+    callback agent-sign-in(int);
     callback agents-rescan;
     callback agent-command-focused(int);
     callback scripts-manage-clicked;
@@ -744,6 +745,7 @@ export component AppWindow inherits Window {
             connector-removed(i) => { root.connector-removed(i); }
             agent-test(i) => { root.agent-test(i); }
             agent-install(i) => { root.agent-install(i); }
+            agent-sign-in(i) => { root.agent-sign-in(i); }
             agents-rescan => { root.agents-rescan(); }
             agent-command-focused(i) => { root.agent-command-focused(i); }
             approval-settings-approve(id, scope) => { root.approval-settings-approve(id, scope); }

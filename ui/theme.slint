@@ -382,7 +382,7 @@ export struct AgentConfig {
     enabled: bool,
     // Per-connector opt-in for steering queued input into a running turn.
     steering: bool,
-    // "ready" | "no-adapter" | "missing" | "checking" | "connected" | "login-required" | "failed"
+    // "ready" | "no-adapter" | "missing" | "checking" | "signing-in" | "connected" | "login-required" | "failed"
     status: string,
     // Actionable explanation for the current status; never contains env values.
     detail: string,
@@ -398,6 +398,8 @@ export struct AgentConfig {
     install-can-cancel: bool,
     // Newer release of the managed package, empty when current.
     update-version: string,
+    // How the adapter signs in from this card: "google", "api-key" or empty.
+    sign-in: string,
 }
 
 export global Theme {

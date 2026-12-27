@@ -4,7 +4,7 @@
 //! URLs and publisher digests for the same asset names, so every platform the
 //! catalog supports resolves the same way. Only metadata is requested here.
 
-use super::catalog::{Artifact, Target, entry};
+use super::catalog::{Arch, Artifact, Os, Target, entry};
 use crate::agents::AgentId;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -20,6 +20,8 @@ pub const MANUAL_INTERVAL: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_METADATA_BYTES: u64 = 8 * 1024 * 1024;
 const NPM: &str = "https://registry.npmjs.org";
+const REGISTRY: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+const ANTIGRAVITY_DOWNLOADS: &str = "https://storage.googleapis.com/antigravity-public/";
 
 /// Returns the JSON document published at a metadata URL.
 pub type FetchJson = Arc<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
@@ -85,6 +87,7 @@ pub fn latest(agent: AgentId, target: Target, fetch: &FetchJson) -> Result<Relea
         AgentId::ClaudeCode => github(agent, "agentclientprotocol/claude-agent-acp", pinned, fetch),
         AgentId::OpenCode => github(agent, "anomalyco/opencode", pinned, fetch),
         AgentId::Codex => codex(pinned, fetch),
+        AgentId::Antigravity => antigravity(pinned, target, fetch),
         AgentId::Connector { .. } => Err("Connectors use the package of their template.".into()),
     }
 }
@@ -163,6 +166,51 @@ fn codex(pinned: &[Artifact], fetch: &FetchJson) -> Result<Release, String> {
     })
 }
 
+/// Google publishes Antigravity through the ACP registry, which lists one
+/// binary with its checksum for each platform.
+fn antigravity(
+    pinned: &[Artifact],
+    target: Target,
+    fetch: &FetchJson,
+) -> Result<Release, String> {
+    let [template] = pinned else {
+        return Err("unexpected Antigravity package layout".into());
+    };
+    let registry = fetch(REGISTRY)?;
+    let listed = registry["agents"]
+        .as_array()
+        .and_then(|agents| agents.iter().find(|agent| agent["id"] == "antigravity-acp"))
+        .ok_or("the ACP registry does not list Antigravity")?;
+    let version = checked_version(text(listed, "version")?)?;
+    let os = match target.os {
+        Os::Linux => "linux",
+        Os::Macos => "darwin",
+        Os::Windows => "windows",
+    };
+    let arch = match target.arch {
+        Arch::X64 => "x86_64",
+        Arch::Arm64 => "aarch64",
+    };
+    let binary = &listed["distribution"]["binary"][format!("{os}-{arch}")];
+    let url = text(binary, "archive")?;
+    let digest = text(binary, "sha256")?;
+    if !url.starts_with(ANTIGRAVITY_DOWNLOADS) || !url.ends_with(template.name) {
+        return Err(format!(
+            "release {version} publishes no verifiable {}",
+            template.name
+        ));
+    }
+    Ok(Release {
+        agent: AgentId::Antigravity,
+        version,
+        artifacts: vec![Artifact {
+            url: intern(url),
+            digest: intern(&format!("sha256:{digest}")),
+            ..*template
+        }],
+    })
+}
+
 fn npm_artifact(template: &Artifact, meta: &Value) -> Result<Artifact, String> {
     let url = text(&meta["dist"], "tarball")?;
     let digest = text(&meta["dist"], "integrity")?;
@@ -236,6 +284,25 @@ mod tests {
                     .collect::<Vec<_>>();
                 return Ok(json!({ "tag_name": "v9.0.0", "assets": assets }));
             }
+            if url == REGISTRY {
+                let binary = |file: &str| {
+                    json!({
+                        "archive": format!("{ANTIGRAVITY_DOWNLOADS}antigravity-cli/9.0.0/{file}"),
+                        "sha256": "00",
+                    })
+                };
+                return Ok(json!({ "agents": [
+                    { "id": "gemini", "version": "1.0.0" },
+                    { "id": "antigravity-acp", "version": "9.0.0", "distribution": { "binary": {
+                        "linux-x86_64": binary("cli_linux_x64.tar.gz"),
+                        "linux-aarch64": binary("cli_linux_arm64.tar.gz"),
+                        "darwin-x86_64": binary("cli_mac_x64.tar.gz"),
+                        "darwin-aarch64": binary("cli_mac_arm64.tar.gz"),
+                        "windows-x86_64": binary("cli_windows_x64.exe"),
+                        "windows-aarch64": binary("cli_windows_arm64.exe"),
+                    } } },
+                ] }));
+            }
             let name = url.rsplit('/').next().unwrap_or_default();
             Ok(json!({
                 "version": "9.0.0",
@@ -248,7 +315,7 @@ mod tests {
     #[test]
     fn every_catalog_platform_resolves_a_new_release() {
         let fetch = published();
-        for agent in [AgentId::ClaudeCode, AgentId::Codex, AgentId::OpenCode] {
+        for agent in crate::agents::SPECS.map(|spec| spec.id) {
             for target in Target::ALL {
                 let Some(pinned) = entry(agent).artifacts(target) else {
                     assert!(latest(agent, target, &fetch).is_err());
@@ -283,10 +350,30 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_downloads_only_from_google() {
+        let target = Target::parse("linux-x64").expect("target");
+        for binary in [
+            json!({}),
+            json!({ "archive": "https://example.invalid/cli_linux_x64.tar.gz", "sha256": "00" }),
+            json!({ "archive": format!("{ANTIGRAVITY_DOWNLOADS}other.tar.gz"), "sha256": "00" }),
+            json!({ "archive": format!("{ANTIGRAVITY_DOWNLOADS}cli_linux_x64.tar.gz") }),
+        ] {
+            let fetch: FetchJson = Arc::new(move |_| {
+                Ok(json!({ "agents": [{
+                    "id": "antigravity-acp",
+                    "version": "9.0.0",
+                    "distribution": { "binary": { "linux-x86_64": binary.clone() } },
+                }] }))
+            });
+            assert!(latest(AgentId::Antigravity, target, &fetch).is_err());
+        }
+    }
+
+    #[test]
     #[ignore = "queries published registries and release asset metadata"]
     fn live_releases_resolve_on_every_platform() {
         let fetch = http_fetch();
-        for agent in [AgentId::ClaudeCode, AgentId::Codex, AgentId::OpenCode] {
+        for agent in crate::agents::SPECS.map(|spec| spec.id) {
             for target in Target::ALL {
                 if entry(agent).artifacts(target).is_some() {
                     let release = latest(agent, target, &fetch).expect("live release");

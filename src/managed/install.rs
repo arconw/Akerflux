@@ -1,7 +1,7 @@
 //! Staged managed installation with digest checks and rollback.
 
 use super::archive::{self, MANAGED_LIMITS};
-use super::catalog::{Artifact, Target, entry};
+use super::catalog::{ArchiveFormat, Artifact, Target, entry};
 use super::download::{Digest, Source, fetch};
 use super::releases::Release;
 use super::state::ManagedInstall;
@@ -138,6 +138,11 @@ impl Plan {
             AgentId::OpenCode => {
                 self.command = binary("opencode");
                 self.args = vec!["acp".to_owned()];
+                self.required = vec![self.command.clone()];
+            }
+            AgentId::Antigravity => {
+                self.command = binary("antigravity");
+                self.args = vec!["acp".to_owned(), "--process-per-session".to_owned()];
                 self.required = vec![self.command.clone()];
             }
             AgentId::ClaudeCode => {
@@ -324,14 +329,20 @@ pub fn install(
         } else {
             root.join(artifact.destination)
         };
-        archive::extract(
-            &destination,
-            &target,
-            artifact.format,
-            artifact.strip_components,
-            MANAGED_LIMITS,
-            cancel,
-        )
+        let unpacked = if artifact.format == ArchiveFormat::Raw {
+            fs::rename(&destination, &target)
+                .map_err(|error| format!("could not place {}: {error}", artifact.name))
+        } else {
+            archive::extract(
+                &destination,
+                &target,
+                artifact.format,
+                artifact.strip_components,
+                MANAGED_LIMITS,
+                cancel,
+            )
+        };
+        unpacked
         .map_err(|error| {
             if cancel.load(Ordering::SeqCst) || error.contains("cancelled") {
                 InstallError::Cancelled

@@ -329,7 +329,7 @@ impl Controller {
                             job.status.state = "cancelled".into();
                             job.status.progress = 0;
                             job.status.detail = "Installation completed after cancellation; the previous connection and settings were kept.".into();
-                        } else if outcome.check.outcome == "available" {
+                        } else if outcome.check.usable {
                             self.managed.upsert(record.clone());
                             let previous = self.agent_setting(event.agent).unwrap_or_default();
                             self.upsert_agent_setting(AgentSetting {
@@ -342,12 +342,17 @@ impl Controller {
                             });
                             job.status.state = "installed".into();
                             job.status.progress = 100;
-                            job.status.detail = format!(
-                                "Installed {} {}. {}",
+                            let installed = format!(
+                                "Installed {} {}.",
                                 event.agent.display_name(),
-                                record.version,
-                                outcome.check.detail
+                                record.version
                             );
+                            // The card has its own row for a missing sign-in.
+                            job.status.detail = if outcome.check.outcome == "available" {
+                                format!("{installed} {}", outcome.check.detail)
+                            } else {
+                                installed
+                            };
                             job.status.selected = true;
                         } else {
                             self.managed.upsert(record);

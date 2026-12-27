@@ -1,6 +1,6 @@
 # Akerflux: product
 
-Native desktop client for coding agents (Codex, Claude Code, OpenCode, …), Zed-style. Talks to agents over ACP.
+Native desktop client for coding agents (Codex, Claude Code, OpenCode, Antigravity, …), Zed-style. Talks to agents over ACP.
 
 ## Layout
 
@@ -29,7 +29,7 @@ Chat links to audio and video files in the workspace open in the system player, 
 - **Attachment markers:** markers such as `[image 2]` or `[Report…]` are atomic in the composer: the caret skips them, Backspace/Delete removes the whole marker and its attachment, and selections expand to cover them. Clicking a marker in the composer or in a sent message opens an image, text, or file preview; close it with the X button, Esc, or a click outside.
 - **File drops:** native file drop works on Windows, macOS and X11. It is unavailable on Wayland for now; the file picker and clipboard paste still add attachments.
 - **Settings → Appearance:** theme, interface scale, font sizes, text spacing, and expansion defaults for thinking and tool calls.
-- **Agents (settings):** add named ACP connectors from Claude Code, Codex, OpenCode, or Custom ACP templates. Each has its own command, arguments, environment, and enable switch. **Download & Install** verifies and reuses an app-managed package for supported templates. Deleting a connector disconnects its chats and keeps their history.
+- **Agents (settings):** add named ACP connectors from Claude Code, Codex, OpenCode, Antigravity, or Custom ACP templates. Each has its own command, arguments, environment, and enable switch. **Download & Install** verifies and reuses an app-managed package for supported templates. Deleting a connector disconnects its chats and keeps their history.
 - **Skills (settings):** manage profile-owned skills with validated unique names, descriptions, Markdown bodies and an enabled switch. Enabled skills add their name and description to agent prompts; agents expand the body with `akerflux skill show NAME`. Disabled skills stay editable and deletable in Settings.
 - **Agent terminal permissions:** the collapsed “Akerflux Terminal Command Permissions” section in Settings lists catalog groups and actions with all/none/mixed checkboxes. The persisted policy is enforced server-side on every agent call and applies immediately to running callers.
 - **Chat scripts:** named multiline shell commands managed from the chat in global or exact-folder scope. Manage adds, edits and deletes with confirmation; Run filters and sends the selected script verbatim to the current workspace terminal, opening and focusing it. See [scripts](scripts.md) and `akerflux scripts list|add|edit|remove|run`.
@@ -49,6 +49,7 @@ flowchart LR
     ACP <--> A1[Codex]
     ACP <--> A2[Claude Code]
     ACP <--> A3[OpenCode]
+    ACP <--> A4[Antigravity]
     Core --> Store[(Threads store)]
     Core --> Git[git diff]
 ```
@@ -83,10 +84,11 @@ managers are found; set `AKERFLUX_NO_SHELL_ENV=1` to keep the inherited PATH.
 The Settings agent cards also offer
 **Download & Install** for the current OS and architecture. The managed catalog
 pins OpenCode 1.19.6, Codex ACP 2.12.1 with its Codex CLI 0.172.0 and Node.js
-24.11.1 runtime, and the standalone Claude ACP 0.113.0 archive with its paired
-CLI. Packages are staged and verified under `<profile>/managed/agents`; PATH,
+24.11.1 runtime, the standalone Claude ACP 0.113.0 archive with its paired
+CLI, and Google's Antigravity adapter 1.6.2 from the ACP registry. Packages are staged and verified under `<profile>/managed/agents`; PATH,
 user-owned installations and CLI login data are left intact. Codex on musl Linux
-is reported as unsupported because no official portable Node build exists.
+is reported as unsupported because no official portable Node build exists, and
+so is Antigravity, which has no musl build.
 The same operations are available as `akerflux agents catalog`,
 `akerflux agents install <agent> --wait`, `akerflux agents status <agent>` and
 `akerflux agents cancel <agent>`.
@@ -103,6 +105,20 @@ passes the connection check.
   initialize, prompts, import/restart, OpenCode-to-Codex handoff and compaction.
 - **Claude Code:** used with the managed Claude ACP adapter. Automated tests
   cover its contract with the ACP fixture.
+- **Antigravity:** `antigravity` / `acp --process-per-session`, checked with 1.6.2
+  against a local mock of the Gemini API, not with a Google account.
+
+### Antigravity sign-in
+
+Akerflux never reads or stores Google tokens; the adapter keeps its own login.
+
+- **Google account:** press **Sign in with Google** in the connector's card in
+  Settings → Agents and finish in the browser. Without a browser, run
+  `antigravity acp --login` in a terminal.
+- **Gemini API key:** add `GEMINI_API_KEY=your-key` to the connector's Env. The
+  key then takes precedence over the Google login. It is stored in the profile's
+  settings as plain text, like every connector variable. Google checks the key
+  on the first message, so **Test** passes with a wrong one.
 
 Chats of one folder share its diff and Git state. A switch between them keeps the state on screen, unless a turn
 is running in the repository, a shell is open for it, or the window was inactive since the last read. A finished
@@ -234,4 +250,5 @@ Slint backend.
   advertise one, so Compact stays disabled there; Codex 2.12.1 advertises
   `/compact`.
 - Session configuration is adapter-defined; rejected or unsupported changes
-  roll back to the authoritative value. Sign-in happens in the agent's CLI.
+  roll back to the authoritative value. Sign-in happens in the
+  agent's CLI, except for [Antigravity](#antigravity-sign-in).

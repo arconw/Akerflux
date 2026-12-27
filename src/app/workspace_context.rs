@@ -55,13 +55,13 @@ pub(crate) fn discover(workspace: &Path, agent: AgentId) -> WorkspaceContext {
                     .then_some((*name, path, resolved))
             })
             .collect::<Vec<_>>();
-        let native_codex = files.iter().any(|(name, _, _)| name.starts_with("AGENTS"))
+        let native_agents = files.iter().any(|(name, _, _)| name.starts_with("AGENTS"))
             && directory.starts_with(project);
         let native_claude = files.iter().any(|(name, _, _)| name.ends_with("CLAUDE.md"));
         let native_targets = files
             .iter()
             .filter(|(name, _, _)| match agent.template_key() {
-                "codex" => native_codex && name.starts_with("AGENTS"),
+                "codex" | "antigravity" => native_agents && name.starts_with("AGENTS"),
                 "claude-code" => name.ends_with("CLAUDE.md"),
                 _ => true,
             })
@@ -70,7 +70,7 @@ pub(crate) fn discover(workspace: &Path, agent: AgentId) -> WorkspaceContext {
         let mut added_instruction = false;
         for (name, path, resolved) in files {
             let fallback = match agent.template_key() {
-                "codex" => !native_codex,
+                "codex" | "antigravity" => !native_agents,
                 "claude-code" => !native_claude && name.starts_with("AGENTS"),
                 _ => false,
             };
@@ -148,6 +148,9 @@ pub(crate) fn discover(workspace: &Path, agent: AgentId) -> WorkspaceContext {
                             || folder == ".codex/skills" && home.as_deref() == Some(directory))
                     }
                     "claude-code" => folder != ".claude/skills",
+                    "antigravity" => {
+                        folder != ".agents/skills" || !directory.starts_with(project)
+                    }
                     _ => false,
                 };
                 if fallback && supplemental_skills.len() < 32 {

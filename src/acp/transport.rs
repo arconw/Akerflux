@@ -1109,6 +1109,10 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+fn authenticate_params(method_id: &str) -> Value {
+    serde_json::json!({ "methodId": method_id })
+}
+
 /// A live ACP v1 connection.
 pub struct Connection {
     transport: Transport,
@@ -1196,6 +1200,22 @@ impl Connection {
             });
         }
         Ok(response)
+    }
+
+    /// Selects a sign-in method the adapter advertised.
+    pub fn authenticate(&self, method_id: &str, timeout: Duration) -> Result<()> {
+        let method = crate::acp::wire::AGENT_METHOD_NAMES.authenticate;
+        self.transport
+            .control_request(method, &authenticate_params(method_id), timeout)
+            .map(|_| ())
+    }
+
+    /// Starts a sign-in that waits for the user, such as one in a browser.
+    pub fn start_authenticate(&self, method_id: &str) -> Result<RequestId> {
+        self.start_request(
+            crate::acp::wire::AGENT_METHOD_NAMES.authenticate,
+            &authenticate_params(method_id),
+        )
     }
 
     /// Creates a session rooted at an absolute working directory.

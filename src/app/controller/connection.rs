@@ -110,6 +110,7 @@ pub(super) fn setup_connection(
         crate::mcp::configure_codex_launch(&mut launch, &mut mcp_servers)?;
     }
     let launch_command = launch.command.clone();
+    let key = agents::gemini_key(&launch);
     let connection =
         Connection::spawn(launch.current_dir(workspace)).map_err(|error| error.to_string())?;
     let mut pending = Vec::new();
@@ -127,6 +128,12 @@ pub(super) fn setup_connection(
     if !setup_allows_continue(stop, commands, &mut pending) {
         let _ = connection.shutdown();
         return Ok(SetupOutcome::Stopped { pending });
+    }
+    if let Err(error) =
+        agents::authenticate_with_key(&connection, key, &initialized.auth_methods, SETUP_TIMEOUT)
+    {
+        let _ = connection.shutdown();
+        return Err(error.to_string().into());
     }
     let supports_steering = acp::wire::initialize_supports_steering(&initialized);
     let mcp_capabilities = &initialized.agent_capabilities.mcp_capabilities;

@@ -55,7 +55,7 @@ fn started_work<'a>(
     let after_tool =
         |process: &Process| since_first_tool.is_some_and(|since| process.age <= since + MARGIN);
     let agent_cli = |process: &Process| {
-        ["claude", "codex", "opencode"]
+        ["claude", "codex", "opencode", "antigravity", "agy"]
             .iter()
             .any(|name| process.name.starts_with(name))
     };

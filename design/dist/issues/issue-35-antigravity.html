@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antigravity connector · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="segmented" role="group" aria-label="Theme" data-segmented data-store="theme">
+        <button type="button" data-value="midnight">Midnight</button>
+        <button type="button" data-value="daylight">Daylight</button>
+        <button type="button" data-value="ember">Ember</button>
+      </div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Antigravity connector</h1></header>
+    <style>
+  .agy__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .agy__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .agy__card { max-width: 860px; }
+  .agy__signin { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-left: 36px; }
+  .agy__signin > div { flex: 1; }
+  .agy__signin b { display: block; font-size: var(--fs-md); }
+  .agy__signin span { font-size: var(--fs-sm); color: var(--c-faint); }
+  .agy__error { max-width: 760px; font-size: var(--fs-sm); color: var(--c-danger); }
+  .agy__table { max-width: 860px; }
+</style>
+
+<p class="agy__note">Antigravity joins Claude Code, Codex and OpenCode as a connector template. Akerflux runs Google's own adapter, <code>antigravity acp --process-per-session</code>. The adapter signs in and keeps the account. Akerflux only asks it to start and never reads its tokens.</p>
+
+<h2 class="agy__state">Settings → Agents → Add connector</h2>
+<div class="card agy__card">
+  <div class="card__head">
+    <div class="dropdown" data-dropdown>
+      <button class="dropdown__btn" type="button" data-toggle="#dd-agy" aria-expanded="false"><span>Antigravity</span><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="dropdown__menu" id="dd-agy" data-popover hidden>
+        <button class="dropdown__item" type="button">Claude Code</button>
+        <button class="dropdown__item" type="button">Codex</button>
+        <button class="dropdown__item" type="button">OpenCode</button>
+        <button class="dropdown__item is-active" type="button">Antigravity</button>
+        <button class="dropdown__item" type="button">Custom ACP</button>
+      </div>
+    </div>
+    <input class="input" placeholder="Connector name" aria-label="Connector name">
+    <button class="btn btn--primary" type="button">Add</button>
+  </div>
+</div>
+<p class="agy__note"><strong>Download &amp; Install</strong> and <strong>Update</strong> work as on the other cards. The package, version and checksum come from the ACP registry.</p>
+
+<h2 class="agy__state">Not signed in</h2>
+<div class="card agy__card">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-antigravity)">A</span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--warn">Sign-in required</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button><button class="btn btn--subtle" type="button">Reinstall</button></div>
+  </div>
+  <div class="card__status">Sign-in required. Choose Sign in with Google in Settings → Agents, or add GEMINI_API_KEY=your-key to the connector's Env. Without a browser, run <code>…/antigravity acp --login</code> in a terminal.</div>
+  <div class="agy__signin">
+    <div><b>Google account</b><span>Opens your browser. The adapter keeps the account, Akerflux does not see it.</span></div>
+    <button class="btn" type="button">Sign in with Google</button>
+  </div>
+</div>
+<p class="agy__note"><strong>Test</strong> on this card also checks the sign-in, so <em>Connected</em> means a chat can start. Google checks an API key only with the first message.</p>
+
+<h2 class="agy__state">Signing in</h2>
+<div class="card agy__card">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-antigravity)">A</span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--warn">Signing in...</span>
+  </div>
+  <div class="card__status">Continue in your browser.</div>
+  <div class="agy__signin">
+    <div><b>Google account</b><span>Opens your browser. The adapter keeps the account, Akerflux does not see it.</span></div>
+    <button class="btn" type="button">Cancel</button>
+  </div>
+</div>
+<p class="agy__note">Akerflux waits up to 5 minutes. Cancel, a timeout or a change to the command, arguments or Env stops the attempt.</p>
+
+<h2 class="agy__state">Signed in</h2>
+<div class="card agy__card">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-antigravity)">A</span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--ok">Connected</span>
+  </div>
+  <div class="card__status is-ok">Signed in. Chats can use this connector.</div>
+  <div class="agy__signin">
+    <div><b>Google account</b><span>Opens your browser. The adapter keeps the account, Akerflux does not see it.</span></div>
+    <button class="btn" type="button">Sign in with Google</button>
+  </div>
+</div>
+
+<h2 class="agy__state">Gemini API key</h2>
+<div class="card agy__card">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-antigravity)">A</span>
+    <span class="card__title">Antigravity (API key)</span>
+    <span class="badge badge--ok">Connected</span>
+  </div>
+  <div class="agy__signin">
+    <div><b>Gemini API key</b><span>Chats use GEMINI_API_KEY from Env. Remove it to use a Google account.</span></div>
+  </div>
+  <div class="card__fields" style="margin-top:8px;padding-left:36px">
+    <span>Env</span><input class="input input--mono" value="GEMINI_API_KEY=your-key" aria-label="Env">
+  </div>
+</div>
+<p class="agy__note">The key belongs to one connector. A second Antigravity connector can use the Google account at the same time. The Env field of this template shows <code>GEMINI_API_KEY=your-key</code> as its placeholder.</p>
+
+<h2 class="agy__state">A chat without a sign-in</h2>
+<p class="agy__error">Antigravity requires sign-in. Choose Sign in with Google in Settings → Agents, or add GEMINI_API_KEY=your-key to the connector's Env. Without a browser, run `…/antigravity acp --login` in a terminal.</p>
+
+<h2 class="agy__state">Rules</h2>
+<div class="row-list agy__table">
+  <div class="row-list__row"><span class="row-list__main">Model, thinking level and mode</span><span class="row-list__meta">The usual composer controls, filled by the adapter</span></div>
+  <div class="row-list__row"><span class="row-list__main">Import, reopen, images, approvals, subagents</span><span class="row-list__meta">As for the other connectors</span></div>
+  <div class="row-list__row"><span class="row-list__main">Alpine and other musl systems</span><span class="row-list__meta">No package from Google, set a command by hand</span></div>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

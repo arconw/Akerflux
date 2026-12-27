@@ -10,7 +10,8 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /// Stable connector identity. Built-in IDs also identify their templates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -18,6 +19,7 @@ pub enum AgentId {
     ClaudeCode,
     Codex,
     OpenCode,
+    Antigravity,
     Connector {
         template: ConnectorTemplate,
         id: u64,
@@ -29,6 +31,7 @@ pub enum ConnectorTemplate {
     ClaudeCode,
     Codex,
     OpenCode,
+    Antigravity,
     Custom,
 }
 
@@ -38,6 +41,7 @@ impl ConnectorTemplate {
             "claude-code" => Some(Self::ClaudeCode),
             "codex" => Some(Self::Codex),
             "opencode" => Some(Self::OpenCode),
+            "antigravity" => Some(Self::Antigravity),
             "custom" => Some(Self::Custom),
             _ => None,
         }
@@ -48,6 +52,7 @@ impl ConnectorTemplate {
             Self::ClaudeCode => Some(AgentId::ClaudeCode),
             Self::Codex => Some(AgentId::Codex),
             Self::OpenCode => Some(AgentId::OpenCode),
+            Self::Antigravity => Some(AgentId::Antigravity),
             Self::Custom => None,
         }
     }
@@ -74,6 +79,7 @@ impl AgentId {
             Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
             Self::Connector { template, .. } => template.key(),
         }
     }
@@ -103,6 +109,7 @@ impl AgentId {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
             Self::OpenCode => "OpenCode",
+            Self::Antigravity => "Antigravity",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.display_name(),
                 None => "Custom ACP",
@@ -117,6 +124,8 @@ impl AgentId {
             Self::ClaudeCode => "claude",
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
+            // Google's own installer names the same binary `agy`.
+            Self::Antigravity => "agy",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.cli(),
                 None => "",
@@ -131,6 +140,7 @@ impl AgentId {
             Self::ClaudeCode => "claude-agent-acp",
             Self::Codex => "codex-acp",
             Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.adapter(),
                 None => "",
@@ -143,6 +153,7 @@ impl AgentId {
     pub const fn default_args(self) -> &'static str {
         match self {
             Self::OpenCode => "acp",
+            Self::Antigravity => "acp --process-per-session",
             Self::ClaudeCode | Self::Codex => "",
             Self::Connector { template, .. } => match template.builtin() {
                 Some(agent) => agent.default_args(),
@@ -159,6 +170,9 @@ impl AgentId {
             Self::ClaudeCode => "Run `claude` and sign in, then test the agent again.",
             Self::Codex => "Run `codex login`, then test the agent again.",
             Self::OpenCode => "Run `opencode auth login`, then test the agent again.",
+            Self::Antigravity => {
+                "Choose Sign in with Google in Settings → Agents, or add GEMINI_API_KEY=your-key to the connector's Env. Without a browser, run `antigravity acp --login` in a terminal."
+            }
             Self::Connector { .. } => {
                 "Sign in using this connector's environment, then test it again."
             }
@@ -207,7 +221,7 @@ pub struct AgentSpec {
     pub args: &'static str,
 }
 
-pub const SPECS: [AgentSpec; 3] = [
+pub const SPECS: [AgentSpec; 4] = [
     AgentSpec {
         id: AgentId::ClaudeCode,
         cli: AgentId::ClaudeCode.cli(),
@@ -225,6 +239,12 @@ pub const SPECS: [AgentSpec; 3] = [
         cli: AgentId::OpenCode.cli(),
         command: AgentId::OpenCode.adapter(),
         args: AgentId::OpenCode.default_args(),
+    },
+    AgentSpec {
+        id: AgentId::Antigravity,
+        cli: AgentId::Antigravity.cli(),
+        command: AgentId::Antigravity.adapter(),
+        args: AgentId::Antigravity.default_args(),
     },
 ];
 
@@ -268,6 +288,8 @@ impl From<LaunchError> for CheckError {
 pub enum CheckError {
     Launch(LaunchError),
     Acp(acp::Error),
+    SignInRequired,
+    SignInCancelled,
 }
 
 impl fmt::Display for CheckError {
@@ -275,6 +297,8 @@ impl fmt::Display for CheckError {
         match self {
             Self::Launch(error) => error.fmt(f),
             Self::Acp(error) => error.fmt(f),
+            Self::SignInRequired => f.write_str("Sign-in required."),
+            Self::SignInCancelled => f.write_str("The attempt was cancelled."),
         }
     }
 }
@@ -330,9 +354,22 @@ pub fn check_launch(launch: Launch, timeout: Duration) -> Result<AgentCheck, Che
 }
 
 fn probe(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
+    let key = gemini_key(&launch);
     let connection = acp::Connection::spawn(launch).map_err(CheckError::Acp)?;
     let result = (|| {
         let response = connection.initialize(timeout)?;
+        authenticate_with_key(&connection, key, &response.auth_methods, timeout)?;
+        if has_method(&response.auth_methods, GOOGLE_METHOD)
+            && response
+                .agent_capabilities
+                .session_capabilities
+                .list
+                .is_some()
+        {
+            // Google's adapters answer `initialize` without an account, so ask
+            // for something that needs one.
+            connection.list_sessions(None, None, timeout)?;
+        }
         Ok(AgentCheck {
             protocol_version: response.protocol_version.as_u16(),
             agent_info: response.agent_info.clone(),
@@ -341,8 +378,98 @@ fn probe(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
         })
     })();
     let _ = connection.shutdown();
-    result.map_err(CheckError::Acp)
+    result.map_err(|error| match error {
+        acp::Error::Rpc { error, .. } if error.code == AUTH_REQUIRED => CheckError::SignInRequired,
+        error => CheckError::Acp(error),
+    })
 }
+
+/// The ACP error code for a request that needs a signed-in account.
+pub const AUTH_REQUIRED: i32 = -32000;
+/// Environment variable that holds a Gemini API key.
+pub const GEMINI_KEY: &str = "GEMINI_API_KEY";
+const GEMINI_KEY_METHOD: &str = "gemini-api-key";
+const GOOGLE_METHOD: &str = "oauth-personal";
+
+fn has_method(methods: &[acp::AuthMethod], id: &str) -> bool {
+    methods.iter().any(|method| method.id().0.as_ref() == id)
+}
+
+/// Whether a connector's launch configuration carries a Gemini API key.
+#[must_use]
+pub fn gemini_key(launch: &Launch) -> bool {
+    launch
+        .env
+        .iter()
+        .rfind(|(key, _)| key == GEMINI_KEY)
+        .is_some_and(|(_, value)| !value.is_empty())
+}
+
+/// Google's adapters use `GEMINI_API_KEY` only after the client selects that
+/// method, once per process. A key from the connector's own environment is that
+/// choice; a key inherited from the desktop session is not.
+pub fn authenticate_with_key(
+    connection: &acp::Connection,
+    key: bool,
+    methods: &[acp::AuthMethod],
+    timeout: Duration,
+) -> acp::Result<()> {
+    if key && has_method(methods, GEMINI_KEY_METHOD) {
+        connection.authenticate(GEMINI_KEY_METHOD, timeout)?;
+    }
+    Ok(())
+}
+
+/// Lets the adapter sign in with a Google account in the user's browser. The
+/// adapter keeps the credentials. Blocks until it answers, `cancel` is set or
+/// `timeout` passes.
+pub fn sign_in_with_google(
+    launch: Launch,
+    cancel: &AtomicBool,
+    timeout: Duration,
+) -> Result<(), CheckError> {
+    let connection = acp::Connection::spawn(launch).map_err(CheckError::Acp)?;
+    let result = (|| {
+        connection
+            .initialize(SIGN_IN_SETUP)
+            .map_err(CheckError::Acp)?;
+        let request = connection
+            .start_authenticate(GOOGLE_METHOD)
+            .map_err(CheckError::Acp)?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(CheckError::SignInCancelled);
+            }
+            if Instant::now() >= deadline {
+                return Err(CheckError::Acp(acp::Error::Timeout {
+                    method: "authenticate".into(),
+                    after: timeout,
+                }));
+            }
+            match connection.recv_event(Duration::from_millis(100)) {
+                Ok(acp::Event::Response(response)) if response.id == request => {
+                    return response.result.map(|_| ()).map_err(|error| {
+                        CheckError::Acp(acp::Error::Rpc {
+                            method: "authenticate".into(),
+                            error: Box::new(error),
+                        })
+                    });
+                }
+                Ok(acp::Event::Closed(_)) | Err(acp::EventRecvError::Closed) => {
+                    return Err(CheckError::Acp(acp::Error::Disconnected {
+                        message: "the adapter stopped before the sign-in finished".into(),
+                    }));
+                }
+                Ok(_) | Err(acp::EventRecvError::Timeout) => {}
+            }
+        }
+    })();
+    let _ = connection.shutdown();
+    result
+}
+
+const SIGN_IN_SETUP: Duration = Duration::from_secs(15);
 
 /// Parses the adapter argument field with shell-like quoting but no shell
 /// expansion, command substitution or globbing.
@@ -608,16 +735,21 @@ mod tests {
     #[test]
     fn stable_ids_and_official_adapter_names() {
         let ids: Vec<_> = SPECS.iter().map(|spec| spec.id.template_key()).collect();
-        assert_eq!(ids, ["claude-code", "codex", "opencode"]);
+        assert_eq!(ids, ["claude-code", "codex", "opencode", "antigravity"]);
         assert_eq!(AgentId::ClaudeCode.adapter(), "claude-agent-acp");
         assert_eq!(AgentId::Codex.adapter(), "codex-acp");
         assert_eq!(AgentId::OpenCode.adapter(), "opencode");
         assert_eq!(AgentId::OpenCode.default_args(), "acp");
+        assert_eq!(AgentId::Antigravity.adapter(), "antigravity");
+        assert_eq!(
+            AgentId::Antigravity.default_args(),
+            "acp --process-per-session"
+        );
     }
 
     #[test]
     fn serialized_agent_ids_match_their_stable_ids() {
-        for id in [AgentId::ClaudeCode, AgentId::Codex, AgentId::OpenCode] {
+        for id in SPECS.map(|spec| spec.id) {
             let text = serde_json::to_string(&id).expect("serialize agent id");
             assert_eq!(text, format!("\"{}\"", id.as_str()));
             let parsed: AgentId = serde_json::from_str(&text).expect("deserialize agent id");

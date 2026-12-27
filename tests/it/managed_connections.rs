@@ -5,7 +5,7 @@
 //! installs are opt-in with `--ignored`.
 
 use akerflux::acp::Launch;
-use akerflux::agents::{AgentId, ConnectorTemplate};
+use akerflux::agents::{self, AgentId, ConnectorTemplate};
 use akerflux::app::{CheckState, Controller, LaunchProvider, UpdatePhase, UpdateState};
 use akerflux::managed::catalog;
 use akerflux::managed::download::Source;
@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
@@ -100,17 +101,25 @@ fn hex(bytes: impl AsRef<[u8]>) -> String {
 /// executable delegates to the deterministic fixture, so the real Claude Code
 /// CLI and adapter are never read or launched.
 fn synthetic_claude_archive(root: &Path) -> (PathBuf, String) {
-    let archive = root.join("claude-synthetic.tar.gz");
+    let adapter = format!("#!/bin/sh\nexec '{}' --mode basic \"$@\"\n", FIXTURE);
+    synthetic_archive(
+        root,
+        "claude-synthetic.tar.gz",
+        &[
+            ("claude-agent-acp", adapter.as_bytes()),
+            ("claude", b"#!/bin/sh\nexit 0\n"),
+        ],
+    )
+}
+
+fn synthetic_archive(root: &Path, name: &str, files: &[(&str, &[u8])]) -> (PathBuf, String) {
+    let archive = root.join(name);
     let encoder = flate2::write::GzEncoder::new(
         std::fs::File::create(&archive).expect("archive file"),
         flate2::Compression::default(),
     );
     let mut builder = tar::Builder::new(encoder);
-    let adapter = format!("#!/bin/sh\nexec '{}' --mode basic \"$@\"\n", FIXTURE);
-    for (name, body) in [
-        ("claude-agent-acp", adapter.as_bytes()),
-        ("claude", b"#!/bin/sh\nexit 0\n".as_slice()),
-    ] {
+    for &(name, body) in files {
         let mut header = tar::Header::new_gnu();
         header.set_size(body.len() as u64);
         header.set_mode(0o755);
@@ -254,6 +263,51 @@ fn synthetic_claude_install_selects_persists_and_reloads() {
             .env
             .is_empty()
     );
+}
+
+/// Antigravity's check needs an account, which nobody has right after the
+/// installation, and the sign-in button runs the selected command.
+#[test]
+fn a_signed_out_antigravity_install_is_selected_and_can_sign_in() {
+    let scratch = scratch();
+    let profile = scratch.path().join("p");
+    std::fs::create_dir_all(&profile).expect("profile");
+    let mut controller = Controller::load(
+        Some(Store::new(profile.join("state.json"))),
+        fixture_launch(),
+    );
+    let adapter = format!("#!/bin/sh\nexec '{}' --mode google-auth \"$@\"\n", FIXTURE);
+    let files = [("antigravity", adapter.as_bytes())];
+    let (archive, digest) = synthetic_archive(scratch.path(), "antigravity.tar.gz", &files);
+    let root = profile.join("managed/agents/antigravity/1");
+    let login = scratch.path().join("login").display().to_string();
+    let plan = Plan {
+        agent: AgentId::Antigravity,
+        version: "1".into(),
+        command: root.join("antigravity"),
+        args: vec!["--saved-login".into(), login],
+        required: vec![root.join("antigravity")],
+        root,
+        ..claude_plan(&profile, &archive, &digest)
+    };
+    controller.start_managed_plan(plan.clone()).expect("start");
+    pump_controller(&mut controller, TIMEOUT, |controller| {
+        !managed_running(controller, AgentId::Antigravity)
+    });
+
+    let status = controller.managed_status(AgentId::Antigravity);
+    assert_eq!(status.state, "installed", "{status:?}");
+    assert!(status.selected, "{status:?}");
+    let check = status.check.expect("check");
+    assert_eq!(check.outcome, "sign_in_required", "{check:?}");
+    let setting = controller.agent_setting(AgentId::Antigravity).unwrap();
+    assert_eq!(setting.command, plan.command.display().to_string());
+
+    let launch = agents::launch_from_fields(&setting.command, &setting.args, &setting.env)
+        .expect("launch");
+    agents::sign_in_with_google(launch, &AtomicBool::new(false), TIMEOUT).expect("sign in");
+    agents::check_fields(&setting.command, &setting.args, &setting.env, TIMEOUT)
+        .expect("signed in");
 }
 
 #[test]

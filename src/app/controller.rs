@@ -2198,7 +2198,7 @@ fn session_setup_error(
         _ => None,
     };
     if let Some((_, rpc)) = rpc
-        && rpc.code == -32000
+        && rpc.code == agents::AUTH_REQUIRED
     {
         let methods = auth_methods
             .iter()

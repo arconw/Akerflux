@@ -2540,13 +2540,10 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
     ensure_testing_backend();
     let ui = AppWindow::new().unwrap();
     let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
-    let mut providers: Vec<&str> = agents::SPECS
+    let providers: Vec<&str> = agents::SPECS
         .iter()
         .map(|agent| agent.id.display_name())
         .collect();
-    if !providers.contains(&"Antigravity") {
-        providers.push("Antigravity");
-    }
     let mut threads: Vec<Thread> = providers
         .iter()
         .map(|provider| Thread {

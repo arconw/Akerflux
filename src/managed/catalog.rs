@@ -12,6 +12,7 @@ pub const CODEX_VERSION: &str = "2.12.1";
 pub const CODEX_RUNTIME_VERSION: &str = "0.172.0";
 pub const CODEX_NODE_VERSION: &str = "24.11.1";
 pub const CLAUDE_VERSION: &str = "0.113.0";
+pub const ANTIGRAVITY_VERSION: &str = "1.6.2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Os {
@@ -163,6 +164,8 @@ impl std::fmt::Display for Target {
 pub enum ArchiveFormat {
     TarGz,
     Zip,
+    /// A bare executable. `destination` is its file name.
+    Raw,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -210,7 +213,7 @@ impl CatalogEntry {
     }
 }
 
-pub const CATALOG: [CatalogEntry; 3] = [
+pub const CATALOG: [CatalogEntry; 4] = [
     CatalogEntry {
         agent: AgentId::ClaudeCode,
         version: CLAUDE_VERSION,
@@ -225,6 +228,11 @@ pub const CATALOG: [CatalogEntry; 3] = [
         agent: AgentId::OpenCode,
         version: OPENCODE_VERSION,
         artifacts: opencode_artifacts,
+    },
+    CatalogEntry {
+        agent: AgentId::Antigravity,
+        version: ANTIGRAVITY_VERSION,
+        artifacts: antigravity_artifacts,
     },
 ];
 
@@ -259,6 +267,7 @@ pub fn catalog_json(target: Target) -> Value {
                                 "format": match artifact.format {
                                     ArchiveFormat::TarGz => "tar.gz",
                                     ArchiveFormat::Zip => "zip",
+                                    ArchiveFormat::Raw => "raw",
                                 },
                                 "destination": artifact.destination,
                                 "max_bytes": artifact.max_bytes,
@@ -403,6 +412,75 @@ fn opencode_artifacts(target: Target) -> Option<&'static [Artifact]> {
         "macos-arm64" => Some(&OPENCODE_MACOS_ARM64),
         "windows-x64" => Some(&OPENCODE_WINDOWS_X64),
         "windows-arm64" => Some(&OPENCODE_WINDOWS_ARM64),
+        _ => None,
+    }
+}
+
+// Published by Google. The ACP registry lists the URLs and checksums.
+
+static ANTIGRAVITY_LINUX_X64: [Artifact; 1] = [artifact(
+    "cli_linux_x64.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/linux-x64/cli_linux_x64.tar.gz",
+    "sha256:5d27b2b25f8a142815bf412d9a0bbde5e0cba4839f04616e6032f142b190736a",
+    ArchiveFormat::TarGz,
+    0,
+    "",
+    400 * 1024 * 1024,
+)];
+static ANTIGRAVITY_LINUX_ARM64: [Artifact; 1] = [artifact(
+    "cli_linux_arm64.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/linux-arm/cli_linux_arm64.tar.gz",
+    "sha256:857296f25ea145a2f435690a67bb9b5ffabcf1d6d9841be3d03a3a0cd0b25a69",
+    ArchiveFormat::TarGz,
+    0,
+    "",
+    400 * 1024 * 1024,
+)];
+static ANTIGRAVITY_MACOS_X64: [Artifact; 1] = [artifact(
+    "cli_mac_x64.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/darwin-x64/cli_mac_x64.tar.gz",
+    "sha256:a721cb3281d1e503a5e176f2ad6747f163e4a9c89b2293fcc5b2105f1967c2e3",
+    ArchiveFormat::TarGz,
+    0,
+    "",
+    400 * 1024 * 1024,
+)];
+static ANTIGRAVITY_MACOS_ARM64: [Artifact; 1] = [artifact(
+    "cli_mac_arm64.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/darwin-arm/cli_mac_arm64.tar.gz",
+    "sha256:4efcdc73c64d8b4021f0eab2b448da902fad8d7398c632fc32de66964e82e59a",
+    ArchiveFormat::TarGz,
+    0,
+    "",
+    400 * 1024 * 1024,
+)];
+static ANTIGRAVITY_WINDOWS_X64: [Artifact; 1] = [artifact(
+    "cli_windows_x64.exe",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/windows-x64/cli_windows_x64.exe",
+    "sha256:3f01a04dff7563f0d88090016de55a3efcbc30fce91b129b0e74565474eb1054",
+    ArchiveFormat::Raw,
+    0,
+    "antigravity.exe",
+    600 * 1024 * 1024,
+)];
+static ANTIGRAVITY_WINDOWS_ARM64: [Artifact; 1] = [artifact(
+    "cli_windows_arm64.exe",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/windows-arm/cli_windows_arm64.exe",
+    "sha256:ca742caff430143c711c7d8742351ec5a40683a6160f6b9649d47fb36ccc8e3e",
+    ArchiveFormat::Raw,
+    0,
+    "antigravity.exe",
+    600 * 1024 * 1024,
+)];
+
+fn antigravity_artifacts(target: Target) -> Option<&'static [Artifact]> {
+    match target.key() {
+        "linux-x64" => Some(&ANTIGRAVITY_LINUX_X64),
+        "linux-arm64" => Some(&ANTIGRAVITY_LINUX_ARM64),
+        "macos-x64" => Some(&ANTIGRAVITY_MACOS_X64),
+        "macos-arm64" => Some(&ANTIGRAVITY_MACOS_ARM64),
+        "windows-x64" => Some(&ANTIGRAVITY_WINDOWS_X64),
+        "windows-arm64" => Some(&ANTIGRAVITY_WINDOWS_ARM64),
         _ => None,
     }
 }
@@ -682,6 +760,7 @@ mod tests {
                         artifact.name.ends_with(".tar.gz")
                             || artifact.name.ends_with(".zip")
                             || artifact.name.ends_with(".tgz")
+                            || artifact.format == ArchiveFormat::Raw
                     );
                     assert!(artifact.url.starts_with("https://"));
                     assert!(
@@ -751,7 +830,7 @@ mod tests {
         assert_eq!(value["target"], "freebsd-x86_64");
         assert_eq!(value["supported"], false);
         let agents = value["agents"].as_array().expect("agents");
-        assert_eq!(agents.len(), 3);
+        assert_eq!(agents.len(), CATALOG.len());
         for agent in agents {
             assert_eq!(agent["supported"], false);
             assert!(agent["artifacts"].as_array().is_some_and(Vec::is_empty));
@@ -798,7 +877,7 @@ mod tests {
         let value = catalog_json(target);
         assert_eq!(value["target"], "linux-x64");
         let agents = value["agents"].as_array().expect("agents");
-        assert_eq!(agents.len(), 3);
+        assert_eq!(agents.len(), CATALOG.len());
         for agent in agents {
             assert_eq!(agent["supported"], true);
         }

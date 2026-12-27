@@ -788,6 +788,18 @@ fn import_main(job: ImportJob) {
                 });
             }
         };
+        if let Err(error) = agents::authenticate_with_key(
+            &connection,
+            agents::gemini_key(&launch),
+            &initialized.auth_methods,
+            import_timeout(paging, started)?,
+        ) {
+            let _ = connection.shutdown();
+            return Err(ImportProblem {
+                message: error.to_string(),
+                unsupported: false,
+            });
+        }
         // OpenCode 1.x scopes ACP session/list to the process project even without cwd.
         if workspace.is_none()
             && agent.template_key() == AgentId::OpenCode.template_key()
