@@ -14,10 +14,10 @@
   --ui-scale: 1;
   --tool-lines: 2;
   --logo-scale: 0.7;
-  --chat-row-height: 36px;
-  --subagent-row-height: 28px;
-  --chat-row-gap: 0px;
-  --subagent-row-gap: 0px;
+  --chat-row-height: 30px;
+  --subagent-row-height: 25px;
+  --chat-row-gap: 5px;
+  --subagent-row-gap: 3px;
   --agent-claude: #d97757;
   --agent-codex: #10a37f;
   --agent-opencode: #a78bfa;

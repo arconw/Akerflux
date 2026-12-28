@@ -2717,7 +2717,7 @@ fn appearance_controls_both_sidebar_row_heights_and_gaps() {
             gap(&second, &sibling),
         ]
     };
-    assert_eq!(measure(), [60.0, 28.0, 28.0, 36.0, 0.0, 0.0, 0.0]);
+    assert_eq!(measure(), [54.0, 25.0, 25.0, 30.0, 3.0, 3.0, 5.0]);
     ElementHandle::find_by_element_id(&ui, "Sidebar::settings-ta")
         .next()
         .unwrap()
@@ -2741,7 +2741,7 @@ fn appearance_controls_both_sidebar_row_heights_and_gaps() {
             .mock_single_click(PointerEventButton::Left);
     }
     mock_elapsed_time(Duration::from_millis(100));
-    assert_eq!(measure(), [61.0, 29.0, 29.0, 37.0, 1.0, 1.0, 1.0]);
+    assert_eq!(measure(), [55.0, 26.0, 26.0, 31.0, 4.0, 4.0, 6.0]);
     let controller = controller.borrow();
     let settings = controller.ui_settings();
     assert_eq!(
@@ -2751,7 +2751,7 @@ fn appearance_controls_both_sidebar_row_heights_and_gaps() {
             settings.chat_row_gap,
             settings.subagent_row_gap,
         ),
-        (37, 29, 1, 1)
+        (31, 26, 6, 4)
     );
 }
 
@@ -3122,9 +3122,9 @@ fn sidebar_rows_are_one_line_and_tooltips_carry_the_details() {
 
     for (label, height) in [
         ("Website", 28.0),
-        ("Parent chat", 36.0 + 24.0),
-        ("Failed child", 28.0),
-        ("Waiting chat", 36.0),
+        ("Parent chat", 30.0 + 24.0),
+        ("Failed child", 25.0),
+        ("Waiting chat", 30.0),
     ] {
         assert_eq!(element(label).size().height, height, "{label}");
     }
@@ -3320,7 +3320,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         "the grid fits the old 8px dot box"
     );
 
-    for (label, main_height) in [("Parent chat", 36.0), ("Child one", 28.0)] {
+    for (label, main_height) in [("Parent chat", 30.0), ("Child one", 25.0)] {
         let row = row(label);
         let top = row.absolute_position().y;
         let bottom = top + row.size().height;

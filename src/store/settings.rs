@@ -43,6 +43,7 @@ pub struct UiSettings {
     pub subagent_row_height: i32,
     pub chat_row_gap: i32,
     pub subagent_row_gap: i32,
+    pub chat_list_version: u8,
     pub theme: String,
     pub sidebar_width: f32,
     pub thread_list: ThreadListSettings,
@@ -75,8 +76,24 @@ pub struct UiSettings {
 impl UiSettings {
     pub const CURRENT_RIGHT_TAB_VERSION: u8 = 2;
     pub const CURRENT_THREAD_SORT_VERSION: u8 = 1;
+    pub const CURRENT_CHAT_LIST_VERSION: u8 = 1;
 
     fn migrate_legacy(mut self) -> Self {
+        if self.chat_list_version < Self::CURRENT_CHAT_LIST_VERSION {
+            // Earlier saves wrote every field, including untouched defaults.
+            let defaults = Self::default();
+            for (value, old, new) in [
+                (&mut self.chat_row_height, 36, defaults.chat_row_height),
+                (&mut self.subagent_row_height, 28, defaults.subagent_row_height),
+                (&mut self.chat_row_gap, 0, defaults.chat_row_gap),
+                (&mut self.subagent_row_gap, 0, defaults.subagent_row_gap),
+            ] {
+                if *value == old {
+                    *value = new;
+                }
+            }
+            self.chat_list_version = Self::CURRENT_CHAT_LIST_VERSION;
+        }
         if self.thread_sort_version < Self::CURRENT_THREAD_SORT_VERSION {
             if self.thread_list.sort_by == ThreadSortBy::Date && !self.thread_list.ascending {
                 self.thread_list.sort_by = ThreadSortBy::Custom;
@@ -100,10 +117,11 @@ impl Default for UiSettings {
             default_agent: None,
             scale_percent: 100,
             provider_logo_percent: DEFAULT_PROVIDER_LOGO_PERCENT,
-            chat_row_height: 36,
-            subagent_row_height: 28,
-            chat_row_gap: 0,
-            subagent_row_gap: 0,
+            chat_row_height: 30,
+            subagent_row_height: 25,
+            chat_row_gap: 5,
+            subagent_row_gap: 3,
+            chat_list_version: Self::CURRENT_CHAT_LIST_VERSION,
             theme: "midnight".into(),
             sidebar_width: 272.0,
             thread_list: ThreadListSettings::default(),
@@ -138,6 +156,7 @@ struct LegacyUiSettings {
     subagent_row_height: i32,
     chat_row_gap: i32,
     subagent_row_gap: i32,
+    chat_list_version: u8,
     theme: String,
     sidebar_width: f32,
     thread_list: ThreadListSettings,
@@ -171,6 +190,7 @@ impl Default for LegacyUiSettings {
             subagent_row_height: ui.subagent_row_height,
             chat_row_gap: ui.chat_row_gap,
             subagent_row_gap: ui.subagent_row_gap,
+            chat_list_version: 0,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,
@@ -209,6 +229,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             subagent_row_height: ui.subagent_row_height,
             chat_row_gap: ui.chat_row_gap,
             subagent_row_gap: ui.subagent_row_gap,
+            chat_list_version: ui.chat_list_version,
             theme: ui.theme,
             sidebar_width: ui.sidebar_width,
             thread_list: ui.thread_list,

@@ -1370,6 +1370,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         subagent_row_height: settings.get_subagent_row_height(),
         chat_row_gap: settings.get_chat_row_gap(),
         subagent_row_gap: settings.get_subagent_row_gap(),
+        chat_list_version: UiSettings::CURRENT_CHAT_LIST_VERSION,
         theme: UiSettings::theme_name(theme).into(),
         sidebar_width: ui.get_sidebar_width(),
         collapsed_thread_groups: previous.collapsed_thread_groups.clone(),
