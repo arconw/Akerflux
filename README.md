@@ -4,11 +4,11 @@
 
 <h1>Akerflux</h1>
 
-A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Split work across agents, follow each conversation and review Git changes beside the chat.
+A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Delegate work across agents, track issues and review Git changes beside the chat.
 
 <p align="center">
   <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
-  <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="49%" alt="Claude Code reviews read receipts from a phone and laptop in a separate chat"></a>
+  <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="49%" alt="Claude Code traces an out-of-order receipt beside the project’s Issues panel"></a>
 </p>
 
 <p align="center">
@@ -23,20 +23,20 @@ A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built
 <div align="center">
 
 <p align="center">
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux_0.1.0-1_amd64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-1.x86_64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 preview ZIP" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/akerflux-0.1.0-x86_64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux_0.1.0-2_amd64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-2.x86_64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 preview ZIP" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-x86_64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
 </p>
 
-[Website](https://arconw.github.io/akerflux/) · [Release notes](https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.1) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.1/SHA256SUMS)
+[Website](https://arconw.github.io/akerflux/) · [Release notes](https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/SHA256SUMS)
 
 </div>
 
 | Platform | Installation |
 | --- | --- |
-| Ubuntu 24.04+ x64 | `sudo apt install ./akerflux_0.1.0-1_amd64.deb` |
-| Fedora x64 | `sudo dnf install ./akerflux-0.1.0-1.x86_64.rpm` |
+| Ubuntu 24.04+ x64 | `sudo apt install ./akerflux_0.1.0-2_amd64.deb` |
+| Fedora x64 | `sudo dnf install ./akerflux-0.1.0-2.x86_64.rpm` |
 | Linux x64 AppImage (glibc 2.39+) | Run `chmod +x akerflux-0.1.0-x86_64.AppImage`, then `./akerflux-0.1.0-x86_64.AppImage`. Without FUSE, add `--appimage-extract-and-run`. |
 | Windows x64 preview | Extract the archive and run `akerflux.exe`. |
 
@@ -65,6 +65,9 @@ Open **Settings → Agents → Add connector**. Choose a template and use your e
 Akerflux talks to local adapters over the Agent Client Protocol (ACP). Each connector supplies its own models and controls. Your agent provider handles authentication and usage charges.
 
 - **Delegate across connectors.** Ask a lead agent to split a task among subagents. Open any child chat to inspect its work. Final replies return to the lead.
+- **Track work in [Issues](docs/issues.md).** Assign an issue to a chat, answer a question with text, a file or dictation, and follow the reply back to the conversation and diff.
+- **Isolate changes.** Give a subagent its own Git worktree. You can make the main checkout read-only for agents working in other worktrees.
+- **Reuse a workflow.** Save project roles, groups, notes and aliases. Queue builds with `af run` so concurrent agents share a limit on heavy commands.
 - **Continue a conversation.** Import supported CLI sessions, fork from a completed turn or switch agents with the previous conversation as context.
 - **Review changes.** Select lines in **File Diff** and choose **Ask selection** to add the path and line numbers to your prompt. Run commands in the [workspace terminal](docs/terminal.md).
 - **Customize each project.** Choose skills, MCP connections and access rules. Save recurring commands as [chat scripts](docs/scripts.md).
@@ -87,6 +90,8 @@ akerflux --json queue list 42
 ```
 
 The message starts a turn or joins the queue if the agent is busy. Read the reply with `akerflux --json threads read 42`. Agents inside Akerflux use the shorter [`af` commands and shared aliases](docs/aliases.md). The [agent CLI guide](.agents/skills/akerflux/SKILL.md) covers event streams, workspace diffs and approvals.
+
+Agents started by Akerflux can use the short command `af`. Run `af help` for the available commands, `af issue` for the board and `af jobs` for running and queued commands. The Agent tab shows usage limits when the connector reports them.
 
 **Access rules.** A verified independent local agent can use non-owner operations across the selected profile. Agents launched from an Akerflux chat inherit that chat’s identity and access rules. Only the owner can issue grants or resolve approvals.
 
