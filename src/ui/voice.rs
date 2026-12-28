@@ -771,7 +771,16 @@ pub(super) fn bind(ui: &AppWindow, controller: Shared<Controller>, view: &Shared
             state.voice.sync(&ui, &settings, roots.borrowed());
         };
         ui.on_voice_toggle(toggle.clone());
-        ui.on_voice_shortcut(toggle);
+        let weak = ui.as_weak();
+        ui.on_voice_shortcut(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let issues = ui.global::<super::IssuesModel>();
+            if issues.get_open() {
+                issues.invoke_voice_toggle();
+            } else {
+                toggle();
+            }
+        });
     }
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());

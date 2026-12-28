@@ -229,33 +229,13 @@ fn list_rows(listing: &Listing, folded: impl Fn(&Status) -> bool) -> Vec<IssueRo
         if folded {
             continue;
         }
-        let mut categories = listing.board.categories.iter().map(Some).collect::<Vec<_>>();
-        let mut others = here()
-            .filter_map(|issue| issue.category.as_ref())
-            .filter(|name| !listing.board.categories.contains(name))
-            .collect::<Vec<_>>();
-        others.sort();
-        others.dedup();
-        categories.extend(others.into_iter().map(Some));
-        let grouped = here().any(|issue| issue.category.is_some());
-        for category in categories.into_iter().chain([None]) {
-            let mut issues = here().filter(|issue| issue.category.as_ref() == category).peekable();
-            if grouped && issues.peek().is_some() {
-                rows.push(IssueRow {
-                    kind: "category".into(),
-                    text: category.map_or("No category", String::as_str).into(),
-                    ..Default::default()
-                });
-            }
-            rows.extend(issues.map(|issue| IssueRow {
-                kind: "issue".into(),
-                id: issue.id as i32,
-                text: issue.title.as_str().into(),
-                waiting: issue.waiting,
-                grouped,
-                ..Default::default()
-            }));
-        }
+        rows.extend(here().map(|issue| IssueRow {
+            kind: "issue".into(),
+            id: issue.id as i32,
+            text: issue.title.as_str().into(),
+            waiting: issue.waiting,
+            ..Default::default()
+        }));
     }
     rows
 }
@@ -1123,8 +1103,8 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "To do", "Parser", "Issue 4 !", "Editor", "Issue 3", "No category", "Issue 2",
-                "Done", "Issue 1", "Archive !", "Elsewhere", "Issue 6"
+                "To do", "Issue 2", "Issue 3", "Issue 4 !", "Done", "Issue 1", "Archive !",
+                "Elsewhere", "Issue 6"
             ]
         );
     }

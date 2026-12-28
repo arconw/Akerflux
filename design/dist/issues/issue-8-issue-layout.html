@@ -21,7 +21,7 @@
     <style>
   .issue-list { max-width: 720px; margin-bottom: 24px; }
   .issue-list { display: grid; gap: 6px; padding: 10px; background: var(--c-panel); }
-  .issue-list__bar, .issue-list__status, .issue-list__category, .issue-list__row,
+  .issue-list__bar, .issue-list__status, .issue-list__row,
   .issue-section__head, .issue-event, .issue-reply__links {
     display: flex; align-items: center; gap: 8px; min-width: 0;
   }
@@ -35,19 +35,17 @@
   .issue-list__status svg, .issue-event svg { width: 14px; height: 14px; color: var(--c-muted); flex: none; }
   .issue-list__status svg { transform: rotate(-90deg); }
   details[open] > .issue-list__status svg { transform: none; }
-  .issue-list__category {
-    min-height: 27px; padding-left: 22px; color: var(--c-muted);
-    font-size: var(--fs-sm); font-weight: 600;
-  }
-  .issue-list__category::after { content: ""; height: 1px; background: var(--c-border); flex: 1; }
   .issue-list__status .hint, .issue-list__title { flex: 1; }
   .issue-list__title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .issue-list__row {
-    width: calc(100% - 34px); min-height: 30px; margin: 0 0 2px 34px;
-    background: var(--c-surface);
+    position: relative; width: calc(100% - 22px); min-height: 30px;
+    margin: 2px 0 0 22px; padding-left: 10px; background: var(--c-surface);
   }
   .issue-list__row:hover, .issue-list__status:hover { background-image: linear-gradient(var(--c-hover), var(--c-hover)); }
-  .issue-list__row--direct { width: calc(100% - 22px); margin: 3px 0 2px 22px; }
+  .issue-list__row::before {
+    content: ""; position: absolute; inset: 5px auto 5px 0;
+    width: 3px; border-radius: 2px; background: var(--c-accent); opacity: .7;
+  }
   .issue-preview__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 10px; }
   .issue-preview__window {
     display: grid; place-items: center; width: min(1440px, 100%); height: 1000px;
@@ -75,11 +73,17 @@
   .issue-section h4, .issue-field-label { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--c-muted); }
   .issue-section .composer { margin: 0; background: var(--c-bg); }
   .issue-section .composer__input {
-    display: block; width: 100%; field-sizing: content; min-height: 5em;
+    display: block; width: 100%; field-sizing: content;
+    min-height: min(var(--issue-description-min, 5em), max(5em, var(--issue-description-space, 0px)));
     max-height: max(clamp(5em, calc(100cqh - 200px), 18em), var(--issue-description-space, 0px));
     padding: 0; border: 0;
     background: none; color: var(--c-text); resize: none;
   }
+  .issue-attachments {
+    display: flex; gap: 8px; overflow-x: auto; margin-bottom: 8px;
+    scrollbar-width: thin; scrollbar-color: var(--c-muted) transparent;
+  }
+  .issue-attachments > .btn { flex: 0 0 auto; min-width: 128px; }
   .issue-executors, .issue-reply {
     padding: 8px 10px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-panel);
   }
@@ -103,28 +107,27 @@
   </div>
   <details open>
     <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> To do <span class="hint">3</span></summary>
-    <div class="issue-list__category">Cleanup</div>
     <button class="issue-list__row" type="button"><span class="issue-list__title">Remove leftover worktrees</span><span class="badge badge--warn">Waiting for you</span></button>
-    <div class="issue-list__category">Issues tab</div>
-    <button class="issue-list__row" type="button"><span class="issue-list__title">Review how issues are grouped</span></button>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Review the Issues tab</span></button>
     <button class="issue-list__row" type="button"><span class="issue-list__title">Make status changes easier to scan</span></button>
   </details>
   <details open>
     <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> In progress <span class="hint">1</span></summary>
-    <button class="issue-list__row issue-list__row--direct" type="button"><span class="issue-list__title">Adjust spacing in the chat list</span></button>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Adjust spacing in the chat list</span></button>
   </details>
   <details>
     <summary class="issue-list__status"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg> Archive <span class="hint">1</span></summary>
-    <button class="issue-list__row issue-list__row--direct" type="button"><span class="issue-list__title">Try issue commands</span></button>
+    <button class="issue-list__row" type="button"><span class="issue-list__title">Try issue commands</span></button>
   </details>
 </section>
 
 <section class="issue-preview" aria-labelledby="issue-dialog-preview">
   <h2 id="issue-dialog-preview">Issue dialog</h2>
-  <p class="lead">The dialog grows up to 1200 × 960 px and opens at the top of the issue. The description uses spare space after allowing for the fields, executors, and activity. Longer descriptions scroll within the field. The reply and save controls stay visible.</p>
+  <p class="lead">The dialog grows up to 1200 × 960 px and opens at the top of the issue. The description field grows by 40% when space allows, even for short descriptions. Long descriptions can use additional space and scroll within the field. The microphone button and dictation shortcut both write into the description. The reply and save controls stay visible.</p>
   <div class="issue-preview__controls">
     <label><input id="issue-preview-large" name="issue-preview-size" type="radio" checked> Large window</label>
     <label><input id="issue-preview-small" name="issue-preview-size" type="radio"> Small window</label>
+    <label>Description <select id="issue-preview-description"><option value="short">Short</option><option value="long">Long</option></select></label>
     <label>Activity <select id="issue-preview-activity"><option value="many">Several replies</option><option value="one">One reply</option><option value="none">No activity</option></select></label>
   </div>
   <div class="issue-preview__window">
@@ -139,9 +142,28 @@
     <div class="issue-section">
       <h4>Description</h4>
       <div class="composer">
-        <textarea class="composer__input" aria-label="Issue description">Make the list hierarchy clear. The category labels should be easy to distinguish from the issues below them.
+        <div class="issue-attachments" tabindex="0" aria-label="Description attachments">
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg> Screenshot 1</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
+</svg> Layout notes</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg> Screenshot 2</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
+</svg> Test cases</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg> Screenshot 3</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
+</svg> Review notes</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg> Screenshot 4</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
+</svg> Measurements</button>
+          <button type="button" class="btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg> Screenshot 5</button>
+        </div>
+        <textarea class="composer__input" aria-label="Issue description">Make the list hierarchy clear. Give each issue its own row with an accent stripe inset from the top and bottom.
 
-A project can have several categories inside each status. When a status is folded, show the issue count in the status header. When the status is expanded, indent issues under their category and let a long issue title use the row width.
+When a status is folded, show the issue count in the status header. When it is expanded, list the issue rows directly under it. A long title can use the available width.
 
 In the issue dialog, keep the description and executor choices together. Below them, show status changes and replies in chronological order. Each reply should keep its related chat and commit links together.
 
@@ -155,7 +177,7 @@ Scroll to the end of the description. Any attached files and the attachment butt
 
 Resize the window while the issue is open. The title, status, and category should still be available, and the reply field and save buttons should stay at the bottom.
 
-Check a short description as well. A short note should leave its remaining space beneath the issue details.
+Check a short description as well. A short note should have more writing room when the dialog has spare space.
 
 The last paragraph should be reachable in the description field, including when there are several replies.</textarea>
         <div class="composer__bar"><button class="icon-btn" type="button" aria-label="Attach files"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -176,7 +198,7 @@ The last paragraph should be reachable in the description field, including when 
       <div class="issue-event__chat" data-issue-extra-activity><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button></div>
       <div class="issue-reply" data-issue-extra-activity>
         <div class="issue-section__head"><b>Developer</b><time>Dec 27, 14:40</time></div>
-        <p>Each issue has its own background. Category headings sit above an inset set of rows.</p>
+        <p>Each issue has its own background and a short stripe along its left edge.</p>
         <div class="issue-reply__links"><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h6M6 9h6a3 3 0 0 0 3-3V4"/><circle cx="6" cy="3" r="2"/><circle cx="15" cy="3" r="2"/><circle cx="17" cy="18" r="2"/></svg> Commit a1b2c3d</button></div>
       </div>
       <div class="issue-reply" data-issue-extra-activity>
@@ -206,14 +228,30 @@ The last paragraph should be reachable in the description field, including when 
   const issueBody = document.querySelector('.issue-dialog .dialog__body');
   const issueDescription = issueBody.querySelector('.composer__input');
   const issueDetails = [...issueBody.children];
-  const issueLayout = new ResizeObserver(() => {
+  const issueDescriptionChoice = document.querySelector('#issue-preview-description');
+  const issueLongDescription = issueDescription.value;
+  const issueComposer = issueDescription.closest('.composer');
+  function layoutIssueDescription() {
     const visibleDetails = issueDetails.filter(detail => detail.getClientRects().length);
     const spacing = parseFloat(getComputedStyle(issueBody).rowGap) * (visibleDetails.length - 1);
     const used = visibleDetails.reduce((height, detail) => height + detail.getBoundingClientRect().height, spacing);
     const available = issueBody.clientHeight - used + issueDescription.getBoundingClientRect().height;
     issueDescription.style.setProperty('--issue-description-space', `${Math.floor(available)}px`);
-  });
+    const minText = 5 * parseFloat(getComputedStyle(issueDescription).fontSize);
+    const chrome = issueComposer.clientHeight - issueDescription.clientHeight;
+    issueDescription.style.setProperty('--issue-description-min',
+      issueDescriptionChoice.value === 'short' ? `${minText + 0.4 * (minText + chrome)}px` : '5em');
+  }
+  function showIssueDescription() {
+    issueDescription.value = issueDescriptionChoice.value === 'short'
+      ? 'Give each issue a short stripe along its left edge and list the rows directly under their status.'
+      : issueLongDescription;
+    layoutIssueDescription();
+  }
+  issueDescriptionChoice.addEventListener('change', showIssueDescription);
+  const issueLayout = new ResizeObserver(layoutIssueDescription);
   for (const detail of [issueBody, ...issueDetails]) issueLayout.observe(detail);
+  showIssueDescription();
 </script>
 
   </main>

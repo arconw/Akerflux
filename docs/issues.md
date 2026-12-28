@@ -11,7 +11,7 @@ flowchart LR
     Rule -- yes --> Ask[User approves] --> Store
     Sub[Subagent] -- reads, replies in its own issue --> Store
     Store[IssueStore] --> Files[(Profile, or a folder in the project)]
-    Files --> Tab[List by status and category]
+    Files --> Tab[List by status]
     Files --> List[af issue]
 ```
 

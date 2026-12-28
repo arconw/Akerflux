@@ -1112,7 +1112,12 @@ pub fn link_to(path: &Path, project: &Path, picture: bool) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
     let label = name.replace(['[', ']', '\n'], "_");
     let label = if picture { label.trim_end_matches(".png") } else { &label };
-    let shown = path.strip_prefix(project).unwrap_or(path).display().to_string();
+    let shown = match path.strip_prefix(project) {
+        // A bare `files/` link identifies an attachment stored with the issue.
+        Ok(relative) if relative.starts_with(FILES) => format!("./{}", relative.display()),
+        Ok(relative) => relative.display().to_string(),
+        Err(_) => path.display().to_string(),
+    };
     let bracket = shown.contains(|c: char| c.is_whitespace() || "()<>".contains(c));
     let target = if bracket { format!("<{shown}>") } else { shown };
     format!("{}[{label}]({target})", if picture { "!" } else { "" })
@@ -1498,7 +1503,7 @@ mod tests {
     #[test]
     fn links_round_trip_and_web_links_are_not_files() {
         let project = Path::new("/work/app");
-        let paths = ["/work/app/src/a.rs", "/else/My notes (1).md"];
+        let paths = ["/work/app/src/a.rs", "/else/My notes (1).md", "/work/app/files/example.png"];
         let mut text = String::from("See [site](https://example.org) and [x] (y)\n");
         for path in paths {
             text.push_str(&link_to(Path::new(path), project, false));
@@ -1506,14 +1511,15 @@ mod tests {
         }
         text.push_str(&link_to(Path::new("files/image-1.png"), project, true));
         let links = file_links(&text);
-        assert_eq!(links.len(), 3, "{text}");
+        assert_eq!(links.len(), 4, "{text}");
         assert_eq!(&text[links[0].range.clone()], "[a.rs](src/a.rs)");
-        assert_eq!(&text[links[2].range.clone()], "![image-1](files/image-1.png)");
+        assert_eq!(&text[links[2].range.clone()], "[example.png](./files/example.png)");
+        assert_eq!(&text[links[3].range.clone()], "![image-1](files/image-1.png)");
         let issue = Path::new("/p/issues/1");
         let targets = links.iter().map(|link| link_target(&link.path, project, Some(issue)));
         assert_eq!(
             targets.collect::<Vec<_>>(),
-            [paths[0].into(), paths[1].into(), issue.join("files/image-1.png")]
+            [paths[0].into(), paths[1].into(), paths[2].into(), issue.join("files/image-1.png")]
         );
     }
 }

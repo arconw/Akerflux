@@ -84,6 +84,42 @@ fn the_chat_that_works_on_an_issue_hears_the_user() {
 }
 
 #[test]
+fn the_issue_description_grows_by_forty_percent_when_the_dialog_has_room() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::ComponentHandle;
+
+    let window = Window::new();
+    window.issue("A short description", None);
+    window.model().invoke_open_issue(1);
+    let measure = |height| {
+        window.ui.window().set_size(slint::LogicalSize::new(960.0, height));
+        let description = ElementHandle::find_by_element_id(&window.ui, "IssueDialog::description")
+            .next()
+            .expect("description field");
+        let save = window.element("Save issue").or_else(|| window.element("Save")).unwrap();
+        assert!(save.absolute_position().y + save.size().height <= height);
+        description.size().height
+    };
+    let compact = measure(460.0);
+    let ample = measure(1000.0);
+    assert!((ample - compact * 1.4).abs() <= 1.0, "{compact} px to {ample} px");
+}
+
+#[test]
+fn the_dictation_shortcut_writes_in_the_open_issue() {
+    let window = Window::new();
+    window.issue("A short description", None);
+    window.model().invoke_open_issue(1);
+    window.bridge.set_voice_test_input(vec![0.2; 48_000], 48_000, 2, "voice shortcut");
+    window.ui.invoke_voice_shortcut();
+    assert_eq!(window.ui.get_voice_state(), "recording");
+    window.model().invoke_voice_toggle();
+    window.until("the transcript", || window.ui.get_voice_state() == "idle");
+    assert!(window.model().get_text().contains("voice shortcut"));
+    assert!(window.ui.get_draft_text().is_empty());
+}
+
+#[test]
 fn the_dialog_names_the_chat_and_a_busy_one_hears_everything_at_once() {
     let window = Window::new();
     let model = window.model();

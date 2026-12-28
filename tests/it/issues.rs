@@ -278,7 +278,14 @@ fn the_tab_comes_with_the_first_issue_and_shows_only_titles() {
     window.ui.set_right_tab(ISSUES_TAB);
     window.bridge.refresh(&window.ui);
     let rows = || model.get_rows().iter().map(|row| row.text.to_string()).collect::<Vec<_>>();
-    assert_eq!(rows(), ["To do", "Parser", "Fix the parser"]);
+    assert_eq!(rows(), ["To do", "Fix the parser"]);
+    let row = window.element("Fix the parser").unwrap();
+    let stripes = ElementHandle::find_by_element_id(&window.ui, "IssueLine::stripe").collect::<Vec<_>>();
+    assert_eq!(stripes.len(), 1);
+    let stripe = &stripes[0];
+    assert_eq!(stripe.size().width, 3.0);
+    assert_eq!(stripe.absolute_position().y - row.absolute_position().y, 5.0);
+    assert_eq!(row.size().height - stripe.size().height, 10.0);
     assert!(window.element("New issue").is_some(), "the tab is on the screen");
     window.element("To do").unwrap().invoke_accessible_default_action();
     assert_eq!(rows(), ["To do"]);

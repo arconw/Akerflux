@@ -3,8 +3,8 @@ import { DraftAttachment, Settings, Theme } from "theme.slint";
 import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea, VerticalScrollbar } from "widgets.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
 
-// A line of the list: "status", "category" or "issue".
-export struct IssueRow { kind: string, id: int, text: string, count: int, folded: bool, waiting: bool, grouped: bool }
+// A line of the list: "status" or "issue".
+export struct IssueRow { kind: string, id: int, text: string, count: int, folded: bool, waiting: bool }
 
 // A reply, or with an empty text a move to another status.
 export struct IssueReply {
@@ -198,8 +198,17 @@ component IssueLine inherits Rectangle {
         background: ta.has-hover ? Theme.hover : transparent;
     }
 
+    if !root.heading: stripe := Rectangle {
+        x: 0px;
+        y: 5px;
+        width: 3px;
+        height: parent.height - 10px;
+        border-radius: 2px;
+        background: Theme.accent.with-alpha(70%);
+    }
+
     HorizontalLayout {
-        padding-left: 8px;
+        padding-left: root.heading ? 8px : 10px;
         padding-right: 8px;
         spacing: 6px;
         if root.heading: Icon {
@@ -272,23 +281,9 @@ export component IssuesPane inherits Rectangle {
                 alignment: start;
                 padding-right: 6px;
                 for entry in IssuesModel.rows: VerticalLayout {
-                    padding-top: entry.kind == "status" ? 6px : entry.kind == "issue" && !entry.grouped ? 2px : 0px;
-                    padding-bottom: entry.kind == "issue" ? 2px : 0px;
-                    if entry.kind == "category": HorizontalLayout {
-                        height: 27px;
-                        padding-left: 22px;
-                        spacing: 8px;
-                        IssueLabel {
-                            text: entry.text;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        Divider { y: (parent.height - self.height) / 2; min-width: 20px; horizontal-stretch: 1; }
-                    }
-                    if entry.kind != "category": HorizontalLayout {
-                        padding-left: entry.kind == "status" ? 0px : entry.grouped ? 34px : 22px;
-                        IssueLine { entry: entry; }
-                    }
+                    padding-top: entry.kind == "status" ? 6px : 2px;
+                    padding-left: entry.kind == "status" ? 0px : 22px;
+                    IssueLine { entry: entry; }
                 }
             }
         }
@@ -480,10 +475,11 @@ export component IssueDialog inherits Rectangle {
                         x: 0px;
                         y: 0px;
                         width: details-scroll.visible-width;
-                        // Give spare space to the description up to its natural text height.
-                        height: self.preferred-height + (IssuesModel.number == 0 ? 0px : min(
+                        // Grow the editor only into space left over after details and activity.
+                        height: self.preferred-height + min(
                             max(0px, details-scroll.visible-height - self.preferred-height),
-                            max(0px, input.preferred-height - input-area.preferred-height)));
+                            max(description.preferred-height * 0.4,
+                                IssuesModel.number == 0 ? 0px : input.preferred-height - input-area.preferred-height));
                         padding-right: 8px;
                         spacing: 8px;
                         VerticalLayout {
@@ -535,7 +531,7 @@ export component IssueDialog inherits Rectangle {
                         }
 
                         IssueLabel { text: "Description"; vertical-stretch: 0; }
-                        Rectangle {
+                        description := Rectangle {
                             vertical-stretch: 1;
                             border-radius: 10px;
                             border-width: 1px;
