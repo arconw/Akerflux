@@ -384,6 +384,37 @@ component ReplyRow inherits Rectangle {
     }
 }
 
+component IssueDetailsView inherits Rectangle {
+    in property <length> content-height;
+    out property <length> visible-width: scroll.width;
+    out property <length> visible-height: scroll.height;
+    min-height: 50px;
+    vertical-stretch: 1;
+
+    public function scroll-to-start() {
+        scroll.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+    }
+
+    scroll := Flickable {
+        x: 0px;
+        y: 0px;
+        width: parent.width - bar.width - 4px;
+        height: parent.height;
+        content-width: self.width;
+        content-height: root.content-height;
+        mouse-drag-pan-enabled: false;
+        @children
+    }
+
+    bar := VerticalScrollbar {
+        x: parent.width - self.width;
+        height: parent.height;
+        content-height: scroll.content-height;
+        offset <=> scroll.content-y;
+        changed minimum-offset => { self.offset = clamp(self.offset, self.minimum-offset, 0px); }
+    }
+}
+
 export component IssueDialog inherits Rectangle {
     in property <bool> voice-available;
     in property <string> voice-state;
@@ -413,8 +444,8 @@ export component IssueDialog inherits Rectangle {
             return reject;
         }
         Rectangle {
-            width: min(720px, parent.width - 30px);
-            height: min(IssuesModel.number == 0 ? 540px : 720px, parent.height - 30px);
+            width: min(IssuesModel.number == 0 ? 720px : 1200px, parent.width - 30px);
+            height: min(IssuesModel.number == 0 ? 540px : 960px, parent.height - 30px);
             border-radius: 12px;
             border-width: 1px;
             border-color: Theme.border-strong;
@@ -442,12 +473,17 @@ export component IssueDialog inherits Rectangle {
                     }
                 }
                 Divider { }
-                ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
+                details-scroll := IssueDetailsView {
+                    content-height: details.preferred-height;
+
+                    details := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: details-scroll.visible-width;
+                        height: self.preferred-height;
                         alignment: start;
                         padding-right: 8px;
-                        spacing: 10px;
+                        spacing: 8px;
                         VerticalLayout {
                             spacing: 6px;
                             IssueLabel { text: "Title"; }
@@ -511,7 +547,12 @@ export component IssueDialog inherits Rectangle {
                                     preview(index) => { IssuesModel.preview-card(index); }
                                 }
                                 input-area := Rectangle {
-                                    height: clamp(input.preferred-height, Settings.input-font * 5, Settings.input-font * 18);
+                                    property <length> min-editor-height: Settings.input-font * 5;
+                                    // Leave room for the fields above the editor and its toolbar.
+                                    property <length> max-editor-height: IssuesModel.number == 0
+                                        ? Settings.input-font * 18
+                                        : max(self.min-editor-height, min(Settings.input-font * 18, details-scroll.visible-height - 200px));
+                                    height: clamp(input.preferred-height, self.min-editor-height, self.max-editor-height);
                                     clip: true;
                                     input-scroll := Flickable {
                                         width: 100%;
@@ -539,10 +580,10 @@ export component IssueDialog inherits Rectangle {
                                             accessible-label: "Issue description";
                                             init => {
                                                 if IssuesModel.number != 0 {
-                                                    // The focus moves the caret to the start.
                                                     let end = IssuesModel.cursor;
                                                     self.focus();
                                                     self.set-selection-offsets(end, end);
+                                                    open-at-start.start();
                                                 }
                                             }
                                             changed caret-token => {
@@ -575,6 +616,16 @@ export component IssueDialog inherits Rectangle {
                                         height: parent.height;
                                         content-height: input-scroll.content-height;
                                         offset <=> input-scroll.content-y;
+                                    }
+                                    open-at-start := Timer {
+                                        interval: 0ms;
+                                        running: false;
+                                        triggered => {
+                                            self.stop();
+                                            // Focus reveals the caret. Reset the view after the initial layout.
+                                            input-scroll.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+                                            details-scroll.scroll-to-start();
+                                        }
                                     }
                                     if IssuesModel.text == "": Text {
                                         x: 0;
@@ -677,6 +728,8 @@ export component IssueDialog inherits Rectangle {
                     }
                 }
                 if IssuesModel.number != 0: VerticalLayout {
+                    height: self.preferred-height;
+                    vertical-stretch: 0;
                     spacing: 6px;
                     Divider { }
                     HorizontalLayout {
