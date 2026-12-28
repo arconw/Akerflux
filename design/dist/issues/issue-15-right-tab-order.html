@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Right panel tab order · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Right panel tab order</h1></header>
+    <section class="specimen specimen--col" aria-label="Project with issues">
+  <h2>Project with issues</h2>
+  <div class="segmented segmented--block" style="max-width: 420px">
+    <button type="button">Issues</button>
+    <button type="button" class="is-active" aria-current="true">File Diff</button>
+    <button type="button">Git</button>
+    <button type="button">Agent</button>
+    <button type="button">Terminal</button>
+  </div>
+</section>
+<section class="specimen specimen--col" aria-label="Project without issues">
+  <h2>Project without issues</h2>
+  <div class="segmented segmented--block" style="max-width: 420px">
+    <button type="button">File Diff</button>
+    <button type="button" class="is-active" aria-current="true">Git</button>
+    <button type="button">Agent</button>
+    <button type="button">Terminal</button>
+  </div>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

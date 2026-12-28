@@ -483,6 +483,8 @@ export component Dropdown inherits Rectangle {
 // Segmented control: one of several options.
 export component Segmented inherits Rectangle {
     in property <[string]> options;
+    // The value of each option when display order differs from selection IDs.
+    in property <[int]> option-ids;
     in-out property <int> index;
     in property <bool> fit-width;
     callback selected(int);
@@ -496,10 +498,11 @@ export component Segmented inherits Rectangle {
     HorizontalLayout {
         padding: 2px;
         spacing: 2px;
-        for opt[i] in root.options: Rectangle {
+        for opt[i] in root.options: option := Rectangle {
+            property <int> value: i < root.option-ids.length ? root.option-ids[i] : i;
             border-radius: 5px;
-            background: i == root.index ? Theme.surface : seg-ta.has-hover ? Theme.hover : transparent;
-            drop-shadow-blur: i == root.index ? 3px : 0;
+            background: option.value == root.index ? Theme.surface : seg-ta.has-hover ? Theme.hover : transparent;
+            drop-shadow-blur: option.value == root.index ? 3px : 0;
             drop-shadow-color: #00000033;
             min-width: root.fit-width ? 0px : t.preferred-width + 20px;
             preferred-width: t.preferred-width + 20px;
@@ -508,8 +511,8 @@ export component Segmented inherits Rectangle {
             t := Text {
                 text: opt;
                 font-size: Theme.font-size-md;
-                font-weight: i == root.index ? 600 : 400;
-                color: i == root.index ? Theme.text : Theme.muted;
+                font-weight: option.value == root.index ? 600 : 400;
+                color: option.value == root.index ? Theme.text : Theme.muted;
                 width: parent.width;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -518,8 +521,8 @@ export component Segmented inherits Rectangle {
             seg-ta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
-                    root.index = i;
-                    root.selected(i);
+                    root.index = option.value;
+                    root.selected(option.value);
                 }
             }
         }

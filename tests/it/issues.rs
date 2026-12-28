@@ -312,6 +312,39 @@ fn the_tab_comes_with_the_first_issue_and_shows_only_titles() {
 }
 
 #[test]
+fn right_tabs_keep_their_ids_in_display_order() {
+    use slint::platform::PointerEventButton;
+
+    let window = Window::new();
+    let tabs = || {
+        ElementHandle::find_by_element_id(&window.ui, "AppWindow::right-tabs")
+            .next()
+            .unwrap()
+            .query_descendants()
+            .match_type_name("Text")
+            .find_all()
+    };
+    let assert_tabs = |expected: &[(&str, i32)]| {
+        let buttons = tabs();
+        assert_eq!(buttons.len(), expected.len());
+        for (tab, (label, id)) in buttons.iter().zip(expected) {
+            assert_eq!(tab.accessible_label().as_deref(), Some(*label));
+            tab.mock_single_click(PointerEventButton::Left);
+            assert_eq!(window.ui.get_right_tab(), *id, "{label}");
+        }
+    };
+
+    let common = [("File Diff", 2), ("Git", 1), ("Agent", 0), ("Terminal", 3)];
+    assert_eq!(window.ui.get_right_tab(), 1);
+    assert_tabs(&common);
+    window.ui.set_right_tab(2);
+    window.issue("A new issue", None);
+    assert_eq!(window.ui.get_right_tab(), 2);
+    let with_issues = [("Issues  1", ISSUES_TAB)].into_iter().chain(common).collect::<Vec<_>>();
+    assert_tabs(&with_issues);
+}
+
+#[test]
 fn the_user_edits_an_issue_with_files_and_voice_and_answers_below_it() {
     let window = Window::new();
     let model = window.model();

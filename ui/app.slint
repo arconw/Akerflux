@@ -329,8 +329,7 @@ export component AppWindow inherits Window {
     callback layout-changed;
 
     in-out property <bool> right-visible: true;
-    // 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues. The last one is there
-    // only for a project that has issues.
+    // Stored tab IDs: 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues.
     in-out property <int> right-tab: 1;
     pure function git-tab-label() -> string {
         return GitPanelModel.change-count > 0 ? "Git  " + GitPanelModel.change-count : "Git";
@@ -582,8 +581,9 @@ export component AppWindow inherits Window {
                             fit-width: true;
                             horizontal-stretch: 1;
                             options: IssuesModel.available
-                                ? ["Agent", root.git-tab-label(), "File Diff", "Terminal", root.issues-tab-label()]
-                                : ["Agent", root.git-tab-label(), "File Diff", "Terminal"];
+                                ? [root.issues-tab-label(), "File Diff", root.git-tab-label(), "Agent", "Terminal"]
+                                : ["File Diff", root.git-tab-label(), "Agent", "Terminal"];
+                            option-ids: IssuesModel.available ? [4, 2, 1, 0, 3] : [2, 1, 0, 3];
                             index <=> root.right-tab;
                         }
                     }
