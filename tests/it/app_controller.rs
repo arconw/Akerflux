@@ -1179,7 +1179,7 @@ fn a_child_update_names_what_its_turn_left_in_git() {
         !host_updates(controller, parent).is_empty()
     });
     let update = host_updates(&controller, parent).remove(0);
-    let facts = "Git, branch main: 1 new commit, the repository has no remote; 1 uncommitted file.";
+    let facts = "Git, branch main: 1 commit created here, the repository has no remote; 1 uncommitted file.";
     assert!(update.contains("turn stopped by the user"), "{update}");
     assert!(update.contains(facts), "{update}");
     assert!(update.contains(" Add a parser\n  > uncommitted: notes.md\n"), "{update}");

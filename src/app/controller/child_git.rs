@@ -307,17 +307,56 @@ impl GitLookup {
     }
 }
 
-/// Commits made since the mark that no checkout had then, newest first. Older
-/// commits that a pull or a rebase brought in do not count.
+/// Uses this checkout's HEAD reflog to distinguish commits made here from
+/// commits that arrived by fetch, merge, or fast-forward.
 fn new_commits(tree: &Worktree, mark: &Mark) -> Vec<(String, String)> {
     let since = format!("--since=@{} +0000", mark.at);
-    let limit = format!("--max-count={MAX_COMMITS}");
-    let mut args = vec!["log", "--format=%H %s", &since, &limit, &tree.head, "--not"];
+    let Some(reflog) = git(&tree.path, &[
+        "reflog", "show", "-z", &since, "--format=%H%x00%gs%x00%at%x00%ae%x00%an%x00%B", "HEAD",
+    ]) else {
+        return Vec::new();
+    };
+    let reflog = String::from_utf8_lossy(&reflog);
+    let entries = reflog.split_terminator('\0').collect::<Vec<_>>();
+    let mut created = HashMap::new();
+    let mut replayed = Vec::new();
+    for entry in entries.chunks_exact(6) {
+        let [id, action, date, email, author, message] = entry else { continue };
+        let action = action.split_once(": ").map_or(*action, |(action, _)| action);
+        let identity = (date, email, author, message);
+        if matches!(action, "commit" | "commit (initial)" | "commit (amend)") {
+            created.insert(*id, identity);
+        } else if action.starts_with("rebase ") || action.starts_with("pull ") {
+            if action.ends_with(" (pick)") || action.ends_with(" (continue)") {
+                replayed.push((*id, identity));
+            }
+        }
+    }
+
+    let mut local = created.keys().copied().collect::<HashSet<_>>();
+    if !local.is_empty() && !replayed.is_empty() {
+        // A rebase changes the hash and committer, preserving the author and
+        // message. Only replay commits that were created here after the mark.
+        let mut args = vec!["rev-list", "--no-walk"];
+        args.extend(local.iter().copied());
+        args.push("--not");
+        args.extend(mark.heads.iter().map(String::as_str));
+        let originals = git_lines(&tree.path, &args).unwrap_or_default();
+        let identities = originals.iter().filter_map(|id| created.get(id.as_str())).collect::<HashSet<_>>();
+        local.extend(replayed.into_iter().filter_map(|(id, identity)| identities.contains(&identity).then_some(id)));
+    }
+    if local.is_empty() {
+        return Vec::new();
+    }
+
+    let mut args = vec!["log", "--format=%H %s", &tree.head, "--not"];
     args.extend(mark.heads.iter().map(String::as_str));
     git_lines(&tree.path, &args)
         .unwrap_or_default()
         .iter()
         .filter_map(|line| line.split_once(' '))
+        .filter(|(id, _)| local.contains(id))
+        .take(MAX_COMMITS)
         .map(|(id, title)| (id.to_owned(), one_line(title)))
         .collect()
 }
@@ -358,7 +397,7 @@ fn describe_folder(
             Some(waiting) => format!("{waiting} not pushed"),
         };
         let more = if commits.len() == MAX_COMMITS { "at least " } else { "" };
-        parts.push(format!("{more}{}, {pushed}", count(commits.len(), "new commit")));
+        parts.push(format!("{more}{} created here, {pushed}", count(commits.len(), "commit")));
     }
     if !files.is_empty() {
         parts.push(count(files.len(), "uncommitted file"));
@@ -480,7 +519,7 @@ mod tests {
         });
         let facts = repository.facts(turn, turn, true);
         let lines = facts.lines().collect::<Vec<_>>();
-        assert_eq!(lines[1], "  Git, branch main: 1 new commit, not pushed; 1 uncommitted file.");
+        assert_eq!(lines[1], "  Git, branch main: 1 commit created here, not pushed; 1 uncommitted file.");
         assert!(lines[2].starts_with("  > ") && lines[2].ends_with(" Second"), "{facts}");
         assert_eq!(lines[3], "  > uncommitted: draft.txt");
         assert_eq!(lines.len(), 4, "{facts}");
@@ -506,8 +545,31 @@ mod tests {
             run(folder, &["push", "-q", "origin", "main"]);
         });
         let facts = repository.facts(first, second, true);
-        assert!(facts.contains("Git, branch main: 2 new commits, pushed."), "{facts}");
+        assert!(facts.contains("Git, branch main: 2 commits created here, pushed."), "{facts}");
         assert!(!facts.contains("from before"), "{facts}");
+    }
+
+    #[test]
+    fn new_history_from_another_checkout_is_excluded_after_rebase_or_merge() {
+        for rebase in [true, false] {
+            let mut repository = Repository::new();
+            let remote_work = repository.folder.with_file_name("other-checkout");
+            run(&repository.folder, &["worktree", "add", "-q", "-b", "other", "../other-checkout"]);
+            let turn = repository.turn("git commit", |folder| {
+                commit(folder, "local.txt", "Local work");
+                commit(&remote_work, "upstream.txt", "Upstream work");
+                commit(&remote_work, "more.txt", "More upstream work");
+                if rebase {
+                    run(folder, &["rebase", "other"]);
+                } else {
+                    run(folder, &["merge", "--no-edit", "other"]);
+                }
+            });
+            let facts = repository.facts(turn, turn, true);
+            assert!(facts.contains("1 commit created here, not pushed"), "{facts}");
+            assert!(facts.contains("Local work"), "{facts}");
+            assert!(!facts.contains("upstream work"), "{facts}");
+        }
     }
 
     #[test]
@@ -522,7 +584,7 @@ mod tests {
             commit(&other, "other.txt", "Other");
         });
         let facts = repository.facts(turn, turn, true);
-        let place = format!("Git, branch fix in {}: 1 new commit, not pushed.", named.display());
+        let place = format!("Git, branch fix in {}: 1 commit created here, not pushed.", named.display());
         assert!(facts.contains(&place), "{facts}");
         assert!(!facts.contains("Other"), "{facts}");
 

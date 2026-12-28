@@ -1,0 +1,4 @@
+<!-- @title: Report commits created in the subagent’s checkout -->
+<p class="lead">After a subagent rebases or merges, its parent sees the commits created in its checkout during the turn, including those rewritten by the rebase. Commits brought in from another branch stay out of the count.</p>
+<div class="code-block">[Akerflux] Subagent update:<br>- #12 "Parser" (codex): turn completed<br>&nbsp;&nbsp;Git, branch parser: 1 commit created here, pushed.<br>&nbsp;&nbsp;&gt; 482acd123 Handle the empty input</div>
+<p>If two chats use the same checkout, the count describes the checkout.</p>
