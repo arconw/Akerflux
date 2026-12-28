@@ -8,7 +8,7 @@
     "Orkiestracja",
     "bez trudu."
   ],
-  "intro": "Podziel zadanie między Codex, Claude Code i OpenCode. Sprawdź ich pracę w jednej natywnej aplikacji na komputer.",
+  "intro": "Podziel zadanie między Claude Code, Codex, OpenCode i Antigravity. Sprawdź ich pracę w jednej natywnej aplikacji na komputer.",
   "actions": [
     "Pobierz Akerflux",
     "Jak to działa"
@@ -35,7 +35,7 @@
     "Sprawdź wynik"
   ],
   "stepText": [
-    "Poproś Codex o koordynację przeglądu. Claude Code prześledzi spóźnione potwierdzenie doręczenia, a OpenCode sprawdzi model czatu. Oba agenty przekażą ci wyniki.",
+    "Powierz przegląd kodu agentowi Claude Code. Codex sprawdzi kolejność potwierdzeń, OpenCode przeanalizuje model czatu, a Antigravity porówna zdarzenia na telefonie i laptopie.",
     "Otwórz wątek agenta pomocniczego i zobacz, nad czym pracuje. Przekaż poprawkę przez głównego agenta lub zatrzymaj jedno zadanie.",
     "Przejrzyj zmiany w Git obok czatu. Kliknij ikonę czatu przy wierszu, aby dodać do pytania ścieżkę pliku i numer wiersza."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Zanim zaczniesz.",
   "questions": [
-    "Czy potrzebuję wszystkich trzech agentów?",
+    "Czy potrzebuję wszystkich agentów?",
     "Czy mogę zachować swoje czaty?",
     "Co zostaje na moim komputerze?",
     "Jak ograniczyć dostęp agentów?",

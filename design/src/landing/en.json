@@ -8,7 +8,7 @@
     "Orchestration",
     "made simple."
   ],
-  "intro": "Split a task across Codex, Claude Code and OpenCode. Review their work in one native desktop app.",
+  "intro": "Split a task across Claude Code, Codex, OpenCode and Antigravity. Review their work in one native desktop app.",
   "actions": [
     "Get Akerflux",
     "How it works"
@@ -35,7 +35,7 @@
     "Review the result"
   ],
   "stepText": [
-    "Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.",
+    "Ask Claude Code to lead the review. Codex checks receipt order, OpenCode inspects the chat model and Antigravity compares events on the phone and laptop.",
     "Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.",
     "Read the Git diff beside your chat. Click the chat icon beside a line to add the file path and line number to your prompt."
   ],
@@ -43,7 +43,7 @@
     "Lead the code review",
     "Check receipt order",
     "Read the chat model",
-    "Trace both devices"
+    "Compare device events"
   ],
   "other": "Other",
   "titles": [
@@ -87,14 +87,14 @@
   ],
   "before": "Before you start.",
   "questions": [
-    "Do I need all three agents?",
+    "Can I start with one agent?",
     "Can I keep my existing chats?",
     "What stays on my machine?",
     "How do I limit agent access?",
     "What makes the app native?"
   ],
   "answers": [
-    "Start with one. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.",
+    "Yes. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.",
     "Yes, if your adapter supports import. Import a thread from the sidebar, resume it or fork it to try a different approach.",
     "Akerflux stores chats and settings on your computer. Each agent can send prompts and project context to its provider according to its configuration.",
     "Akerflux starts with Allow all enabled for its operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.",

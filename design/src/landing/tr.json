@@ -8,7 +8,7 @@
     "Ajan yönetimi",
     "artık kolay."
   ],
-  "intro": "Görevi Codex, Claude Code ve OpenCode arasında paylaştır. Çalışmalarını tek bir yerel masaüstü uygulamasında incele.",
+  "intro": "Görevi Claude Code, Codex, OpenCode ve Antigravity arasında paylaştır. Çalışmalarını tek bir yerel masaüstü uygulamasında incele.",
   "actions": [
     "Akerflux’u edin",
     "Nasıl çalışır?"
@@ -35,7 +35,7 @@
     "Sonucu incele"
   ],
   "stepText": [
-    "İncelemeyi Codex yönetsin. Claude Code geciken teslim bildirimini izlerken OpenCode sohbet modelini incelesin. İkisi de bulgularını sana iletir.",
+    "İncelemeyi Claude Code yönetsin. Codex bildirimlerin sırasını kontrol eder, OpenCode sohbet modelini inceler ve Antigravity telefondaki olaylarla dizüstü bilgisayardakileri karşılaştırır.",
     "Alt ajanın çalışmasını görmek için sohbetini aç. Ana ajan üzerinden düzeltme ilet veya tek bir görevi durdur.",
     "Git değişikliklerini sohbetin yanında incele. Dosya yolunu ve satır numarasını istemine eklemek için satırın yanındaki sohbet simgesine tıkla."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Başlamadan önce.",
   "questions": [
-    "Üç ajan da gerekli mi?",
+    "Tüm ajanlara ihtiyacım var mı?",
     "Mevcut sohbetlerimi koruyabilir miyim?",
     "Bilgisayarımda hangi veriler kalır?",
     "Ajanların erişimini nasıl sınırlarım?",

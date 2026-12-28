@@ -8,7 +8,7 @@
     "Orkestratie",
     "zonder gedoe."
   ],
-  "intro": "Verdeel een taak over Codex, Claude Code en OpenCode. Bekijk hun werk in één native desktopapp.",
+  "intro": "Verdeel een taak over Claude Code, Codex, OpenCode en Antigravity. Bekijk hun werk in één native desktopapp.",
   "actions": [
     "Haal Akerflux op",
     "Zo werkt het"
@@ -35,7 +35,7 @@
     "Bekijk het resultaat"
   ],
   "stepText": [
-    "Laat Codex de review coördineren. Claude Code volgt een late afleverbevestiging terwijl OpenCode het chatmodel controleert. Beide agents koppelen hun bevindingen aan je terug.",
+    "Laat Claude Code de review leiden. Codex controleert de volgorde van de bevestigingen, OpenCode bekijkt het chatmodel en Antigravity vergelijkt de gebeurtenissen op de telefoon en de laptop.",
     "Open de chat van een subagent om het werk te bekijken. Geef een correctie door via de hoofdassistent of stop één taak.",
     "Bekijk de Git-diff naast je chat. Klik op het chatpictogram bij een regel om het bestandspad en regelnummer aan je vraag toe te voegen."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Voor je begint.",
   "questions": [
-    "Heb ik alle drie de agents nodig?",
+    "Heb ik alle agents nodig?",
     "Kan ik mijn chats behouden?",
     "Wat blijft er op mijn computer staan?",
     "Hoe beperk ik de toegang van agents?",

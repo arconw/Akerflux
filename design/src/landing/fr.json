@@ -8,7 +8,7 @@
     "L’orchestration",
     "en toute simplicité."
   ],
-  "intro": "Répartissez une tâche entre Codex, Claude Code et OpenCode. Vérifiez leur travail dans une seule application de bureau native.",
+  "intro": "Répartissez une tâche entre Claude Code, Codex, OpenCode et Antigravity. Vérifiez leur travail dans une seule application de bureau native.",
   "actions": [
     "Installer Akerflux",
     "Découvrir"
@@ -35,7 +35,7 @@
     "Vérifiez le résultat"
   ],
   "stepText": [
-    "Demandez à Codex de coordonner la revue. Claude Code retrace une livraison tardive pendant qu’OpenCode vérifie le modèle de la messagerie. Les deux vous transmettent leurs conclusions.",
+    "Confiez la revue à Claude Code. Codex vérifie l’ordre des accusés de réception, OpenCode examine le modèle du chat et Antigravity compare les événements du téléphone et de l’ordinateur portable.",
     "Ouvrez le fil d’un sous-agent pour suivre son travail. Passez par l’agent principal pour demander une correction ou arrêtez une seule tâche.",
     "Consultez le diff Git à côté de la conversation. Cliquez sur l’icône de discussion en regard d’une ligne pour ajouter le chemin du fichier et le numéro de ligne à votre demande."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Avant de commencer.",
   "questions": [
-    "Faut-il les trois agents ?",
+    "Dois-je installer tous les agents ?",
     "Puis-je garder mes conversations ?",
     "Que reste-t-il sur mon ordinateur ?",
     "Comment limiter l’accès des agents ?",

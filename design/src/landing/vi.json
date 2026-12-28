@@ -8,7 +8,7 @@
     "Điều phối",
     "thật đơn giản."
   ],
-  "intro": "Chia việc cho Codex, Claude Code và OpenCode. Xem lại kết quả trong một ứng dụng chạy trực tiếp trên máy tính.",
+  "intro": "Chia việc cho Claude Code, Codex, OpenCode và Antigravity. Xem lại kết quả trong một ứng dụng chạy trực tiếp trên máy tính.",
   "actions": [
     "Tải Akerflux",
     "Cách hoạt động"
@@ -35,7 +35,7 @@
     "Kiểm tra kết quả"
   ],
   "stepText": [
-    "Nhờ Codex điều phối việc rà soát. Claude Code lần theo xác nhận giao tin đến muộn, còn OpenCode kiểm tra mô hình trò chuyện. Cả hai đều báo kết quả cho bạn.",
+    "Giao cho Claude Code điều phối việc rà soát mã. Codex kiểm tra thứ tự các xác nhận, OpenCode xem xét mô hình trò chuyện và Antigravity so sánh các sự kiện trên điện thoại và máy tính xách tay.",
     "Mở cuộc trò chuyện của tác nhân phụ để xem tiến độ. Gửi yêu cầu chỉnh sửa qua tác nhân chính hoặc dừng riêng một nhiệm vụ.",
     "Xem thay đổi trong Git ngay bên cạnh cuộc trò chuyện. Nhấp vào biểu tượng trò chuyện cạnh dòng mã để thêm đường dẫn tệp và số dòng vào yêu cầu."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Trước khi bắt đầu.",
   "questions": [
-    "Tôi có cần cả ba tác nhân không?",
+    "Tôi có cần tất cả các tác nhân không?",
     "Tôi có thể giữ các cuộc trò chuyện cũ không?",
     "Dữ liệu nào nằm trên máy của tôi?",
     "Làm sao để giới hạn quyền của tác nhân?",

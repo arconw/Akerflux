@@ -8,7 +8,7 @@
     "Orchestrazione",
     "semplificata."
   ],
-  "intro": "Dividi un’attività tra Codex, Claude Code e OpenCode. Verifica il loro lavoro in un’unica app nativa per desktop.",
+  "intro": "Dividi un’attività tra Claude Code, Codex, OpenCode e Antigravity. Verifica il loro lavoro in un’unica app nativa per desktop.",
   "actions": [
     "Installa Akerflux",
     "Come funziona"
@@ -35,7 +35,7 @@
     "Verifica il risultato"
   ],
   "stepText": [
-    "Chiedi a Codex di coordinare la revisione. Claude Code ricostruisce una consegna in ritardo mentre OpenCode verifica il modello della chat. Entrambi ti comunicano i risultati.",
+    "Affida la revisione a Claude Code. Codex verifica l’ordine delle conferme, OpenCode esamina il modello della chat e Antigravity confronta gli eventi sul telefono e sul portatile.",
     "Apri la conversazione di un sottoagente per seguirne il lavoro. Invia una correzione tramite l’agente principale o interrompi una singola attività.",
     "Leggi il diff di Git accanto alla chat. Fai clic sull’icona della chat accanto a una riga per aggiungere alla richiesta il percorso del file e il numero di riga."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Prima di iniziare.",
   "questions": [
-    "Servono tutti e tre gli agenti?",
+    "Mi servono tutti gli agenti?",
     "Posso conservare le mie chat?",
     "Cosa rimane sul mio computer?",
     "Come limito l’accesso degli agenti?",

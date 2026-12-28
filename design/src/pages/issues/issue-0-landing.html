@@ -15,7 +15,7 @@ body:has(.landing) .design-nav, body:has(.landing) .page-head { display: none; }
 body:has(.landing) .design-main { margin: 0; padding: 0; max-width: none; }
 body { margin: 0; background: #111317; }
 
-/* Surfaces come from the Midnight theme and agent colors from the app sidebar. White stands for any other agent. */
+/* Midnight surfaces and the same provider icons as the desktop sidebar. */
 .landing {
   --ground: #111317;
   --bg: #181a1f;
@@ -26,10 +26,10 @@ body { margin: 0; background: #111317; }
   --text: #eef0f5;
   --quiet: #a9b0be;
   --violet: #bfafff;
-  --claude: #d97757;
-  --codex: #10a37f;
-  --opencode: #a78bfa;
-  --other: #e9ecf3;
+  --wave-purple: #9861ff;
+  --wave-violet: #ba92ff;
+  --wave-white: #ffffff;
+  --wave-lilac: #dcc8ff;
   --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Adwaita Mono", monospace;
   isolation: isolate;
   overflow: clip;
@@ -47,10 +47,6 @@ body { margin: 0; background: #111317; }
 .landing svg { width: 18px; height: 18px; flex: none; }
 .landing .wrap { width: min(1160px, 100% - 48px); margin-inline: auto; }
 .landing section[id] { scroll-margin-top: 64px; }
-.landing .claude { --agent: var(--claude); }
-.landing .codex { --agent: var(--codex); }
-.landing .opencode { --agent: var(--opencode); }
-.landing .other { --agent: var(--other); }
 
 /* Header and footer */
 .landing .top { position: sticky; top: 0; z-index: 3; background: var(--ground); }
@@ -146,18 +142,19 @@ body { margin: 0; background: #111317; }
 .landing .split-work { display: grid; grid-template-columns: 4fr 8fr; gap: 64px; align-items: center; margin-top: 40px; }
 .landing .fan { display: grid; grid-template-columns: 1fr .62fr 1fr; grid-template-rows: repeat(4, 1fr); direction: ltr; }
 .landing .fan > svg { grid-area: 1 / 2 / 5 / 3; width: 100%; height: 100%; }
-.landing .fan path { fill: none; stroke: color-mix(in srgb, var(--agent) 80%, var(--ground)); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.landing .fan path:nth-of-type(2) { stroke: var(--wave-white); opacity: .55; }
+.landing .fan path:nth-of-type(3) { stroke: var(--wave-violet); }
+.landing .fan path:nth-of-type(4) { stroke: var(--wave-lilac); }
+.landing .fan path { fill: none; stroke: var(--wave-purple); opacity: .8; stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .landing .cell { grid-column: 3; display: flex; align-items: center; padding-block: 9px; }
 .landing .cell.lead { grid-area: 1 / 1 / 5 / 2; }
 .landing .node { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 10px; }
 .landing .node div { min-width: 0; overflow-wrap: anywhere; }
 .landing .node strong { display: block; font-size: 17px; font-weight: 600; line-height: 1.4; }
 .landing .node small { display: block; color: var(--quiet); font-size: 15px; line-height: 1.4; }
-.landing .avatar {
-  display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px;
-  font-size: 15px; font-weight: 700; color: color-mix(in srgb, var(--agent) 82%, white);
-  background: color-mix(in srgb, var(--agent) 22%, var(--bg));
-}
+.landing .avatar { display: flex; justify-content: center; align-items: center; flex: none; width: 36px; height: 36px; }
+.landing .avatar img { flex: none; max-width: none; }
+.landing .other .avatar { border-radius: 9px; background: var(--rule); font: 20px var(--mono); }
 .landing .pair { display: grid; grid-template-columns: 5fr 7fr; gap: 32px 40px; margin-top: 72px; }
 .landing .pair .step { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 24px; min-width: 0; }
 .landing .pane { min-width: 0; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 12px; overflow: hidden; }
@@ -313,12 +310,12 @@ body { margin: 0; background: #111317; }
   /* Each strand starts behind the lead card and turns towards its agent. */
   .landing .cell:not(.lead)::before {
     content: ""; position: absolute; bottom: 50%; left: var(--x); right: 100%; height: 600px;
-    border: solid var(--agent); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px;
+    border: solid var(--branch-color); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px;
   }
-  .landing .cell.claude { --x: -13px; }
-  .landing .cell.opencode { --x: -21px; }
-  .landing .cell.codex { --x: -29px; }
-  .landing .cell.other { --x: -37px; }
+  .landing .cell:nth-of-type(2) { --x: -13px; --branch-color: var(--wave-purple); }
+  .landing .cell:nth-of-type(3) { --x: -21px; --branch-color: var(--wave-white); }
+  .landing .cell:nth-of-type(4) { --x: -29px; --branch-color: var(--wave-violet); }
+  .landing .cell:nth-of-type(5) { --x: -37px; --branch-color: var(--wave-lilac); }
   .landing .message { padding: 18px 16px 0; }
   .landing .outcomes { margin: 0 16px 16px; }
   .landing .shell pre { white-space: pre; overflow-x: auto; font-size: 14px; }
@@ -369,7 +366,7 @@ body { margin: 0; background: #111317; }
     <div class="wrap">
       <h1><span>Orchestration</span> <span>made simple.<i></i></span></h1>
       <div class="lede">
-        <p class="intro">Split a task across Codex, Claude Code and OpenCode. Review their work in one native desktop app.</p>
+        <p class="intro">Split a task across Claude Code, Codex, OpenCode and Antigravity. Review their work in one native desktop app.</p>
         <div class="actions">
           <a class="action primary" href="#install">Get Akerflux {{icon:arrow-down}}</a>
           <a class="action" href="#workflow">How it works</a>
@@ -405,19 +402,19 @@ body { margin: 0; background: #111317; }
     <div class="split-work step">
       <div>
         <h3>Split the work</h3>
-        <p>Ask Codex to coordinate a review. Claude Code traces a late delivery while OpenCode checks the chat model. Both report back to you.</p>
+        <p>Ask Claude Code to lead the review. Codex checks receipt order, OpenCode inspects the chat model and Antigravity compares events on the phone and laptop.</p>
       </div>
       <div class="fan">
-        <div class="cell lead"><div class="node codex"><span class="avatar" aria-hidden="true">C</span><div><strong>Codex</strong><small>Lead the code review</small></div></div></div>
+        <div class="cell lead"><div class="node claude"><span class="avatar"><img src="../assets/claude.svg" width="25" height="25" alt=""></span><div><strong>Claude Code</strong><small>Lead the code review</small></div></div></div>
         <svg viewBox="0 0 200 400" preserveAspectRatio="none" aria-hidden="true">
-          <path class="claude" d="M0 175.4C70 202.4 110 17.0 200 43.4M0 177.6C70 195.6 110 28.0 200 45.6M0 179.8C70 188.8 110 39.0 200 47.8M0 182.0C70 182.0 110 50.0 200 50.0M0 184.2C70 175.2 110 61.0 200 52.2M0 186.4C70 168.4 110 72.0 200 54.4M0 188.6C70 161.6 110 83.0 200 56.6"/>
-          <path class="opencode" d="M0 187.4C70 214.4 110 117.0 200 143.4M0 189.6C70 207.6 110 128.0 200 145.6M0 191.8C70 200.8 110 139.0 200 147.8M0 194.0C70 194.0 110 150.0 200 150.0M0 196.2C70 187.2 110 161.0 200 152.2M0 198.4C70 180.4 110 172.0 200 154.4M0 200.6C70 173.6 110 183.0 200 156.6"/>
-          <path class="codex" d="M0 199.4C70 226.4 110 217.0 200 243.4M0 201.6C70 219.6 110 228.0 200 245.6M0 203.8C70 212.8 110 239.0 200 247.8M0 206.0C70 206.0 110 250.0 200 250.0M0 208.2C70 199.2 110 261.0 200 252.2M0 210.4C70 192.4 110 272.0 200 254.4M0 212.6C70 185.6 110 283.0 200 256.6"/>
-          <path class="other" d="M0 211.4C70 238.4 110 317.0 200 343.4M0 213.6C70 231.6 110 328.0 200 345.6M0 215.8C70 224.8 110 339.0 200 347.8M0 218.0C70 218.0 110 350.0 200 350.0M0 220.2C70 211.2 110 361.0 200 352.2M0 222.4C70 204.4 110 372.0 200 354.4M0 224.6C70 197.6 110 383.0 200 356.6"/>
+          <path d="M0 175.4C70 202.4 110 17.0 200 43.4M0 177.6C70 195.6 110 28.0 200 45.6M0 179.8C70 188.8 110 39.0 200 47.8M0 182.0C70 182.0 110 50.0 200 50.0M0 184.2C70 175.2 110 61.0 200 52.2M0 186.4C70 168.4 110 72.0 200 54.4M0 188.6C70 161.6 110 83.0 200 56.6"/>
+          <path d="M0 187.4C70 214.4 110 117.0 200 143.4M0 189.6C70 207.6 110 128.0 200 145.6M0 191.8C70 200.8 110 139.0 200 147.8M0 194.0C70 194.0 110 150.0 200 150.0M0 196.2C70 187.2 110 161.0 200 152.2M0 198.4C70 180.4 110 172.0 200 154.4M0 200.6C70 173.6 110 183.0 200 156.6"/>
+          <path d="M0 199.4C70 226.4 110 217.0 200 243.4M0 201.6C70 219.6 110 228.0 200 245.6M0 203.8C70 212.8 110 239.0 200 247.8M0 206.0C70 206.0 110 250.0 200 250.0M0 208.2C70 199.2 110 261.0 200 252.2M0 210.4C70 192.4 110 272.0 200 254.4M0 212.6C70 185.6 110 283.0 200 256.6"/>
+          <path d="M0 211.4C70 238.4 110 317.0 200 343.4M0 213.6C70 231.6 110 328.0 200 345.6M0 215.8C70 224.8 110 339.0 200 347.8M0 218.0C70 218.0 110 350.0 200 350.0M0 220.2C70 211.2 110 361.0 200 352.2M0 222.4C70 204.4 110 372.0 200 354.4M0 224.6C70 197.6 110 383.0 200 356.6"/>
         </svg>
-        <div class="cell claude"><div class="node"><span class="avatar" aria-hidden="true">C</span><div><strong>Claude Code</strong><small>Check receipt order</small></div></div></div>
-        <div class="cell opencode"><div class="node"><span class="avatar" aria-hidden="true">O</span><div><strong>OpenCode</strong><small>Read the chat model</small></div></div></div>
-        <div class="cell codex"><div class="node"><span class="avatar" aria-hidden="true">C</span><div><strong>Codex</strong><small>Trace both devices</small></div></div></div>
+        <div class="cell codex"><div class="node"><span class="avatar"><img src="../assets/codex-dark.svg" width="48" height="48" alt=""></span><div><strong>Codex</strong><small>Check receipt order</small></div></div></div>
+        <div class="cell opencode"><div class="node"><span class="avatar"><img src="../assets/opencode-dark.svg" width="20" height="25" alt=""></span><div><strong>OpenCode</strong><small>Read the chat model</small></div></div></div>
+        <div class="cell antigravity"><div class="node"><span class="avatar"><img src="../assets/antigravity.svg" width="30" height="30" alt=""></span><div><strong>Antigravity</strong><small>Compare device events</small></div></div></div>
         <div class="cell other"><div class="node"><span class="avatar" aria-hidden="true">+</span><div><strong>Other</strong></div></div></div>
       </div>
     </div>
@@ -428,8 +425,8 @@ body { margin: 0; background: #111317; }
           <p>Open a subagent’s thread to see its work. Send a correction through the lead or stop a single task.</p>
         </div>
         <div class="pane thread">
-          <div class="message claude"><span class="avatar" aria-hidden="true">C</span><div><strong>Can a message become unread?</strong><p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does it overwrite the read status?</p></div></div>
-          <div class="message codex"><span class="avatar" aria-hidden="true">C</span><div><strong>Keep the right status.</strong><p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p></div></div>
+          <div class="message codex"><span class="avatar"><img src="../assets/codex-dark.svg" width="48" height="48" alt="Codex"></span><div><strong>Can a message become unread?</strong><p>Someone reads a message on their phone. Hours later, their laptop comes online and sends a delivery receipt. Does it overwrite the read status?</p></div></div>
+          <div class="message claude"><span class="avatar"><img src="../assets/claude.svg" width="25" height="25" alt="Claude Code"></span><div><strong>Keep the right status.</strong><p>A late delivery can’t undo a read receipt. Each new message gets its own status.</p></div></div>
           <div class="outcomes">
             <div class="outcome">Laptop reconnects <b>Read</b></div>
             <div class="outcome">Next message <b>Sent</b></div>
@@ -457,8 +454,8 @@ body { margin: 0; background: #111317; }
           </div>
           <div class="ask-chat" id="ask-chat" aria-live="polite">
             <p class="ask-hint">{{icon:chat}}<span>Click the chat icon beside the file name or a line.</span></p>
-            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply codex"><span class="avatar" aria-hidden="true">C</span><p></p></div></div>
-            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply codex"><span class="avatar" aria-hidden="true">C</span><p></p></div></div>
+            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply claude"><span class="avatar"><img src="../assets/claude.svg" width="25" height="25" alt="Claude Code"></span><p></p></div></div>
+            <div class="ask-turn"><p class="sent"><code dir="ltr" translate="no"></code> <span></span></p><div class="reply claude"><span class="avatar"><img src="../assets/claude.svg" width="25" height="25" alt="Claude Code"></span><p></p></div></div>
           </div>
         </div>
       </div>
@@ -512,7 +509,7 @@ cd akerflux
   </section>
   <section class="wrap faq" id="faq">
     <h2>Before you start.</h2>
-    <div class="answer"><h3>Do I need all three agents?</h3><p>Start with one. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p></div>
+    <div class="answer"><h3>Can I start with one agent?</h3><p>Yes. Akerflux connects to local agents over ACP. Use your CLI setup or install a supported adapter in Settings. Each provider handles sign-in and usage costs.</p></div>
     <div class="answer"><h3>Can I keep my existing chats?</h3><p>Yes, if your adapter supports import. Import a thread from the sidebar, resume it or fork it to try a different approach.</p></div>
     <div class="answer"><h3>What stays on my machine?</h3><p>Akerflux stores chats and settings on your computer. Each agent can send prompts and project context to its provider according to its configuration.</p></div>
     <div class="answer"><h3>How do I limit agent access?</h3><p>Akerflux starts with Allow all enabled for its operations. Turn it off globally or for a project to apply finer rules. Your agent’s sandbox and tool permissions are separate.</p></div>
@@ -785,21 +782,21 @@ cd akerflux
   document.fonts.addEventListener('loadingdone', fitHeadings);
   addEventListener('resize', fitHeadings);
 
-  // One strand of lines per agent. Each canvas holds two identical periods,
+  // Each canvas holds two identical periods,
   // so moving it by half its width loops without a seam.
   const strands = page.querySelector('.strands');
   const period = 1440;
-  ['claude', 'codex', 'opencode', 'other'].forEach((agent, i) => {
+  ['purple', 'white', 'violet', 'lilac'].forEach((color, i) => {
     const c = document.createElement('canvas');
     c.width = period * 2;
     c.height = 440;
     c.style.animationDuration = 46 + i * 11 + 's';
     const ctx = c.getContext('2d');
-    ctx.strokeStyle = getComputedStyle(page).getPropertyValue('--' + agent);
+    ctx.strokeStyle = getComputedStyle(page).getPropertyValue('--wave-' + color);
     ctx.lineWidth = 1.2;
     for (let j = 0; j < 20; j++) {
       const s = j / 19 - .5;
-      ctx.globalAlpha = j % 5 ? .28 : .75;
+      ctx.globalAlpha = color === 'white' ? (j % 5 ? .17 : .52) : (j % 5 ? .3 : .8);
       ctx.beginPath();
       for (let x = 0; x <= period * 2; x += 4) {
         const a = x / period * Math.PI * 2;

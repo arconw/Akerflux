@@ -8,7 +8,7 @@
     "Atur banyak agen",
     "dengan mudah."
   ],
-  "intro": "Bagi tugas antara Codex, Claude Code, dan OpenCode. Tinjau hasilnya dalam satu aplikasi desktop native.",
+  "intro": "Bagi tugas antara Claude Code, Codex, OpenCode, dan Antigravity. Tinjau hasilnya dalam satu aplikasi desktop native.",
   "actions": [
     "Dapatkan Akerflux",
     "Cara kerja"
@@ -35,7 +35,7 @@
     "Tinjau hasilnya"
   ],
   "stepText": [
-    "Minta Codex mengoordinasikan peninjauan. Claude Code menelusuri tanda terima yang terlambat, sementara OpenCode memeriksa model data percakapan. Keduanya melaporkan hasilnya kepada Anda.",
+    "Minta Claude Code memimpin tinjauan kode. Codex memeriksa urutan tanda terima, OpenCode meninjau model obrolan, dan Antigravity membandingkan kejadian di ponsel dan laptop.",
     "Buka percakapan subagen untuk melihat pekerjaannya. Kirim koreksi melalui agen utama atau hentikan satu tugas saja.",
     "Periksa diff Git di samping percakapan. Klik ikon obrolan di sebelah baris kode untuk menambahkan jalur berkas dan nomor baris ke perintah Anda."
   ],
@@ -87,7 +87,7 @@
   ],
   "before": "Sebelum memulai.",
   "questions": [
-    "Perlukah ketiga agen sekaligus?",
+    "Apakah saya memerlukan semua agen?",
     "Bisakah saya menyimpan percakapan lama?",
     "Data apa yang tersimpan di komputer saya?",
     "Bagaimana cara membatasi akses agen?",
