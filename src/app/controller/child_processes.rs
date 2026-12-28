@@ -81,6 +81,13 @@ pub(super) fn started_work<'a>(
             .any(|name| process.name.starts_with(name))
     };
     let mut seen = HashSet::from([std::process::id()]);
+    // Skip the bridge and its descendants even when it outlives the adapter.
+    let mut helpers = processes.iter().filter(|process| process.akerflux_mcp).map(|p| p.pid).collect::<Vec<_>>();
+    while let Some(helper) = helpers.pop() {
+        if seen.insert(helper) {
+            helpers.extend(processes.iter().filter(|p| p.parent == helper).map(|p| p.pid));
+        }
+    }
     let mut work = Vec::new();
     let mut parents = Vec::from_iter(adapter.map(|pid| (pid, false)));
     seen.extend(adapter);
@@ -309,6 +316,19 @@ mod tests {
             [22],
             "before any tool call only leftovers of an earlier adapter count"
         );
+    }
+
+    #[test]
+    fn late_akerflux_mcp_bridges_are_session_processes() {
+        let listing = "10 1 04:00 S claude-agent-acp
+11 10 03:59 S claude
+12 11 00:01 S akerflux /opt/Akerflux Tools/akerflux mcp serve --profile /tmp/profile
+13 12 00:01 S helper
+14 1 00:01 S akerflux /opt/bin/akerflux mcp serve
+15 14 00:01 S helper
+16 11 00:01 S akerflux /opt/bin/akerflux run cargo test
+17 11 00:01 S node /usr/bin/node server.js";
+        assert_eq!(work(listing, &[14, 15], Some(2)), [16, 17]);
     }
 
     #[cfg(target_os = "linux")]

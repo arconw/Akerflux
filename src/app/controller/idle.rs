@@ -19,6 +19,7 @@ pub(crate) struct Process {
     pub parent: u32,
     pub age: Duration,
     pub name: String,
+    pub akerflux_mcp: bool,
 }
 
 pub(super) fn is_shell(process: &Process) -> bool {
@@ -49,11 +50,24 @@ pub(super) fn parse_processes(listing: &str) -> Vec<Process> {
             if fields.next()?.starts_with('Z') {
                 return None;
             }
+            let name = fields.next()?.rsplit('/').next()?.to_owned();
+            let akerflux_mcp = name == "akerflux" && {
+                // The executable path in args may contain spaces.
+                let command = fields.collect::<Vec<_>>().join(" ");
+                let args = command.strip_prefix("akerflux ").or_else(|| {
+                    command.split_once("/akerflux ").map(|(_, args)| args)
+                });
+                args.is_some_and(|args| {
+                    let mut args = args.split_whitespace();
+                    args.next() == Some("mcp") && args.next() == Some("serve")
+                })
+            };
             Some(Process {
                 pid,
                 parent,
                 age,
-                name: fields.next()?.rsplit('/').next()?.to_owned(),
+                name,
+                akerflux_mcp,
             })
         })
         .collect()
@@ -68,6 +82,9 @@ fn runs_background_work(processes: &[Process], adapter: u32) -> bool {
     let mut parents = vec![adapter];
     while let Some(parent) = parents.pop() {
         for child in processes.iter().filter(|process| process.parent == parent) {
+            if child.akerflux_mcp {
+                continue;
+            }
             if is_shell(child) || root.age.saturating_sub(child.age) > SETUP_WINDOW {
                 return true;
             }
@@ -83,7 +100,7 @@ pub(crate) fn processes() -> Option<Vec<Process>> {
         return None;
     }
     let output = Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,etime=,stat=,comm="])
+        .args(["-A", "-o", "pid=,ppid=,etime=,stat=,comm=,args="])
         .output()
         .ok()
         .filter(|output| output.status.success())?;

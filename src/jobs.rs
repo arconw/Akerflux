@@ -600,6 +600,7 @@ mod tests {
             parent,
             age: Duration::ZERO,
             name: name.into(),
+            akerflux_mcp: false,
         }
     }
 
