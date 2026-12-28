@@ -1855,13 +1855,20 @@ impl TerminalUi {
             return;
         };
         let text = session.term().lock().selection_to_string();
+        crate::diagnostics::record("clipboard", || format!(
+            "operation=copy handler=terminal selection_bytes={}", text.as_deref().map_or(0, str::len),
+        ));
         if let Some(text) = text.filter(|text| !text.is_empty()) {
+            super::diagnostics_ui::payload("copy", "terminal", "write_attempt", Some(&text));
             set_clipboard_text(ui, &text, ClipboardKind::Default);
+            super::diagnostics_ui::read_back(ui, "copy", "terminal");
         }
     }
 
     fn paste(&mut self, ui: &AppWindow, workspace: &Path) {
-        let Some(text) = clipboard_text(ui, ClipboardKind::Default) else {
+        let text = clipboard_text(ui, ClipboardKind::Default);
+        super::diagnostics_ui::payload("paste", "terminal", "read", text.as_deref());
+        let Some(text) = text else {
             return;
         };
         self.write_paste(workspace, &text);

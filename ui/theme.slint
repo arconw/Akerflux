@@ -830,3 +830,16 @@ export global Logic {
     // `cursor`, returning the new text and the collapsed caret position.
     pure callback insert-text(string, int, int, string) -> TextInsertion;
 }
+
+export global DiagnosticsModel {
+    in property <bool> enabled;
+    in property <string> status;
+    callback toggle(bool);
+    callback save-report();
+    callback open-folder();
+    callback test-clipboard();
+    in property <bool> testing-clipboard;
+    callback editor-write(bool, string, int, int);
+    callback editor-readback(bool);
+    callback editor-paste(string, int, int);
+}

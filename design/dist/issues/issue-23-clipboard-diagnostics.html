@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostics in General settings · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Diagnostics in General settings</h1></header>
+    <section class="specimen specimen--col" aria-label="Settings · General · Diagnostics">
+  <h2>Diagnostics</h2>
+  <label class="settings-row">
+    <span>Enable diagnostics</span>
+    <input type="checkbox">
+  </label>
+  <p>Akerflux writes detailed logs when diagnostics are enabled. These logs help debug clipboard shortcuts, errors and panics, agent and connector processes, slow UI responses, and saves. They also include the Akerflux build and desktop environment.</p>
+  <p>Clipboard records contain shortcut keys, byte counts and hashes. The logs never include typed text, clipboard or chat contents, secrets, account names, or home paths.</p>
+  <p>Diagnostics start off each time you open Akerflux. Turning them off stops recording. Akerflux keeps up to 512 KiB of recent logs on this device.</p>
+  <div>
+    <button type="button" class="btn">Save report…</button>
+    <button type="button" class="btn">Open log folder</button>
+    <button type="button" class="btn" disabled>Test system clipboard</button>
+  </div>
+  <p>Save report opens a file picker for one text file. You can save the latest report after turning diagnostics off or reopening Akerflux.</p>
+  <p>The clipboard test runs two round trips with Cyrillic samples, one short and one 300 KiB. It temporarily replaces the clipboard and restores its previous text where possible. Other clipboard formats may be lost.</p>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

@@ -338,12 +338,29 @@ impl Selection {
     }
 
     fn copy(&self, ui: &AppWindow, clipboard: Clipboard) {
+        let trace = crate::diagnostics::enabled() && matches!(clipboard, Clipboard::DefaultClipboard);
         let (Some(anchor), Some(focus)) = (&self.anchor, &self.focus) else {
+            if trace {
+                crate::diagnostics::record("clipboard", || {
+                    "operation=copy handler=transcript selection_bytes=0".into()
+                });
+            }
             return;
         };
         let model = ui.get_items();
         let copied = copy_selection(&model, anchor, focus, &segment_options(ui));
+        if trace {
+            crate::diagnostics::record("clipboard", || format!(
+                "operation=copy handler=transcript selection_bytes={}", copied.len(),
+            ));
+            if !copied.is_empty() {
+                super::diagnostics_ui::payload("copy", "transcript", "write_attempt", Some(&copied));
+            }
+        }
         super::set_text_clipboard(ui, &copied, clipboard);
+        if trace && !copied.is_empty() {
+            super::diagnostics_ui::read_back(ui, "copy", "transcript");
+        }
     }
 
     fn clear(&mut self) -> bool {

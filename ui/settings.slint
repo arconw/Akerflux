@@ -1,6 +1,6 @@
 import { AdapterUpdatesModel } from "adapter_updates.slint";
 import { ScrollColumn } from "vertical_scroll.slint";
-import { Theme, Settings, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
+import { Theme, Settings, DiagnosticsModel, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, Check, PathPicker, NativePicker } from "widgets.slint";
 import { ProviderIcon } from "sidebar.slint";
 import { ApprovalSettings } from "approvals.slint";
@@ -214,7 +214,64 @@ component GeneralPage inherits VerticalLayout {
         }
     }
 
-
+    Section { text: "DIAGNOSTICS"; }
+    Row {
+        label: "Enable diagnostics";
+        diagnostics-enabled := Check {
+            y: (parent.height - self.height) / 2;
+            checked: DiagnosticsModel.enabled;
+            accessible-role: checkbox;
+            accessible-label: "Enable diagnostics";
+            accessible-checked: self.checked;
+            accessible-action-default => { DiagnosticsModel.toggle(!self.checked); }
+            toggled(value) => { DiagnosticsModel.toggle(value); }
+        }
+    }
+    Text {
+        color: Theme.faint;
+        wrap: word-wrap;
+        text: "Akerflux writes detailed logs when diagnostics are enabled. These logs help debug clipboard shortcuts, errors and panics, agent and connector processes, slow UI responses, and saves. They also include the Akerflux build and desktop environment.";
+    }
+    Text {
+        color: Theme.faint;
+        wrap: word-wrap;
+        text: "Clipboard records contain shortcut keys, byte counts and hashes. The logs never include typed text, clipboard or chat contents, secrets, account names, or home paths.";
+    }
+    Text {
+        color: Theme.faint;
+        wrap: word-wrap;
+        text: "Diagnostics start off each time you open Akerflux. Turning them off stops recording. Akerflux keeps up to 512 KiB of recent logs on this device.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: "Save report…";
+            clicked => { DiagnosticsModel.save-report(); }
+        }
+        Button {
+            text: "Open log folder";
+            clicked => { DiagnosticsModel.open-folder(); }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Test system clipboard";
+            enabled: DiagnosticsModel.enabled && !DiagnosticsModel.testing-clipboard;
+            clicked => { DiagnosticsModel.test-clipboard(); }
+        }
+    }
+    Text {
+        color: Theme.faint;
+        text: "The clipboard test temporarily replaces the clipboard with two Cyrillic samples. It restores the previous text where possible. Other clipboard formats may be lost.";
+        wrap: word-wrap;
+    }
+    if DiagnosticsModel.status != "": Text {
+        color: Theme.faint;
+        text: DiagnosticsModel.status;
+        wrap: word-wrap;
+    }
 }
 
 component PathLine inherits HorizontalLayout {

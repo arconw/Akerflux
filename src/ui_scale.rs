@@ -154,7 +154,11 @@ pub(crate) fn init(ui: &AppWindow, percent: i32, qt: bool) {
     let mut file_drop = PendingFileDrop::default();
     let mut wheel = WinitWheel::default();
     ui.window().on_winit_window_event(move |window, event| {
-        if let Some(event) = shortcuts.translate(event) {
+        let translated = shortcuts.translate(event);
+        if crate::diagnostics::enabled() {
+            shortcuts.diagnose(event, translated.is_some());
+        }
+        if let Some(event) = translated {
             window.dispatch_event(event);
             return EventResult::PreventDefault;
         }

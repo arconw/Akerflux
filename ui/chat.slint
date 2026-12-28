@@ -1,5 +1,5 @@
 import { VerticalScrollView, ScrollWindow } from "vertical_scroll.slint";
-import { Theme, Settings, Logic, ChatItem, ItemKind, Queued, Thread, ConfigOption, DraftAttachment, DraftSelection, ApprovalRequestRow, ScriptRow } from "theme.slint";
+import { Theme, Settings, DiagnosticsModel, Logic, ChatItem, ItemKind, Queued, Thread, ConfigOption, DraftAttachment, DraftSelection, ApprovalRequestRow, ScriptRow } from "theme.slint";
 import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, NativePicker, PixelActivity } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
 import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.slint";
@@ -1258,8 +1258,14 @@ export component ChatPane inherits Rectangle {
                                             }
                                             if !event.modifiers.alt && (event.modifiers.control || event.modifiers.meta)
                                                 && (event.text == "v" || event.text == "V") {
+                                                let start = min(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                                 let cursor = root.paste-attachment(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
-                                                if cursor == -1 { self.paste(); }
+                                                if cursor == -1 {
+                                                    self.paste();
+                                                    if DiagnosticsModel.enabled {
+                                                        DiagnosticsModel.editor-paste(self.text, start, self.cursor-position-byte-offset);
+                                                    }
+                                                }
                                                 if cursor >= 0 { root.select-draft(cursor, cursor); }
                                                 return accept;
                                             }
@@ -1269,12 +1275,25 @@ export component ChatPane inherits Rectangle {
                                                     return accept;
                                                 }
                                                 if event.text == "c" || event.text == "C" {
+                                                    if DiagnosticsModel.enabled {
+                                                        DiagnosticsModel.editor-write(false, self.text, self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                                    }
                                                     self.copy();
+                                                    if DiagnosticsModel.enabled && self.anchor-position-byte-offset != self.cursor-position-byte-offset {
+                                                        DiagnosticsModel.editor-readback(false);
+                                                    }
                                                     return accept;
                                                 }
                                                 if !event.modifiers.shift {
                                                     if event.text == "x" || event.text == "X" {
+                                                        let had-selection = self.anchor-position-byte-offset != self.cursor-position-byte-offset;
+                                                        if DiagnosticsModel.enabled {
+                                                            DiagnosticsModel.editor-write(true, self.text, self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                                        }
                                                         self.cut();
+                                                        if DiagnosticsModel.enabled && had-selection {
+                                                            DiagnosticsModel.editor-readback(true);
+                                                        }
                                                         return accept;
                                                     }
                                                     if event.text == "z" || event.text == "Z" {

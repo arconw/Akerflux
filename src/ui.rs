@@ -31,6 +31,7 @@ use connectors::{
     agent_defaults, choice_names, choices, enabled_agent_at, sync_configs, sync_enabled_agents,
 };
 mod draft;
+mod diagnostics_ui;
 mod diff_browser;
 mod diff_actions;
 mod diff_layout;
@@ -1459,6 +1460,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     };
     let qt = crate::ui_scale::select_desktop_backend()?;
     let ui = AppWindow::new()?;
+    let _diagnostics = diagnostics_ui::attach(&ui, profile.dir().join("diagnostics"), qt);
     let configuration = profile.configuration_dir();
     ui.set_configuration_folder(configuration.display().to_string().into());
     ui.on_open_configuration_folder({
@@ -1496,6 +1498,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     sync_enabled_agents(&ui, &agent_configs);
     let bridge = AppBridge::attach_with_api(&ui, controller.clone(), agent_configs, api);
     let result = ui.run();
+    if result.is_err() {
+        crate::diagnostics::record("error", || "area=ui action=event_loop".into());
+    }
     if let Err(error) = controller.borrow_mut().save() {
         eprintln!("[store] {error}");
     }

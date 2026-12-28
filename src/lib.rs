@@ -8,6 +8,7 @@ pub mod app;
 pub mod browser;
 pub mod cli;
 pub mod domain;
+mod diagnostics;
 pub mod git_diff;
 pub mod git_panel;
 pub mod issues;

@@ -1,4 +1,5 @@
 fn main() {
+    build_commit();
     configure_qt_wheel();
     slint_build::compile_with_config(
         "ui/app.slint",
@@ -7,6 +8,36 @@ fn main() {
             .with_debug_info(cfg!(debug_assertions)),
     )
     .unwrap();
+}
+
+fn build_commit() {
+    fn git(args: &[&str]) -> Option<String> {
+        let output = std::process::Command::new("git").args(args).output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=AKERFLUX_BUILD_COMMIT");
+    for reference in [
+        "HEAD",
+        git(&["symbolic-ref", "-q", "HEAD"])
+            .as_deref()
+            .unwrap_or("HEAD"),
+    ] {
+        if let Some(path) = git(&["rev-parse", "--git-path", reference]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    let commit = std::env::var("AKERFLUX_BUILD_COMMIT")
+        .ok()
+        .or_else(|| git(&["rev-parse", "--verify", "HEAD"]))
+        .filter(|commit| {
+            matches!(commit.len(), 40 | 64) && commit.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+        .unwrap_or_else(|| "unavailable".into());
+    println!("cargo:rustc-env=AKERFLUX_BUILD_COMMIT={commit}");
 }
 
 fn configure_qt_wheel() {

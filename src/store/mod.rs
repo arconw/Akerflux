@@ -390,6 +390,24 @@ impl Store {
     /// Validates, writes a sibling temporary file, syncs it and atomically
     /// replaces the target. A failed write leaves the previous store intact.
     pub fn save(&self, state: &PersistedState) -> Result<(), StoreError> {
+        let started = crate::diagnostics::enabled().then(std::time::Instant::now);
+        let result = self.write_state(state);
+        if let Some(started) = started {
+            crate::diagnostics::record("save", || {
+                let outcome = match &result {
+                    Ok(()) => "ok",
+                    Err(StoreError::Io { .. }) => "io_error",
+                    Err(StoreError::Unreadable { .. }) => "unreadable",
+                    Err(StoreError::UnsupportedVersion { .. }) => "unsupported_version",
+                    Err(StoreError::Invalid { .. }) => "invalid",
+                };
+                format!("target=profile outcome={outcome} elapsed_ms={}", started.elapsed().as_millis())
+            });
+        }
+        result
+    }
+
+    fn write_state(&self, state: &PersistedState) -> Result<(), StoreError> {
         state.validate().map_err(|message| StoreError::Invalid {
             path: self.path.clone(),
             message,

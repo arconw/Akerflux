@@ -78,6 +78,9 @@ impl Controller {
                 pid,
                 reopenable,
             } => {
+                crate::diagnostics::record("process", || {
+                    format!("kind=acp action=session_ready pid={pid} reopenable={reopenable}")
+                });
                 let Some(thread_id) = self.thread_for_segment(event.segment) else {
                     self.stop_worker(event.segment);
                     return false;
@@ -505,6 +508,9 @@ impl Controller {
                 true
             }
             WorkerEventKind::PromptFinished { ticket, result } => {
+                if result.is_err() {
+                    crate::diagnostics::record("error", || "area=agent action=prompt_failed".into());
+                }
                 // The agent may have changed a setting during the turn.
                 if let Some(thread_id) = self.thread_for_segment(event.segment) {
                     self.remember_settings(thread_id);
@@ -540,6 +546,7 @@ impl Controller {
                 result,
             } => self.apply_config_result(event.segment, seq, option_id, result),
             WorkerEventKind::SetupFailed { ticket, error } => {
+                crate::diagnostics::record("error", || "area=connector action=session_setup_failed".into());
                 let Some(thread_id) = self.thread_for_segment(event.segment) else {
                     return false;
                 };

@@ -2333,6 +2333,126 @@ fn wayland_text_copy_replaces_an_image_offer() {
     ));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires the isolated akerflux-test Wayland compositor"]
+fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::window::WindowInner;
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    use slint::winit_030::WinitWindowAccessor;
+
+    assert_eq!(std::env::var("WAYLAND_DISPLAY").as_deref(), Ok("akerflux-test"));
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .select()
+        .unwrap();
+    let controller = transcript_controller();
+    controller.borrow_mut().create_thread(AgentId::OpenCode, transcript_workspace());
+    let dir = tempfile::tempdir().unwrap();
+    let log_dir = dir.path().join("diagnostics");
+    let destination = dir.path().join("report.txt");
+    let ui = AppWindow::new().unwrap();
+    let _diagnostics = super::diagnostics_ui::attach(&ui, log_dir.clone(), false);
+    let bridge = AppBridge::attach(&ui, controller, Rc::new(VecModel::default()));
+    bridge.view.borrow_mut().paste_dir = Some(dir.path().to_owned());
+    ui.window().set_size(slint::LogicalSize::new(1100., 750.));
+    ui.show().unwrap();
+    assert!(!log_dir.exists());
+    let weak = ui.as_weak();
+    let ran = Rc::new(Cell::new(false));
+    let checked = ran.clone();
+    let stage = Rc::new(Cell::new(0));
+    let step = stage.clone();
+    let large = "ЖЯю".repeat(51_200);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, Duration::from_millis(20), move || {
+        let ui = weak.unwrap();
+        if Instant::now() >= deadline {
+            slint::quit_event_loop().unwrap();
+            return;
+        }
+        if !ui.window().has_winit_window() || !WindowInner::from_pub(ui.window()).active() {
+            return;
+        }
+        let model = ui.global::<DiagnosticsModel>();
+        const PRIVATE: &str = "Synthetic private clipboard: Частный текст.\n";
+        if stage.get() == 0 {
+            let mut native = arboard::Clipboard::new().unwrap();
+            native.set_text(PRIVATE).unwrap();
+            model.invoke_toggle(true);
+            assert!(model.get_enabled());
+            let panic = std::panic::catch_unwind(|| panic!("Synthetic private panic message"));
+            assert!(panic.is_err());
+            assert!(super::diagnostics_ui::test_system_clipboard().unwrap());
+            assert_eq!(native.get_text().unwrap(), PRIVATE);
+            ElementHandle::find_by_element_id(&ui, "ChatPane::input")
+                .next()
+                .unwrap()
+                .mock_single_click(PointerEventButton::Left);
+            stage.set(1);
+            return;
+        }
+        let shortcut = |letter: &str| {
+            let keys = [Key::Control.into(), SharedString::from(letter)];
+            for text in keys.iter().cloned() {
+                ui.window().dispatch_event(WindowEvent::KeyPressed { text });
+            }
+            for text in keys.into_iter().rev() {
+                ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+            }
+        };
+        if stage.get() == 1 {
+            // Wayland delivers the updated offer asynchronously to the editor.
+            if clipboard_text(&ui) != PRIVATE {
+                return;
+            }
+            shortcut("v");
+            assert_eq!(ui.get_draft_text().as_str(), PRIVATE);
+            shortcut("a");
+            shortcut("c");
+            shortcut("x");
+            assert!(ui.get_draft_text().is_empty());
+            arboard::Clipboard::new().unwrap().set_text(large.as_str()).unwrap();
+            stage.set(2);
+            return;
+        }
+        if clipboard_text(&ui) != large {
+            return;
+        }
+        shortcut("v");
+        assert_eq!(ui.get_draft_attachments().row_count(), 1);
+        arboard::Clipboard::new().unwrap().set_text(PRIVATE).unwrap();
+        model.invoke_toggle(false);
+        assert!(!model.get_enabled());
+        crate::diagnostics::save_report(&log_dir, &destination).unwrap();
+        let report = std::fs::read_to_string(&destination).unwrap();
+        for expected in [
+            "sample=small matched=true",
+            "sample=large matched=true",
+            "previous_text_restored=true",
+            "operation=copy handler=composer_text phase=readback",
+            "operation=cut handler=composer_text phase=readback",
+            "operation=paste handler=composer_attachment kind=text",
+            "phase=read bytes=307200",
+            "panic source=src/ui/tests.rs",
+        ] {
+            assert!(report.contains(expected), "missing {expected}");
+        }
+        assert!(!report.contains(PRIVATE.trim()));
+        assert!(!report.contains("Synthetic private clipboard"));
+        assert!(!report.contains("Synthetic private panic message"));
+        assert!(!report.contains("ЖЯю"));
+        assert!(!report.contains(dir.path().to_str().unwrap()));
+        checked.set(true);
+        slint::quit_event_loop().unwrap();
+    });
+    slint::run_event_loop().unwrap();
+    assert!(ran.get(), "native Wayland diagnostics stopped at stage {}", step.get());
+}
+
 fn select_mode_items() -> Vec<ChatItem> {
     vec![
         ChatItem {

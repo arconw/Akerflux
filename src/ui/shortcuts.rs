@@ -13,6 +13,53 @@ pub(crate) struct EditingShortcuts {
 }
 
 impl EditingShortcuts {
+    pub(crate) fn diagnose(&self, native: &NativeEvent, normalized: bool) {
+        let NativeEvent::KeyboardInput { event, is_synthetic: false, .. } = native else { return };
+        if !event.state.is_pressed() || self.alt_graph.is_some() {
+            return;
+        }
+        let primary = if i_slint_core::is_apple_platform() {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        };
+        if !primary {
+            return;
+        }
+        let physical_action = match event.physical_key {
+            PhysicalKey::Code(KeyCode::KeyC) => Some("copy"),
+            PhysicalKey::Code(KeyCode::KeyX) => Some("cut"),
+            PhysicalKey::Code(KeyCode::KeyV) => Some("paste"),
+            _ => None,
+        };
+        let logical_action = match &event.logical_key {
+            Key::Character(text) => match text.as_str() {
+                "c" | "C" => Some("copy"),
+                "x" | "X" => Some("cut"),
+                "v" | "V" => Some("paste"),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(operation) = logical_action.or_else(|| {
+            (is_non_latin(&event.logical_key) || matches!(event.logical_key, Key::Unidentified(_)))
+                .then_some(physical_action).flatten()
+        }) else { return };
+        crate::diagnostics::record("shortcut", || {
+            use slint::winit_030::winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+            let (logical, script) = diagnostic_symbol(&event.logical_key);
+            let (unmodified, _) = diagnostic_symbol(&event.key_without_modifiers());
+            // Winit exposes the symbol from the active keymap, rather than a
+            // portable layout name. The configured layout list is in system facts.
+            format!(
+                "operation={operation} physical={:?} logical={logical} layout_symbol={unmodified} layout_script={script} ctrl={} shift={} alt={} super={} repeat={} route={}",
+                event.physical_key, self.modifiers.control_key(), self.modifiers.shift_key(),
+                self.modifiers.alt_key(), self.modifiers.super_key(), event.repeat,
+                if normalized { "normalized" } else { "backend" },
+            )
+        });
+    }
+
     pub(crate) fn translate(&mut self, event: &NativeEvent) -> Option<WindowEvent> {
         match event {
             NativeEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
@@ -106,6 +153,24 @@ impl EditingShortcuts {
             _ => None,
         }
     }
+}
+
+fn diagnostic_symbol(key: &Key) -> (String, &'static str) {
+    let Key::Character(text) = key else { return ("unavailable".into(), "unavailable") };
+    let mut chars = text.chars();
+    let Some(symbol) = chars.next() else { return ("unavailable".into(), "unavailable") };
+    if chars.next().is_some() || !symbol.is_alphabetic() {
+        return ("unavailable".into(), "unavailable");
+    }
+    let script = match symbol {
+        'A'..='Z' | 'a'..='z' | '\u{00c0}'..='\u{024f}' => "latin",
+        '\u{0370}'..='\u{03ff}' => "greek",
+        '\u{0400}'..='\u{052f}' => "cyrillic",
+        '\u{0590}'..='\u{05ff}' => "hebrew",
+        '\u{0600}'..='\u{06ff}' => "arabic",
+        _ => "other",
+    };
+    (format!("U+{:04X}", u32::from(symbol)), script)
 }
 
 fn is_non_latin(key: &Key) -> bool {

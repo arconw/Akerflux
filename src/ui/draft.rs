@@ -92,16 +92,23 @@ pub(super) fn paste(
     paste_dir: Option<&Path>,
 ) -> Result<Vec<NewAttachment>, &'static str> {
     if let Some(items) = clipboard_files(ui)? {
+        crate::diagnostics::record("clipboard", || format!(
+            "operation=paste handler=composer_attachment file_or_image_items={}", items.len()
+        ));
         return Ok(items);
     }
     let text = WindowInner::from_pub(ui.window())
         .context()
         .platform()
         .clipboard_text(Clipboard::DefaultClipboard);
+    super::diagnostics_ui::payload("paste", "composer_probe", "read", text.as_deref());
     if let Some(text) = text
         && (text.len() >= LONG_PASTE_BYTES
             || text.lines().take(LONG_PASTE_LINES).count() == LONG_PASTE_LINES)
     {
+        crate::diagnostics::record("clipboard", || {
+            "operation=paste handler=composer_attachment kind=text".into()
+        });
         return Ok(vec![pasted_text_attachment(text, paste_dir)?]);
     }
     Ok(Vec::new())
@@ -599,6 +606,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         ui.on_paste_attachment(move |anchor, cursor| {
+            crate::diagnostics::record("clipboard", || format!(
+                "operation=paste handler=composer selection_bytes={}", anchor.abs_diff(cursor),
+            ));
             let Some(ui) = weak.upgrade() else { return -1 };
             let (id, paste_dir) = {
                 let view = view.borrow();
@@ -609,6 +619,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             };
             let supports_images = controller.borrow().supports_screenshots(id);
             let items = paste(&ui, paste_dir.as_deref());
+            if items.is_err() {
+                crate::diagnostics::record("error", || "area=clipboard action=paste_attachment".into());
+            }
             insert_attachments(
                 &ui,
                 &mut view.borrow_mut(),

@@ -499,11 +499,21 @@ impl Shared {
     }
 
     fn send_closed_once(&self, reason: CloseReason) {
+        crate::diagnostics::record("process", || {
+            let outcome = match &reason {
+                CloseReason::Eof => "stdout_closed",
+                CloseReason::ReadError(_) => "read_error",
+                CloseReason::WriteError(_) => "write_error",
+                CloseReason::Shutdown => "shutdown",
+            };
+            format!("kind=acp action=connection_closed outcome={outcome}")
+        });
         self.events.close_with(Event::Closed(reason));
     }
 
     fn protocol_error(&self, message: impl Into<String>) {
         let count = self.protocol_errors.fetch_add(1, Ordering::SeqCst) + 1;
+        crate::diagnostics::record("error", || format!("area=acp action=protocol_error count={count}"));
         self.send_event(Event::ProtocolError(ProtocolError {
             message: message.into(),
             count,
@@ -662,10 +672,23 @@ impl Transport {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = command.spawn().map_err(|error| Error::Spawn {
-            message: error.to_string(),
+        let mut child = command.spawn().map_err(|error| {
+            crate::diagnostics::record("process", || format!(
+                "kind=acp action=spawn outcome={:?}", error.kind(),
+            ));
+            Error::Spawn { message: error.to_string() }
         })?;
         let pid = child.id();
+        crate::diagnostics::record("process", || {
+            let adapter = match launch.command.file_name().and_then(|name| name.to_str()) {
+                Some("codex" | "codex.exe" | "codex-acp" | "codex-acp.exe") => "codex",
+                Some("claude" | "claude.exe" | "claude-agent-acp" | "claude-agent-acp.exe") => "claude",
+                Some("opencode" | "opencode.exe") => "opencode",
+                Some("agy" | "antigravity") => "antigravity",
+                _ => "custom",
+            };
+            format!("kind=acp adapter={adapter} action=spawn outcome=ok pid={pid}")
+        });
         let Some(stdin) = child.stdin.take() else {
             terminate_child(&mut child);
             return Err(Error::Spawn {
@@ -1061,7 +1084,25 @@ fn terminate_child(child: &mut Child) {
         }
     }
     let _ = child.kill();
-    let _ = child.wait();
+    let result = child.wait();
+    crate::diagnostics::record("process", || match result {
+        Ok(status) => {
+            #[cfg(unix)]
+            use std::os::unix::process::ExitStatusExt;
+            let signal = {
+                #[cfg(unix)]
+                { status.signal().unwrap_or_default() }
+                #[cfg(not(unix))]
+                { 0 }
+            };
+            format!(
+                "kind=acp action=exit pid={} code={:?} signal={signal}", child.id(), status.code(),
+            )
+        }
+        Err(error) => format!(
+            "kind=acp action=wait pid={} outcome={:?}", child.id(), error.kind(),
+        ),
+    });
 }
 
 /// Waits for the direct child to exit without reaping it, so the process
