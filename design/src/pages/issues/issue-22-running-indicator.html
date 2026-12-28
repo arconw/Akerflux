@@ -1,0 +1,45 @@
+<!-- @title: Running indicator in chat rows -->
+<style>
+  .running-preview .app__sidebar { width: 280px; padding: 8px; border-radius: 7px; }
+  .running-preview:has(option[value="large"]:checked) {
+    --chat-row-height: 64px;
+    --subagent-row-height: 64px;
+  }
+</style>
+<p class="lead">Running chats and subagents show a centered 7 × 7 px indicator in their provider color. The green indicator in the subagents pill has the same size.</p>
+<div class="running-preview">
+  <label>Row heights
+    <select class="input">
+      <option value="default">Default (30 px chat, 25 px subagent)</option>
+      <option value="large">Large (64 px for both)</option>
+    </select>
+  </label>
+  <div class="app__sidebar sb-entries">
+    <div>
+      <div class="sb-row" data-title="Website" data-agent="OpenCode" data-state="Running…">
+        <span class="provider-icon provider-icon--opencode" aria-hidden="true"></span>
+        <span class="sb-row__body"><span class="sb-row__title">Website</span></span>
+        <span class="dot-loader" style="--tint:var(--agent-opencode)" aria-label="Running" role="img">{{cells:4}}</span>
+        <span class="sb-actions">
+          <button class="icon-btn icon-btn--sm" type="button" aria-label="Rename">{{icon:pencil}}</button>
+          <button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button>
+        </span>
+      </div>
+      <div class="sb-family">
+        <button class="pill" type="button" data-collapse-target="#running-preview-children" aria-expanded="true">
+          1 subagent <span class="dot-loader" style="--tint:var(--c-success)" aria-label="Running" role="img">{{cells:4}}</span> {{icon:chevron-up}}
+        </button>
+      </div>
+      <div class="sb-children sb-descendants" id="running-preview-children">
+        <div class="sb-row sb-row--sub" data-title="Navigation" data-agent="Codex" data-state="Running…">
+          <span class="provider-icon provider-icon--codex" aria-hidden="true"></span>
+          <span class="sb-row__body"><span class="sb-row__title">Navigation</span></span>
+          <span class="dot-loader" style="--tint:var(--agent-codex)" aria-label="Running" role="img">{{cells:4}}</span>
+          <span class="sb-actions">
+            <button class="icon-btn icon-btn--sm" type="button" aria-label="Delete">{{icon:trash}}</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

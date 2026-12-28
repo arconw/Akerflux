@@ -292,10 +292,12 @@
 .term.term--prompt { white-space: pre; font-size: var(--fs-md); }
 .term__cursor { display: inline-block; width: 7px; height: 14px; background: var(--c-accent); vertical-align: -2px; margin-left: 2px; }
 
-// Sidebar rows: hover actions replace the running column (ui/sidebar.slint).
+// Sidebar rows: hover actions replace the running indicator (ui/sidebar.slint).
 .sb-actions { display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); gap: 0; }
+.sb-row:has(> .dot-loader) { padding-right: 6px; }
 .sb-row:hover .sb-actions { display: flex; }
 .sb-row:has(.sb-mark) .sb-actions { right: 32px; }
+.sb-row:has(> .sb-actions):hover > .dot-loader,
 .sb-row:hover .orbit-loader { display: none; }
 .sb-row .sb-actions .icon-btn { width: 24px; height: 24px; }
 .sb-row .sb-actions .icon-btn svg { width: 13px; height: 13px; }

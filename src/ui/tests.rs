@@ -3391,6 +3391,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
     let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
     // Keep the manually seeded sidebar models instead of refreshing an empty controller.
     ui.on_select_thread(|_| {});
+    ui.global::<Settings>().on_settings_changed(|| {});
     ui.set_threads(ModelRc::new(VecModel::from(vec![
         Thread {
             running: true,
@@ -3420,8 +3421,8 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
             .find(|handle| handle.accessible_label().as_deref() == Some(label))
             .unwrap_or_else(|| panic!("row {label}"))
     };
-    let columns =
-        || ElementHandle::find_by_element_id(&ui, "ThreadRow::activity-column").collect::<Vec<_>>();
+    let dots =
+        || ElementHandle::find_by_element_id(&ui, "ThreadRow::running-dot").collect::<Vec<_>>();
     let center = |handle: &ElementHandle| handle.absolute_position().y + handle.size().height / 2.0;
 
     assert_eq!(
@@ -3429,42 +3430,42 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
         0,
         "the rotating avatar arc is gone"
     );
-    assert_eq!(columns().len(), 2, "parent and running child columns");
-    assert_eq!(
-        ElementHandle::find_by_element_id(&ui, "ThreadRow::subagent-running-dot").count(),
-        1,
-        "the family pill keeps one running indicator"
-    );
+    assert_eq!(dots().len(), 2, "parent and running child dots");
+    let pill_dot = ElementHandle::find_by_element_id(&ui, "ThreadRow::subagent-running-dot")
+        .next()
+        .expect("running indicator in the family pill");
 
     let working = ElementHandle::find_by_element_id(&ui, "ChatPane::working-activity")
         .next()
         .expect("working indicator");
-    assert_eq!(working.size().width, 7.0, "2x2 cells plus a 1px gap");
-    assert_eq!(working.size().height, 7.0);
-    assert!(
-        working.size().width <= 8.0,
-        "the grid fits the old 8px dot box"
-    );
+    let dot_size = slint::LogicalSize::new(7.0, 7.0);
+    assert_eq!(working.size(), dot_size);
+    assert_eq!(pill_dot.size(), dot_size);
 
-    for (label, main_height) in [("Parent chat", 30.0), ("Child one", 25.0)] {
-        let row = row(label);
-        let top = row.absolute_position().y;
-        let bottom = top + row.size().height;
-        let column = columns()
-            .into_iter()
-            .find(|handle| (top..=bottom).contains(&center(handle)))
-            .unwrap_or_else(|| panic!("column for {label}"));
-        let relative = center(&column) - top;
-        assert!(
-            (relative - main_height / 2.0).abs() <= 2.0,
-            "{label} column is vertically centered: {relative}"
-        );
-        let ratio = column.size().height / main_height;
-        assert!(
-            (0.7..=0.9).contains(&ratio),
-            "{label} column is up to 80% of the main area: {ratio}"
-        );
-        assert_eq!(column.size().width, 5.0, "two 2px cells plus a 1px gap");
+    let settings = ui.global::<Settings>();
+    let default_heights = (
+        settings.get_chat_row_height(),
+        settings.get_subagent_row_height(),
+    );
+    for (chat_height, subagent_height) in [default_heights, (64, 64)] {
+        settings.set_chat_row_height(chat_height);
+        settings.set_subagent_row_height(subagent_height);
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(100));
+
+        for (label, main_height) in [("Parent chat", chat_height), ("Child one", subagent_height)] {
+            let row = row(label);
+            let top = row.absolute_position().y;
+            let dot = dots()
+                .into_iter()
+                .find(|dot| (top..top + main_height as f32).contains(&center(dot)))
+                .unwrap_or_else(|| panic!("running dot for {label}"));
+            assert_eq!(dot.size(), dot_size, "{label}, {main_height}px row");
+            let relative = center(&dot) - top;
+            assert!(
+                (relative - main_height as f32 / 2.0).abs() <= 0.5,
+                "{label} dot is vertically centered: {relative}"
+            );
+        }
     }
 
     let parent = row("Parent chat");
@@ -3476,11 +3477,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
             ),
         });
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(1));
-    assert_eq!(
-        columns().len(),
-        1,
-        "hover actions replace the parent column instead of overlapping it"
-    );
+    assert_eq!(dots().len(), 1, "hover actions replace the parent dot");
 
     ui.set_threads(ModelRc::new(VecModel::from(vec![
         sidebar_thread("parent", "Parent chat", false, "idle"),
@@ -3488,7 +3485,7 @@ fn running_rows_show_pixel_indicators_with_expected_geometry() {
     ])));
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
     assert_eq!(
-        ElementHandle::find_by_element_id(&ui, "ThreadRow::activity-column").count(),
+        ElementHandle::find_by_element_id(&ui, "ThreadRow::running-dot").count(),
         0
     );
     assert_eq!(

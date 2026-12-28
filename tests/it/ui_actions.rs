@@ -2630,7 +2630,7 @@ fn composer_long_text_attachment() {
             .any(|message| message.kind == MessageKind::Agent)
     });
     assert!(
-        ElementHandle::find_by_element_id(&ui, "ThreadRow::activity-column")
+        ElementHandle::find_by_element_id(&ui, "ThreadRow::running-dot")
             .next()
             .is_some()
     );

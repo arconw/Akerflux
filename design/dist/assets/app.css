@@ -4330,6 +4330,10 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   gap: 0;
 }
 
+.sb-row:has(> .dot-loader) {
+  padding-right: 6px;
+}
+
 .sb-row:hover .sb-actions {
   display: flex;
 }
@@ -4338,6 +4342,7 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   right: 32px;
 }
 
+.sb-row:has(> .sb-actions):hover > .dot-loader,
 .sb-row:hover .orbit-loader {
   display: none;
 }

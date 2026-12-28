@@ -51,17 +51,12 @@ export component IconButton inherits Rectangle {
 // shared Motion tick and the cell index. Instantiate it only while something
 // runs; the tick stops and resets when no indicator is visible.
 export component PixelActivity inherits Rectangle {
-    in property <int> columns: 2;
-    in property <int> rows: 2;
-    in property <length> cell-size: 3px;
-    in property <length> gap: 1px;
     in property <color> tint: Theme.accent;
-    // "dot": one clockwise head around a 2x2 grid.
-    // "orbit": two sparks up the right column and down the left one.
-    in property <string> pattern: "dot";
+    property <length> cell-size: 3px;
+    property <length> gap: 1px;
 
-    width: root.columns * root.cell-size + (root.columns - 1) * root.gap;
-    height: root.rows * root.cell-size + (root.rows - 1) * root.gap;
+    width: 2 * root.cell-size + root.gap;
+    height: 2 * root.cell-size + root.gap;
 
     // The 2x2 head advances every second tick, clockwise:
     // 0 1
@@ -77,24 +72,6 @@ export component PixelActivity inherits Rectangle {
         return distance == 0 ? 3 : distance == 1 ? 2 : distance == 2 ? 1 : 0;
     }
 
-    // Path: right column bottom to top, then left column top to bottom.
-    pure function orbit-position(row: int, column: int) -> int {
-        return column >= root.columns - 1 ? root.rows - 1 - row : root.rows + row;
-    }
-
-    pure function orbit-level(position: int) -> int {
-        let length = 2 * root.rows;
-        let first = 3 - mod(Motion.phase + length - position, length);
-        let second = 3 - mod(Motion.phase + root.rows + length - position, length);
-        return max(0, max(first, second));
-    }
-
-    pure function cell-level(row: int, column: int) -> int {
-        return root.pattern == "orbit"
-            ? root.orbit-level(root.orbit-position(row, column))
-            : root.dot-level(row * root.columns + column);
-    }
-
     pure function shade(value: int) -> color {
         return value == 0 ? Theme.faint
             : value == 1 ? root.tint.mix(Theme.faint, 0.35)
@@ -102,10 +79,10 @@ export component PixelActivity inherits Rectangle {
             : root.tint;
     }
 
-    for index in root.columns * root.rows: Rectangle {
-        property <int> cell-row: floor(index / root.columns);
-        property <int> cell-column: mod(index, root.columns);
-        property <int> level: root.cell-level(self.cell-row, self.cell-column);
+    for index in 4: Rectangle {
+        property <int> cell-row: floor(index / 2);
+        property <int> cell-column: mod(index, 2);
+        property <int> level: root.dot-level(index);
 
         x: self.cell-column * (root.cell-size + root.gap);
         y: self.cell-row * (root.cell-size + root.gap);

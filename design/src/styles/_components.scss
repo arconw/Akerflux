@@ -293,7 +293,7 @@
   }
 }
 
-// PixelActivity (ui/widgets.slint): 2x2 dot with 3px cells; orbit column with 2px cells.
+// PixelActivity (ui/widgets.slint): 2x2 dot with 3px cells.
 .dot-loader {
   display: inline-grid;
   grid-template-columns: 3px 3px;
@@ -304,6 +304,7 @@
   i { display: block; width: 3px; height: 3px; }
 }
 
+// Kept for earlier issue previews.
 .orbit-loader {
   position: absolute;
   right: 10px;

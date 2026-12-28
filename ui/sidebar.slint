@@ -159,9 +159,6 @@ component ThreadRow inherits Rectangle {
     property <length> main-height: max(
         (root.thread.subagent ? Settings.subagent-row-height : Settings.chat-row-height) * 1px,
         provider-icon.height + 6px);
-    property <length> activity-cell: 2px;
-    // Up to 80% of the row's main area, with a 1px gap between cells.
-    property <int> activity-rows: max(4, floor((root.main-height * 0.8 + 1px) / (root.activity-cell + 1px)));
     property <int> questions: root.thread.child-questions;
     property <string> pill-label: (root.subagent-count == 1 ? "1 subagent" : root.subagent-count + " subagents")
         + (root.questions == 0 ? "" : root.questions == 1 ? " · 1 question" : " · " + root.questions + " questions");
@@ -250,13 +247,8 @@ component ThreadRow inherits Rectangle {
                         horizontal-stretch: 1;
                     }
 
-                    // Running rows get an orbit column; hover actions replace it
-                    // so they never overlap and the title keeps its room back.
-                    if root.thread.running && !root.thread.needs-approval && !root.row-hover: activity-column := PixelActivity {
+                    if root.thread.running && !root.thread.needs-approval && !root.row-hover: running-dot := PixelActivity {
                         y: (parent.height - self.height) / 2;
-                        pattern: "orbit";
-                        cell-size: root.activity-cell;
-                        rows: root.activity-rows;
                         tint: AgentColors.of(root.thread.agent-template);
                     }
 

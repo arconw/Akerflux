@@ -216,7 +216,7 @@
         el.children[i].className = 'lv' + [3, 2, 1, 0][(step - pos + 4) % 4];
       }
     });
-    // Orbit (ui/widgets.slint): right column bottom to top, then left column top to bottom.
+    // Earlier issue previews use an orbit column.
     document.querySelectorAll('.orbit-loader').forEach((el) => {
       const rows = el.children.length / 2;
       const len = 2 * rows;

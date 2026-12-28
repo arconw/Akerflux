@@ -138,7 +138,7 @@
   <div class="specimen specimen--col">
     <div class="row">
       <button class="pill" type="button">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-      <button class="pill" type="button"><span class="dot-loader" style="--tint:var(--c-success)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>3 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="pill" type="button">3 subagents <span class="dot-loader" style="--tint:var(--c-success)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span> <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
     <div class="row">
       <span class="avatar" style="--c:var(--agent-claude)">C</span>
@@ -155,18 +155,18 @@
 <div class="block">
   <h2>Loaders (PixelActivity)</h2>
   <div class="specimen specimen--col">
-    <div class="specimen-title">Dot · 2×2, used for Working…, Stopping… and the pill</div>
+    <div class="specimen-title">Dot · 2×2, used for Working…, Stopping… and the chat list</div>
     <div class="row">
       <span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span><span class="hint">accent · Working…</span>
       <span class="dot-loader" style="--tint:var(--c-success)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span><span class="hint">success · pill</span>
       <span class="dot-loader" style="--tint:var(--c-warning)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span><span class="hint">warning · Stopping…</span>
     </div>
-    <div class="specimen-title">Orbit column · in running sidebar rows, agent color</div>
-    <div class="row" style="position:relative;width:272px;height:28px;background:var(--c-panel);border-radius:7px;padding:0 14px 0 10px">
-      <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><span class="sb-row__title">Architect Claude 2</span>
-      <span class="orbit-loader" style="--tint:var(--agent-claude)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>
+    <div class="specimen-title">Running sidebar row · provider color</div>
+    <div class="sb-row sb-row--sub" style="width:272px;background:var(--c-panel);margin-left:0">
+      <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span><span class="sb-row__body"><span class="sb-row__title">Architect Claude 2</span></span>
+      <span class="dot-loader" style="--tint:var(--agent-claude)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>
     </div>
-    <p class="hint">Rows are 30 px (chat, 8 rows of cells) or 28 px (subagent, 7 rows of cells). The column is up to 80 % of the row height, 2 px cells, 1 px gap.</p>
+    <p class="hint">Three-pixel cells and a one-pixel gap make the indicator 7 × 7 px at every row height.</p>
   </div>
 </div>
 
