@@ -776,7 +776,11 @@ pub(super) fn bind(ui: &AppWindow, controller: Shared<Controller>, view: &Shared
             let Some(ui) = weak.upgrade() else { return };
             let issues = ui.global::<super::IssuesModel>();
             if issues.get_open() {
-                issues.invoke_voice_toggle();
+                if issues.get_answer_focused() {
+                    issues.invoke_answer_voice_toggle();
+                } else {
+                    issues.invoke_voice_toggle();
+                }
             } else {
                 toggle();
             }

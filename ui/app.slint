@@ -391,9 +391,19 @@ export component AppWindow inherits Window {
     property <bool> settings-open;
     in-out property <int> settings-page;
 
+    public pure function issue-reply-at(x: length, y: length) -> bool {
+        return IssuesModel.answer-contains(x, y);
+    }
+
+    public function receive-issue-file-drop(data: data-transfer, reply: bool) -> bool {
+        return reply ? IssuesModel.drop-answer-files(data) : IssuesModel.drop-files(data);
+    }
+
     public function receive-file-drop(data: data-transfer) -> bool {
         if root.file-drop-target == "" { return false; }
-        if IssuesModel.open { return IssuesModel.drop-files(data); }
+        if IssuesModel.open {
+            return root.receive-issue-file-drop(data, IssuesModel.answer-focused);
+        }
         return chat.receive-file-drop(data);
     }
 
@@ -892,6 +902,7 @@ export component AppWindow inherits Window {
             voice-seconds: root.voice-seconds;
             voice-error: root.voice-error;
             file-hover: root.file-drop-target == "issue" && (file-drop.has-drag || root.native-file-hover);
+            can-drop-files(data) => { return root.file-drop-target == "issue" && root.has-dropped-files(data); }
             voice-cancel => { root.voice-cancel(); }
         }
 

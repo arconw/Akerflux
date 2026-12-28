@@ -716,7 +716,7 @@ impl IssueStore {
                 Err(error) => return Err(format!("{}: {error}", folder.display())),
             }
         };
-        save_pictures(&folder, &change.pictures)?;
+        save_issue_files(&folder, &change.pictures)?;
         write_file(&folder.join(ISSUE), content.as_bytes())?;
         self.mark_issue(project, id, &change)?;
         Ok(File::parse(&content).issue(id, &board))
@@ -749,7 +749,7 @@ impl IssueStore {
         let text = apply(&mut file, change, &board)?;
         let rendered = File { fields: file.fields, text: &text }.render();
         let after = File::parse(&rendered).issue(id, &board);
-        save_pictures(&folder, &change.pictures)?;
+        save_issue_files(&folder, &change.pictures)?;
         if rendered != content {
             write_file(&path, rendered.as_bytes())?;
         }
@@ -867,8 +867,19 @@ impl IssueStore {
         &mut self,
         project: &Path,
         id: u64,
+        entry: Entry,
+        ask: bool,
+    ) -> Result<(), String> {
+        self.reply_with_files(project, id, entry, ask, &[])
+    }
+
+    pub(crate) fn reply_with_files(
+        &mut self,
+        project: &Path,
+        id: u64,
         mut entry: Entry,
         ask: bool,
+        files: &[(String, Vec<u8>)],
     ) -> Result<(), String> {
         if ask && self.board(project)?.mark.is_none() {
             return Err("The board has no mark for issues that wait for the user.".into());
@@ -878,7 +889,8 @@ impl IssueStore {
         }
         entry.commit.as_deref().map_or(Ok(()), check_commit)?;
         entry.at = now();
-        append(&self.issue_folder(project, id)?, &entry)?;
+        let folder = self.issue_folder(project, id)?;
+        append_reply(&folder, &entry, files)?;
         let change = Change { waiting: Some(ask), ..Default::default() };
         self.change(project, id, &change, None).map(drop)
     }
@@ -1038,12 +1050,44 @@ fn apply(file: &mut File, change: &Change, board: &Board) -> Result<String, Stri
     Ok(if text.is_empty() { String::new() } else { format!("{text}\n") })
 }
 
-fn save_pictures(folder: &Path, pictures: &[(String, Vec<u8>)]) -> Result<(), String> {
+fn save_issue_files(folder: &Path, pictures: &[(String, Vec<u8>)]) -> Result<(), String> {
     let files = folder.join(FILES);
     if !pictures.is_empty() && files.symlink_metadata().is_ok() && !is_folder(&files) {
         return Err(format!("{} is not a folder.", files.display()));
     }
     pictures.iter().try_for_each(|(name, bytes)| write_file(&files.join(name), bytes))
+}
+
+fn append_reply(folder: &Path, entry: &Entry, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+    if files.is_empty() {
+        return append(folder, entry);
+    }
+    let directory = folder.join(FILES);
+    if directory.symlink_metadata().is_ok() && !is_folder(&directory) {
+        return Err(format!("{} is not a folder.", directory.display()));
+    }
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let mut created = Vec::new();
+    let result = (|| {
+        for (name, bytes) in files {
+            let path = directory.join(name);
+            let write = || {
+                let mut file = tempfile::NamedTempFile::new_in(&directory)?;
+                file.write_all(bytes)?;
+                file.persist_noclobber(&path).map_err(|error| error.error)?;
+                Ok::<_, std::io::Error>(())
+            };
+            write().map_err(|error| format!("{}: {error}", path.display()))?;
+            created.push(path);
+        }
+        append(folder, entry)
+    })();
+    if result.is_err() {
+        for path in created {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    result
 }
 
 fn append(folder: &Path, entry: &Entry) -> Result<(), String> {

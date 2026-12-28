@@ -120,6 +120,70 @@ fn the_dictation_shortcut_writes_in_the_open_issue() {
 }
 
 #[test]
+fn the_reply_draft_previews_and_saves_files_and_keeps_dictation_in_the_reply() {
+    use slint::{DataTransfer, Model};
+    use std::fs;
+
+    let window = Window::new();
+    window.issue("Original description", None);
+    let model = window.model();
+    model.invoke_open_issue(1);
+    let picture = window.project.join("reply.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 100, 255, 255])).save(&picture).unwrap();
+    let notes = window.project.join("notes.txt");
+    fs::write(&notes, "The review notes").unwrap();
+    let mut drop = DataTransfer::default();
+    drop.set_file_paths([picture, notes]);
+    model.set_answer_focused(true);
+    assert!(window.ui.invoke_receive_file_drop(drop));
+    assert_eq!(model.get_cards().row_count(), 0);
+    assert_eq!(model.get_answer_cards().row_count(), 2);
+    assert!(model.get_answer_cards().row_data(0).unwrap().is_image);
+    model.invoke_preview_answer_card(1);
+    assert_eq!(window.ui.get_attachment_preview_text(), "The review notes");
+    window.ui.set_attachment_preview_open(false);
+
+    window.bridge.set_voice_test_input(vec![0.2; 48_000], 48_000, 2, "reply voice");
+    model.set_answer_focused(true);
+    window.ui.invoke_voice_shortcut();
+    assert_eq!(window.ui.get_voice_state(), "recording");
+    model.invoke_answer_voice_toggle();
+    window.until("reply dictation", || window.ui.get_voice_state() == "idle");
+    assert!(model.get_answer().contains("reply voice"));
+    assert_eq!(model.get_text(), "Original description");
+    assert!(window.ui.get_draft_text().is_empty());
+
+    model.invoke_send_answer();
+    assert_eq!(model.get_problem(), "");
+    assert_eq!(model.get_answer_cards().row_count(), 0);
+    let details = window.saved(1);
+    let reply = details.entries.last().unwrap();
+    let links = akerflux::issues::file_links(&reply.text);
+    assert_eq!(links.len(), 2);
+    assert!(details.folder.join(&links[0].path).is_file());
+    assert_eq!(fs::read_to_string(details.folder.join(&links[1].path)).unwrap(), "The review notes");
+}
+
+#[test]
+fn an_agent_reading_a_reply_gets_its_attachment_path() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    setup.af(lead, &["issue", "new", "Files in replies"]).ok();
+    let folder = setup.controller.issues().read(&project, 1).unwrap().folder;
+    std::fs::create_dir(folder.join("files")).unwrap();
+    let file = folder.join("files/reply-1-notes.txt");
+    std::fs::write(&file, "Notes for the agent").unwrap();
+    setup.owner("issues.reply", json!({
+        "workspace": project,
+        "issue": 1,
+        "text": "See [notes](files/reply-1-notes.txt)."
+    }));
+    let read = setup.af(lead, &["issue", "read", "1"]).ok();
+    assert!(read.contains(&format!("File: {}", file.display())), "{read}");
+}
+
+#[test]
 fn the_dialog_names_the_chat_and_a_busy_one_hears_everything_at_once() {
     let window = Window::new();
     let model = window.model();

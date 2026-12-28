@@ -1,0 +1,30 @@
+<!-- @title: Attachments and dictation in issue replies -->
+<style>
+  .issue-reply-preview { max-width: 860px; padding: 12px; color: var(--c-text); background: var(--c-surface); }
+  .issue-reply-preview .composer { margin: 8px 0; background: var(--c-bg); }
+  .issue-reply-preview .composer__input { display: block; min-height: 36px; width: 100%; padding: 4px; background: none; border: 0; color: var(--c-text); resize: none; }
+  .reply-attachments { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 6px; scrollbar-width: thin; }
+  .reply-attachments > .btn { flex: 0 0 auto; min-width: 136px; }
+  .reply-submit { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+</style>
+<section class="issue-reply-preview" aria-label="Issue reply">
+  <strong>Reply</strong>
+  <div class="composer">
+    <div class="reply-attachments" tabindex="0" aria-label="Reply attachments">
+      <button class="btn" type="button">{{icon:file}} Screenshot.png</button>
+      <button class="btn" type="button">{{icon:paperclip}} Review notes.txt</button>
+      <button class="btn" type="button">{{icon:file}} Settings.png</button>
+      <button class="btn" type="button">{{icon:paperclip}} Measurements.csv</button>
+      <button class="btn" type="button">{{icon:file}} Comparison.png</button>
+      <button class="btn" type="button">{{icon:paperclip}} Follow-up.txt</button>
+    </div>
+    <textarea class="composer__input" aria-label="Your reply" placeholder="Your reply">See the screenshot and review notes.</textarea>
+    <div class="composer__bar">
+      <button class="icon-btn" type="button" aria-label="Attach files to the reply">{{icon:paperclip}}</button>
+      <span class="composer__spacer"></span>
+      <button class="icon-btn" type="button" aria-label="Dictate reply">{{icon:mic}}</button>
+    </div>
+  </div>
+  <div class="reply-submit"><span class="hint">Wakes #48 “Issue layout”.</span><button class="btn btn--primary" type="button">Reply</button></div>
+</section>
+<p>Choose files, paste them while editing the reply, or drop them into the reply. Open a card to preview it before sending. Clicking the microphone or using the dictation shortcut while editing the reply inserts the transcript there. Sent files are saved with the issue and listed by <code>af issue read</code>.</p>

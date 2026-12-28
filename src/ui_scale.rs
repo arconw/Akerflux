@@ -53,6 +53,7 @@ pub(crate) fn enable_skia_partial_rendering() {
 struct PendingFileDrop {
     paths: Rc<RefCell<Vec<PathBuf>>>,
     thread: SharedString,
+    issue_reply: Option<bool>,
     timer: Timer,
 }
 
@@ -66,10 +67,17 @@ impl PendingFileDrop {
         if thread.is_empty() {
             return;
         }
+        if self.paths.borrow().is_empty() {
+            self.issue_reply = if thread == "issue" {
+                native_drop_position(ui.window()).map(|(x, y)| ui.invoke_issue_reply_at(x, y))
+            } else {
+                None
+            };
+        }
         self.paths.borrow_mut().push(path);
 
         // Winit 0.30 emits one event per file for a single drop.
-        let (weak, paths) = (ui.as_weak(), self.paths.clone());
+        let (weak, paths, issue_reply) = (ui.as_weak(), self.paths.clone(), self.issue_reply);
         self.timer.start(
             TimerMode::SingleShot,
             Duration::from_millis(12),
@@ -80,11 +88,39 @@ impl PendingFileDrop {
                 {
                     let mut data = DataTransfer::default();
                     data.set_file_paths(paths);
-                    ui.invoke_receive_file_drop(data);
+                    if let Some(reply) = issue_reply {
+                        ui.invoke_receive_issue_file_drop(data, reply);
+                    } else {
+                        ui.invoke_receive_file_drop(data);
+                    }
                 }
             },
         );
     }
+}
+
+// Winit's file drop event has no position. X11 can report the pointer's
+// position relative to our own window when the files arrive.
+#[cfg(target_os = "linux")]
+fn native_drop_position(window: &Window) -> Option<(f32, f32)> {
+    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use x11rb::protocol::xproto::ConnectionExt;
+
+    let handle = window.window_handle();
+    let xid = match handle.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(window) => u32::try_from(window.window).ok()?,
+        RawWindowHandle::Xcb(window) => window.window.get(),
+        _ => return None,
+    };
+    let (connection, _) = x11rb::connect(None).ok()?;
+    let pointer = connection.query_pointer(xid).ok()?.reply().ok()?;
+    let scale = window.scale_factor();
+    pointer.same_screen.then_some((f32::from(pointer.win_x) / scale, f32::from(pointer.win_y) / scale))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn native_drop_position(_: &Window) -> Option<(f32, f32)> {
+    None
 }
 
 pub(crate) fn init(ui: &AppWindow, percent: i32, qt: bool) {

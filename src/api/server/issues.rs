@@ -206,6 +206,10 @@ fn details_json(details: &Details, who: &Value) -> Value {
                 "text": entry.text,
                 "work": author_json(entry.work.as_ref()),
                 "commit": entry.commit,
+                "files": crate::issues::file_links(&entry.text).into_iter()
+                    .filter(|link| link.path.starts_with(crate::issues::FILES))
+                    .map(|link| details.folder.join(link.path))
+                    .collect::<Vec<_>>(),
                 "from": entry.from,
                 "to": entry.to
             })

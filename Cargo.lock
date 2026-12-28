@@ -225,6 +225,7 @@ dependencies = [
  "ureq",
  "url",
  "whisper-rs",
+ "x11rb",
  "zip 2.6.1",
 ]
 

@@ -21,6 +21,7 @@ export struct ExecutorRow { name: string, condition: string, detail: string, mis
 export struct CategoryExecutors { name: string, rows: [ExecutorRow] }
 
 export struct IssueStatus { name: string, was: string, rule: string, folded: bool }
+export struct ReplyBounds { x: length, y: length, width: length, height: length }
 
 export global IssuesModel {
     // Whether the project of the selected chat has issues.
@@ -46,6 +47,17 @@ export global IssuesModel {
     in-out property <[IssueReply]> replies;
     in-out property <bool> waiting;
     in-out property <string> answer;
+    in-out property <[DraftAttachment]> answer-cards;
+    in-out property <int> answer-anchor;
+    in-out property <int> answer-cursor;
+    in-out property <int> answer-caret-token;
+    in-out property <bool> answer-focused;
+    in-out property <ReplyBounds> answer-bounds;
+    public pure function answer-contains(x: length, y: length) -> bool {
+        return x >= self.answer-bounds.x && x < self.answer-bounds.x + self.answer-bounds.width
+            && y >= self.answer-bounds.y && y < self.answer-bounds.y + self.answer-bounds.height;
+    }
+    in-out property <bool> answer-voice;
     // Which chat wakes up when the user replies or moves the issue.
     in-out property <string> worker;
     in-out property <string> problem;
@@ -71,12 +83,17 @@ export global IssuesModel {
     in-out property <int> cursor;
     in-out property <int> caret-token;
     callback edited;
-    callback paste() -> bool;
-    callback attach;
+    callback paste(bool) -> bool;
+    callback attach(bool);
     callback drop-files(data-transfer) -> bool;
+    callback drop-answer-files(data-transfer) -> bool;
     callback remove-card(int);
+    callback remove-answer-card(int);
     callback preview-card(int);
+    callback preview-answer-card(int);
+    callback answer-edited;
     callback voice-toggle;
+    callback answer-voice-toggle;
     callback save;
     callback close(bool);
     callback delete;
@@ -417,6 +434,7 @@ export component IssueDialog inherits Rectangle {
     in property <string> voice-error;
     in property <bool> file-hover;
     callback voice-cancel;
+    callback can-drop-files(data-transfer) -> bool;
 
     background: Theme.scrim;
     TouchArea {
@@ -535,7 +553,9 @@ export component IssueDialog inherits Rectangle {
                             vertical-stretch: 1;
                             border-radius: 10px;
                             border-width: 1px;
-                            border-color: root.file-hover || input.has-focus ? Theme.accent : Theme.border;
+                            border-color: description-drop.has-drag
+                                || (root.file-hover && !IssuesModel.answer-focused) || input.has-focus
+                                ? Theme.accent : Theme.border;
                             background: Theme.bg;
                             VerticalLayout {
                                 padding: 10px;
@@ -582,6 +602,9 @@ export component IssueDialog inherits Rectangle {
                                             selection-background-color: Theme.selection-bg;
                                             selection-foreground-color: Theme.selection-fg;
                                             accessible-label: "Issue description";
+                                            changed has-focus => {
+                                                if self.has-focus { IssuesModel.answer-focused = false; }
+                                            }
                                             init => {
                                                 if IssuesModel.number != 0 {
                                                     let end = IssuesModel.cursor;
@@ -607,7 +630,7 @@ export component IssueDialog inherits Rectangle {
                                                         return accept;
                                                     }
                                                     if !event.modifiers.shift && !event.modifiers.alt
-                                                        && (event.text == "v" || event.text == "V") && IssuesModel.paste() {
+                                                        && (event.text == "v" || event.text == "V") && IssuesModel.paste(false) {
                                                         return accept;
                                                     }
                                                 }
@@ -641,7 +664,7 @@ export component IssueDialog inherits Rectangle {
                                         wrap: word-wrap;
                                     }
                                 }
-                                if root.voice-state == "error" && root.voice-error != "": Text {
+                                if !IssuesModel.answer-voice && root.voice-state == "error" && root.voice-error != "": Text {
                                     vertical-stretch: 0;
                                     text: root.voice-error;
                                     color: Theme.danger;
@@ -655,10 +678,10 @@ export component IssueDialog inherits Rectangle {
                                         accessible-role: button;
                                         accessible-label: "Attach files to the issue";
                                         accessible-action-default => { self.clicked(); }
-                                        clicked => { IssuesModel.attach(); }
+                                        clicked => { IssuesModel.attach(false); }
                                     }
                                     Text {
-                                        text: root.voice-state == "transcribing" ? "Transcribing…" : "";
+                                        text: !IssuesModel.answer-voice && root.voice-state == "transcribing" ? "Transcribing…" : "";
                                         color: Theme.faint;
                                         font-size: Theme.font-size-sm;
                                         vertical-alignment: center;
@@ -666,12 +689,16 @@ export component IssueDialog inherits Rectangle {
                                         horizontal-stretch: 1;
                                     }
                                     if root.voice-available: VoiceButton {
-                                        state: root.voice-state;
+                                        state: IssuesModel.answer-voice ? "idle" : root.voice-state;
                                         seconds: root.voice-seconds;
                                         error: root.voice-error;
                                         toggle => { IssuesModel.voice-toggle(); }
                                     }
                                 }
+                            }
+                            description-drop := DropArea {
+                                can-drop(event) => { return root.can-drop-files(event.data) ? DragAction.copy : DragAction.none; }
+                                dropped(event) => { return IssuesModel.drop-files(event.data) ? DragAction.copy : DragAction.none; }
                             }
                         }
 
@@ -753,10 +780,83 @@ export component IssueDialog inherits Rectangle {
                             bg: Theme.warning.with-alpha(12%);
                         }
                     }
-                    TextArea {
-                        text <=> IssuesModel.answer;
-                        height: 56px;
-                        placeholder: IssuesModel.waiting ? "Your answer" : "Your reply";
+                    Rectangle {
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: answer-drop.has-drag || answer-editor.has-focus
+                            || (root.file-hover && IssuesModel.answer-focused)
+                            ? Theme.accent : Theme.border;
+                        background: Theme.bg;
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 4px;
+                            if IssuesModel.answer-cards.length > 0: AttachmentStrip {
+                                attachments: IssuesModel.answer-cards;
+                                can-preview: true;
+                                remove(index, _) => { IssuesModel.remove-answer-card(index); }
+                                preview(index) => { IssuesModel.preview-answer-card(index); }
+                            }
+                            answer-editor := TextArea {
+                                framed: false;
+                                height: max(34px, Settings.input-font * 2.8);
+                                font-family: Theme.font-sans;
+                                font-size: Settings.input-font;
+                                text <=> IssuesModel.answer;
+                                placeholder: IssuesModel.waiting ? "Your answer" : "Your reply";
+                                caret-token: IssuesModel.answer-caret-token;
+                                selection-cursor: IssuesModel.answer-cursor;
+                                changed has-focus => {
+                                    if self.has-focus { IssuesModel.answer-focused = true; }
+                                }
+                                edited(_) => { IssuesModel.answer-edited(); }
+                                selection-changed(anchor, cursor) => {
+                                    IssuesModel.answer-anchor = anchor;
+                                    IssuesModel.answer-cursor = cursor;
+                                }
+                                paste-files => { return IssuesModel.paste(true); }
+                            }
+                            if IssuesModel.answer-voice && root.voice-state == "error" && root.voice-error != "": Text {
+                                text: root.voice-error;
+                                color: Theme.danger;
+                                font-size: Theme.font-size-sm;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                IconButton {
+                                    icon: @image-url("icons/paperclip.svg");
+                                    accessible-role: button;
+                                    accessible-label: "Attach files to the reply";
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { IssuesModel.attach(true); }
+                                }
+                                Text {
+                                    text: IssuesModel.answer-voice && root.voice-state == "transcribing" ? "Transcribing…" : "";
+                                    color: Theme.muted;
+                                    font-size: Theme.font-size-sm;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                if root.voice-available: VoiceButton {
+                                    state: IssuesModel.answer-voice ? root.voice-state : "idle";
+                                    seconds: root.voice-seconds;
+                                    error: root.voice-error;
+                                    toggle => { IssuesModel.answer-voice-toggle(); }
+                                }
+                            }
+                        }
+                        answer-drop := DropArea {
+                            property <ReplyBounds> bounds: {
+                                x: self.absolute-position.x,
+                                y: self.absolute-position.y,
+                                width: self.width,
+                                height: self.height,
+                            };
+                            changed bounds => { IssuesModel.answer-bounds = self.bounds; }
+                            init => { IssuesModel.answer-bounds = self.bounds; }
+                            can-drop(event) => { return root.can-drop-files(event.data) ? DragAction.copy : DragAction.none; }
+                            dropped(event) => { return IssuesModel.drop-answer-files(event.data) ? DragAction.copy : DragAction.none; }
+                        }
                     }
                     HorizontalLayout {
                         spacing: 8px;

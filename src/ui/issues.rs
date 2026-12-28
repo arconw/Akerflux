@@ -36,6 +36,7 @@ pub(super) struct IssuesUi {
     folds: HashMap<(PathBuf, String), bool>,
     rows: Rc<VecModel<IssueRow>>,
     cards: Rc<VecModel<DraftAttachment>>,
+    answer_cards: Rc<VecModel<DraftAttachment>>,
     replies: Rc<VecModel<IssueReply>>,
     executors: Rc<VecModel<ExecutorRow>>,
     /// The tab was open when the user went to a project without issues.
@@ -51,8 +52,31 @@ struct Dialog {
     /// Pasted pictures. They are written with the issue.
     pictures: Vec<(String, Screenshot)>,
     previews: HashMap<PathBuf, Option<Image>>,
-    /// Whether dictation belongs to this dialog.
-    voice: bool,
+    /// Files to copy into the issue if the reply is sent.
+    answer_files: Vec<(String, PathBuf)>,
+    voice: Option<Editor>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Editor {
+    Description,
+    Reply,
+}
+
+impl Editor {
+    fn text(self, model: &IssuesModel<'_>) -> SharedString {
+        match self {
+            Self::Description => model.get_text(),
+            Self::Reply => model.get_answer(),
+        }
+    }
+
+    fn selection(self, model: &IssuesModel<'_>) -> (i32, i32) {
+        match self {
+            Self::Description => (model.get_anchor(), model.get_cursor()),
+            Self::Reply => (model.get_answer_anchor(), model.get_answer_cursor()),
+        }
+    }
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -165,7 +189,13 @@ impl Fields {
 impl Dialog {
     /// The file behind a link. A picture that is not saved yet has none.
     fn target(&self, path: &Path) -> PathBuf {
-        link_target(path, &self.project, self.folder.as_deref())
+        let staged = path.strip_prefix(FILES).ok().and_then(|path| {
+            self.answer_files.iter().find(|(name, _)| path == Path::new(name))
+        });
+        staged.map_or_else(
+            || link_target(path, &self.project, self.folder.as_deref()),
+            |(_, source)| source.clone(),
+        )
     }
 
     fn picture(&self, path: &Path) -> Option<&Screenshot> {
@@ -185,16 +215,51 @@ impl Dialog {
         preview
     }
 
-    fn free_picture_name(&self) -> String {
+    fn free_file_name(&self, name: &str) -> String {
         let taken = |name: &str| {
             self.pictures.iter().any(|(known, _)| known == name)
-                || self
-                    .folder
-                    .as_ref()
+                || self.answer_files.iter().any(|(known, _)| known == name)
+                || self.folder.as_ref()
                     .is_some_and(|folder| folder.join(FILES).join(name).symlink_metadata().is_ok())
         };
-        (1..).map(|number| format!("image-{number}.png")).find(|name| !taken(name)).unwrap_or_default()
+        (1..)
+            .map(|number| {
+                if name.is_empty() { format!("image-{number}.png") }
+                else { format!("reply-{number}-{name}") }
+            })
+            .find(|name| !taken(name))
+            .unwrap_or_default()
     }
+
+    fn answer_files(&self, text: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+        use std::io::Read;
+
+        let mut files = Vec::new();
+        let mut remaining = draft::MAX_PASTE_BYTES;
+        for link in file_links(text) {
+            let Ok(path) = link.path.strip_prefix(FILES) else { continue };
+            let Some(name) = path.to_str() else { continue };
+            if files.iter().any(|(known, _)| known == name) {
+                continue;
+            }
+            let bytes = if let Some(picture) = self.picture(&link.path) {
+                STANDARD.decode(picture.base64()).map_err(|error| error.to_string())?
+            } else if let Some((_, source)) = self.answer_files.iter().find(|(known, _)| known == name) {
+                let mut bytes = Vec::new();
+                std::fs::File::open(source)
+                    .and_then(|file| file.take(remaining as u64 + 1).read_to_end(&mut bytes))
+                    .map_err(|error| format!("{}: {error}", source.display()))?;
+                bytes
+            } else {
+                continue;
+            };
+            remaining = remaining.checked_sub(bytes.len())
+                .ok_or("Reply attachments can total up to 100 MiB.")?;
+            files.push((name.to_owned(), bytes));
+        }
+        Ok(files)
+    }
+
 }
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
@@ -423,9 +488,9 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, state: &mut IssuesUi
     state.follow(ui, controller);
 }
 
-fn refresh_cards(ui: &AppWindow, state: &mut IssuesUi) {
+fn refresh_cards(ui: &AppWindow, state: &mut IssuesUi, editor: Editor) {
     let Some(dialog) = &mut state.dialog else { return };
-    let text = ui.global::<IssuesModel>().get_text();
+    let text = editor.text(&ui.global::<IssuesModel>());
     let cards = file_links(&text)
         .into_iter()
         .map(|link| {
@@ -437,74 +502,92 @@ fn refresh_cards(ui: &AppWindow, state: &mut IssuesUi) {
             }
         })
         .collect();
-    sync_rows(&state.cards, cards);
+    let rows = match editor {
+        Editor::Description => &state.cards,
+        Editor::Reply => &state.answer_cards,
+    };
+    sync_rows(rows, cards);
 }
 
-/// Puts text at the caret of the description.
-fn insert(ui: &AppWindow, state: &mut IssuesUi, insertion: &str) {
+fn insert(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, insertion: &str) {
     let model = ui.global::<IssuesModel>();
-    let text = model.get_text();
-    let edited = insert_at_selection(&text, model.get_anchor(), model.get_cursor(), insertion);
-    show_text(ui, state, edited.text, edited.cursor);
+    let text = editor.text(&model);
+    let (anchor, cursor) = editor.selection(&model);
+    let edited = insert_at_selection(&text, anchor, cursor, insertion);
+    show_text(ui, state, editor, edited.text, edited.cursor);
 }
 
-fn show_text(ui: &AppWindow, state: &mut IssuesUi, text: SharedString, cursor: i32) {
+fn show_text(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, text: SharedString, cursor: i32) {
     let model = ui.global::<IssuesModel>();
-    model.set_text(text);
-    model.set_anchor(cursor);
-    model.set_cursor(cursor);
-    model.set_caret_token(model.get_caret_token().wrapping_add(1));
-    refresh_cards(ui, state);
+    match editor {
+        Editor::Description => {
+            model.set_text(text);
+            model.set_anchor(cursor);
+            model.set_cursor(cursor);
+            model.set_caret_token(model.get_caret_token().wrapping_add(1));
+        }
+        Editor::Reply => {
+            model.set_answer(text);
+            model.set_answer_anchor(cursor);
+            model.set_answer_cursor(cursor);
+            model.set_answer_caret_token(model.get_answer_caret_token().wrapping_add(1));
+        }
+    }
+    refresh_cards(ui, state, editor);
 }
 
-fn insert_links(ui: &AppWindow, state: &mut IssuesUi, links: &[String]) {
+fn insert_links(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, links: &[String]) {
     let model = ui.global::<IssuesModel>();
-    let (text, at) = (model.get_text(), model.get_anchor().min(model.get_cursor()).max(0));
-    let before = text.get(..at as usize).and_then(|before| before.chars().last());
+    let text = editor.text(&model);
+    let (anchor, cursor) = editor.selection(&model);
+    let at = anchor.min(cursor).max(0) as usize;
+    let before = text.get(..at).and_then(|before| before.chars().last());
     let space = if before.is_some_and(|last| !last.is_whitespace()) { " " } else { "" };
-    insert(ui, state, &format!("{space}{} ", links.join(" ")));
+    insert(ui, state, editor, &format!("{space}{} ", links.join(" ")));
 }
 
-fn attach_paths(ui: &AppWindow, state: &mut IssuesUi, paths: Vec<PathBuf>) {
-    let Some(project) = state.dialog.as_ref().map(|dialog| dialog.project.clone()) else { return };
-    let model = ui.global::<IssuesModel>();
+fn attach_paths(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, paths: Vec<PathBuf>) {
     match draft::files(paths) {
-        Ok(items) => attach(ui, state, &project, items),
-        Err(error) => model.set_problem(error.into()),
+        Ok(items) => attach(ui, state, editor, items),
+        Err(error) => ui.global::<IssuesModel>().set_problem(error.into()),
     }
 }
 
-fn attach(
-    ui: &AppWindow,
-    state: &mut IssuesUi,
-    project: &Path,
-    items: Vec<draft::NewAttachment>,
-) {
+fn attach(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, items: Vec<draft::NewAttachment>) {
+    let Some(dialog) = &mut state.dialog else { return };
     let mut links = Vec::new();
     for item in items {
         match item.content {
             AttachmentContent::Image(picture) => {
-                let Some(dialog) = &mut state.dialog else { return };
-                let name = dialog.free_picture_name();
-                links.push(link_to(&Path::new(FILES).join(&name), project, true));
-                dialog.previews.insert(Path::new(FILES).join(&name), item.preview);
+                let name = dialog.free_file_name("");
+                let path = Path::new(FILES).join(&name);
+                links.push(link_to(&path, &dialog.project, true));
+                dialog.previews.insert(path, item.preview);
                 dialog.pictures.push((name, picture));
             }
-            AttachmentContent::File(path) => links.push(link_to(&path, project, false)),
+            AttachmentContent::File(path) if editor == Editor::Reply => {
+                let label = path.file_name().unwrap_or_default().to_string_lossy();
+                let mut safe = label.replace(|c: char| c.is_control() || "<>".contains(c), "_");
+                safe.truncate(safe.floor_char_boundary(180));
+                let name = dialog.free_file_name(&safe);
+                links.push(link_to(&Path::new(FILES).join(&name), &dialog.project, false));
+                dialog.answer_files.push((name, path));
+            }
+            AttachmentContent::File(path) => links.push(link_to(&path, &dialog.project, false)),
             AttachmentContent::Text(text) => links.push(text.to_string()),
         }
     }
     ui.global::<IssuesModel>().set_problem("".into());
-    insert_links(ui, state, &links);
+    insert_links(ui, state, editor, &links);
 }
 
-/// Puts a transcript into the issue if its dialog started the dictation.
+/// Puts a transcript into the field that started dictation.
 pub(super) fn insert_voice(ui: &AppWindow, state: &mut IssuesUi, text: &str) -> bool {
-    let ours = state.dialog.as_ref().is_some_and(|dialog| dialog.voice);
-    if ours {
-        insert(ui, state, text);
-    }
-    ours
+    let Some(editor) = state.dialog.as_mut().and_then(|dialog| dialog.voice.take()) else {
+        return false;
+    };
+    insert(ui, state, editor, text);
+    true
 }
 
 fn open_dialog(
@@ -542,6 +625,10 @@ fn open_dialog(
     model.set_anchor(was.text.len() as i32);
     model.set_cursor(was.text.len() as i32);
     model.set_answer("".into());
+    model.set_answer_anchor(0);
+    model.set_answer_cursor(0);
+    model.set_answer_focused(false);
+    model.set_answer_voice(false);
     model.set_problem("".into());
     model.set_question("".into());
     match &details {
@@ -558,9 +645,11 @@ fn open_dialog(
         was,
         pictures: Vec::new(),
         previews: HashMap::new(),
-        voice: false,
+        answer_files: Vec::new(),
+        voice: None,
     });
-    refresh_cards(ui, state);
+    refresh_cards(ui, state, Editor::Description);
+    refresh_cards(ui, state, Editor::Reply);
     model.set_open(true);
     Ok(())
 }
@@ -605,21 +694,25 @@ fn save(ui: &AppWindow, controller: &mut Controller, state: &IssuesUi) -> Result
         return controller.change_issues(|store| store.create(&dialog.project, &change)).map(drop);
     };
     controller.change_issue_for_user(&dialog.project, id, &change)?;
-    send_answer(ui, controller, &dialog.project, id)
+    send_answer(ui, controller, dialog, id)
 }
 
 /// Sends the reply that the user typed, if there is one.
 fn send_answer(
     ui: &AppWindow,
     controller: &mut Controller,
-    project: &Path,
+    dialog: &Dialog,
     id: u64,
 ) -> Result<(), String> {
     let model = ui.global::<IssuesModel>();
     let text = model.get_answer().trim().to_owned();
     if !text.is_empty() {
-        controller.reply_for_user(project, id, Entry { text, ..Default::default() }, false)?;
+        let attachments = dialog.answer_files(&text)?;
+        let entry = Entry { text, ..Default::default() };
+        controller.reply_for_user_with_files(&dialog.project, id, entry, false, &attachments)?;
         model.set_answer("".into());
+        model.set_answer_anchor(0);
+        model.set_answer_cursor(0);
     }
     Ok(())
 }
@@ -632,7 +725,7 @@ fn close(ui: &AppWindow, view: &Shared<ViewState>) {
     model.set_open(false);
     model.set_question("".into());
     let busy = matches!(ui.get_voice_state().as_str(), "recording" | "transcribing");
-    if busy && dialog.is_some_and(|dialog| dialog.voice) {
+    if busy && dialog.is_some_and(|dialog| dialog.voice.is_some()) {
         ui.invoke_voice_cancel();
     }
 }
@@ -650,6 +743,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         let state = &view.borrow().issues;
         model.set_rows(state.rows.clone().into());
         model.set_cards(state.cards.clone().into());
+        model.set_answer_cards(state.answer_cards.clone().into());
         model.set_replies(state.replies.clone().into());
         model.set_executors(state.executors.clone().into());
     }
@@ -684,7 +778,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         let (weak, _, view) = parts();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            refresh_cards(&ui, &mut view.borrow_mut().issues);
+            refresh_cards(&ui, &mut view.borrow_mut().issues, Editor::Description);
         }
     });
     model.on_category_edited({
@@ -738,9 +832,17 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             settings.invoke_select_tab(super::project_storage::ROLES);
         }
     });
-    model.on_paste({
+    model.on_answer_edited({
         let (weak, _, view) = parts();
         move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh_cards(&ui, &mut view.borrow_mut().issues, Editor::Reply);
+            }
+        }
+    });
+    model.on_paste({
+        let (weak, _, view) = parts();
+        move |answer| {
             let Some(ui) = weak.upgrade() else { return false };
             let items = match draft::clipboard_files(&ui) {
                 Ok(Some(items)) => items,
@@ -750,16 +852,14 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                     return true;
                 }
             };
-            let state = &mut view.borrow_mut().issues;
-            if let Some(project) = state.dialog.as_ref().map(|dialog| dialog.project.clone()) {
-                attach(&ui, state, &project, items);
-            }
+            let editor = if answer { Editor::Reply } else { Editor::Description };
+            attach(&ui, &mut view.borrow_mut().issues, editor, items);
             true
         }
     });
     model.on_attach({
         let (weak, _, view) = parts();
-        move || {
+        move |answer| {
             let Some(ui) = weak.upgrade() else { return };
             let folder =
                 view.borrow().issues.dialog.as_ref().map(|dialog| dialog.project.clone());
@@ -770,38 +870,43 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 .set_directory(folder)
                 .pick_files();
             if let Some(paths) = picked {
-                attach_paths(&ui, &mut view.borrow_mut().issues, paths);
+                let editor = if answer { Editor::Reply } else { Editor::Description };
+                attach_paths(&ui, &mut view.borrow_mut().issues, editor, paths);
             }
         }
     });
-    model.on_drop_files({
+    let drop_files = |editor| {
         let (weak, _, view) = parts();
-        move |data| {
+        move |data: slint::DataTransfer| {
             let (Some(ui), Ok(paths)) = (weak.upgrade(), data.file_paths()) else { return false };
             let paths = paths.map(Path::to_path_buf).collect::<Vec<_>>();
-            attach_paths(&ui, &mut view.borrow_mut().issues, paths);
+            attach_paths(&ui, &mut view.borrow_mut().issues, editor, paths);
             true
         }
-    });
-    model.on_remove_card({
+    };
+    model.on_drop_files(drop_files(Editor::Description));
+    model.on_drop_answer_files(drop_files(Editor::Reply));
+    let remove_card = |editor: Editor| {
         let (weak, _, view) = parts();
-        move |row| {
+        move |row: i32| {
             let Some(ui) = weak.upgrade() else { return };
-            let mut text = ui.global::<IssuesModel>().get_text().to_string();
+            let mut text = editor.text(&ui.global::<IssuesModel>()).to_string();
             let links = file_links(&text);
             let Some(link) = usize::try_from(row).ok().and_then(|row| links.get(row)) else {
                 return;
             };
             text.replace_range(link.range.clone(), "");
             let caret = link.range.start as i32;
-            show_text(&ui, &mut view.borrow_mut().issues, text.into(), caret);
+            show_text(&ui, &mut view.borrow_mut().issues, editor, text.into(), caret);
         }
-    });
-    model.on_preview_card({
+    };
+    model.on_remove_card(remove_card(Editor::Description));
+    model.on_remove_answer_card(remove_card(Editor::Reply));
+    let preview_card = |editor: Editor| {
         let (weak, _, view) = parts();
-        move |row| {
+        move |row: i32| {
             let Some(ui) = weak.upgrade() else { return };
-            let links = file_links(&ui.global::<IssuesModel>().get_text());
+            let links = file_links(&editor.text(&ui.global::<IssuesModel>()));
             let state = &view.borrow().issues;
             let link = usize::try_from(row).ok().and_then(|row| links.get(row));
             let (Some(dialog), Some(link)) = (&state.dialog, link) else { return };
@@ -810,17 +915,24 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 None => attachment_preview::show_file(&ui, &dialog.target(&link.path)),
             }
         }
-    });
-    model.on_voice_toggle({
+    };
+    model.on_preview_card(preview_card(Editor::Description));
+    model.on_preview_answer_card(preview_card(Editor::Reply));
+    let voice_toggle = |editor| {
         let (weak, _, view) = parts();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            if let Some(dialog) = &mut view.borrow_mut().issues.dialog {
-                dialog.voice = true;
+            if !matches!(ui.get_voice_state().as_str(), "recording" | "transcribing")
+                && let Some(dialog) = &mut view.borrow_mut().issues.dialog
+            {
+                dialog.voice = Some(editor);
+                ui.global::<IssuesModel>().set_answer_voice(editor == Editor::Reply);
             }
             ui.invoke_voice_toggle();
         }
-    });
+    };
+    model.on_voice_toggle(voice_toggle(Editor::Description));
+    model.on_answer_voice_toggle(voice_toggle(Editor::Reply));
     // Runs a change, then closes the dialog or says what went wrong.
     let finish = |(weak, controller, view): &Parts, act: &Act| {
         let Some(ui) = weak.upgrade() else { return };
@@ -831,7 +943,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             Ok(false) => {}
             Err(error) => ui.global::<IssuesModel>().set_problem(error.into()),
         }
-        sync(&ui, &controller.borrow(), &mut view.borrow_mut().issues);
+        let issues = &mut view.borrow_mut().issues;
+        refresh_cards(&ui, issues, Editor::Reply);
+        sync(&ui, &controller.borrow(), issues);
     };
     model.on_save({
         let parts = parts();
@@ -853,10 +967,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         let parts = parts();
         move || {
             finish(&parts, &|ui, controller, state| {
-                let Some(Dialog { project, id: Some(id), .. }) = &state.dialog else {
-                    return Ok(false);
-                };
-                send_answer(ui, controller, project, *id)?;
+                let Some(dialog) = &state.dialog else { return Ok(false) };
+                let Some(id) = dialog.id else { return Ok(false) };
+                send_answer(ui, controller, dialog, id)?;
                 Ok(false)
             });
         }

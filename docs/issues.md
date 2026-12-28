@@ -35,7 +35,7 @@ issues/
     issue.md          title, status, category, waiting and executors between `---`,
                       then the text
     replies.jsonl     replies and moves, one per line, only appended
-    files/image-1.png pasted pictures
+    files/image-1.png pasted pictures and reply attachments
 ```
 
 Links in the text that start with `files/` are in the folder of the issue. Other
@@ -77,6 +77,9 @@ keeps its place. A name that nothing has any more stays in the list and is shown
 as missing.
 
 ## The user replies or moves an issue
+
+The reply composer accepts files, clipboard images and dictation. Reply
+attachments are stored with the issue. `af issue read` lists their paths.
 
 The chat that works on the issue is woken with what changed
 (`src/app/controller/issues.rs`). It is the first of these that still exists in

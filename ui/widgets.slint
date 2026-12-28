@@ -876,11 +876,19 @@ export component Field inherits Rectangle {
 export component TextArea inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
+    in property <bool> framed: true;
+    in property <length> font-size: Theme.font-size-md;
+    in property <string> font-family: Theme.font-mono;
+    in property <int> caret-token;
+    in property <int> selection-cursor;
+    out property <bool> has-focus: area-input.has-focus;
     callback edited(string);
+    callback selection-changed(int, int);
+    callback paste-files() -> bool;
     height: 120px;
     border-radius: 6px;
-    background: Theme.bg;
-    border-width: 1px;
+    background: root.framed ? Theme.bg : transparent;
+    border-width: root.framed ? 1px : 0px;
     border-color: area-input.has-focus ? Theme.accent : Theme.border;
     clip: true;
 
@@ -896,14 +904,29 @@ export component TextArea inherits Rectangle {
             width: parent.width;
             height: max(self.preferred-height, parent.height);
             text <=> root.text;
-            font-family: Theme.font-mono;
-            font-size: Theme.font-size-md;
+            font-family: root.font-family;
+            font-size: root.font-size;
             color: Theme.text;
             selection-background-color: Theme.selection-bg;
             selection-foreground-color: Theme.selection-fg;
             wrap: word-wrap;
             single-line: false;
+            property <int> caret-token: root.caret-token;
+            changed caret-token => {
+                self.focus();
+                self.set-selection-offsets(root.selection-cursor, root.selection-cursor);
+            }
             edited => { root.edited(self.text); }
+            cursor-position-changed(_) => {
+                root.selection-changed(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+            }
+            key-pressed(event) => {
+                if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.shift
+                    && !event.modifiers.alt && event.text == "v" && root.paste-files() {
+                    return accept;
+                }
+                return reject;
+            }
         }
     }
     if root.text == "": Text {
@@ -911,8 +934,8 @@ export component TextArea inherits Rectangle {
         y: 6px;
         width: parent.width - 18px;
         text: root.placeholder;
-        font-family: Theme.font-mono;
-        font-size: Theme.font-size-md;
+        font-family: root.font-family;
+        font-size: root.font-size;
         color: Theme.faint;
         wrap: word-wrap;
     }

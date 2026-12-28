@@ -98,6 +98,17 @@ impl Controller {
         entry: Entry,
         ask: bool,
     ) -> Result<(), String> {
+        self.reply_for_user_with_files(project, id, entry, ask, &[])
+    }
+
+    pub(crate) fn reply_for_user_with_files(
+        &mut self,
+        project: &Path,
+        id: u64,
+        entry: Entry,
+        ask: bool,
+        files: &[(String, Vec<u8>)],
+    ) -> Result<(), String> {
         let before = self.issues.read(project, id)?;
         let mut news = String::from("replied");
         let text = entry.text.trim();
@@ -109,7 +120,7 @@ impl Controller {
             news.push_str("\n  The reply goes on, read the issue.");
         }
         let work = entry.work.clone();
-        self.change_issues(|store| store.reply(project, id, entry, ask))?;
+        self.change_issues(|store| store.reply_with_files(project, id, entry, ask, files))?;
         self.tell_worker(project, &before, work.as_ref(), &news);
         Ok(())
     }

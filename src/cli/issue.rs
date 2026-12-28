@@ -304,5 +304,8 @@ fn print_issue(value: &Value) {
         let commit = reply["commit"].as_str().map(|commit| format!(", commit {commit}"));
         println!("\n-- {author}{}{}", work.unwrap_or_default(), commit.unwrap_or_default());
         println!("{}", text(reply, "text"));
+        for path in rows(reply, "files").filter_map(Value::as_str) {
+            println!("File: {path}");
+        }
     }
 }
