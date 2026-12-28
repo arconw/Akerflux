@@ -59,7 +59,23 @@
   border-radius: 7px;
   cursor: pointer;
   &:hover { background: var(--c-hover); }
-  &.is-selected { background: var(--c-selected); }
+  &.is-selected {
+    background: var(--c-chat-selected);
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 5px auto 5px 3px;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--c-accent);
+      pointer-events: none;
+    }
+    &:has(+ .sb-family) {
+      border-radius: 7px 7px 0 0;
+      &::before { bottom: -19px; }
+      + .sb-family { border-radius: 0 0 7px 7px; background: var(--c-chat-selected); }
+    }
+  }
   &--sub { height: max(var(--subagent-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px)); margin-left: 16px; }
   // Two-line rows of earlier issue pages.
   &:has(.sb-row__meta) { height: 52px; }

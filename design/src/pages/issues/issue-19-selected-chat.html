@@ -1,0 +1,47 @@
+<!-- @title: Selected chat in the sidebar -->
+<style>
+  .selection-preview { display: flex; flex-wrap: wrap; gap: 20px; }
+  .selection-preview .app__sidebar { padding: 10px 6px; border-radius: 10px; }
+  .selection-preview .is-hovered { background: var(--c-hover); }
+  .selection-preview .is-hovered .sb-actions { display: flex; }
+</style>
+<p class="lead">The accent bar marks the open chat. Hover another row or switch themes to compare the two states.</p>
+<div class="selection-preview">
+  <section>
+    <h2 class="section-label">Parent selected</h2>
+    <div class="app__sidebar sb-entries">
+      <div>
+        <div class="sb-row is-selected">
+          <span class="provider-icon provider-icon--opencode"></span>
+          <span class="sb-row__title">Website</span>
+        </div>
+        <div class="sb-family"><button class="pill" data-collapse-target="#parent-children" aria-expanded="true">2 subagents {{icon:chevron-up}}</button></div>
+        <div class="sb-children sb-descendants" id="parent-children">
+          <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex"></span><span class="sb-row__title">Navigation</span></div>
+          <div class="sb-row sb-row--sub is-hovered">
+            <span class="provider-icon provider-icon--claude"></span><span class="sb-row__title">Typography</span>
+            <span class="sb-actions"><span class="icon-btn">{{icon:trash}}</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="sb-row"><span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Release notes</span></div>
+    </div>
+  </section>
+  <section>
+    <h2 class="section-label">Subagent selected</h2>
+    <div class="app__sidebar sb-entries">
+      <div>
+        <div class="sb-row"><span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Website</span></div>
+        <div class="sb-family"><button class="pill" data-collapse-target="#child-children" aria-expanded="true">2 subagents {{icon:chevron-up}}</button></div>
+        <div class="sb-children sb-descendants" id="child-children">
+          <div class="sb-row sb-row--sub is-selected"><span class="provider-icon provider-icon--codex"></span><span class="sb-row__title">Navigation</span></div>
+          <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--claude"></span><span class="sb-row__title">Typography</span></div>
+        </div>
+      </div>
+      <div class="sb-row is-hovered">
+        <span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Release notes</span>
+        <span class="sb-actions"><span class="icon-btn">{{icon:pencil}}</span><span class="icon-btn">{{icon:trash}}</span></span>
+      </div>
+    </div>
+  </section>
+</div>

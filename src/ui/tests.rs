@@ -2672,6 +2672,59 @@ fn sidebar_children(rows: &[i32], count: usize) -> ModelRc<ThreadChildren> {
 }
 
 #[test]
+fn selection_stays_distinct_from_hover_on_parents_and_children_in_every_theme() {
+    use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+    use slint::platform::WindowEvent;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    ui.set_threads(ModelRc::from([
+        sidebar_thread("parent", "Website", false, "idle"),
+        sidebar_thread("child", "Navigation", true, "idle"),
+    ]));
+    ui.set_thread_groups(ModelRc::from([ThreadGroup {
+        rows: ModelRc::from([0]),
+        ..Default::default()
+    }]));
+    ui.set_thread_children(sidebar_children(&[1], 2));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(900., 700.));
+    ui.show().unwrap();
+    let row = |label: &str| {
+        ElementHandle::find_by_element_type_name(&ui, "ThreadRow")
+            .find(|row| row.accessible_label().as_deref() == Some(label))
+            .unwrap()
+    };
+    let rows = [row("Website"), row("Navigation")];
+    let theme = ui.global::<Theme>();
+    for (index, name) in UiSettings::THEMES.iter().enumerate() {
+        theme.set_index(index as i32);
+        for selected in 0..2 {
+            ui.set_current_thread(selected as i32);
+            let active = rows[selected].absolute_position();
+            let hover = rows[1 - selected].absolute_position();
+            ui.window().dispatch_event(WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(hover.x + 60., hover.y + 12.),
+            });
+            mock_elapsed_time(Duration::from_millis(150));
+            let frame = ui.window().take_snapshot().unwrap();
+            let pixel = |at: slint::LogicalPosition, x: usize| {
+                frame.as_slice()[(at.y as usize + 12) * frame.width() as usize + at.x as usize + x]
+            };
+            let bar = pixel(active, 4);
+            let accent = theme.get_accent();
+            assert_eq!(
+                [bar.r, bar.g, bar.b],
+                [accent.red(), accent.green(), accent.blue()],
+                "{name}"
+            );
+            assert_eq!(pixel(hover, 4), pixel(hover, 8), "{name}");
+            assert_ne!(pixel(active, 8), pixel(hover, 8), "{name}");
+        }
+    }
+}
+
+#[test]
 fn appearance_controls_both_sidebar_row_heights_and_gaps() {
     use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
     use slint::platform::PointerEventButton;

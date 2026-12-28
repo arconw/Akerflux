@@ -51,6 +51,7 @@ html[data-theme=midnight], .theme-midnight {
   --c-danger: #f07178;
   --c-info: #7cc7ff;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(116, 167, 255, 0.24);
   --ansi-0: #3b404a;
   --ansi-1: #f07178;
   --ansi-2: #7fd48f;
@@ -96,6 +97,7 @@ html[data-theme=graphite], .theme-graphite {
   --c-danger: #ee7b7b;
   --c-info: #8fc4ea;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(185, 195, 211, 0.24);
   --ansi-0: #424245;
   --ansi-1: #ee7b7b;
   --ansi-2: #86d096;
@@ -141,6 +143,7 @@ html[data-theme=ember], .theme-ember {
   --c-danger: #ef7a68;
   --c-info: #8cc4e8;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(242, 166, 94, 0.24);
   --ansi-0: #4b4239;
   --ansi-1: #ef7a68;
   --ansi-2: #a9d68c;
@@ -186,6 +189,7 @@ html[data-theme=forest], .theme-forest {
   --c-danger: #ec7c72;
   --c-info: #83c5de;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(127, 207, 154, 0.24);
   --ansi-0: #3a4a40;
   --ansi-1: #ec7c72;
   --ansi-2: #8fd6a3;
@@ -231,6 +235,7 @@ html[data-theme=ocean], .theme-ocean {
   --c-danger: #f07a78;
   --c-info: #7cc4f2;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(79, 195, 208, 0.24);
   --ansi-0: #324852;
   --ansi-1: #f07a78;
   --ansi-2: #7ed6a8;
@@ -276,6 +281,7 @@ html[data-theme=plum], .theme-plum {
   --c-danger: #f27788;
   --c-info: #8fbff5;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(183, 148, 246, 0.24);
   --ansi-0: #453c55;
   --ansi-1: #f27788;
   --ansi-2: #8ad6a2;
@@ -321,6 +327,7 @@ html[data-theme=rose], .theme-rose {
   --c-danger: #ff7566;
   --c-info: #93c3ea;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(244, 143, 177, 0.24);
   --ansi-0: #4c3a41;
   --ansi-1: #ff7566;
   --ansi-2: #9ad398;
@@ -366,6 +373,7 @@ html[data-theme=onyx], .theme-onyx {
   --c-danger: #ff7070;
   --c-info: #70c4ff;
   --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-chat-selected: rgba(90, 169, 255, 0.24);
   --ansi-0: #3a3a40;
   --ansi-1: #ff7070;
   --ansi-2: #74d88a;
@@ -411,6 +419,7 @@ html[data-theme=daylight], .theme-daylight {
   --c-danger: #d33a3a;
   --c-info: #1b7fc4;
   --c-scrim: rgba(30, 34, 40, 0.3490196078);
+  --c-chat-selected: rgba(45, 107, 224, 0.18);
   --ansi-0: #24292f;
   --ansi-1: #cf222e;
   --ansi-2: #1a7f37;
@@ -456,6 +465,7 @@ html[data-theme=paper], .theme-paper {
   --c-danger: #c23b2b;
   --c-info: #2a76a8;
   --c-scrim: rgba(46, 40, 32, 0.3490196078);
+  --c-chat-selected: rgba(166, 90, 22, 0.18);
   --ansi-0: #2e2820;
   --ansi-1: #c23b2b;
   --ansi-2: #3f7020;
@@ -501,6 +511,7 @@ html[data-theme=sage], .theme-sage {
   --c-danger: #cb3d38;
   --c-info: #20799f;
   --c-scrim: rgba(31, 41, 34, 0.3490196078);
+  --c-chat-selected: rgba(47, 125, 79, 0.18);
   --ansi-0: #1f2922;
   --ansi-1: #cb3d38;
   --ansi-2: #1b7a38;
@@ -546,6 +557,7 @@ html[data-theme=lilac], .theme-lilac {
   --c-danger: #cf3450;
   --c-info: #2f72c4;
   --c-scrim: rgba(38, 33, 48, 0.3490196078);
+  --c-chat-selected: rgba(122, 79, 208, 0.18);
   --ansi-0: #262130;
   --ansi-1: #cf3450;
   --ansi-2: #1b7a3c;
@@ -1382,7 +1394,26 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   background: var(--c-hover);
 }
 .sb-row.is-selected {
-  background: var(--c-selected);
+  background: var(--c-chat-selected);
+}
+.sb-row.is-selected::before {
+  content: "";
+  position: absolute;
+  inset: 5px auto 5px 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--c-accent);
+  pointer-events: none;
+}
+.sb-row.is-selected:has(+ .sb-family) {
+  border-radius: 7px 7px 0 0;
+}
+.sb-row.is-selected:has(+ .sb-family)::before {
+  bottom: -19px;
+}
+.sb-row.is-selected:has(+ .sb-family) + .sb-family {
+  border-radius: 0 0 7px 7px;
+  background: var(--c-chat-selected);
 }
 .sb-row--sub {
   height: max(var(--subagent-row-height), 6px + round(nearest, 26px * var(--logo-scale), 1px));

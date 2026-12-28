@@ -183,7 +183,8 @@ component ThreadRow inherits Rectangle {
     height: root.main-height + (root.has-family ? 24px : 0px);
     border-radius: 7px;
     background: root.landing-under ? Theme.accent.with-alpha(16%)
-        : selected ? Theme.selected : root.row-hover ? Theme.hover : transparent;
+        : root.selected ? Theme.accent.with-alpha(Theme.dark ? 24% : 18%)
+        : root.row-hover ? Theme.hover : transparent;
     border-width: root.landing-under ? 1px : 0px;
     border-color: Theme.accent;
     opacity: ThreadDrag.row == root.index ? 0.4 : 1;
@@ -193,6 +194,15 @@ component ThreadRow inherits Rectangle {
     accessible-label: root.thread.title;
     accessible-description: root.status + ", " + root.thread.agent;
     accessible-action-default => { root.select(); }
+
+    if root.selected: selection-bar := Rectangle {
+        x: 3px;
+        y: 5px;
+        width: 3px;
+        height: parent.height - 10px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
 
     VerticalLayout {
         alignment: start;

@@ -1,3 +1,4 @@
+@use 'sass:color';
 @use 'sass:list';
 @use 'sass:map';
 
@@ -193,6 +194,9 @@ $agents: (claude: #d97757, codex: #10a37f, opencode: #a78bfa, antigravity: #4285
     @each $key, $value in $tokens {
       --c-#{$key}: #{$value};
     }
+    $chat-alpha: .24;
+    @if list.index($light, $name) { $chat-alpha: .18; }
+    --c-chat-selected: #{color.change(map.get($tokens, accent), $alpha: $chat-alpha)};
     @for $i from 1 through list.length(map.get($ansi, $name)) {
       --ansi-#{$i - 1}: #{list.nth(map.get($ansi, $name), $i)};
     }

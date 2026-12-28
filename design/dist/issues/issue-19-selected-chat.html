@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selected chat in the sidebar · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Selected chat in the sidebar</h1></header>
+    <style>
+  .selection-preview { display: flex; flex-wrap: wrap; gap: 20px; }
+  .selection-preview .app__sidebar { padding: 10px 6px; border-radius: 10px; }
+  .selection-preview .is-hovered { background: var(--c-hover); }
+  .selection-preview .is-hovered .sb-actions { display: flex; }
+</style>
+<p class="lead">The accent bar marks the open chat. Hover another row or switch themes to compare the two states.</p>
+<div class="selection-preview">
+  <section>
+    <h2 class="section-label">Parent selected</h2>
+    <div class="app__sidebar sb-entries">
+      <div>
+        <div class="sb-row is-selected">
+          <span class="provider-icon provider-icon--opencode"></span>
+          <span class="sb-row__title">Website</span>
+        </div>
+        <div class="sb-family"><button class="pill" data-collapse-target="#parent-children" aria-expanded="true">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button></div>
+        <div class="sb-children sb-descendants" id="parent-children">
+          <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--codex"></span><span class="sb-row__title">Navigation</span></div>
+          <div class="sb-row sb-row--sub is-hovered">
+            <span class="provider-icon provider-icon--claude"></span><span class="sb-row__title">Typography</span>
+            <span class="sb-actions"><span class="icon-btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span></span>
+          </div>
+        </div>
+      </div>
+      <div class="sb-row"><span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Release notes</span></div>
+    </div>
+  </section>
+  <section>
+    <h2 class="section-label">Subagent selected</h2>
+    <div class="app__sidebar sb-entries">
+      <div>
+        <div class="sb-row"><span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Website</span></div>
+        <div class="sb-family"><button class="pill" data-collapse-target="#child-children" aria-expanded="true">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button></div>
+        <div class="sb-children sb-descendants" id="child-children">
+          <div class="sb-row sb-row--sub is-selected"><span class="provider-icon provider-icon--codex"></span><span class="sb-row__title">Navigation</span></div>
+          <div class="sb-row sb-row--sub"><span class="provider-icon provider-icon--claude"></span><span class="sb-row__title">Typography</span></div>
+        </div>
+      </div>
+      <div class="sb-row is-hovered">
+        <span class="provider-icon provider-icon--opencode"></span><span class="sb-row__title">Release notes</span>
+        <span class="sb-actions"><span class="icon-btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span><span class="icon-btn"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></span></span>
+      </div>
+    </div>
+  </section>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
