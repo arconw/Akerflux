@@ -7,6 +7,9 @@ use crate::jobs::{ChatState as Presence, Job, JobQueue, JobState, OFFER};
 
 const MAX_TAIL_LINES: usize = 20;
 const MAX_TAIL: usize = 2000;
+const JOB_REPORT_HEADER: &str = "[Akerflux] Background job";
+const NO_UPDATE: &str = "NO_UPDATE";
+const ACKNOWLEDGE: &str = "If you already handled these results and have nothing new to report, reply with only NO_UPDATE.";
 
 /// What background jobs still have to tell.
 #[derive(Default)]
@@ -83,12 +86,44 @@ impl Controller {
         let changed = finished.len() != count;
         self.job_reports.finished = finished;
         for (chat, own) in ready {
-            let title = if own.len() == 1 { "job" } else { "jobs" };
+            let plural = if own.len() == 1 { "" } else { "s" };
             let lines = own.join("\n");
-            let text = format!("[Akerflux] Background {title} finished:\n{lines}\n{FOOTER}");
+            let footer = if self.chat.thread(chat).is_some_and(|thread| thread.subagent.is_some()) {
+                ACKNOWLEDGE
+            } else {
+                FOOTER
+            };
+            let text = format!("{JOB_REPORT_HEADER}{plural} finished:\n{lines}\n{footer}");
             self.deliver_peer_update(chat, text);
         }
         changed
+    }
+
+    /// The subagent explicitly acknowledged a job result without adding work.
+    pub(crate) fn is_job_acknowledgement(thread: &Thread, message: &Message) -> bool {
+        if message.kind != MessageKind::Agent || message.text.trim() != NO_UPDATE
+            || !message.screenshots.is_empty() || !message.attachments.is_empty()
+        {
+            return false;
+        }
+        let Some(turn) = thread.completed_turns.iter().rev().find(|turn| Some(turn.id) == message.turn) else {
+            return false;
+        };
+        turn.outcome == TurnOutcome::Completed
+            && thread.messages.iter().any(|prompt| {
+                prompt.id == turn.prompt
+                    && prompt.is_host_prompt()
+                    && prompt.text.starts_with(JOB_REPORT_HEADER)
+                    && prompt.text.ends_with(ACKNOWLEDGE)
+            })
+            && !thread.messages.iter().any(|other| {
+                other.turn == message.turn && other.id != message.id
+                    && match other.kind {
+                        MessageKind::Agent => other.has_content(),
+                        MessageKind::Tool | MessageKind::Error | MessageKind::Notice => true,
+                        _ => false,
+                    }
+            })
     }
 
     /// Takes the texts for idle chats out of `waiting`, and drops those for

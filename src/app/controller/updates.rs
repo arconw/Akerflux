@@ -1312,8 +1312,16 @@ impl Controller {
         {
             return;
         }
-        if outcome == SubagentOutcome::Completed && !child_thread.has_result(turn) {
-            return;
+        if outcome == SubagentOutcome::Completed {
+            if child_thread.final_reply(turn).is_some_and(|reply| {
+                Self::is_job_acknowledgement(child_thread, reply)
+            }) {
+                self.drop_acknowledged_job_updates(child);
+                return;
+            }
+            if !child_thread.has_result(turn) {
+                return;
+            }
         }
         self.report_child_turn(ChildTurn {
             child,

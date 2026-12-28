@@ -1,0 +1,5 @@
+<!-- @title: Keep a background job acknowledgement out of the parent’s report -->
+<p class="lead">A finished background job wakes the subagent with its result. If it already handled the result and has no new work to report, it can acknowledge the notice quietly.</p>
+<h2 class="section-label">What the subagent receives</h2>
+<div class="code-block">[Akerflux] Background job finished:<br>- Job 9 <code>cargo test</code>: exit code 0 after 11 s<br>If you already handled these results and have nothing new to report, reply with only NO_UPDATE.</div>
+<p>The parent gets an unread work report that was held for the job. A follow-up with new findings, a question or a failure still reaches the parent.</p>

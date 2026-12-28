@@ -238,7 +238,13 @@ pub(super) fn dispatch(
                     .messages
                     .iter()
                     .filter(|message| kind.is_none_or(|kind| message.kind == kind))
-                    .map(message_index_json)
+                    .map(|message| {
+                        let mut row = message_index_json(message);
+                        if Controller::is_job_acknowledgement(thread, message) {
+                            row["background_job_acknowledgement"] = json!(true);
+                        }
+                        row
+                    })
                     .collect();
             } else if let Some(number) = message {
                 let message = thread

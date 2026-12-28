@@ -61,6 +61,7 @@ struct Pending {
     /// What changed in Git until the turn ended.
     git: String,
     held: bool,
+    read: bool,
     next_check: Instant,
     quiet_since: Option<Instant>,
     work: Vec<Process>,
@@ -219,6 +220,7 @@ impl Controller {
             from,
             git: String::new(),
             held: has_job,
+            read: false,
             next_check: Instant::now(),
             quiet_since: None,
             work: Vec::new(),
@@ -248,11 +250,19 @@ impl Controller {
         let Some(thread) = self.chat.thread(child) else {
             return;
         };
-        self.child_updates.pending.retain(|pending| {
+        self.child_updates.pending.retain_mut(|pending| {
             let reply = thread.final_reply(pending.finished.turn).map(|reply| reply.id);
-            pending.finished.child != child
-                || pending.unfinished
-                || message.is_some() && message != reply
+            if pending.finished.child != child || message.is_some() && message != reply {
+                return true;
+            }
+            pending.read = true;
+            pending.unfinished
+        });
+    }
+
+    pub(super) fn drop_acknowledged_job_updates(&mut self, child: ThreadId) {
+        self.child_updates.pending.retain(|pending| {
+            pending.finished.child != child || !pending.read
         });
     }
 
@@ -642,6 +652,47 @@ mod tests {
         assert_eq!(family.updates(), "");
         let text = family.next_update();
         assert!(text.contains("Still running in the background: job 2 `cargo test`."), "{text}");
+    }
+
+    #[test]
+    fn acknowledging_a_finished_job_preserves_the_original_subagent_report() {
+        use super::super::tests::attach_worker;
+
+        for (reply, read_earlier, expected) in [
+            ("NO_UPDATE", false, Some("The patch is ready.")),
+            ("NO_UPDATE", true, None),
+            ("The job found a test failure.", true, Some("The job found a test failure.")),
+        ] {
+            let mut family = Family::new();
+            family.controller.child_updates.settle = Duration::ZERO;
+            family.add_job(Duration::ZERO);
+            family.turn(false, "The patch is ready.");
+            family.poll_for(Duration::from_millis(100));
+            assert!(family.updates().is_empty(), "the job holds the initial report");
+            if read_earlier {
+                family.controller.note_child_read(family.parent, family.child, None);
+            }
+
+            let segment = family.controller.thread(family.child).unwrap().active_segment.unwrap();
+            let _worker = attach_worker(&mut family.controller, segment);
+            family.controller.finish_job(1, "exit code 0", "done");
+            assert!(family.controller.advance_jobs(None));
+            let ChatState { threads, ids, .. } = &mut family.controller.chat;
+            let child = threads.iter_mut().find(|thread| thread.id == family.child).unwrap();
+            let ticket = child.active_ticket().expect("the job woke the child");
+            child.append_stream(ids, ticket, MessageKind::Agent, None, reply);
+            assert!(family.controller.finish_prompt(segment, ticket, Ok(StopReason::EndTurn)));
+
+            if let Some(expected) = expected {
+                let update = family.next_update();
+                assert!(update.contains(expected), "{update}");
+                assert!(!update.contains("NO_UPDATE"), "{update}");
+                assert_eq!(update.matches("turn completed").count(), 1, "{update}");
+            } else {
+                assert!(!family.controller.waits_for_background_work(family.child));
+                assert!(family.updates().is_empty());
+            }
+        }
     }
 
     #[test]

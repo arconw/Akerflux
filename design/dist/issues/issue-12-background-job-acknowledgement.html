@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keep a background job acknowledgement out of the parent’s report · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Keep a background job acknowledgement out of the parent’s report</h1></header>
+    <p class="lead">A finished background job wakes the subagent with its result. If it already handled the result and has no new work to report, it can acknowledge the notice quietly.</p>
+<h2 class="section-label">What the subagent receives</h2>
+<div class="code-block">[Akerflux] Background job finished:<br>- Job 9 <code>cargo test</code>: exit code 0 after 11 s<br>If you already handled these results and have nothing new to report, reply with only NO_UPDATE.</div>
+<p>The parent gets an unread work report that was held for the job. A follow-up with new findings, a question or a failure still reaches the parent.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

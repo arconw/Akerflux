@@ -361,7 +361,11 @@ fn read(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     }
     let index = request(json!({ "thread": thread, "list": true, "type": "agent" }))?;
     let state = text(&index, "state");
-    let Some(last) = rows(&index, "messages").last().and_then(|row| row["message"].as_u64()) else {
+    let last = rows(&index, "messages")
+        .filter(|row| row["background_job_acknowledgement"] != true)
+        .last()
+        .and_then(|row| row["message"].as_u64());
+    let Some(last) = last else {
         show(globals, &index, |_| println!("{thread}\t{state}\tno reply yet"));
         return Ok(0);
     };
