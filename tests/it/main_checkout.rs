@@ -72,6 +72,23 @@ fn a_project_that_is_a_worktree_itself_protects_both_checkouts() {
 }
 
 #[test]
+fn the_read_only_checkout_preserves_system_ssh_configuration() {
+    let args = ["-G", "-T", "-F", "/etc/ssh/ssh_config", "localhost"];
+    let Ok(outside) = Command::new("ssh").args(args).output() else { return };
+    if !outside.status.success() {
+        eprintln!("skipped: the system SSH configuration does not load");
+        return;
+    }
+    let root = scratch();
+    let (main, tree) = (root.path().join("main"), root.path().join("tree"));
+    repository(&main);
+    git(&main, &["worktree", "add", "-q", "-b", "work", tree.to_str().unwrap()]);
+    let script = "ssh -G -T -F /etc/ssh/ssh_config localhost 2>&1";
+    let Some(inside) = run(&main, &tree, script) else { return };
+    assert_eq!(inside.as_bytes(), outside.stdout, "{inside}");
+}
+
+#[test]
 fn the_user_is_asked_once_and_only_agents_in_worktrees_are_affected() {
     let mut setup = Setup::new();
     let project = setup.project.clone();

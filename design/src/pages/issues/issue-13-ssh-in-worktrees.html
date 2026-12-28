@@ -1,0 +1,8 @@
+<!-- @title: SSH in protected worktrees -->
+<p>Agents in protected worktrees can use SSH and Git over SSH with Fedora's system SSH configuration. The main checkout stays read-only and the agent can commit from its own worktree.</p>
+<div class="code-block">$ ssh -G github.com
+host github.com
+$ git push
+…
+$ touch ~/projects/app/new.txt
+touch: cannot touch '~/projects/app/new.txt': Read-only file system</div>

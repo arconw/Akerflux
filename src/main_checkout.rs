@@ -34,6 +34,56 @@ fn bubblewrap() -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
+/// OpenSSH checks the owner of its included files. An unprivileged user
+/// namespace cannot represent host root, so give SSH read-only copies of its
+/// client configuration with an owner that is mapped there.
+fn with_ssh_config(program: &Path) -> Launch {
+    let drop_ins = std::fs::read_dir("/etc/ssh/ssh_config.d")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "conf"));
+    let fixed = [
+        PathBuf::from("/etc/ssh/ssh_config"),
+        PathBuf::from("/etc/crypto-policies/back-ends/openssh.config"),
+    ];
+    let paths = drop_ins
+        .chain(fixed)
+        .filter_map(|path| path.canonicalize().ok())
+        .filter(|path| path.is_file())
+        .collect::<std::collections::BTreeSet<_>>();
+    if paths.is_empty() || !Path::new("/bin/bash").is_file() {
+        return Launch::new(program).args(["--die-with-parent", "--dev-bind", "/", "/"]);
+    }
+
+    // Open each file before checking its metadata, then hand that same
+    // descriptor to bubblewrap. It snapshots the bytes before starting ACP.
+    // The paths are canonical because bubblewrap cannot mount on a symlink.
+    const COPY: &str = r#"
+program=$1; shift
+mounts=()
+while [[ $1 != -- ]]; do
+    path=$1; shift
+    if ! { exec {fd}< "$path"; } 2>/dev/null; then continue; fi
+    if [[ -f /proc/self/fd/$fd ]] &&
+       read -r owner mode < <(/usr/bin/stat -Lc '%u %a' "/proc/self/fd/$fd") &&
+       [[ $owner == 0 ]] && (( (8#$mode & 022) == 0 )); then
+        mounts+=(--ro-bind-data "$fd" "$path")
+    else
+        exec {fd}<&-
+    fi
+done
+shift
+exec "$program" --die-with-parent --dev-bind / / "${mounts[@]}" "$@"
+"#;
+    Launch::new("/bin/bash")
+        .args(["-p", "-c", COPY, "akerflux-ssh-config"])
+        .arg(program)
+        .args(paths)
+        .arg("--")
+}
+
 /// Changes how an agent is started. `Err` when it cannot be enforced: then the
 /// agent must not start at all.
 pub fn protect(launch: Launch, project: &Path, worktree: &Path) -> Result<Launch, String> {
@@ -58,8 +108,7 @@ pub fn protect(launch: Launch, project: &Path, worktree: &Path) -> Result<Launch
             "The main checkout contains the home folder, where the agent keeps its own files, so it cannot be read-only. Work without a worktree, {HELP}."
         ));
     }
-    let mut command = Launch::new(&program);
-    command.args = ["--die-with-parent", "--dev-bind", "/", "/"].map(Into::into).into();
+    let mut command = with_ssh_config(&program);
     let mut bind = |option: &str, path: &Path| {
         command.args.extend([option.into(), path.into(), path.into()]);
     };
@@ -69,7 +118,7 @@ pub fn protect(launch: Launch, project: &Path, worktree: &Path) -> Result<Launch
     bind("--bind", &own);
     command.args.push("--".into());
 
-    let test = std::process::Command::new(&program)
+    let test = std::process::Command::new(&command.command)
         .args(&command.args)
         .arg("true")
         .stdin(std::process::Stdio::null())

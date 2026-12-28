@@ -48,6 +48,9 @@ checkout as a read-only mount, and no process in there can undo this.
 
 - `.git` stays writable, because commits in a worktree go there. An agent can
   still move branches.
+- SSH can use the system client configuration in an unprivileged user
+  namespace. Bubblewrap mounts read-only copies of root-owned client files
+  from the standard SSH configuration directory and Fedora's policy include.
 - `sudo` does not work in such an agent.
 - It stops mistakes. An agent that asks a service outside, such as Docker or
   `systemd-run`, to write for it is not stopped.
