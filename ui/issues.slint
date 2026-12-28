@@ -1,6 +1,6 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
 import { DraftAttachment, Settings, Theme } from "theme.slint";
-import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea, VerticalScrollbar } from "widgets.slint";
+import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea } from "widgets.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
 
 // A line of the list: "status" or "issue".
@@ -292,7 +292,7 @@ export component IssuesPane inherits Rectangle {
             color: Theme.muted;
             font-size: Theme.font-size-md;
         }
-        ScrollView {
+        ScrollColumn {
             vertical-stretch: 1;
             VerticalLayout {
                 alignment: start;
@@ -396,37 +396,6 @@ component ReplyRow inherits Rectangle {
     }
 }
 
-component IssueDetailsView inherits Rectangle {
-    in property <length> content-height;
-    out property <length> visible-width: scroll.width;
-    out property <length> visible-height: scroll.height;
-    min-height: 50px;
-    vertical-stretch: 1;
-
-    public function scroll-to-start() {
-        scroll.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
-    }
-
-    scroll := Flickable {
-        x: 0px;
-        y: 0px;
-        width: parent.width - bar.width - 4px;
-        height: parent.height;
-        content-width: self.width;
-        content-height: root.content-height;
-        mouse-drag-pan-enabled: false;
-        @children
-    }
-
-    bar := VerticalScrollbar {
-        x: parent.width - self.width;
-        height: parent.height;
-        content-height: scroll.content-height;
-        offset <=> scroll.content-y;
-        changed minimum-offset => { self.offset = clamp(self.offset, self.minimum-offset, 0px); }
-    }
-}
-
 export component IssueDialog inherits Rectangle {
     in property <bool> voice-available;
     in property <string> voice-state;
@@ -486,7 +455,9 @@ export component IssueDialog inherits Rectangle {
                     }
                 }
                 Divider { }
-                details-scroll := IssueDetailsView {
+                details-scroll := VerticalScrollView {
+                    min-height: 50px;
+                    bar-inset: 4px;
                     content-height: details.height;
 
                     details := VerticalLayout {
@@ -578,12 +549,10 @@ export component IssueDialog inherits Rectangle {
                                     min-height: self.preferred-height;
                                     vertical-stretch: 1;
                                     clip: true;
-                                    input-scroll := Flickable {
+                                    input-scroll := VerticalScrollView {
                                         width: 100%;
                                         height: 100%;
-                                        content-width: self.width;
                                         content-height: max(self.height, input.height);
-                                        mouse-drag-pan-enabled: false;
                                         input := TextInput {
                                             property <int> caret-token: IssuesModel.caret-token;
                                             property <length> line-height: (self.font-metrics.ascent
@@ -621,7 +590,7 @@ export component IssueDialog inherits Rectangle {
                                             cursor-position-changed(position) => {
                                                 IssuesModel.anchor = self.anchor-position-byte-offset;
                                                 IssuesModel.cursor = self.cursor-position-byte-offset;
-                                                scrollbar.reveal(position.y, position.y + self.line-height);
+                                                input-scroll.reveal(position.y, position.y + self.line-height);
                                             }
                                             key-pressed(event) => {
                                                 if event.modifiers.control || event.modifiers.meta {
@@ -638,19 +607,13 @@ export component IssueDialog inherits Rectangle {
                                             }
                                         }
                                     }
-                                    scrollbar := VerticalScrollbar {
-                                        x: parent.width - self.width;
-                                        height: parent.height;
-                                        content-height: input-scroll.content-height;
-                                        offset <=> input-scroll.content-y;
-                                    }
                                     open-at-start := Timer {
                                         interval: 0ms;
                                         running: false;
                                         triggered => {
                                             self.stop();
                                             // Focus reveals the caret. Reset the view after the initial layout.
-                                            input-scroll.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+                                            input-scroll.scroll-to-start();
                                             details-scroll.scroll-to-start();
                                         }
                                     }

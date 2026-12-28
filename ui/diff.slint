@@ -1,6 +1,6 @@
-import { ScrollView } from "std-widgets.slint";
+import { VerticalScrollView, HorizontalScrollbar } from "vertical_scroll.slint";
 import { Theme, Settings, DiffFile, DiffLine, DiffToken, DiffBrowserRow } from "theme.slint";
-import { Icon, IconButton, Button, Divider, HorizontalScrollbar, VerticalScrollbar } from "widgets.slint";
+import { Icon, IconButton, Button, Divider } from "widgets.slint";
 
 // Where one line of a wrapped body is; `height` covers all its rows.
 export struct DiffWrappedLine { row: int, y: length, height: length }
@@ -694,7 +694,7 @@ export component DiffPane inherits Rectangle {
             min-width: 0px;
             min-height: 0px;
             vertical-stretch: 1;
-            property <length> min-offset: file-scrollbar.minimum-offset;
+            property <length> min-offset: file-list.minimum-offset;
             property <length> anchor-y;
             property <length> anchor-offset;
             function apply-anchor() {
@@ -720,16 +720,16 @@ export component DiffPane inherits Rectangle {
                 }
             }
 
-            file-list := Flickable {
+            file-list := VerticalScrollView {
                 x: 0;
                 y: 0;
-                width: max(0px, parent.width - file-scrollbar.width);
+                width: parent.width;
+                bar-inset: 0px;
                 height: parent.height - (code-scrollbar.visible ? code-scrollbar.height : 0px);
                 // Only the code moves sideways: the sections follow the pane.
-                content-width: Settings.diff-wrap ? self.width : max(self.width, sections.preferred-width);
+                content-width: Settings.diff-wrap ? self.visible-width : max(self.visible-width, sections.preferred-width);
                 // Every section contributes its height, even when its rows are offscreen.
                 content-height: sections.height;
-                mouse-drag-pan-enabled: false;
 
                 property <int> reveal-request: root.reveal-token;
                 changed reveal-request => {
@@ -740,7 +740,7 @@ export component DiffPane inherits Rectangle {
                 sections := VerticalLayout {
                     x: -file-list.content-x;
                     y: 0;
-                    width: file-list.width;
+                    width: file-list.visible-width;
                     height: self.preferred-height;
                     for i in (root.browsing ? root.browser-rows.length : root.files.length): row := VerticalLayout {
                         property <DiffBrowserRow> entry: root.browsing ? root.browser-rows[i] : {};
@@ -816,17 +816,10 @@ export component DiffPane inherits Rectangle {
                 }
             }
 
-            file-scrollbar := VerticalScrollbar {
-                x: parent.width - self.width;
-                y: 0;
-                height: file-list.height;
-                content-height: file-list.content-height;
-                offset <=> file-list.content-y;
-            }
             code-scrollbar := HorizontalScrollbar {
                 x: 0;
                 y: parent.height - self.height;
-                width: file-list.width;
+                width: file-list.visible-width;
                 content-width: file-list.content-width;
                 offset <=> file-list.content-x;
             }

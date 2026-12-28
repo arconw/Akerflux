@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme } from "theme.slint";
 import { Button, Divider, Dropdown, Field, IconButton, Switch, TextArea } from "widgets.slint";
 import { ChatCapabilityGroup } from "approvals.slint";
@@ -127,7 +127,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                 }
             }
             if ProjectSettingsModel.error != "": Text { text: ProjectSettingsModel.error; color: Theme.danger; wrap: word-wrap; }
-            ScrollView {
+            ScrollColumn {
                 vertical-stretch: 1;
                 VerticalLayout {
                     alignment: start;

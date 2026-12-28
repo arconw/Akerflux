@@ -44,6 +44,7 @@ mod issues;
 mod markdown_selection;
 mod mcp_connections;
 mod message_select;
+mod row_heights;
 mod screenshots;
 mod search;
 mod scripts;
@@ -2819,6 +2820,8 @@ impl AppBridge {
         }
         {
             let (weak, view) = (ui.as_weak(), view.clone());
+            let terminal = view.clone();
+            ui.on_terminal_seek(move |lines| terminal.borrow_mut().terminal.seek(lines));
             ui.on_terminal_wheel(move |x, y, delta, shift, control, alt| {
                 if weak.upgrade().is_some() {
                     let modifiers = terminal::KeyModifiers {

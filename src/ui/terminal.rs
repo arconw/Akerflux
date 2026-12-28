@@ -1207,6 +1207,8 @@ impl TerminalUi {
             self.active = None;
             if !self.empty_message_shown {
                 self.empty_message_shown = true;
+                ui.set_terminal_history(0);
+                ui.set_terminal_offset(0);
                 ui.set_terminal_rows(ModelRc::default());
                 ui.set_terminal_message("Select a chat to open its workspace terminal.".into());
             }
@@ -1389,6 +1391,8 @@ impl TerminalUi {
             slot.view.rendered_offset = 0;
         }
         let Some(session) = slot.session.as_ref() else {
+            ui.set_terminal_history(0);
+            ui.set_terminal_offset(0);
             ui.set_terminal_rows(ModelRc::new(slot.view.rows.clone()));
             ui.set_terminal_message(slot.message().into());
             slot.view.palette = Some(palette);
@@ -1401,6 +1405,8 @@ impl TerminalUi {
             let content = term.renderable_content();
             (content.selection, content.cursor, content.display_offset)
         };
+        ui.set_terminal_history(term.grid().history_size() as i32);
+        ui.set_terminal_offset(display_offset as i32);
         let damage = take_damage(&mut term);
         let full = geometry_changed
             || palette_changed
@@ -1717,6 +1723,17 @@ impl TerminalUi {
             slot.view.pointer = PointerState::default();
             slot.view.needs_paint = true;
         }
+    }
+
+    pub(crate) fn seek(&mut self, lines: i32) {
+        let Some(slot) = self.active_slot_mut() else { return };
+        let Some(session) = slot.session.as_ref() else { return };
+        let mut term = session.term().lock();
+        let delta = lines.clamp(0, term.grid().history_size() as i32)
+            - term.grid().display_offset() as i32;
+        term.scroll_display(Scroll::Delta(delta));
+        slot.view.wheel_pixels = 0.;
+        slot.view.needs_paint = true;
     }
 
     pub(crate) fn wheel(&mut self, x: f32, y: f32, delta_y: f32, modifiers: KeyModifiers) {

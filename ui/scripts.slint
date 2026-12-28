@@ -1,6 +1,6 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
 import { Theme, ScriptRow } from "theme.slint";
-import { Badge, Button, Check, Divider, Field, Icon, IconButton, Segmented, VerticalScrollbar } from "widgets.slint";
+import { Badge, Button, Check, Divider, Field, Icon, IconButton, Segmented } from "widgets.slint";
 
 export component ScriptSquareButton inherits Rectangle {
     in property <image> icon;
@@ -228,7 +228,7 @@ export component ScriptsManageDialog inherits Rectangle {
                     vertical-alignment: center;
                     vertical-stretch: 1;
                 }
-                if root.scripts.length > 0: ScrollView {
+                if root.scripts.length > 0: ScrollColumn {
                     vertical-stretch: 1;
                     min-height: 120px;
                     list := VerticalLayout {
@@ -449,16 +449,15 @@ export component ScriptEditorDialog inherits Rectangle {
                     border-width: 1px;
                     border-color: command-input.has-focus ? Theme.accent : Theme.border;
                     clip: true;
-                    command-scroll := Flickable {
+                    command-scroll := VerticalScrollView {
                         width: 100%;
                         height: 100%;
-                        content-width: self.width;
-                        content-height: command-input.height;
-                        mouse-drag-pan-enabled: false;
+                        bar-inset: 0px;
+                        content-height: command-input.height + 12px;
                         command-input := TextInput {
                             x: 9px;
                             y: 6px;
-                            width: max(40px, parent.width - 28px);
+                            width: max(40px, command-scroll.visible-width - 18px);
                             height: self.preferred-height;
                             text <=> root.command;
                             font-family: Theme.font-mono;
@@ -471,12 +470,6 @@ export component ScriptEditorDialog inherits Rectangle {
                             page-height: command-scroll.height;
                             accessible-label: "Command";
                         }
-                    }
-                    VerticalScrollbar {
-                        x: parent.width - self.width;
-                        height: parent.height;
-                        content-height: command-scroll.content-height;
-                        offset <=> command-scroll.content-y;
                     }
                 }
                 HorizontalLayout {
@@ -659,7 +652,7 @@ export component ScriptRunPopup inherits Rectangle {
                 vertical-alignment: center;
                 wrap: word-wrap;
             }
-            if root.scripts.length > 0: ScrollView {
+            if root.scripts.length > 0: ScrollColumn {
                 width: 100%;
                 height: parent.height - 47px;
                 VerticalLayout {

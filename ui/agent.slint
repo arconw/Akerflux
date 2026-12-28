@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollColumn } from "vertical_scroll.slint";
 import { AgentConfig, ConfigOption, Theme } from "theme.slint";
 import { Divider } from "widgets.slint";
 import { McpAgentSection } from "mcp_connections.slint";
@@ -32,7 +32,7 @@ component SectionTitle inherits Text {
     color: Theme.text;
 }
 
-export component AgentPane inherits ScrollView {
+export component AgentPane inherits ScrollColumn {
     in property <string> agent;
     in property <string> agent-id;
     in property <[AgentConfig]> configs;

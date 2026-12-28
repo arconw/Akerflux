@@ -1,3 +1,4 @@
+import { HorizontalViewport, HorizontalScrollbar } from "vertical_scroll.slint";
 import { DraftAttachment, Motion, Theme } from "theme.slint";
 import { Icon, IconButton } from "widgets.slint";
 
@@ -16,12 +17,9 @@ export component AttachmentStrip inherits Rectangle {
     height: self.overflow ? 72px : 64px;
 
     function pan(delta: length) {
-        attachment-view.content-x = clamp(attachment-view.content-x + delta, self.min-offset, 0px);
+        attachment-view.scroll-to({ x: clamp(-attachment-view.content-x - delta, 0px, -self.min-offset), y: 0px }, ScrollBehavior.smooth);
     }
 
-    changed min-offset => {
-        attachment-view.content-x = clamp(attachment-view.content-x, self.min-offset, 0px);
-    }
     changed attachment-count => {
         if self.attachment-count > self.previous-count {
             attachment-reveal.restart();
@@ -63,15 +61,11 @@ export component AttachmentStrip inherits Rectangle {
         clicked => { root.pan(-attachment-view.width); }
     }
 
-    attachment-view := Flickable {
+    attachment-view := HorizontalViewport {
         x: root.gutter;
         width: max(0px, parent.width - 2 * root.gutter);
         height: 64px;
         content-width: max(self.width, attachment-cards.preferred-width);
-        content-height: self.height;
-        mouse-drag-pan-enabled: false;
-        animate content-x { duration: 130ms; easing: ease-out; }
-
         attachment-cards := HorizontalLayout {
             x: 0px;
             width: self.preferred-width;
@@ -124,45 +118,13 @@ export component AttachmentStrip inherits Rectangle {
         }
     }
 
-    if root.overflow: attachment-scrollbar := Rectangle {
+    attachment-scrollbar := HorizontalScrollbar {
         x: attachment-view.x;
         y: attachment-view.height;
         width: attachment-view.width;
         height: 8px;
-        border-radius: 4px;
-        background: Theme.bg;
-        property <length> thumb-width: min(self.width,
-            max(24px, self.width * self.width / max(1px, attachment-view.content-width)));
-        property <length> thumb-x: (self.width - self.thumb-width)
-            * attachment-view.content-x / min(-1px, root.min-offset);
-        Rectangle {
-            x: attachment-scrollbar.thumb-x;
-            y: 2px;
-            width: attachment-scrollbar.thumb-width;
-            height: 4px;
-            border-radius: 2px;
-            background: scroll-thumb.has-hover || scroll-thumb.pressed ? Theme.muted : Theme.border-strong;
-        }
-        scroll-thumb := TouchArea {
-            property <length> grab-offset;
-            function seek() {
-                let fraction = clamp((self.mouse-x - self.grab-offset)
-                    / max(1px, attachment-scrollbar.width - attachment-scrollbar.thumb-width), 0, 1);
-                attachment-view.content-x = fraction * root.min-offset;
-            }
-            pointer-event(event) => {
-                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                    let local = self.mouse-x - attachment-scrollbar.thumb-x;
-                    if local >= 0px && local <= attachment-scrollbar.thumb-width {
-                        self.grab-offset = local;
-                    } else {
-                        self.grab-offset = attachment-scrollbar.thumb-width / 2;
-                        self.seek();
-                    }
-                }
-            }
-            moved => { if self.pressed { self.seek(); } }
-        }
+        content-width: attachment-view.content-width;
+        offset <=> attachment-view.content-x;
     }
 }
 

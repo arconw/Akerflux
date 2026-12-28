@@ -1,0 +1,38 @@
+<!-- @title: Scrolling in panels and dialogs -->
+<style>
+  .scroll-samples { display: flex; flex-wrap: wrap; gap: 20px; }
+  .scroll-samples section { width: min(320px, 100%); }
+  .scroll-example { height: 190px; overflow: auto; padding: 8px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-panel); }
+  .scroll-example > div { padding: 10px 6px; border-bottom: 1px solid var(--c-border); }
+  .scroll-example textarea { width: 100%; height: 75px; font: inherit; color: inherit; background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 5px; }
+  .scroll-example, .scroll-example textarea { scrollbar-width: thin; scrollbar-color: var(--c-muted) transparent; }
+</style>
+<p class="lead">Scroll a list, a settings page or a field inside a dialog. An overflowing view shows a thumb at the right edge. Drag it to seek, or click the track to move to that position.</p>
+<div class="scroll-samples">
+  <section><h2 class="section-label">Git changes</h2>
+    <div class="scroll-example">
+      <div>STAGED CHANGES</div><div>README.md</div><div>src/main.rs</div>
+      <div>CHANGES</div><div>ui/chat.slint</div><div>ui/issues.slint</div>
+      <div>ui/git.slint</div><div>ui/settings.slint</div><div>ui/terminal.slint</div>
+    </div>
+  </section>
+  <section><h2 class="section-label">Settings</h2>
+    <div class="scroll-example">
+      <div>Theme</div><div>Interface scale</div><div>Chat font size</div><div>Agent font size</div>
+      <div>Text spacing</div><div>Chat row height</div><div>Subagent row height</div>
+    </div>
+  </section>
+  <section><h2 class="section-label">Issue dialog</h2>
+    <div class="scroll-example">
+      <div>Check the results</div>
+      <div><textarea aria-label="Issue description">Check the header.
+Open the command.
+Read the result.
+Scroll back to the top.
+Close the command.
+Check the header again.</textarea></div>
+      <div>Replies</div><div>The first three checks passed.</div><div>All six checks passed.</div>
+    </div>
+  </section>
+</div>
+<p>Wheel steps ease into position. Touchpad movement and thumb drags follow the gesture. A nested view scrolls first. At its edge the surrounding page can continue. Chat follows new replies at the end. Lists keep their place. File Diff and attachment cards can also scroll sideways. Terminal scrollback advances in whole lines and keeps application mouse input intact.</p>

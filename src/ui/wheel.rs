@@ -1,10 +1,8 @@
-use crate::ui::AppWindow;
+use crate::ui::{AppWindow, ScrollInput, Settings};
 use i_slint_core::input::{BackendMouseEvent, TouchPhase};
-use i_slint_core::item_tree::{ItemRc, ItemVisitorResult, TraversalOrder, visit_items};
-use i_slint_core::items::{Flickable, ItemRef, ScrollBehavior};
 use i_slint_core::window::WindowInner;
+use slint::ComponentHandle;
 use slint::platform::WindowEvent as SlintEvent;
-use slint::{ComponentHandle, LogicalPosition};
 use slint::winit_030::winit::{
     dpi::PhysicalPosition,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
@@ -14,56 +12,39 @@ const PIXELS_PER_WHEEL_STEP: f32 = 108.0;
 
 pub(super) fn attach(ui: &AppWindow) {
     let weak = ui.as_weak();
-    ui.on_transcript_wheel(move |x, y, delta| {
+    ui.global::<ScrollInput>().on_wheel(move |x, y, delta| {
         if let Some(ui) = weak.upgrade() {
             // Slint animates unphased wheel notches delivered as Moved without
             // a preceding Started. PointerScrolled uses the immediate path.
-            ui.window().dispatch_event(SlintEvent::internal(BackendMouseEvent::Wheel {
-                position: (x, y).into(),
-                delta_x: 0.0,
-                delta_y: delta,
-                phase: TouchPhase::Moved,
-            }));
+            ui.window()
+                .dispatch_event(SlintEvent::internal(BackendMouseEvent::Wheel {
+                    position: (x, y).into(),
+                    delta_x: 0.0,
+                    delta_y: delta,
+                    phase: TouchPhase::Moved,
+                }));
         }
-    });
-    let weak = ui.as_weak();
-    ui.on_stop_transcript_wheel(move |x, y| {
-        let Some(ui) = weak.upgrade() else { return };
-        let Some(tree) = WindowInner::from_pub(ui.window()).try_component() else { return };
-        visit_items(
-            &tree,
-            TraversalOrder::BackToFront,
-            |tree, item, index, _| {
-                let Some(flickable) = ItemRef::downcast_pin::<Flickable>(item) else {
-                    return ItemVisitorResult::Continue(());
-                };
-                let item = ItemRc::new(tree.clone(), index);
-                let geometry = item.geometry();
-                let start = item.map_to_window(geometry.origin);
-                let end = item.map_to_window(geometry.max());
-                if x < start.x || x >= end.x || y < start.y || y >= end.y {
-                    return ItemVisitorResult::SkipChildren;
-                }
-                // An instant scroll to the current position drops Slint's
-                // running simulation, including its remaining wheel distance.
-                let x = Flickable::FIELD_OFFSETS.content_x().apply_pin(flickable).get();
-                let y = Flickable::FIELD_OFFSETS.content_y().apply_pin(flickable).get();
-                let position = LogicalPosition::new(-x.get(), -y.get());
-                flickable.scroll_to(&item, position, ScrollBehavior::Instant);
-                ItemVisitorResult::Abort
-            },
-            (),
-        );
     });
 }
 
 pub(super) fn scroll(ui: &AppWindow, x: f32, y: f32, steps: f32) -> bool {
-    steps.is_finite()
-        && steps != 0.0
-        && WindowInner::from_pub(ui.window())
-            .active_popups()
-            .is_empty()
-        && ui.invoke_scroll_chat_wheel(x, y, steps * PIXELS_PER_WHEEL_STEP)
+    if !steps.is_finite() || steps == 0. {
+        return false;
+    }
+    let delta = steps * PIXELS_PER_WHEEL_STEP;
+    // The following transcript consumes downward notches at the tail.
+    // Everywhere else Slint hit-tests the innermost viewport, including
+    // popups, and passes unhandled wheel motion up to enclosing views.
+    if WindowInner::from_pub(ui.window())
+        .active_popups()
+        .is_empty()
+        && ui.invoke_scroll_chat_wheel(x, y, delta)
+    {
+        return true;
+    }
+    let zoom = ui.global::<Settings>().get_content_zoom();
+    ui.global::<ScrollInput>().invoke_wheel(x, y, delta / zoom);
+    true
 }
 
 #[derive(Default)]

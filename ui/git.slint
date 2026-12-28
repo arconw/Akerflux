@@ -1,4 +1,4 @@
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ScrollColumn, VerticalScrollView, FixedRows } from "vertical_scroll.slint";
 import { Theme, Settings, DiffFile, DiffBrowserRow } from "theme.slint";
 import { Icon, IconButton, Badge, Button, Divider, Field, Check } from "widgets.slint";
 
@@ -255,6 +255,8 @@ component GitFileLine inherits FocusScope {
 }
 
 component GitGroup inherits VerticalLayout {
+    in property <length> view-top;
+    in property <length> view-height;
     in property <[GitFileRow]> files;
     in property <bool> staged;
     in-out property <bool> collapsed;
@@ -283,10 +285,13 @@ component GitGroup inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
     }
-    if !root.collapsed: VerticalLayout {
-        spacing: 0;
-        for file in root.files: GitFileLine {
-            file: file;
+    if !root.collapsed: files := FixedRows {
+        count: root.files.length;
+        row-height: 35px;
+        view-top: root.view-top - root.y - 33px;
+        view-height: root.view-height;
+        for i in files.visible-count: GitFileLine {
+            file: root.files[files.first + i];
             open(key) => { GitPanelModel.action("file", key); }
             select(key) => { root.select(key); }
             menu(key, point) => { root.menu(key, point); }
@@ -478,6 +483,7 @@ export component GitPane inherits Rectangle {
     }
 
     branches-popup := PopupWindow {
+        close-policy: close-on-click-outside;
         x: 8px;
         y: 45px;
         width: 232px;
@@ -497,7 +503,7 @@ export component GitPane inherits Rectangle {
                     init => { self.focus-field(); }
                 }
                 if GitPanelModel.branches.length == 0: GitLabel { height: 25px; text: "No matching local branches."; }
-                if GitPanelModel.branches.length > 0: ScrollView {
+                if GitPanelModel.branches.length > 0: ScrollColumn {
                     min-height: 0px;
                     VerticalLayout {
                         for branch in GitPanelModel.branches: Button {
@@ -648,16 +654,15 @@ export component GitPane inherits Rectangle {
                         border-color: message-input.has-focus ? Theme.accent : Theme.border-strong;
                         background: Theme.bg;
                         clip: true;
-                        Flickable {
+                        message-scroll := VerticalScrollView {
                             x: 6px;
                             y: 5px;
                             width: parent.width - 12px;
                             height: parent.height - 10px;
-                            mouse-drag-pan-enabled: false;
                             content-height: message-input.height;
                             message-input := TextInput {
                                 text <=> GitPanelModel.message;
-                                width: parent.width;
+                                width: message-scroll.visible-width;
                                 height: max(parent.height, self.preferred-height);
                                 single-line: false;
                                 enabled: !GitPanelModel.busy;
@@ -899,16 +904,17 @@ export component GitPane inherits Rectangle {
             }
         }
 
-        if GitPanelModel.available && !root.history: changes-list := ScrollView {
+        if GitPanelModel.available && !root.history: changes-list := ScrollColumn {
             min-height: 0px;
             min-width: 0px;
             vertical-stretch: 1;
-            mouse-drag-pan-enabled: false;
             content-width: self.visible-width;
             VerticalLayout {
                 spacing: 0;
                 alignment: start;
                 GitGroup {
+                    view-top: changes-list.view-top;
+                    view-height: changes-list.visible-height;
                     files: GitPanelModel.staged;
                     staged: true;
                     collapsed <=> root.staged-collapsed;
@@ -917,6 +923,8 @@ export component GitPane inherits Rectangle {
                 }
                 Divider { }
                 GitGroup {
+                    view-top: changes-list.view-top;
+                    view-height: changes-list.visible-height;
                     files: GitPanelModel.unstaged;
                     collapsed <=> root.unstaged-collapsed;
                     select(key) => { GitPanelModel.action("select-file", key); }
@@ -935,11 +943,10 @@ export component GitPane inherits Rectangle {
             }
         }
 
-        if GitPanelModel.available && root.history: ScrollView {
+        if GitPanelModel.available && root.history: ScrollColumn {
             min-height: 0px;
             min-width: 0px;
             vertical-stretch: 1;
-            mouse-drag-pan-enabled: false;
             content-width: self.visible-width;
             VerticalLayout {
                 spacing: 0;
@@ -992,15 +999,22 @@ export component GitPane inherits Rectangle {
                     text: "No commits yet.";
                     horizontal-alignment: center;
                 }
-                if GitPanelModel.commits.length > 0: ListView {
-                    min-width: 0px;
-                    height: min(275px, GitPanelModel.commits.length * 48px + 12px);
-                    for commit in GitPanelModel.commits: GitHistoryLine {
-                        commit: commit;
-                        selection-mode: root.selecting;
-                        active: !root.selecting && root.commit-id == commit.id;
-                        open => { root.choose-commit(commit); }
-                        menu(point) => { root.commit-menu(commit, point); }
+                if GitPanelModel.commits.length > 0: commits := VerticalScrollView {
+                    height: min(275px, self.content-height);
+                    content-height: commit-rows.height;
+                    commit-rows := FixedRows {
+                        width: commits.visible-width;
+                        count: GitPanelModel.commits.length;
+                        row-height: 48px;
+                        view-top: commits.view-top;
+                        view-height: commits.visible-height;
+                        for i in commit-rows.visible-count: GitHistoryLine {
+                            commit: GitPanelModel.commits[commit-rows.first + i];
+                            selection-mode: root.selecting;
+                            active: !root.selecting && root.commit-id == self.commit.id;
+                            open => { root.choose-commit(self.commit); }
+                            menu(point) => { root.commit-menu(self.commit, point); }
+                        }
                     }
                 }
                 if root.commit-id != "" && !root.selecting: VerticalLayout {
@@ -1048,13 +1062,20 @@ export component GitPane inherits Rectangle {
                     }
                 }
                 if root.commit-detail-open: VerticalLayout {
-                    if GitPanelModel.commit-files.length > 0: ListView {
-                        min-width: 0px;
-                        height: min(125px, GitPanelModel.commit-files.length * 35px + 12px);
-                        for file in GitPanelModel.commit-files: GitFileLine {
-                            file: file;
-                            historical: true;
-                            open(key) => { GitPanelModel.action("commit-file", key); }
+                    if GitPanelModel.commit-files.length > 0: details := VerticalScrollView {
+                        height: min(125px, self.content-height);
+                        content-height: detail-rows.height;
+                        detail-rows := FixedRows {
+                            width: details.visible-width;
+                            count: GitPanelModel.commit-files.length;
+                            row-height: 35px;
+                            view-top: details.view-top;
+                            view-height: details.visible-height;
+                            for i in detail-rows.visible-count: GitFileLine {
+                                file: GitPanelModel.commit-files[detail-rows.first + i];
+                                historical: true;
+                                open(key) => { GitPanelModel.action("commit-file", key); }
+                            }
                         }
                     }
                 }

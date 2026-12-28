@@ -467,9 +467,9 @@ fn terminal_ui_pumps_pty_output_into_the_window_rows() {
     let after = terminal.last_geometry.expect("resized terminal geometry");
     assert!(after.cols > before.cols && after.rows > before.rows);
     let pane =
-        i_slint_backend_testing::ElementHandle::find_by_element_type_name(&ui, "TerminalPane")
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "TerminalPane::terminal-root")
             .next()
-            .expect("visible terminal pane")
+            .expect("terminal grid without the scrollback gutter")
             .size();
     assert_eq!(
         after.cols,
@@ -522,6 +522,19 @@ fn terminal_ui_pumps_pty_output_into_the_window_rows() {
             .as_deref(),
         Some("edge")
     );
+
+    let session = terminal.slots[&workspace].session.as_ref().unwrap();
+    session.write(b"i=0; while [ $i -lt 100 ]; do echo $i; i=$((i+1)); done; echo history-''ready\n");
+    wait_for(session, "history-ready", Duration::from_secs(5));
+    terminal.seek(12);
+    terminal.pump_active(&ui);
+    assert_eq!(ui.get_terminal_offset(), 12);
+    terminal.seek(i32::MAX);
+    terminal.pump_active(&ui);
+    assert_eq!(ui.get_terminal_offset(), ui.get_terminal_history());
+    terminal.seek(-1);
+    terminal.pump_active(&ui);
+    assert_eq!(ui.get_terminal_offset(), 0);
 
     {
         let slot = terminal.slots.get_mut(&workspace).expect("slot");

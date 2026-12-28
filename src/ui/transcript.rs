@@ -439,7 +439,7 @@ pub struct TranscriptModel {
     cache: RefCell<TranscriptCache>,
     expansions: RefCell<HashMap<(ThreadId, MessageId), TranscriptExpansion>>,
     pub(super) visible: Rc<VecModel<ChatItem>>,
-    pub(super) heights: RefCell<super::transcript_scroll::Heights>,
+    pub(super) heights: RefCell<super::row_heights::RowHeights>,
     #[cfg(test)]
     materializations: std::cell::Cell<u64>,
 }
@@ -518,7 +518,7 @@ impl TranscriptModel {
         if *self.thread.borrow() != thread {
             *self.thread.borrow_mut() = thread;
             let rows = thread.map_or_else(Vec::new, |id| Self::indexed_rows(controller, id));
-            self.heights.borrow_mut().reset(rows.len());
+            self.heights.borrow_mut().reset(rows.len(), 80.);
             *self.rows.borrow_mut() = rows;
             self.notify.reset();
             self.refresh_visible();

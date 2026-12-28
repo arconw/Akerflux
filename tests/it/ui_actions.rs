@@ -1667,9 +1667,7 @@ fn composer_layout() {
     let viewport = ElementHandle::find_by_element_id(&ui, "ChatPane::composer-viewport")
         .next()
         .expect("composer viewport");
-    let scrollbar = ElementHandle::find_by_element_id(&ui, "ChatPane::composer-scrollbar")
-        .next()
-        .expect("composer scrollbar");
+    let scrollbar = scroll_part(&ui, "ChatPane::input-scroll", "VerticalScrollView::bar");
     let thumb = ElementHandle::find_by_element_id(&ui, "VerticalScrollbar::thumb")
         .find(|thumb| {
             thumb.absolute_position().x >= scrollbar.absolute_position().x
@@ -1756,9 +1754,7 @@ fn voice_input_layout_and_shortcut() {
     let input = ElementHandle::find_by_element_id(&ui, "ChatPane::input")
         .next()
         .expect("composer input");
-    let scrollbar = ElementHandle::find_by_element_id(&ui, "ChatPane::composer-scrollbar")
-        .next()
-        .expect("composer scrollbar");
+    let scrollbar = scroll_part(&ui, "ChatPane::input-scroll", "VerticalScrollView::bar");
     let voice_position = voice.absolute_position();
     let send_position = send.absolute_position();
     assert!(
@@ -1915,9 +1911,7 @@ fn working_badge_overlays_transcript() {
         };
         30
     ])));
-    let transcript = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript-scrollbar")
-        .next()
-        .expect("scrollbar sized to the visible transcript");
+    let transcript = scroll_part(&ui, "ChatPane::transcript", "VerticalScrollView::bar");
     let transcript_height = transcript.size().height;
     row.running = true;
     row.state = "running".into();
@@ -4049,7 +4043,7 @@ fn file_diff_scrollbar_tracks_the_pointer() {
             .next()
             .unwrap_or_else(|| panic!("missing {id}"))
     };
-    let track = element("DiffPane::file-scrollbar");
+    let track = scroll_part(&ui, "DiffPane::file-list", "VerticalScrollView::bar");
     let thumb = track
         .query_descendants()
         .match_id("VerticalScrollbar::thumb")
@@ -4162,6 +4156,18 @@ fn file_diff_scrollbar_tracks_the_pointer() {
         "collapsing a file changes the scroll range"
     );
     assert!((sections_bottom() - viewport_bottom).abs() <= 1.0);
+}
+
+fn scroll_part(ui: &AppWindow, view: &str, part: &str) -> ElementHandle {
+    ElementHandle::find_by_element_id(ui, view)
+        .next()
+        .unwrap_or_else(|| panic!("missing {view}"))
+        .query_descendants()
+        .match_id(part)
+        .find_all()
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("missing {part} in {view}"))
 }
 
 fn transcript_viewport(ui: &AppWindow) -> ElementHandle {
@@ -4458,12 +4464,10 @@ fn transcript_scrolling_and_bottom_following() {
         "visible transcript rows are instantiated"
     );
     assert!(
-        (transcript_bottom(&ui) - (view_bottom - 34.0)).abs() <= 4.0,
+        (transcript_bottom(&ui) - (view_bottom - 22.0)).abs() <= 4.0,
         "a new thread opens its tail"
     );
-    let thumb = ElementHandle::find_by_element_id(&ui, "VerticalScrollbar::thumb")
-        .next()
-        .expect("transcript thumb");
+    let thumb = scroll_part(&ui, "ChatPane::transcript", "VerticalScrollbar::thumb");
 
     let tail = transcript_bottom(&ui);
     let pointer_x = view.x + viewport.size().width / 2.0;
@@ -4518,7 +4522,7 @@ fn transcript_scrolling_and_bottom_following() {
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(80));
     let view_bottom = view.y + viewport.size().height;
     assert!(
-        (transcript_bottom(&ui) - (view_bottom - 34.0)).abs() <= 4.0,
+        (transcript_bottom(&ui) - (view_bottom - 22.0)).abs() <= 4.0,
         "returning to the bottom re-enables following"
     );
 
@@ -4529,7 +4533,7 @@ fn transcript_scrolling_and_bottom_following() {
     let view = viewport.absolute_position();
     let view_bottom = view.y + viewport.size().height;
     assert!(
-        (transcript_bottom(&ui) - (view_bottom - 34.0)).abs() <= 4.0,
+        (transcript_bottom(&ui) - (view_bottom - 22.0)).abs() <= 4.0,
         "streaming follows the tail while the user is at the bottom"
     );
 }
@@ -5037,12 +5041,8 @@ fn large_transcript_keeps_delegates_bounded() {
         "only visible and overscan delegates are instantiated: {instantiated}"
     );
 
-    let track = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript-scrollbar")
-        .next()
-        .expect("transcript scrollbar");
-    let thumb = ElementHandle::find_by_element_id(&ui, "VerticalScrollbar::thumb")
-        .next()
-        .expect("transcript scrollbar thumb");
+    let track = scroll_part(&ui, "ChatPane::transcript", "VerticalScrollView::bar");
+    let thumb = scroll_part(&ui, "ChatPane::transcript", "VerticalScrollbar::thumb");
     let start = thumb.absolute_position();
     let position = |y| LogicalPosition::new(start.x + 3.0, y);
     ui.window().dispatch_event(WindowEvent::PointerPressed {
@@ -5090,7 +5090,7 @@ fn large_transcript_keeps_delegates_bounded() {
         "bottom delegates stay bounded: {bottom}"
     );
     let view = viewport.absolute_position();
-    let tail_offset = transcript_bottom(&ui) - (view.y + viewport.size().height - 34.0);
+    let tail_offset = transcript_bottom(&ui) - (view.y + viewport.size().height - 22.0);
     assert!(
         tail_offset.abs() <= 4.0,
         "the bottom stays reachable after scrolling through a large transcript: {tail_offset}px from the tail"

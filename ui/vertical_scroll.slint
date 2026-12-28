@@ -1,0 +1,353 @@
+import { Theme, Settings } from "theme.slint";
+
+// The window dispatches native wheel notches. Each view owns its own motion,
+// position and thumb. Pixel events go directly to the Flickable.
+export global ScrollInput {
+    callback wheel(length, length, length);
+}
+
+export struct ScrollWindow {
+    first: int,
+    count: int,
+    top: length,
+}
+
+export component VerticalScrollbar inherits Rectangle {
+    in property <length> content-height;
+    in property <length> thumb-extent: root.content-height;
+    in-out property <length> offset;
+    out property <length> minimum-offset: min(0px, root.height - root.content-height);
+    out property <bool> dragging: track.pressed;
+    callback scrolled;
+    // With `external`, `offset` is an estimate owned by the parent, which
+    // moves the content itself.
+    in property <bool> external;
+    callback seek-to(length);
+    callback move-by(length);
+
+    public function scroll-by(delta: length) {
+        if root.external {
+            root.move-by(delta);
+        } else {
+            root.offset = clamp(root.offset + delta, root.minimum-offset, 0px);
+        }
+        root.scrolled();
+    }
+
+    public function reveal(top: length, bottom: length) {
+        let visible-top = -root.offset;
+        if top < visible-top {
+            root.offset = clamp(-top, root.minimum-offset, 0px);
+        } else if bottom > visible-top + root.height {
+            root.offset = clamp(root.height - bottom, root.minimum-offset, 0px);
+        }
+    }
+
+    width: 10px;
+    visible: root.minimum-offset < 0px || track.pressed;
+
+    property <length> thumb-height: min(root.height, max(24px, root.height * root.height / max(1px, root.thumb-extent)));
+    property <length> drag-height;
+    property <length> grab-offset;
+    property <float> drag-position;
+    property <float> position: clamp(-root.offset / max(1px, root.content-height - root.height), 0, 1);
+
+    thumb := Rectangle {
+        x: 1px;
+        width: parent.width - 2px;
+        height: track.pressed ? root.drag-height : root.thumb-height;
+        y: (parent.height - self.height) * (track.pressed ? root.drag-position : root.position);
+        border-radius: self.width / 2;
+        background: track.has-hover || track.pressed ? Theme.muted : Theme.border-strong;
+    }
+
+    track := TouchArea {
+        function seek() {
+            root.drag-position = clamp((self.mouse-y - root.grab-offset) / max(1px, root.height - root.drag-height), 0, 1);
+            if root.external {
+                root.seek-to(root.drag-position * root.minimum-offset);
+            } else {
+                root.offset = root.drag-position * root.minimum-offset;
+            }
+            root.scrolled();
+        }
+
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.drag-height = root.thumb-height;
+                let top = (root.height - root.drag-height) * root.position;
+                let within-thumb = self.mouse-y - top;
+                root.drag-position = root.position;
+                if within-thumb >= 0px && within-thumb <= root.drag-height {
+                    root.grab-offset = within-thumb;
+                } else {
+                    root.grab-offset = root.drag-height / 2;
+                    self.seek();
+                }
+            }
+        }
+        moved => {
+            if self.pressed { self.seek(); }
+        }
+        scroll-event(event) => {
+            if event.delta-y == 0px || root.minimum-offset == 0px { return reject; }
+            root.scroll-by(event.delta-y);
+            return accept;
+        }
+    }
+}
+
+export component HorizontalScrollbar inherits Rectangle {
+    in property <length> content-width;
+    in-out property <length> offset;
+    out property <length> minimum-offset: min(0px, root.width - root.content-width);
+
+    height: 10px;
+    visible: root.minimum-offset < 0px;
+
+    property <length> grab-offset;
+    property <length> travel: root.width - thumb.width;
+
+    thumb := Rectangle {
+        x: root.travel * clamp(root.offset / min(-1px, root.minimum-offset), 0, 1);
+        y: 1px;
+        width: min(root.width, max(24px, root.width * root.width / max(1px, root.content-width)));
+        height: parent.height - 2px;
+        border-radius: self.height / 2;
+        background: track.has-hover || track.pressed ? Theme.muted : Theme.border-strong;
+    }
+
+    track := TouchArea {
+        function seek() {
+            root.offset = clamp((self.mouse-x - root.grab-offset) / max(1px, root.travel), 0, 1) * root.minimum-offset;
+        }
+
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                let within-thumb = self.mouse-x - thumb.x;
+                if within-thumb >= 0px && within-thumb <= thumb.width {
+                    root.grab-offset = within-thumb;
+                } else {
+                    root.grab-offset = thumb.width / 2;
+                    self.seek();
+                }
+            }
+        }
+        moved => {
+            if self.pressed { self.seek(); }
+        }
+        scroll-event(event) => {
+            let delta = event.delta-x != 0px ? event.delta-x : event.delta-y;
+            if delta == 0px || root.minimum-offset == 0px { return reject; }
+            root.offset = clamp(root.offset + delta, root.minimum-offset, 0px);
+            return accept;
+        }
+    }
+}
+
+// Supply the full content height, including unmounted rows. A virtual list
+// renders a window around view-top and places it at its prefix height.
+export component VerticalScrollView inherits Rectangle {
+    in property <length> content-height;
+    in property <length> content-width: self.visible-width;
+    in-out property <length> content-x <=> viewport.content-x;
+    in property <length> bar-inset: 2px;
+    min-width: 0px;
+    min-height: 0px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    in-out property <length> content-y <=> viewport.content-y;
+    out property <length> visible-width: viewport.width;
+    out property <length> visible-height: viewport.height;
+    out property <length> minimum-offset: bar.minimum-offset;
+    out property <bool> overflows: root.minimum-offset < 0px;
+    out property <bool> at-end: root.content-y - root.minimum-offset <= 0.5px;
+    out property <bool> dragging: bar.dragging;
+    out property <bool> scrolling: settle.running || bar.dragging;
+    callback moved(length);
+
+    // Follow growing content only for views that opt in, such as a log.
+    in property <bool> follow-end: false;
+    property <bool> pinned: true;
+    out property <bool> following: root.follow-end && root.pinned;
+
+    // Cumulative change in height above the reader. Include the pending
+    // adjustment in window queries before the offset change is delivered.
+    in property <length> correction;
+    property <length> applied;
+    out property <length> view-top: root.following ? -root.minimum-offset
+        : -root.content-y + (root.dragging ? 0px : root.correction - root.applied);
+    changed correction => {
+        let delta = root.correction - root.applied;
+        root.applied = root.correction;
+        if !root.following && !root.dragging { root.move-by(-delta); }
+    }
+
+    public function scroll-to-start() {
+        viewport.scroll-to({ x: 0px, y: 0px }, ScrollBehavior.instant);
+    }
+
+    public function reveal(top: length, bottom: length) {
+        bar.reveal(top, bottom);
+    }
+
+    public function move-by(delta: length) {
+        root.content-y = clamp(root.content-y + delta, root.minimum-offset, 0px);
+    }
+
+    public function scroll-by(delta: length) {
+        bar.scroll-by(delta);
+    }
+
+    public function stop-motion() {
+        viewport.scroll-to({ x: -root.content-x, y: -root.content-y }, ScrollBehavior.instant);
+    }
+
+    public function scroll-to-end() {
+        settle.stop();
+        root.pinned = true;
+        root.content-y = root.minimum-offset;
+        if root.follow-end { tail.running = true; }
+    }
+
+    public function pause-following() {
+        root.pinned = false;
+        if settle.running { settle.restart(); } else { settle.start(); }
+    }
+
+    property <bool> dispatching-wheel;
+    public function scroll-wheel(x: length, y: length, delta: length) -> bool {
+        if !root.visible || !root.overflows { return false; }
+        let origin = viewport.absolute-position;
+        let zoom = Settings.content-zoom;
+        if x < origin.x || x >= origin.x + viewport.width * zoom
+            || y < origin.y || y >= origin.y + viewport.height * zoom { return false; }
+        if delta < 0px && root.follow-end && (root.following || root.at-end) {
+            root.scroll-to-end();
+            return true;
+        }
+        root.dispatching-wheel = true;
+        ScrollInput.wheel(x, y, delta / zoom);
+        root.dispatching-wheel = false;
+        return true;
+    }
+
+    changed content-height => {
+        if (root.following && !root.dragging) || root.content-y < root.minimum-offset {
+            root.content-y = root.minimum-offset;
+        }
+    }
+    changed visible-height => {
+        if root.following { tail.running = true; }
+        else if root.content-y < root.minimum-offset { root.content-y = root.minimum-offset; }
+    }
+    changed content-y => {
+        root.moved(-root.content-y);
+        if settle.running {
+            // Resume at the limit even if the next update grows the content
+            // before the wheel animation has settled.
+            if root.follow-end && root.content-y == root.minimum-offset {
+                root.scroll-to-end();
+            } else {
+                settle.restart();
+            }
+        }
+    }
+    settle := Timer {
+        interval: 200ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.pinned = root.at-end;
+            if root.following { root.content-y = root.minimum-offset; }
+        }
+    }
+    tail := Timer {
+        interval: 40ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if root.following && !root.dragging { root.content-y = root.minimum-offset; }
+        }
+    }
+
+    viewport := Flickable {
+        x: 0px;
+        y: 0px;
+        width: max(0px, parent.width - bar.width - root.bar-inset);
+        height: parent.height;
+        content-width: root.content-width;
+        content-height: root.content-height;
+        mouse-drag-pan-enabled: false;
+        flicked => {
+            if root.follow-end && !root.dispatching-wheel && !root.following
+                && !settle.running && root.at-end {
+                root.scroll-to-end();
+            } else {
+                root.pause-following();
+            }
+        }
+        @children
+    }
+
+    bar := VerticalScrollbar {
+        x: viewport.width;
+        y: 0px;
+        height: viewport.height;
+        content-height: root.content-height;
+        offset <=> viewport.content-y;
+        scrolled => {
+            settle.stop();
+            root.pinned = root.at-end;
+        }
+        changed dragging => {
+            if self.dragging {
+                root.stop-motion();
+                settle.stop();
+                root.pinned = root.at-end;
+            } else if root.following {
+                tail.running = true;
+            }
+        }
+    }
+}
+
+// Ordinary panels supply their content and let the column measure it.
+export component ScrollColumn inherits VerticalScrollView {
+    content-height: column.preferred-height;
+    column := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.visible-width;
+        height: self.preferred-height;
+        @children
+    }
+}
+
+// One uniform section, optionally sharing a viewport with other sections.
+// Only the visible range plus two rows on each side needs delegates.
+export component FixedRows inherits Rectangle {
+    in property <int> count;
+    in property <length> row-height;
+    in property <length> view-top;
+    in property <length> view-height;
+    height: root.count * root.row-height;
+    out property <int> first: clamp(floor(root.view-top / max(1px, root.row-height)) - 2, 0, root.count);
+    out property <int> visible-count: max(0, min(root.count,
+        ceil((root.view-top + root.view-height) / max(1px, root.row-height)) + 2) - root.first);
+    VerticalLayout {
+        x: 0px;
+        y: root.first * root.row-height;
+        width: root.width;
+        height: root.visible-count * root.row-height;
+        @children
+    }
+}
+
+// Also used by single-line fields, where only the caret moves the viewport.
+export component HorizontalViewport inherits Flickable {
+    content-height: self.height;
+    mouse-drag-pan-enabled: false;
+    property <length> minimum-x: min(0px, self.width - self.content-width);
+    changed minimum-x => { self.content-x = clamp(self.content-x, self.minimum-x, 0px); }
+}

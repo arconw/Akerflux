@@ -1,7 +1,6 @@
-import { TranscriptWindow } from "chat_transcript.slint";
-import { ScrollView } from "std-widgets.slint";
+import { VerticalScrollView, ScrollWindow } from "vertical_scroll.slint";
 import { Theme, Settings, Logic, ChatItem, ItemKind, Queued, Thread, ConfigOption, DraftAttachment, DraftSelection, ApprovalRequestRow, ScriptRow } from "theme.slint";
-import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, VerticalScrollbar, NativePicker, PixelActivity } from "widgets.slint";
+import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, NativePicker, PixelActivity } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
 import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.slint";
 import { QueueRow } from "chat_queue.slint";
@@ -287,36 +286,22 @@ export component ChatPane inherits Rectangle {
         return true;
     }
 
-    function move-transcript(delta: length) {
-        transcript.content-y = clamp(transcript.content-y + delta, root.transcript-bottom-offset, 0px);
-    }
-
     public function stop-scroll-motion() {
-        if root.transcript-overflows {
-            let origin = transcript.absolute-position;
-            let zoom = Settings.content-zoom;
-            root.stop-wheel(origin.x + transcript.visible-width * zoom / 2,
-                origin.y + transcript.visible-height * zoom / 2);
-        }
+        transcript.stop-motion();
     }
 
-    // ScrollView and the thumb use the same pixel coordinates. Only the
-    // window returned by the height index needs live delegates.
-    property <bool> indexed: TranscriptScroll.indexed;
-    property <TranscriptWindow> rows: TranscriptScroll.window(
-        root.follow-bottom ? max(0px, TranscriptScroll.total - transcript.visible-height)
-            : -transcript.content-y + root.correction - root.applied-correction,
-        transcript.visible-height, TranscriptScroll.total);
-    changed rows => { TranscriptScroll.display(root.rows.first, root.rows.count); }
-    property <length> correction: TranscriptScroll.correction;
-    property <length> applied-correction;
-    changed correction => {
-        let delta = root.correction - root.applied-correction;
-        root.applied-correction = root.correction;
-        if !root.follow-bottom && !transcript-scrollbar.dragging {
-            root.move-transcript(-delta);
-        }
+    public function scroll-wheel(x: length, y: length, delta: length) -> bool {
+        return transcript.scroll-wheel(x, y, delta);
     }
+
+    public function open-transcript-tail() {
+        transcript.scroll-to-end();
+    }
+
+    property <bool> indexed: TranscriptScroll.indexed;
+    property <ScrollWindow> rows: TranscriptScroll.window(
+        transcript.view-top, transcript.visible-height, TranscriptScroll.total);
+    changed rows => { TranscriptScroll.display(root.rows.first, root.rows.count); }
 
     // Layout a small batch outside the viewport with exactly the same wrapping
     // and padding. Reading a delegate immediately after assigning its item
@@ -350,40 +335,13 @@ export component ChatPane inherits Rectangle {
         interval: 8ms;
         running: TranscriptScroll.measuring && transcript.visible-width > 0px;
         triggered => {
-            TranscriptScroll.measure-more(follow-after-scroll.running || transcript-scrollbar.dragging);
+            TranscriptScroll.measure-more(transcript.scrolling);
         }
     }
 
-    function scroll-to-bottom() {
-        transcript.content-y = root.transcript-bottom-offset;
-    }
-
-    callback wheel(length, length, length);
-    callback stop-wheel(length, length);
-    property <bool> dispatching-wheel: false;
-    public function scroll-wheel(x: length, y: length, delta: length) -> bool {
-        if !root.transcript-overflows { return false; }
-        let origin = transcript.absolute-position;
-        let zoom = Settings.content-zoom;
-        if x < origin.x || x >= origin.x + transcript.visible-width * zoom
-            || y < origin.y || y >= origin.y + transcript.visible-height * zoom { return false; }
-        // A downward notch needs no movement while the viewport is following.
-        if delta < 0px && root.follow-bottom { return true; }
-        root.dispatching-wheel = true;
-        root.wheel(x, y, delta / zoom);
-        root.dispatching-wheel = false;
-        return true;
-    }
-
-    pure function at-bottom() -> bool {
-        return root.transcript-offset - root.transcript-bottom-offset <= 0.5px;
-    }
-
-    // Following only happens when the user is already reading the tail.
-    property <bool> follow-bottom: true;
     // Keep the floating tail button around while it fades out.
-    property <bool> show-scroll-to-bottom: root.transcript-overflows
-        && !root.follow-bottom && !root.at-bottom();
+    property <bool> show-scroll-to-bottom: transcript.overflows
+        && !transcript.following && !transcript.at-end;
     property <bool> scroll-bottom-shown: false;
     changed show-scroll-to-bottom => {
         if root.show-scroll-to-bottom {
@@ -414,67 +372,13 @@ export component ChatPane inherits Rectangle {
     property <string> active-thread-id: thread.id;
     property <bool> has-thread: root.active-thread-id != "";
     property <int> item-count: items.length;
-    property <length> transcript-height: transcript.content-height;
-    property <length> transcript-viewport-height: transcript.visible-height;
-    property <length> transcript-offset: transcript.content-y;
-    property <length> transcript-bottom-offset: min(0px, root.transcript-viewport-height - root.transcript-height);
-    property <bool> transcript-overflows: transcript-height > transcript-viewport-height;
     property <bool> running: thread.running;
-    changed transcript-height => {
-        if root.follow-bottom && !transcript-scrollbar.dragging {
-            root.scroll-to-bottom();
-        } else if transcript.content-y < root.transcript-bottom-offset {
-            root.scroll-to-bottom();
-        }
-    }
-    changed transcript-viewport-height => { scroll-timer.running = true; }
-    changed transcript-offset => {
-        TranscriptScroll.top(-root.transcript-offset);
-        if follow-after-scroll.running {
-            if root.transcript-offset == root.transcript-bottom-offset {
-                // Resume as soon as the motion reaches the limit, even if a
-                // streaming reply grows again before the settle timer fires.
-                follow-after-scroll.stop();
-                root.follow-bottom = true;
-                scroll-timer.running = true;
-            } else {
-                follow-after-scroll.restart();
-            }
-        }
-    }
-    public function open-transcript-tail() {
-        follow-after-scroll.stop();
-        root.follow-bottom = true;
-        root.scroll-to-bottom();
-        scroll-timer.running = true;
-    }
-    follow-after-scroll := Timer {
-        interval: 200ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.follow-bottom = root.at-bottom();
-            if root.follow-bottom {
-                root.scroll-to-bottom();
-            }
-        }
-    }
     scroll-bottom-hide := Timer {
         interval: 130ms;
         running: false;
         triggered => {
             self.stop();
             root.scroll-bottom-shown = false;
-        }
-    }
-    scroll-timer := Timer {
-        interval: 40ms;
-        running: false;
-        triggered => {
-            self.running = false;
-            if root.follow-bottom && !transcript-scrollbar.dragging {
-                root.scroll-to-bottom();
-            }
         }
     }
 
@@ -830,8 +734,6 @@ export component ChatPane inherits Rectangle {
         messages := Rectangle {
             vertical-stretch: 1;
             VerticalLayout {
-                // Material's ScrollView reserves 8px for its horizontal scrollbar and 4px below the viewport.
-                height: parent.height + (root.item-count > 0 ? 12px : 0px);
                 spacing: 0;
 
                 if root.items.length == 0 && root.activity == "" && !root.transcript-loading && !root.reply-pending: empty-state := VerticalLayout {
@@ -854,18 +756,17 @@ export component ChatPane inherits Rectangle {
                     }
                 }
 
-                transcript := ScrollView {
+                transcript := VerticalScrollView {
                     visible: root.items.length > 0;
-                    vertical-scrollbar-policy: always-off;
-                    horizontal-scrollbar-policy: always-off;
-                    mouse-drag-pan-enabled: false;
                     min-height: root.items.length > 0 ? 50px : 0px;
                     vertical-stretch: root.items.length > 0 ? 1 : 0;
-                    content-width: self.visible-width;
                     content-height: root.indexed ? TranscriptScroll.total : column.height;
+                    follow-end: true;
+                    correction: TranscriptScroll.correction;
+                    moved(offset) => { TranscriptScroll.top(offset); }
                     column := VerticalLayout {
                         x: 0px;
-                        y: !root.indexed ? 0px : root.follow-bottom
+                        y: !root.indexed ? 0px : transcript.following
                             ? max(0px, transcript.content-height - self.height) : root.rows.top;
                         width: transcript.visible-width;
                         height: self.preferred-height;
@@ -899,38 +800,20 @@ export component ChatPane inherits Rectangle {
                             }
                             property <length> observed-y: root.indexed ? 0px : self.y;
                             changed observed-y => {
-                                if !root.indexed && !root.follow-bottom && self.anchor {
-                                    root.move-transcript(self.anchor-y - self.y);
+                                if !root.indexed && !transcript.following && self.anchor {
+                                    transcript.move-by(self.anchor-y - self.y);
                                     self.anchor-y = self.y;
                                 }
                             }
                             toggle-expanded(kind, expanded) => {
-                                follow-after-scroll.stop();
-                                root.follow-bottom = false;
+                                transcript.pause-following();
                                 root.toggle-expanded(self.index, kind, expanded);
-                                follow-after-scroll.start();
                             }
-                            scroll-selection(delta) => { transcript-scrollbar.scroll-by(delta); }
+                            scroll-selection(delta) => { transcript.scroll-by(delta); }
                             preview-thumbnail(id, thumbnail) => { root.preview-thumbnail(id, thumbnail); }
                         }
                     }
-                    scrolled => {
-                        if !root.dispatching-wheel && !root.follow-bottom
-                            && !follow-after-scroll.running && root.at-bottom() {
-                            root.follow-bottom = true;
-                            scroll-timer.start();
-                            return;
-                        }
-                        // Slint reports wheel input before the animation settles.
-                        root.follow-bottom = false;
-                        if follow-after-scroll.running {
-                            follow-after-scroll.restart();
-                        } else {
-                            follow-after-scroll.start();
-                        }
-                    }
                 }
-
             }
             if (root.thread.running || root.voice-state == "transcribing" || root.job-wait != "") && root.activity == "": working-badge := Rectangle {
                 x: (parent.width - self.width) / 2;
@@ -966,27 +849,6 @@ export component ChatPane inherits Rectangle {
                         accessible-label: "Stop background jobs";
                         accessible-action-default => { root.stop-jobs(); }
                         clicked => { root.stop-jobs(); }
-                    }
-                }
-            }
-            transcript-scrollbar := VerticalScrollbar {
-                x: parent.width - self.width - 2px;
-                y: transcript.y;
-                height: transcript.visible-height;
-                content-height: transcript.content-height;
-                offset <=> transcript.content-y;
-                scrolled => {
-                    follow-after-scroll.stop();
-                    root.follow-bottom = root.at-bottom();
-                }
-                changed dragging => {
-                    if self.dragging {
-                        // Taking the thumb stops any wheel animation in place.
-                        root.stop-scroll-motion();
-                        follow-after-scroll.stop();
-                        root.follow-bottom = root.at-bottom();
-                    } else if root.follow-bottom {
-                        scroll-timer.running = true;
                     }
                 }
             }
@@ -1175,22 +1037,15 @@ export component ChatPane inherits Rectangle {
                     Rectangle {
                         min-width: 0px;
                         height: min(142px, queue-rows.height);
-                        property <length> minimum-offset: queue-scrollbar.minimum-offset;
-                        changed minimum-offset => {
-                            if queue-viewport.content-y < self.minimum-offset {
-                                queue-viewport.content-y = self.minimum-offset;
-                            }
-                        }
-                        queue-viewport := Flickable {
-                            width: max(0px, parent.width - queue-scrollbar.width);
+                        queue-viewport := VerticalScrollView {
+                            width: parent.width;
                             height: parent.height;
-                            content-width: self.width;
+                            bar-inset: 0px;
                             content-height: queue-rows.height;
-                            mouse-drag-pan-enabled: false;
                             queue-rows := VerticalLayout {
                                 x: 0px;
                                 y: 0px;
-                                width: queue-viewport.width;
+                                width: queue-viewport.visible-width;
                                 height: self.preferred-height;
                                 spacing: 2px;
                                 for q[i] in root.queue: QueueRow {
@@ -1211,12 +1066,6 @@ export component ChatPane inherits Rectangle {
                                     }
                                 }
                             }
-                        }
-                        queue-scrollbar := VerticalScrollbar {
-                            x: parent.width - self.width;
-                            height: parent.height;
-                            content-height: queue-viewport.content-height;
-                            offset <=> queue-viewport.content-y;
                         }
                     }
                 }
@@ -1299,12 +1148,11 @@ export component ChatPane inherits Rectangle {
                             input-area := Rectangle {
                                 horizontal-stretch: 1;
                                 clip: true;
-                                input-scroll := Flickable {
+                                input-scroll := VerticalScrollView {
                                     width: 100%;
                                     height: 100%;
-                                    content-width: self.width;
+                                    bar-inset: 0px;
                                     content-height: input.height;
-                                    mouse-drag-pan-enabled: false;
                                     input := TextInput {
                                         text <=> root.draft-text;
                                         x: 0;
@@ -1334,7 +1182,7 @@ export component ChatPane inherits Rectangle {
                                             if selection.anchor != anchor || selection.cursor != cursor {
                                                 self.set-selection-offsets(selection.anchor, selection.cursor);
                                             }
-                                            composer-scrollbar.reveal(position.y, position.y + self.line-height);
+                                            input-scroll.reveal(position.y, position.y + self.line-height);
                                         }
                                         key-pressed(event) => {
                                             root.key-cursor = true;
@@ -1374,7 +1222,7 @@ export component ChatPane inherits Rectangle {
                                             }
                                             if event.text == Key.PageUp || event.text == Key.PageDown {
                                                 let distance = max(0px, self.page-height - self.line-height);
-                                                composer-scrollbar.scroll-by(event.text == Key.PageUp ? distance : -distance);
+                                                input-scroll.scroll-by(event.text == Key.PageUp ? distance : -distance);
                                             }
                                             if !event.modifiers.alt && !event.modifiers.shift
                                                 && (event.modifiers.control || event.modifiers.meta)
@@ -1415,12 +1263,6 @@ export component ChatPane inherits Rectangle {
                                         }
 
                                     }
-                                }
-                                composer-scrollbar := VerticalScrollbar {
-                                    x: parent.width - self.width;
-                                    height: parent.height;
-                                    content-height: input-scroll.content-height;
-                                    offset <=> input-scroll.content-y;
                                 }
                                 if input.text == "": Text {
                                     x: 0;

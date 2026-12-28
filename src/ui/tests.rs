@@ -1721,7 +1721,7 @@ fn selecting_long_thread_opens_at_recent_messages_on_first_layout() {
     );
     let tail = last.absolute_position().y + last.size().height;
     assert!(
-        (tail - (bottom - 34.0)).abs() <= 4.0,
+        (tail - (bottom - 22.0)).abs() <= 4.0,
         "the latest message is aligned to the bottom on the first layout: {tail} vs {bottom}"
     );
     assert!(transcript.materializations() - before < 100);
@@ -3640,15 +3640,70 @@ fn scroll_frame() {
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(8));
 }
 
-fn drag_transcript(ui: &AppWindow, fractions: impl Iterator<Item = f32>) {
+fn transcript_part(ui: &AppWindow, part: &str) -> i_slint_backend_testing::ElementHandle {
+    i_slint_backend_testing::ElementHandle::find_by_element_id(ui, "ChatPane::transcript")
+        .next()
+        .unwrap()
+        .query_descendants()
+        .match_id(part)
+        .find_all()
+        .into_iter()
+        .next()
+        .unwrap()
+}
+
+#[test]
+fn git_changes_scroll_over_two_virtual_groups_and_clamp_after_removal() {
     use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(1220., 670.));
+    ui.set_right_visible(true);
+    ui.set_right_tab(1);
+    let git = ui.global::<GitPanelModel>();
+    git.set_available(true);
+    let files = |group| {
+        ModelRc::new(VecModel::from_iter((0..1000).map(|i| GitFileRow {
+            path: format!("{group}-{i}").into(),
+            ..Default::default()
+        })))
+    };
+    git.set_staged(files("staged"));
+    git.set_unstaged(files("unstaged"));
+    git.set_change_count(2000);
+    git.set_staged_count(1000);
+    ui.show().unwrap();
+    scroll_frame();
+    let list = ElementHandle::find_by_element_id(&ui, "GitPane::changes-list")
+        .next()
+        .unwrap();
+    let check = |label: &str| {
+        let count = ElementHandle::find_by_element_type_name(&ui, "GitFileLine").count();
+        assert!((1..25).contains(&count), "mounted {count} files");
+        assert!(ElementHandle::find_by_accessible_label(&ui, label).next().is_some(), "{label}");
+    };
+    check("staged-0");
+    list.scroll(0., -100000.);
+    scroll_frame();
+    check("unstaged-999");
+    git.set_unstaged(ModelRc::default());
+    git.set_change_count(1000);
+    scroll_frame();
+    scroll_frame();
+    check("staged-999");
+    list.scroll(0., 100000.);
+    scroll_frame();
+    check("staged-0");
+}
+
+fn drag_transcript(ui: &AppWindow, fractions: impl Iterator<Item = f32>) {
     use slint::LogicalPosition;
     use slint::platform::{PointerEventButton, WindowEvent};
 
     let metrics = ui.global::<TranscriptScroll>();
-    let find = |name| ElementHandle::find_by_element_id(ui, name).next().unwrap();
-    let track = find("ChatPane::transcript-scrollbar");
-    let thumb = find("VerticalScrollbar::thumb");
+    let track = transcript_part(ui, "VerticalScrollView::bar");
+    let thumb = transcript_part(ui, "VerticalScrollbar::thumb");
     let grab = thumb.size().height / 2.;
     let start = thumb.absolute_position();
     let height = track.size().height;
@@ -3700,8 +3755,8 @@ fn command_header_stays_put_and_drag_seeks_inside_the_output() {
     let settle = || (0..35).for_each(|_| scroll_frame());
     let find = |name| ElementHandle::find_by_element_id(&ui, name).next().unwrap();
     let check_size = || {
-        let height = find("ChatPane::transcript-scrollbar").size().height;
-        let thumb = find("VerticalScrollbar::thumb").size().height;
+        let height = transcript_part(&ui, "VerticalScrollView::bar").size().height;
+        let thumb = transcript_part(&ui, "VerticalScrollbar::thumb").size().height;
         assert!((thumb - (height * height / metrics.get_total()).max(24.)).abs() < 1.);
     };
     check_size();
@@ -3759,11 +3814,7 @@ fn continuous_thumb_drag_through_a_long_history_lands_on_the_requested_row() {
     let viewport = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript")
         .next()
         .unwrap();
-    let height = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript-scrollbar")
-        .next()
-        .unwrap()
-        .size()
-        .height;
+    let height = transcript_part(&ui, "VerticalScrollView::bar").size().height;
     let range = ui.global::<TranscriptScroll>().get_total() - height;
     drag_transcript(&ui, (10..50).rev().map(|step| step as f32 / 50.));
     let (row, inner) = bridge

@@ -4,7 +4,7 @@ import { Palette } from "std-widgets.slint";
 import { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, ThreadGroup, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, TerminalColors, TerminalRow, ScriptRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { ChatPermissionsDialog, ChatPermissionsModel } from "approvals.slint";
 import { ProjectSettingsDialog, ProjectSettingsModel } from "project_settings.slint";
-export { TranscriptWindow } from "chat_transcript.slint";
+export { ScrollWindow, ScrollInput } from "vertical_scroll.slint";
 export { ProjectSettingsModel, ProjectItem } from "project_settings.slint";
 import { McpConnectionDialog, McpConnectionsModel } from "mcp_connections.slint";
 import { AdapterUpdatesDialog, AdapterUpdatesModel } from "adapter_updates.slint";
@@ -366,7 +366,7 @@ export component AppWindow inherits Window {
     }
     out property <length> terminal-cell-width: terminal-measure.preferred-width / 100;
     out property <length> terminal-cell-height: terminal-measure.preferred-height;
-    out property <length> terminal-pane-width: root.right-actual;
+    out property <length> terminal-pane-width: max(0px, root.right-actual - 12px);
     out property <length> terminal-pane-height: root.right-body-height;
     callback terminal-key(string, bool, bool, bool, bool) -> bool;
     in property <bool> terminal-can-copy;
@@ -374,6 +374,9 @@ export component AppWindow inherits Window {
     callback terminal-mouse-moved(length, length, bool, bool, bool);
     callback terminal-mouse-released(length, length, bool, bool, bool);
     callback terminal-mouse-cancelled;
+    in property <int> terminal-history;
+    in property <int> terminal-offset;
+    callback terminal-seek(int);
     callback terminal-wheel(length, length, length, bool, bool, bool);
     // Keep both side panes reachable at high zoom in a small window.
     property <length> compact-inset: max(0px, root.chat-min + 470px - content.width) / 2;
@@ -408,8 +411,6 @@ export component AppWindow inherits Window {
         return chat.receive-file-drop(data);
     }
 
-    callback transcript-wheel(length, length, length);
-    callback stop-transcript-wheel(length, length);
     public function scroll-chat-wheel(x: length, y: length, delta: length) -> bool {
         return !root.thread-dialog-open && !root.settings-open && !ChatPermissionsModel.open
             && !root.scripts-manage-open && !root.scripts-editor-open
@@ -532,8 +533,6 @@ export component AppWindow inherits Window {
                 scripts-run-open: root.scripts-run-open;
                 scripts-filter <=> root.scripts-filter;
                 editing-queue <=> root.editing-queue;
-                wheel(x, y, delta) => { root.transcript-wheel(x, y, delta); }
-                stop-wheel(x, y) => { root.stop-transcript-wheel(x, y); }
                 send(t) => { return root.send(t); }
                 child-confirm-send => { root.child-confirm-send(); }
                 child-confirm-cancel => { root.child-confirm-cancel(); }
@@ -680,6 +679,9 @@ export component AppWindow inherits Window {
                             width: parent.width;
                             height: parent.height;
                             rows: root.terminal-rows;
+                            history: root.terminal-history;
+                            display-offset: root.terminal-offset;
+                            seek(lines) => { root.terminal-seek(lines); }
                             cell-width: root.terminal-cell-width;
                             cell-height: root.terminal-cell-height;
                             message: root.terminal-message;

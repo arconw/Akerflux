@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollColumn, VerticalScrollView, HorizontalViewport } from "vertical_scroll.slint";
 import { Theme, Motion, Logic, SearchRows } from "theme.slint";
 
 export global NativePicker {
@@ -254,7 +254,7 @@ export component Dropdown inherits Rectangle {
     }
     function choose(option: int) {
         if root.enabled && option >= 0 && option < root.options.length {
-            if root.searchable { popup.close(); }
+            popup.close();
             root.selected(option);
         }
     }
@@ -306,6 +306,7 @@ export component Dropdown inherits Rectangle {
     }
 
     popup := PopupWindow {
+        close-policy: close-on-click-outside;
         x: root.align-right ? root.width - self.width : 0px;
         y: root.opens-down ? root.height + 6px : -self.height - 6px;
         width: max(root.width, 280px);
@@ -408,7 +409,7 @@ export component Dropdown inherits Rectangle {
                 vertical-alignment: center;
             }
 
-            scroll := ScrollView {
+            scroll := ScrollColumn {
                 y: root.searchable ? 42px : 0px;
                 width: 100%;
                 height: parent.height - self.y;
@@ -437,11 +438,7 @@ export component Dropdown inherits Rectangle {
                         // Keep the keyboard highlight inside the bounded list.
                         function reveal() {
                             let top = self.absolute-position.y - rows.absolute-position.y;
-                            if top < -scroll.content-y {
-                                scroll.content-y = -top;
-                            } else if top + self.height > -scroll.content-y + scroll.visible-height {
-                                scroll.content-y = -(top + self.height - scroll.visible-height);
-                            }
+                            scroll.reveal(top, top + self.height);
                         }
                         changed highlighted => { if self.highlighted { self.reveal(); } }
                         init => { if self.highlighted { self.reveal(); } }
@@ -595,139 +592,6 @@ export component Divider inherits Rectangle {
     background: Theme.border;
 }
 
-export component VerticalScrollbar inherits Rectangle {
-    in property <length> content-height;
-    in property <length> thumb-extent: root.content-height;
-    in-out property <length> offset;
-    out property <length> minimum-offset: min(0px, root.height - root.content-height);
-    out property <bool> dragging: track.pressed;
-    callback scrolled;
-    // With `external`, `offset` is an estimate owned by the parent, which
-    // moves the content itself.
-    in property <bool> external;
-    callback seek-to(length);
-    callback move-by(length);
-
-    public function scroll-by(delta: length) {
-        if root.external {
-            root.move-by(delta);
-        } else {
-            root.offset = clamp(root.offset + delta, root.minimum-offset, 0px);
-        }
-        root.scrolled();
-    }
-
-    public function reveal(top: length, bottom: length) {
-        let visible-top = -root.offset;
-        if top < visible-top {
-            root.offset = clamp(-top, root.minimum-offset, 0px);
-        } else if bottom > visible-top + root.height {
-            root.offset = clamp(root.height - bottom, root.minimum-offset, 0px);
-        }
-    }
-
-    width: 10px;
-    visible: root.minimum-offset < 0px || track.pressed;
-
-    property <length> thumb-height: min(root.height, max(24px, root.height * root.height / max(1px, root.thumb-extent)));
-    property <length> drag-height;
-    property <length> grab-offset;
-    property <float> drag-position;
-    property <float> position: clamp(-root.offset / max(1px, root.content-height - root.height), 0, 1);
-
-    thumb := Rectangle {
-        x: 1px;
-        width: parent.width - 2px;
-        height: track.pressed ? root.drag-height : root.thumb-height;
-        y: (parent.height - self.height) * (track.pressed ? root.drag-position : root.position);
-        border-radius: self.width / 2;
-        background: track.has-hover || track.pressed ? Theme.muted : Theme.border-strong;
-    }
-
-    track := TouchArea {
-        function seek() {
-            root.drag-position = clamp((self.mouse-y - root.grab-offset) / max(1px, root.height - root.drag-height), 0, 1);
-            if root.external {
-                root.seek-to(root.drag-position * root.minimum-offset);
-            } else {
-                root.offset = root.drag-position * root.minimum-offset;
-            }
-            root.scrolled();
-        }
-
-        pointer-event(event) => {
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                root.drag-height = root.thumb-height;
-                let top = (root.height - root.drag-height) * root.position;
-                let within-thumb = self.mouse-y - top;
-                root.drag-position = root.position;
-                if within-thumb >= 0px && within-thumb <= root.drag-height {
-                    root.grab-offset = within-thumb;
-                } else {
-                    root.grab-offset = root.drag-height / 2;
-                    self.seek();
-                }
-            }
-        }
-        moved => {
-            if self.pressed { self.seek(); }
-        }
-        scroll-event(event) => {
-            if event.delta-y == 0px || root.minimum-offset == 0px { return reject; }
-            root.scroll-by(event.delta-y);
-            return accept;
-        }
-    }
-}
-
-export component HorizontalScrollbar inherits Rectangle {
-    in property <length> content-width;
-    in-out property <length> offset;
-    out property <length> minimum-offset: min(0px, root.width - root.content-width);
-
-    height: 10px;
-    visible: root.minimum-offset < 0px;
-
-    property <length> grab-offset;
-    property <length> travel: root.width - thumb.width;
-
-    thumb := Rectangle {
-        x: root.travel * clamp(root.offset / min(-1px, root.minimum-offset), 0, 1);
-        y: 1px;
-        width: min(root.width, max(24px, root.width * root.width / max(1px, root.content-width)));
-        height: parent.height - 2px;
-        border-radius: self.height / 2;
-        background: track.has-hover || track.pressed ? Theme.muted : Theme.border-strong;
-    }
-
-    track := TouchArea {
-        function seek() {
-            root.offset = clamp((self.mouse-x - root.grab-offset) / max(1px, root.travel), 0, 1) * root.minimum-offset;
-        }
-
-        pointer-event(event) => {
-            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
-                let within-thumb = self.mouse-x - thumb.x;
-                if within-thumb >= 0px && within-thumb <= thumb.width {
-                    root.grab-offset = within-thumb;
-                } else {
-                    root.grab-offset = thumb.width / 2;
-                    self.seek();
-                }
-            }
-        }
-        moved => {
-            if self.pressed { self.seek(); }
-        }
-        scroll-event(event) => {
-            let delta = event.delta-x != 0px ? event.delta-x : event.delta-y;
-            if delta == 0px || root.minimum-offset == 0px { return reject; }
-            root.offset = clamp(root.offset + delta, root.minimum-offset, 0px);
-            return accept;
-        }
-    }
-}
-
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
     callback toggled(bool);
@@ -797,7 +661,7 @@ export component Check inherits Rectangle {
 }
 
 // The native TextInput reveals its caret through its Flickable ancestors.
-export component SingleLineInput inherits Flickable {
+export component SingleLineInput inherits HorizontalViewport {
     in-out property <string> text <=> input.text;
     in property <string> font-family <=> input.font-family;
     in property <length> font-size <=> input.font-size;
@@ -812,7 +676,6 @@ export component SingleLineInput inherits Flickable {
     public function select-all() { input.select-all(); }
 
     content-width: max(self.width, input.preferred-width + input.text-cursor-width);
-    content-height: self.height;
     interactive: false;
 
     input := TextInput {
@@ -892,16 +755,15 @@ export component TextArea inherits Rectangle {
     border-color: area-input.has-focus ? Theme.accent : Theme.border;
     clip: true;
 
-    Flickable {
+    editor := VerticalScrollView {
         x: 9px;
         y: 6px;
         width: parent.width - 18px;
         height: parent.height - 12px;
-        content-width: self.width;
         content-height: max(area-input.preferred-height, self.height);
 
         area-input := TextInput {
-            width: parent.width;
+            width: editor.visible-width;
             height: max(self.preferred-height, parent.height);
             text <=> root.text;
             font-family: root.font-family;

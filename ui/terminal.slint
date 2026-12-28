@@ -3,6 +3,7 @@
 // chat composer keeps its own shortcuts until the terminal is clicked.
 
 import { Theme, Settings, TerminalRow } from "theme.slint";
+import { VerticalScrollbar } from "vertical_scroll.slint";
 import { Button } from "widgets.slint";
 
 export component TerminalPane inherits Rectangle {
@@ -24,6 +25,9 @@ export component TerminalPane inherits Rectangle {
     callback mouse-moved(length, length, bool, bool, bool);
     callback mouse-released(length, length, bool, bool, bool);
     callback mouse-cancelled;
+    in property <int> history;
+    in property <int> display-offset;
+    callback seek(int);
     callback wheel(length, length, length, bool, bool, bool);
 
     property <length> menu-x;
@@ -87,7 +91,8 @@ export component TerminalPane inherits Rectangle {
     }
 
     terminal-root := Rectangle {
-        width: parent.width;
+        x: 0px;
+        width: parent.width - 12px;
         height: parent.height;
         background: Theme.terminal.background;
 
@@ -184,5 +189,16 @@ export component TerminalPane inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Alacritty owns this viewport. Its offset counts lines from the bottom.
+    history-bar := VerticalScrollbar {
+        x: terminal-root.width;
+        height: parent.height;
+        external: true;
+        content-height: self.height + root.history * root.cell-height;
+        offset: (root.display-offset - root.history) * root.cell-height;
+        seek-to(y) => { root.seek(round(root.history + y / max(1px, root.cell-height))); }
+        move-by(delta) => { root.wheel(0px, 0px, delta, true, false, false); }
     }
 }

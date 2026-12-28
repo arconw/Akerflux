@@ -1,3 +1,4 @@
+import { ScrollWindow } from "vertical_scroll.slint";
 import { Theme, Settings, Logic, ChatItem, ItemKind, ToolLayout } from "theme.slint";
 import { Icon, IconButton, Badge, Check, Divider } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
@@ -22,19 +23,13 @@ export global MarkdownSelection {
     pure callback span(string, int, int, int) -> SelectionSpan;
 }
 
-export struct TranscriptWindow {
-    first: int,
-    count: int,
-    top: length,
-}
-
 export global TranscriptScroll {
     in-out property <length> total;
     in-out property <length> before;
     in-out property <length> correction;
     in-out property <bool> measuring;
     in-out property <[int]> samples;
-    pure callback window(length, length, length) -> TranscriptWindow;
+    pure callback window(length, length, length) -> ScrollWindow;
     in-out property <[ChatItem]> slots;
     in-out property <bool> indexed;
     callback display(int, int);

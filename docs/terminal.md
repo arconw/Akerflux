@@ -45,7 +45,9 @@ flowchart LR
   bracketed paste when the application enables it. Right-click opens Copy and
   Paste when the terminal is handling the pointer. On Linux a released
   selection also goes to the primary clipboard, and middle-click pastes it.
-- The wheel scrolls scrollback by about three lines per notch. Only rows that
+- The wheel scrolls scrollback by about three lines per notch. Dragging the
+  scrollbar seeks by line, with the live prompt at the bottom. The grid
+  reserves a 12 px gutter so the thumb leaves the last column visible. Only rows that
   `alacritty_terminal` marks as damaged, plus rows whose selection or cursor
   changed, are rebuilt; a theme, font or size change repaints the full grid.
 - Keys follow one rule: the terminal consumes a key only when it produces pty

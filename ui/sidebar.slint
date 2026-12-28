@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { VerticalScrollView } from "vertical_scroll.slint";
 import { Theme, Thread, ThreadGroup, ThreadChildren, Settings, Logic, Motion, ThreadDrag, ThreadDrop, ThreadDropKind } from "theme.slint";
 import { Icon, IconButton, Divider, Segmented, SingleLineInput, PixelActivity, Badge } from "widgets.slint";
 
@@ -574,12 +574,10 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        thread-scroll := ScrollView {
+        thread-scroll := VerticalScrollView {
             vertical-stretch: 1;
             content-width: self.visible-width;
             content-height: thread-list.preferred-height;
-            property <length> min-offset: min(0px, self.visible-height - self.content-height);
-            changed min-offset => { self.content-y = clamp(self.content-y, self.min-offset, 0px); }
             // Give offscreen rows their own clip so the dirty-region pass can
             // skip their children. Leave room for logos that extend past a row.
             pure function row-offscreen(top: length, height: length) -> bool {
@@ -599,7 +597,7 @@ export component Sidebar inherits Rectangle {
                 running: thread-scroll.drag-scroll != 0px;
                 triggered => {
                     thread-scroll.content-y = clamp(thread-scroll.content-y + thread-scroll.drag-scroll,
-                        thread-scroll.min-offset, 0px);
+                        thread-scroll.minimum-offset, 0px);
                 }
             }
             thread-list := VerticalLayout {
