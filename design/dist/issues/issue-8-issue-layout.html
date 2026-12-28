@@ -54,8 +54,9 @@
     padding: 15px; background: var(--c-bg);
   }
   .issue-preview:has(#issue-preview-small:checked) .issue-preview__window { width: min(960px, 100%); height: 560px; }
-  .issue-preview:has(#issue-preview-empty:checked) [data-issue-activity],
-  .issue-preview:not(:has(#issue-preview-empty:checked)) [data-issue-no-activity] { display: none; }
+  .issue-preview:has(option[value="none"]:checked) [data-issue-activity],
+  .issue-preview:not(:has(option[value="none"]:checked)) [data-issue-no-activity],
+  .issue-preview:has(option[value="one"]:checked) [data-issue-extra-activity] { display: none; }
   .issue-dialog {
     display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px;
     width: min(1200px, 100%); height: min(960px, 100%); padding: 14px;
@@ -75,7 +76,8 @@
   .issue-section .composer { margin: 0; background: var(--c-bg); }
   .issue-section .composer__input {
     display: block; width: 100%; field-sizing: content; min-height: 5em;
-    max-height: clamp(5em, calc(100cqh - 200px), 18em); padding: 0; border: 0;
+    max-height: max(clamp(5em, calc(100cqh - 200px), 18em), var(--issue-description-space, 0px));
+    padding: 0; border: 0;
     background: none; color: var(--c-text); resize: none;
   }
   .issue-executors, .issue-reply {
@@ -119,11 +121,11 @@
 
 <section class="issue-preview" aria-labelledby="issue-dialog-preview">
   <h2 id="issue-dialog-preview">Issue dialog</h2>
-  <p class="lead">The dialog grows up to 1200 × 960 px and leaves at least 15 px at each window edge. It opens at the top of the issue. Scroll the details to reach the activity. A long description scrolls within its field, and the reply and save controls stay visible.</p>
+  <p class="lead">The dialog grows up to 1200 × 960 px and opens at the top of the issue. The description uses spare space after allowing for the fields, executors, and activity. Longer descriptions scroll within the field. The reply and save controls stay visible.</p>
   <div class="issue-preview__controls">
     <label><input id="issue-preview-large" name="issue-preview-size" type="radio" checked> Large window</label>
     <label><input id="issue-preview-small" name="issue-preview-size" type="radio"> Small window</label>
-    <label><input id="issue-preview-empty" type="checkbox"> No activity</label>
+    <label>Activity <select id="issue-preview-activity"><option value="many">Several replies</option><option value="one">One reply</option><option value="none">No activity</option></select></label>
   </div>
   <div class="issue-preview__window">
 <section class="dialog issue-dialog" aria-label="Issue 8">
@@ -145,7 +147,17 @@ In the issue dialog, keep the description and executor choices together. Below t
 
 Check this with a short description and with a description several paragraphs long. Read through the activity in a small window. A larger window should give the details and the history more room.
 
-Try the same layout on an issue that has just been created and has no replies or status changes yet.</textarea>
+Check an issue with one reply. The description should have more room while the reply stays visible in the details.
+
+Try the same layout on an issue that has just been created and has no replies or status changes yet. In a large window, the description can use the space beneath the other fields.
+
+Scroll to the end of the description. Any attached files and the attachment button should remain easy to reach.
+
+Resize the window while the issue is open. The title, status, and category should still be available, and the reply field and save buttons should stay at the bottom.
+
+Check a short description as well. A short note should leave its remaining space beneath the issue details.
+
+The last paragraph should be reachable in the description field, including when there are several replies.</textarea>
         <div class="composer__bar"><button class="icon-btn" type="button" aria-label="Attach files"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="m21 11.5-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8L14 3a3.5 3.5 0 0 1 4.9 5l-9.6 9.5a1.5 1.5 0 0 1-2.1-2.1l8.8-8.8"/>
 </svg></button><span class="composer__spacer"></span><button class="icon-btn" type="button" aria-label="Dictate"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -160,14 +172,14 @@ Try the same layout on an issue that has just been created and has no replies or
     </div>
     <div class="issue-section" data-issue-activity>
       <h4>Activity</h4>
-      <div class="issue-event"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7M12 7v5l3 2"/></svg><p>You moved it from To do to In progress</p><time>Dec 27, 14:02</time></div>
-      <div class="issue-event__chat"><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button></div>
-      <div class="issue-reply">
+      <div class="issue-event" data-issue-extra-activity><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7M12 7v5l3 2"/></svg><p>You moved it from To do to In progress</p><time>Dec 27, 14:02</time></div>
+      <div class="issue-event__chat" data-issue-extra-activity><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button></div>
+      <div class="issue-reply" data-issue-extra-activity>
         <div class="issue-section__head"><b>Developer</b><time>Dec 27, 14:40</time></div>
         <p>Each issue has its own background. Category headings sit above an inset set of rows.</p>
         <div class="issue-reply__links"><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Issue layout</button><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12a3 3 0 0 0 3 3h6M6 9h6a3 3 0 0 0 3-3V4"/><circle cx="6" cy="3" r="2"/><circle cx="15" cy="3" r="2"/><circle cx="17" cy="18" r="2"/></svg> Commit a1b2c3d</button></div>
       </div>
-      <div class="issue-reply">
+      <div class="issue-reply" data-issue-extra-activity>
         <div class="issue-section__head"><b>You</b><time>Dec 27, 15:06</time></div>
         <p>Keep the description easy to reach in a small window. I also need enough room for several replies.</p>
       </div>
@@ -189,6 +201,20 @@ Try the same layout on an issue that has just been created and has no replies or
 </section>
   </div>
 </section>
+
+<script>
+  const issueBody = document.querySelector('.issue-dialog .dialog__body');
+  const issueDescription = issueBody.querySelector('.composer__input');
+  const issueDetails = [...issueBody.children];
+  const issueLayout = new ResizeObserver(() => {
+    const visibleDetails = issueDetails.filter(detail => detail.getClientRects().length);
+    const spacing = parseFloat(getComputedStyle(issueBody).rowGap) * (visibleDetails.length - 1);
+    const used = visibleDetails.reduce((height, detail) => height + detail.getBoundingClientRect().height, spacing);
+    const available = issueBody.clientHeight - used + issueDescription.getBoundingClientRect().height;
+    issueDescription.style.setProperty('--issue-description-space', `${Math.floor(available)}px`);
+  });
+  for (const detail of [issueBody, ...issueDetails]) issueLayout.observe(detail);
+</script>
 
   </main>
 </div>

@@ -474,17 +474,20 @@ export component IssueDialog inherits Rectangle {
                 }
                 Divider { }
                 details-scroll := IssueDetailsView {
-                    content-height: details.preferred-height;
+                    content-height: details.height;
 
                     details := VerticalLayout {
                         x: 0px;
                         y: 0px;
                         width: details-scroll.visible-width;
-                        height: self.preferred-height;
-                        alignment: start;
+                        // Give spare space to the description up to its natural text height.
+                        height: self.preferred-height + (IssuesModel.number == 0 ? 0px : min(
+                            max(0px, details-scroll.visible-height - self.preferred-height),
+                            max(0px, input.preferred-height - input-area.preferred-height)));
                         padding-right: 8px;
                         spacing: 8px;
                         VerticalLayout {
+                            vertical-stretch: 0;
                             spacing: 6px;
                             IssueLabel { text: "Title"; }
                             Field {
@@ -493,6 +496,7 @@ export component IssueDialog inherits Rectangle {
                             }
                         }
                         HorizontalLayout {
+                            vertical-stretch: 0;
                             spacing: 8px;
                             VerticalLayout {
                                 horizontal-stretch: 1;
@@ -530,8 +534,9 @@ export component IssueDialog inherits Rectangle {
                             }
                         }
 
-                        IssueLabel { text: "Description"; }
+                        IssueLabel { text: "Description"; vertical-stretch: 0; }
                         Rectangle {
+                            vertical-stretch: 1;
                             border-radius: 10px;
                             border-width: 1px;
                             border-color: root.file-hover || input.has-focus ? Theme.accent : Theme.border;
@@ -541,6 +546,7 @@ export component IssueDialog inherits Rectangle {
                                 padding-bottom: 6px;
                                 spacing: 8px;
                                 if IssuesModel.cards.length > 0: AttachmentStrip {
+                                    vertical-stretch: 0;
                                     attachments: IssuesModel.cards;
                                     can-preview: true;
                                     remove(index, _) => { IssuesModel.remove-card(index); }
@@ -549,10 +555,12 @@ export component IssueDialog inherits Rectangle {
                                 input-area := Rectangle {
                                     property <length> min-editor-height: Settings.input-font * 5;
                                     // Leave room for the fields above the editor and its toolbar.
-                                    property <length> max-editor-height: IssuesModel.number == 0
+                                    property <length> preferred-editor-limit: IssuesModel.number == 0
                                         ? Settings.input-font * 18
                                         : max(self.min-editor-height, min(Settings.input-font * 18, details-scroll.visible-height - 200px));
-                                    height: clamp(input.preferred-height, self.min-editor-height, self.max-editor-height);
+                                    preferred-height: clamp(input.preferred-height, self.min-editor-height, self.preferred-editor-limit);
+                                    min-height: self.preferred-height;
+                                    vertical-stretch: 1;
                                     clip: true;
                                     input-scroll := Flickable {
                                         width: 100%;
@@ -638,12 +646,14 @@ export component IssueDialog inherits Rectangle {
                                     }
                                 }
                                 if root.voice-state == "error" && root.voice-error != "": Text {
+                                    vertical-stretch: 0;
                                     text: root.voice-error;
                                     color: Theme.danger;
                                     font-size: Theme.font-size-sm;
                                     wrap: word-wrap;
                                 }
                                 HorizontalLayout {
+                                    vertical-stretch: 0;
                                     IconButton {
                                         icon: @image-url("icons/paperclip.svg");
                                         accessible-role: button;
@@ -670,6 +680,7 @@ export component IssueDialog inherits Rectangle {
                         }
 
                         Rectangle {
+                            vertical-stretch: 0;
                             border-radius: 8px;
                             border-width: 1px;
                             border-color: Theme.border;
@@ -721,6 +732,7 @@ export component IssueDialog inherits Rectangle {
                         }
 
                         if IssuesModel.replies.length > 0: VerticalLayout {
+                            vertical-stretch: 0;
                             spacing: 6px;
                             IssueLabel { text: "Activity"; }
                             for reply in IssuesModel.replies: ReplyRow { reply: reply; }
