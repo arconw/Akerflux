@@ -12,7 +12,7 @@ export global MarkdownSelection {
     callback pointer(PointerEventKind, Point, bool) -> string;
     callback open-file-link(string) -> bool;
     callback select-word(Point);
-    callback select-all;
+    callback select-all(int, string);
     callback copy;
     callback clear;
     // Attachment marker under a window point, or "" for plain text.
@@ -495,7 +495,8 @@ component MarkdownBody inherits VerticalLayout {
     }
 }
 
-component AgentMessage inherits FocusScope {
+component AgentMessage inherits Rectangle {
+    callback focus-row;
     in property <ChatItem> item;
     in property <int> index;
     in property <bool> streaming;
@@ -510,26 +511,6 @@ component AgentMessage inherits FocusScope {
         ? ceil(body.preferred-height / root.height-step) * root.height-step
         : body.preferred-height);
     min-height: self.preferred-height;
-    focus-on-click: false;
-    focus-on-tab-navigation: false;
-
-    key-pressed(event) => {
-        if TranscriptSelection.active && event.text == Key.Escape {
-            TranscriptSelection.cancel();
-            return accept;
-        }
-        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt {
-            if event.text == "a" || event.text == "A" {
-                MarkdownSelection.select-all();
-                return accept;
-            }
-            if event.text == "c" || event.text == "C" {
-                MarkdownSelection.copy();
-                return accept;
-            }
-        }
-        return reject;
-    }
 
     // The frame follows the text; the reserved streaming height stays below it.
     frame := Rectangle {
@@ -554,7 +535,7 @@ component AgentMessage inherits FocusScope {
         y: 0px;
         height: frame.height;
         selection-row: root.item.id;
-        focus-row => { root.focus(); }
+        focus-row => { root.focus-row(); }
         scroll-selection(delta) => { root.scroll-selection(delta); }
     }
 }
@@ -1002,6 +983,7 @@ export component TranscriptRow inherits VerticalLayout {
     in property <bool> last;
     in property <bool> streaming;
     in property <length> last-padding: 22px;
+    callback focus-row;
     callback toggle-expanded(string, bool);
     callback scroll-selection(length);
     callback preview-thumbnail(string, int);
@@ -1015,29 +997,6 @@ export component TranscriptRow inherits VerticalLayout {
         height: 0px;
         color: transparent;
         text: root.measuring ? "" : "akerflux-transcript-row:" + root.index + ":" + root.item.id;
-    }
-    selection-focus := FocusScope {
-        width: 0px;
-        height: 0px;
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        key-pressed(event) => {
-            if TranscriptSelection.active && event.text == Key.Escape {
-                TranscriptSelection.cancel();
-                return accept;
-            }
-            if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt {
-                if event.text == "a" || event.text == "A" {
-                    MarkdownSelection.select-all();
-                    return accept;
-                }
-                if event.text == "c" || event.text == "C" {
-                    MarkdownSelection.copy();
-                    return accept;
-                }
-            }
-            return reject;
-        }
     }
 
     transcript-row := VerticalLayout {
@@ -1069,7 +1028,7 @@ export component TranscriptRow inherits VerticalLayout {
                         max-width: 620px;
                         item: root.item;
                         index: root.index;
-                        focus-row => { selection-focus.focus(); }
+                        focus-row => { root.focus-row(); }
                         scroll-selection(delta) => { root.scroll-selection(delta); }
                         preview-thumbnail(id, thumbnail) => {
                             root.preview-thumbnail(id, thumbnail);
@@ -1099,12 +1058,13 @@ export component TranscriptRow inherits VerticalLayout {
                             item: root.item;
                             index: root.index;
                             streaming: root.streaming;
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.peer: PeerMessage {
                             item: root.item;
                             index: root.index;
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.thinking: Thinking {
@@ -1114,7 +1074,7 @@ export component TranscriptRow inherits VerticalLayout {
                                 ? root.item.thinking-expanded
                                 : Settings.thinking-expanded;
                             toggled => { root.toggle-expanded("thinking", self.expanded); }
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.tool: ToolCall {
@@ -1126,25 +1086,25 @@ export component TranscriptRow inherits VerticalLayout {
                                 ? root.item.tool-expanded
                                 : Settings.tool-expanded;
                             toggled => { root.toggle-expanded("tool", self.expanded); }
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.plan: PlanMessage {
                             item: root.item;
                             index: root.index;
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.error: ErrorMessage {
                             item: root.item;
                             index: root.index;
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.notice && root.item.text != "": NoticeMessage {
                             item: root.item;
                             index: root.index;
-                            focus-row => { selection-focus.focus(); }
+                            focus-row => { root.focus-row(); }
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.compacted: CompactedMarker { item: root.item; }

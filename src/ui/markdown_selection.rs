@@ -43,9 +43,9 @@ pub(super) fn attach(ui: &AppWindow) {
     callbacks.on_select_all({
         let selection = selection.clone();
         let ui = ui.as_weak();
-        move || {
+        move |index, id| {
             let Some(ui) = ui.upgrade() else { return };
-            let changed = update(&selection, |state| state.select_all(&ui));
+            let changed = update(&selection, |state| state.select_all(&ui, index as usize, &id));
             if changed {
                 bump_revision(&ui);
             }
@@ -239,6 +239,16 @@ impl Selection {
         segment: usize,
     ) -> Option<SelectionSpan> {
         let (anchor, focus) = self.anchor.as_ref().zip(self.focus.as_ref())?;
+        // The row may have moved as older messages loaded. Only its stable
+        // id can identify a selection within one message after that.
+        let selected_index = if anchor.id == focus.id {
+            if anchor.id != row_id {
+                return None;
+            }
+            anchor.row
+        } else {
+            row_index
+        };
         let model = ui.get_items();
         let item = model
             .row_data(row_index)
@@ -248,7 +258,7 @@ impl Selection {
         span_from_segments(
             anchor,
             focus,
-            row_index,
+            selected_index,
             item.kind,
             segment,
             &item.markers,
@@ -256,33 +266,24 @@ impl Selection {
         )
     }
 
-    fn select_all(&mut self, ui: &AppWindow) -> bool {
-        let Some(focused) = WindowInner::from_pub(ui.window())
-            .focus_item
-            .borrow()
-            .upgrade()
-        else {
+    fn select_all(&mut self, ui: &AppWindow, index: usize, id: &str) -> bool {
+        let model = ui.get_items();
+        let Some((row, item)) = locate_row(&model, index, id) else {
             return false;
         };
-        let Some(row) = row_for(&focused, &collect(ui.window()).row_roots) else {
-            return false;
-        };
-        let Some(item) = model_row(ui, &row) else {
-            return false;
-        };
-        let segments = cached_row_segments(ui, &item, row.index, &segment_options(ui));
+        let segments = cached_row_segments(ui, &item, row, &segment_options(ui));
         let Some(last) = segments.last() else {
             return false;
         };
         let anchor = Endpoint {
-            row: row.index,
-            id: row.id.clone(),
+            row,
+            id: id.to_owned(),
             segment: 0,
             offset: 0,
         };
         let focus = Endpoint {
-            row: row.index,
-            id: row.id,
+            row,
+            id: id.to_owned(),
             segment: segments.len() - 1,
             offset: last.text.len() as i32,
         };
@@ -477,17 +478,7 @@ fn marker_at(ui: &AppWindow, endpoint: &Endpoint) -> Option<String> {
 }
 
 fn model_row(ui: &AppWindow, row: &RowInfo) -> Option<ChatItem> {
-    let model = ui.get_items();
-    if let Some(item) = model.row_data(row.index)
-        && item.id.as_str() == row.id
-    {
-        return Some(item);
-    }
-    (0..model.row_count()).find_map(|index| {
-        model
-            .row_data(index)
-            .filter(|item| item.id.as_str() == row.id)
-    })
+    locate_row(&ui.get_items(), row.index, &row.id).map(|(_, item)| item)
 }
 
 enum SegmentTarget {
@@ -934,17 +925,17 @@ fn expand_marker_range(
     (from, to)
 }
 
-fn locate_row<M: Model<Data = ChatItem>>(model: &M, endpoint: &Endpoint) -> Option<usize> {
-    if let Some(item) = model.row_data(endpoint.row)
-        && item.id.as_str() == endpoint.id
-    {
-        return Some(endpoint.row);
-    }
-    (0..model.row_count()).find(|index| {
-        model
-            .row_data(*index)
-            .is_some_and(|item| item.id.as_str() == endpoint.id)
-    })
+fn locate_row<M: Model<Data = ChatItem>>(
+    model: &M,
+    row: usize,
+    id: &str,
+) -> Option<(usize, ChatItem)> {
+    let matching = |index| {
+        model.row_data(index)
+            .filter(|item| item.id.as_str() == id)
+            .map(|item| (index, item))
+    };
+    matching(row).or_else(|| (0..model.row_count()).find_map(matching))
 }
 
 pub(super) fn copy_selection<M: Model<Data = ChatItem>>(
@@ -953,8 +944,10 @@ pub(super) fn copy_selection<M: Model<Data = ChatItem>>(
     focus: &Endpoint,
     options: &SegmentOptions,
 ) -> String {
-    let (Some(anchor_row), Some(focus_row)) = (locate_row(model, anchor), locate_row(model, focus))
-    else {
+    let (Some((anchor_row, _)), Some((focus_row, _))) = (
+        locate_row(model, anchor.row, &anchor.id),
+        locate_row(model, focus.row, &focus.id),
+    ) else {
         return String::new();
     };
     let mut first = anchor.clone();

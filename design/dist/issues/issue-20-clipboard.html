@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copying a long reply · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Copying a long reply</h1></header>
+    <section class="specimen specimen--col" aria-label="Copying a reply">
+  <h2>Select one message</h2>
+  <div class="transcript" style="height: 150px; flex: none; overflow-y: auto">
+    <div class="transcript__inner">
+      <div class="msg-user">What did the tests show?</div>
+      <div class="msg-agent">
+        <p><span style="background: var(--c-accent); color: var(--c-bg)">The first check passed.<br>Проверка завершена.<br>The last check passed.</span></p>
+      </div>
+    </div>
+  </div>
+  <p>Click in the reply and press Ctrl+A to select the whole message. Ctrl+C copies the selected text even after the message scrolls out of view. Switching chats clears the selection.</p>
+  <h2>Paste into the composer</h2>
+  <p>Switch keyboard layouts between copying and pasting. Ctrl+V still pastes if Shift is held after the switch. Text over 256 KiB becomes a file in the existing attachment strip.</p>
+  <div class="msg-user">[file 1: paste-123.txt]</div>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

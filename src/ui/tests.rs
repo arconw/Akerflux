@@ -2279,6 +2279,8 @@ fn clipboard_text(ui: &AppWindow) -> String {
 #[test]
 #[ignore = "requires the isolated akerflux-test Wayland compositor"]
 fn wayland_text_copy_replaces_an_image_offer() {
+    use slint::winit_030::WinitWindowAccessor;
+
     assert_eq!(
         std::env::var("WAYLAND_DISPLAY").as_deref(),
         Ok("akerflux-test")
@@ -2293,7 +2295,18 @@ fn wayland_text_copy_replaces_an_image_offer() {
     let result = Rc::new(RefCell::new(None));
     let weak = ui.as_weak();
     let output = result.clone();
-    slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+    // A cold compositor can still be creating the first window when timers
+    // start. Exercise the native clipboard only once that window exists.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, Duration::from_millis(10), move || {
+        let ui = weak.unwrap();
+        if !ui.window().has_winit_window() {
+            if Instant::now() >= deadline {
+                slint::quit_event_loop().unwrap();
+            }
+            return;
+        }
         *output.borrow_mut() = Some((|| {
             let mut native = arboard::Clipboard::new()?;
             native.set_image(arboard::ImageData {
@@ -2303,7 +2316,7 @@ fn wayland_text_copy_replaces_an_image_offer() {
             })?;
             native.get_image()?;
             set_text_clipboard(
-                &weak.upgrade().unwrap(),
+                &ui,
                 "copied from Akerflux",
                 i_slint_core::platform::Clipboard::DefaultClipboard,
             );
@@ -2312,7 +2325,7 @@ fn wayland_text_copy_replaces_an_image_offer() {
         slint::quit_event_loop().unwrap();
     });
     slint::run_event_loop().unwrap();
-    let (text, image_error) = result.borrow_mut().take().unwrap().unwrap();
+    let (text, image_error) = result.borrow_mut().take().expect("native window").unwrap();
     assert_eq!(text, "copied from Akerflux");
     assert!(matches!(
         image_error,
@@ -3638,6 +3651,78 @@ fn scroll_window(messages: Vec<Message>) -> (AppWindow, AppBridge) {
 
 fn scroll_frame() {
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(8));
+}
+
+#[test]
+fn long_reply_shortcuts_survive_virtualization_and_shift_held_during_paste() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::platform::Clipboard;
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+
+    let mut messages: Vec<_> = (1..=80)
+        .map(|id| transcript_message(id, MessageKind::Notice, "Earlier line"))
+        .collect();
+    let paragraphs: Vec<_> = (0..100)
+        .map(|i| format!("Section {i} {}end", "Пример text ".repeat(160)))
+        .collect();
+    let expected = paragraphs.join("\n");
+    assert!(expected.len() > crate::domain::Attachment::MAX_INLINE_TEXT_BYTES);
+    messages.push(transcript_message(81, MessageKind::Agent, paragraphs.join("\n\n")));
+    let (ui, bridge) = scroll_window(messages);
+    let profile = tempfile::tempdir_in(transcript_workspace().join(".tmp")).unwrap();
+    bridge.view.borrow_mut().paste_dir = Some(profile.path().to_owned());
+    let shortcut = |letter: &str| {
+        let keys = [Key::Control.into(), Key::Shift.into(), SharedString::from(letter)];
+        for text in keys.iter().cloned() {
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text });
+        }
+        for text in keys.into_iter().rev() {
+            ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+        }
+    };
+    let blocks = || ElementHandle::find_by_element_type_name(&ui, "MarkdownText");
+    // The delay before loading a large reply uses the system clock.
+    if ui.get_transcript_loading() {
+        bridge.view.borrow_mut().pending_transcript = Some(Instant::now());
+        bridge.pump(&ui);
+        for _ in 0..100 {
+            scroll_frame();
+        }
+    }
+    let last = blocks().last().expect("last paragraph");
+    let position = last.absolute_position();
+    let position = slint::LogicalPosition::new(
+        position.x + 5.,
+        position.y + last.size().height - 5.,
+    );
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    shortcut("A");
+    set_text_clipboard(&ui, "previous", Clipboard::DefaultClipboard);
+    let view = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript")
+        .next()
+        .unwrap();
+    view.scroll(0., 1_000_000.);
+    for _ in 0..40 {
+        scroll_frame();
+    }
+    assert_eq!(blocks().count(), 0, "the selected reply has left the viewport");
+    shortcut("C");
+    let copied = clipboard_text(&ui);
+    assert_eq!(copied.len(), expected.len());
+    assert!(copied == expected);
+    ElementHandle::find_by_element_id(&ui, "ChatPane::input")
+        .next()
+        .unwrap()
+        .mock_single_click(button);
+    shortcut("V");
+    assert_eq!(ui.get_draft_attachments().row_count(), 1);
+    let mut files = std::fs::read_dir(profile.path().join("pasted-text")).unwrap();
+    let file = files.next().unwrap().unwrap().path();
+    assert!(files.next().is_none());
+    assert_eq!(file.extension().unwrap(), "txt");
+    assert!(std::fs::read_to_string(file).unwrap() == expected);
 }
 
 fn transcript_part(ui: &AppWindow, part: &str) -> i_slint_backend_testing::ElementHandle {
