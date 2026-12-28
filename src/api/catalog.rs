@@ -1769,9 +1769,12 @@ pub fn operations() -> Vec<OperationSpec> {
 /// Look up one operation by its stable ID.
 #[must_use]
 pub fn operation(id: &str) -> Option<OperationSpec> {
-    operations()
-        .into_iter()
-        .find(|operation| operation.id == id)
+    operation_spec(id).cloned()
+}
+
+pub(crate) fn operation_spec(id: &str) -> Option<&'static OperationSpec> {
+    static SPECS: std::sync::LazyLock<Vec<OperationSpec>> = std::sync::LazyLock::new(operations);
+    SPECS.iter().find(|spec| spec.id == id)
 }
 
 /// Maps per-chat control routes and their child-chat aliases to the canonical
@@ -1998,9 +2001,7 @@ pub fn grantable_group_operations(group: &str) -> Vec<OperationSpec> {
 
 #[must_use]
 pub fn grantable_operation(id: &str) -> Option<OperationSpec> {
-    grantable_operations()
-        .into_iter()
-        .find(|operation| operation.id == id)
+    operation_spec(id).filter(|spec| !spec.owner_only).cloned()
 }
 
 pub(crate) fn in_scope_auto_allowed(operation: &str) -> bool {

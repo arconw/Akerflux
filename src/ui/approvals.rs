@@ -13,8 +13,6 @@ use crate::app::Controller;
 use crate::domain::ThreadId;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
-use std::time::SystemTime;
 
 #[cfg(unix)]
 use crate::api::{ApiError, ApiServer};
@@ -22,13 +20,6 @@ use crate::api::{ApiError, ApiServer};
 use slint::Weak as SlintWeak;
 #[cfg(unix)]
 use std::cell::RefCell;
-
-#[derive(Clone, PartialEq, Eq)]
-struct StoreKey {
-    exists: bool,
-    len: u64,
-    modified: Option<SystemTime>,
-}
 
 #[derive(Clone, Default)]
 struct ApprovalSnapshot {
@@ -48,8 +39,9 @@ struct BuiltRows {
 
 #[derive(Default)]
 pub(super) struct ApprovalUi {
-    file_key: Option<StoreKey>,
-    loaded: bool,
+    event_count: Option<usize>,
+    titles: HashMap<ThreadId, Option<String>>,
+    live_native: HashSet<String>,
     snapshot: ApprovalSnapshot,
     request_threads: HashMap<String, ThreadId>,
     bound_threads: HashSet<ThreadId>,
@@ -76,9 +68,20 @@ impl ApprovalUi {
         &self.bound_threads
     }
 
-
     pub(super) fn invalidate(&mut self) {
-        self.file_key = None;
+        self.event_count = None;
+    }
+
+    // The audit log is append-only. A rename, deletion or a native prompt
+    // going away can also change the rows without writing an audit event.
+    fn inputs_changed(&self, controller: &Controller) -> bool {
+        self.titles.iter().any(|(&id, title)| {
+            controller.thread(id).map(|thread| &thread.title) != title.as_ref()
+        }) || self.snapshot.pending.iter().any(|request| {
+            request.capability == NATIVE_PERMISSION_CAPABILITY
+                && controller.has_live_adapter_permission(&request.id)
+                    != self.live_native.contains(&request.id)
+        })
     }
 
     fn clear_chat_error_if_switched(&mut self, selected: Option<ThreadId>) {
@@ -89,21 +92,6 @@ impl ApprovalUi {
             self.chat_error.clear();
             self.chat_error_thread = None;
         }
-    }
-}
-
-fn store_key(path: &Path) -> StoreKey {
-    match std::fs::metadata(path) {
-        Ok(metadata) => StoreKey {
-            exists: true,
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
-        },
-        Err(_) => StoreKey {
-            exists: false,
-            len: 0,
-            modified: None,
-        },
     }
 }
 
@@ -269,7 +257,7 @@ fn requester_title(
 }
 
 fn category(capability: &str) -> SharedString {
-    crate::api::catalog::operation(capability)
+    crate::api::catalog::operation_spec(capability)
         .map_or("Other", |operation| crate::api::catalog::group_label(operation.group))
         .into()
 }
@@ -349,6 +337,16 @@ fn grant_row(
     }
 }
 
+fn event_labels(event: &ApprovalEventKind) -> (&'static str, &'static str) {
+    match event {
+        ApprovalEventKind::Requested => ("requested", "Requested"),
+        ApprovalEventKind::Approved => ("approved", "Approved"),
+        ApprovalEventKind::Denied => ("denied", "Denied"),
+        ApprovalEventKind::Revoked => ("revoked", "Revoked"),
+        ApprovalEventKind::Invalidated => ("invalidated", "Invalidated"),
+    }
+}
+
 fn audit_row(
     index: usize,
     event: &ApprovalAuditEvent,
@@ -367,13 +365,7 @@ fn audit_row(
     } else {
         format!("{requester} · {title}")
     };
-    let (event_key, label) = match event.event {
-        ApprovalEventKind::Requested => ("requested", "Requested"),
-        ApprovalEventKind::Approved => ("approved", "Approved"),
-        ApprovalEventKind::Denied => ("denied", "Denied"),
-        ApprovalEventKind::Revoked => ("revoked", "Revoked"),
-        ApprovalEventKind::Invalidated => ("invalidated", "Invalidated"),
-    };
+    let (event_key, label) = event_labels(&event.event);
     let detail = format!("{requester_detail} · {}", scope_text(&event.scope));
     ApprovalAuditRow {
         key: format!("{}-{}-{index}", event.request_id, event.timestamp).into(),
@@ -425,8 +417,8 @@ fn build_rows(
         let last = events.last()?;
         let mut row = audit_row(index, last, controller, request_threads);
         let history = events.into_iter().map(|event| {
-            let step = audit_row(index, event, controller, request_threads);
-            format!("{} {}", step.label, step.time)
+            let (_, label) = event_labels(&event.event);
+            format!("{label} {}", time_text(event.timestamp))
         }).collect::<Vec<_>>().join(" · ");
         row.detail = format!("{} · {history}", row.detail).into();
         Some(row)
@@ -742,38 +734,52 @@ fn sync_with_guard(
         sync_chat(ui, controller, &mut view.approvals);
         return;
     };
-    let path = server.approvals().path();
-    let key = store_key(&path);
-    if !view.approvals.loaded || view.approvals.file_key.as_ref() != Some(&key) {
+    let state = &mut view.approvals;
+    let count = server.approvals().event_count();
+    let mut rebuild = state.inputs_changed(controller);
+    if state.event_count != Some(count) {
         match load_snapshot(server, controller) {
             Ok(snapshot) => {
-                view.approvals.snapshot = snapshot;
-                view.approvals.request_threads = server.approvals().requests().into_iter()
+                state.snapshot = snapshot;
+                state.request_threads = server.approvals().requests().into_iter()
                     .filter_map(|request| request.owning_thread.map(|thread| (request.id, thread)))
                     .collect();
-                view.approvals.loaded = true;
-                view.approvals.file_key = Some(store_key(&path));
+                state.event_count = Some(count);
+                rebuild = true;
             }
             Err(error) => {
-                view.approvals.settings_error =
-                    format!("Could not load approvals: {}", error.message);
+                state.settings_error = format!("Could not load approvals: {}", error.message);
             }
         }
     }
-    let seen: Vec<(String, ThreadId)> = view
-        .approvals
+    if rebuild {
+        refresh_rows(ui, controller, view);
+    }
+    sync_chat(ui, controller, &mut view.approvals);
+    if ui.get_approval_settings_error().as_str() != view.approvals.settings_error {
+        ui.set_approval_settings_error(view.approvals.settings_error.clone().into());
+    }
+}
+
+#[cfg(unix)]
+fn refresh_rows(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
+    let state = &mut view.approvals;
+    state.titles.clear();
+    for &id in state.request_threads.values() {
+        state.titles.entry(id).or_insert_with(|| {
+            controller.thread(id).map(|thread| thread.title.clone())
+        });
+    }
+    state.live_native = state
         .snapshot
         .pending
         .iter()
-        .filter_map(|request| {
-            request
-                .owning_thread
-                .map(|thread| (request.id.clone(), thread))
+        .filter(|request| {
+            request.capability == NATIVE_PERMISSION_CAPABILITY
+                && controller.has_live_adapter_permission(&request.id)
         })
+        .map(|request| request.id.clone())
         .collect();
-    for (request_id, thread) in seen {
-        view.approvals.request_threads.insert(request_id, thread);
-    }
     let built = build_rows(
         controller,
         &view.approvals.snapshot,
@@ -800,10 +806,6 @@ fn sync_with_guard(
     view.approvals.bound_threads = built.bound;
     if threads_changed {
         apply_thread_flags(view, &view.approvals.bound_threads.clone());
-    }
-    sync_chat(ui, controller, &mut view.approvals);
-    if ui.get_approval_settings_error().as_str() != view.approvals.settings_error {
-        ui.set_approval_settings_error(view.approvals.settings_error.clone().into());
     }
 }
 
@@ -964,6 +966,26 @@ mod tests {
             target_text("storage.add_note", r#"project:["note","Run fmt."]"#),
             "Note: Run fmt."
         );
+    }
+
+    #[test]
+    fn unchanged_history_is_reused_but_renames_refresh_request_and_audit() {
+        let Fixture { _dir, ui, bridge, approvals, thread } = fixture("approval-cache-");
+        let target = thread.get().to_string();
+        request(&approvals, Some(thread), "opencode", "threads.read", &target, "Read");
+        bridge.pump(&ui);
+        let title = || ui.get_active_approvals().row_data(0).unwrap().requester_title;
+        assert_eq!(title(), "Orchestrator Akerflux");
+        assert!(!bridge.view.borrow().approvals.inputs_changed(&bridge.controller.borrow()));
+        assert!(bridge.controller.borrow_mut().rename(thread, "New name"));
+        assert!(bridge.view.borrow().approvals.inputs_changed(&bridge.controller.borrow()));
+        bridge.pump(&ui);
+        assert_eq!(title(), "New name");
+        assert!(ui.get_approval_audit().row_data(0).unwrap().detail.contains("New name"));
+        assert_eq!(approvals.event_count(), 1);
+        assert!(bridge.controller.borrow_mut().delete(thread));
+        bridge.pump(&ui);
+        assert!(ui.get_approval_audit().row_data(0).unwrap().detail.contains("Deleted chat #"));
     }
 
     #[test]

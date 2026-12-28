@@ -1696,6 +1696,18 @@ impl ApprovalStore {
             .cloned()
     }
 
+    /// Every change to a request or grant appends an audit event under
+    /// the same lock. Failed writes roll both changes back together.
+    #[cfg(unix)]
+    pub(crate) fn event_count(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .file
+            .events
+            .len()
+    }
+
     #[must_use]
     pub fn events(&self) -> Vec<ApprovalAuditEvent> {
         self.0
