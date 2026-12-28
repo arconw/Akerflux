@@ -1651,23 +1651,23 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "issues.edit",
             "issues",
-            "Change the title, text, status or category of an issue. The text belongs to the user.",
+            "The user can change any issue. A chat can rename an untouched issue it created.",
             params(
                 json!({ "issue": int(), "title": string(), "text": string(), "status": string(), "category": string(), "workspace": string() }),
                 &["issue"],
             ),
             result(json!({ "issue": object() }), &["issue"]),
             false,
-            true,
+            false,
         ),
         spec(
             "issues.delete",
             "issues",
-            "Delete an issue with its replies and pictures.",
+            "The user can delete any issue. A chat can delete an untouched issue it created.",
             params(json!({ "issue": int(), "workspace": string() }), &["issue"]),
             result(json!({ "removed": boolean() }), &["removed"]),
             false,
-            true,
+            false,
         ),
         spec(
             "scripts.list",

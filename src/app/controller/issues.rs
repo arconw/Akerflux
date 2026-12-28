@@ -56,8 +56,9 @@ impl Controller {
             self.project_of(author.chat).is_some_and(|found| found == project)
         };
         let entries = || details.entries.iter().rev();
-        // Any later reply would have ended the question.
-        let asked = entries().find(|entry| !entry.text.is_empty() && details.issue.waiting);
+        let asked = entries().find(|entry| {
+            details.issue.waiting && !entry.text.is_empty() && entry.ask != Some(false)
+        });
         let asked = asked.and_then(|entry| entry.author.as_ref()).filter(here);
         asked
             .or_else(|| entries().filter_map(|entry| entry.work.as_ref()).find(here))
@@ -189,6 +190,7 @@ impl Controller {
         &mut self,
         project: &Path,
         change: &Change,
+        creator: Option<ThreadId>,
     ) -> Result<Issue, String> {
         self.change_issues(|store| {
             match store.settings(project).enabled {
@@ -198,7 +200,7 @@ impl Controller {
                 }
                 None => store.configure(project, Some(true), None, false)?,
             }
-            store.create(project, change)
+            store.create_by(project, change, creator)
         })
     }
 }

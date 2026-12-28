@@ -74,7 +74,24 @@ pub(super) fn prepare(
                 format!("Reply to issue {}: {shown}", number()?),
             )
         }
-        "issues.edit" | "issues.delete" => (number()?, format!("Change issue {}.", number()?)),
+        "issues.edit" => {
+            let title = text("title")?;
+            if !caller.is_owner()
+                && (chat.is_none()
+                    || title.is_empty()
+                    || ["text", "status", "category"].iter().any(|key| params.get(key).is_some()))
+            {
+                return Err(owner_action_required(spec.id));
+            }
+            let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&title));
+            (format!("{} {}", number()?, &hash[..16]), format!("Edit issue {}.", number()?))
+        }
+        "issues.delete" => {
+            if !caller.is_owner() && chat.is_none() {
+                return Err(owner_action_required(spec.id));
+            }
+            (number()?, format!("Delete issue {}.", number()?))
+        }
         "issues.set_board" => {
             let board = params.get("board").map(ToString::to_string).unwrap_or_default();
             let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&board));
@@ -224,6 +241,18 @@ fn details_json(details: &Details, who: &Value) -> Value {
     })
 }
 
+fn require_correction(result: Result<bool, String>) -> Result<(), ApiError> {
+    if result.map_err(ApiError::invalid_state)? {
+        return Ok(());
+    }
+    Err(ApiError::new(
+        crate::api::error::codes::PERMISSION_DENIED,
+        "permission_denied",
+        "Only the chat that created an untouched issue can correct it. Ask the user.",
+    )
+    .with_details(json!({ "rule": "untouched issue creator" })))
+}
+
 fn issue_json(issue: &Issue) -> Value {
     json!({ "issue": issue })
 }
@@ -346,8 +375,9 @@ pub(super) fn dispatch(
             controller
                 .check_executors(project, change.executors.as_deref().unwrap_or_default(), &[])
                 .map_err(ApiError::invalid_params)?;
-            let issue =
-                controller.create_issue(project, &change).map_err(ApiError::invalid_state)?;
+            let issue = controller
+                .create_issue(project, &change, author.as_ref().map(|author| author.chat))
+                .map_err(ApiError::invalid_state)?;
             Ok(issue_json(&issue))
         }
         "issues.move" | "issues.edit" => {
@@ -365,6 +395,15 @@ pub(super) fn dispatch(
                 return Err(ApiError::invalid_params("pass status, category or chat"));
             }
             let id = params.required_u64("issue")?;
+            if edit && !caller.is_owner() {
+                let creator = author.ok_or_else(|| owner_action_required(spec.id))?.chat;
+                let title = params.required_str("title")?;
+                require_correction(
+                    controller.change_issues(|store| store.correct_draft(project, id, creator, Some(title))),
+                )?;
+                let details = controller.issues().read(project, id).map_err(ApiError::not_found)?;
+                return Ok(issue_json(&details.issue));
+            }
             let issue = match &author {
                 Some(_) => controller
                     .change_issues(|store| store.change(project, id, &change, author.as_ref())),
@@ -396,9 +435,13 @@ pub(super) fn dispatch(
         "issues.delete" => {
             on(controller, project)?;
             let id = params.required_u64("issue")?;
-            controller
-                .change_issues(|store| store.remove(project, id))
-                .map_err(ApiError::invalid_state)?;
+            let deleted = if caller.is_owner() {
+                controller.change_issues(|store| store.remove(project, id).map(|()| true))
+            } else {
+                let creator = author.ok_or_else(|| owner_action_required(spec.id))?.chat;
+                controller.change_issues(|store| store.correct_draft(project, id, creator, None))
+            };
+            require_correction(deleted)?;
             Ok(json!({ "removed": true }))
         }
         "issues.set_board" => {

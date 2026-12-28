@@ -9,6 +9,7 @@ use crate::aliases::is_hidden;
 use crate::domain::ThreadId;
 use crate::project_folders::{ProjectFolders, private_dir, write_file};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{Read, Write};
@@ -20,6 +21,7 @@ const FOLDER: &str = "issues";
 const BOARD: &str = "board.json";
 const ISSUE: &str = "issue.md";
 const REPLIES: &str = "replies.jsonl";
+const DRAFT: &str = "agent-draft";
 /// Pasted pictures, below the folder of an issue.
 pub const FILES: &str = "files";
 const MAX_TITLE: usize = 200;
@@ -234,6 +236,9 @@ pub struct Entry {
     pub work: Option<Author>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// Earlier replies did not record whether they asked a question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,7 +297,7 @@ fn check_line(what: &str, text: &str, limit: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check_commit(commit: &str) -> Result<(), String> {
+fn check_commit(commit: &str) -> Result<(), String> {
     let hash = (7..=64).contains(&commit.len())
         && commit.chars().all(|character| character.is_ascii_hexdigit());
     hash.then_some(()).ok_or_else(|| "A commit is a hash of at least 7 characters.".into())
@@ -418,6 +423,21 @@ impl<'a> File<'a> {
             content.push_str(&format!("{key}: {value}\n"));
         }
         content + "---\n" + self.text
+    }
+
+    fn draft_signature(&self, project: &Path, id: u64, creator: ThreadId) -> String {
+        let mut digest = Sha256::new();
+        digest.update(project.as_os_str().as_encoded_bytes());
+        digest.update([0]);
+        digest.update(id.to_le_bytes());
+        digest.update(creator.get().to_le_bytes());
+        digest.update(self.render());
+        format!("{:x}", digest.finalize())
+    }
+
+    fn set_draft(&mut self, project: &Path, id: u64, creator: ThreadId) {
+        let signature = self.draft_signature(project, id, creator);
+        self.set(DRAFT, &signature);
     }
 
     fn issue(&self, id: u64, board: &Board) -> Issue {
@@ -698,6 +718,15 @@ impl IssueStore {
     }
 
     pub fn create(&mut self, project: &Path, change: &Change) -> Result<Issue, String> {
+        self.create_by(project, change, None)
+    }
+
+    pub(crate) fn create_by(
+        &mut self,
+        project: &Path,
+        change: &Change,
+        creator: Option<ThreadId>,
+    ) -> Result<Issue, String> {
         check_line("The title", change.title.as_deref().unwrap_or_default(), MAX_TITLE)?;
         // Everything is checked before the folder exists.
         let mut file = File { fields: Vec::new(), text: "" };
@@ -706,7 +735,7 @@ impl IssueStore {
         let first = board.statuses.first().map(|status| status.name.clone());
         let change = Change { status: change.status.clone().or(first), ..change.clone() };
         let text = apply(&mut file, &change, &board)?;
-        let content = File { fields: file.fields, text: &text }.render();
+        let mut file = File { fields: file.fields, text: &text };
         let mut id = numbers(&root).last().map_or(1, |last| last + 1);
         let folder = loop {
             let folder = root.join(id.to_string());
@@ -716,6 +745,10 @@ impl IssueStore {
                 Err(error) => return Err(format!("{}: {error}", folder.display())),
             }
         };
+        if let Some(creator) = creator {
+            file.set_draft(project, id, creator);
+        }
+        let content = file.render();
         save_issue_files(&folder, &change.pictures)?;
         write_file(&folder.join(ISSUE), content.as_bytes())?;
         self.mark_issue(project, id, &change)?;
@@ -747,7 +780,12 @@ impl IssueStore {
             file.set("title", &before.title);
         }
         let text = apply(&mut file, change, &board)?;
-        let rendered = File { fields: file.fields, text: &text }.render();
+        let mut file = File { fields: file.fields, text: &text };
+        let mut rendered = file.render();
+        if rendered != content && file.get(DRAFT).is_some() {
+            file.set(DRAFT, "");
+            rendered = file.render();
+        }
         let after = File::parse(&rendered).issue(id, &board);
         save_issue_files(&folder, &change.pictures)?;
         if rendered != content {
@@ -861,8 +899,7 @@ impl IssueStore {
         Ok(())
     }
 
-    /// Adds a reply. With `ask` the issue waits for the user, any other reply
-    /// ends that.
+    /// An agent can start a question. A reply from the user ends it.
     pub fn reply(
         &mut self,
         project: &Path,
@@ -887,12 +924,43 @@ impl IssueStore {
         if entry.text.trim().is_empty() || entry.text.len() > MAX_REPLY {
             return Err(format!("A reply has 1 byte to {} KB of text.", MAX_REPLY / 1024));
         }
-        entry.commit.as_deref().map_or(Ok(()), check_commit)?;
+        if let Some(hash) = &entry.commit {
+            check_commit(hash)?;
+            let git = || {
+                let mut command = crate::git_diff::command(project);
+                command.env("GIT_NO_REPLACE_OBJECTS", "1");
+                command
+            };
+            let object = git().arg("rev-parse").arg(format!("--disambiguate={hash}")).output();
+            let found = object
+                .ok()
+                .filter(|output| output.status.success())
+                .and_then(|output| String::from_utf8(output.stdout).ok());
+            let unique = found.as_deref().and_then(|output| {
+                let mut lines = output.lines();
+                let hash = lines.next()?;
+                lines.next().is_none().then_some(hash)
+            });
+            let commit = unique.is_some_and(|hash| {
+                git().args(["cat-file", "-t", hash]).output().is_ok_and(|output| {
+                    output.status.success()
+                        && std::str::from_utf8(&output.stdout).is_ok_and(|kind| kind.trim() == "commit")
+                })
+            });
+            if !commit {
+                return Err(format!("No commit with hash {hash} exists in this project."));
+            }
+        }
         entry.at = now();
+        entry.ask = Some(ask);
         let folder = self.issue_folder(project, id)?;
         append_reply(&folder, &entry, files)?;
-        let change = Change { waiting: Some(ask), ..Default::default() };
-        self.change(project, id, &change, None).map(drop)
+        let waiting = if ask { Some(true) } else { entry.author.is_none().then_some(false) };
+        if let Some(waiting) = waiting {
+            let change = Change { waiting: Some(waiting), ..Default::default() };
+            self.change(project, id, &change, None)?;
+        }
+        Ok(())
     }
 
     /// Whether a chat was named as the one that works on an issue.
@@ -901,6 +969,53 @@ impl IssueStore {
         self.read(project, id).is_ok_and(|details| {
             details.entries.iter().any(|entry| entry.work.as_ref().is_some_and(|work| work.chat == chat))
         })
+    }
+
+    /// Returns false if the issue is outside the creator's correction rights.
+    pub(crate) fn correct_draft(
+        &mut self,
+        project: &Path,
+        id: u64,
+        creator: ThreadId,
+        title: Option<&str>,
+    ) -> Result<bool, String> {
+        let folder = self.issue_folder(project, id)?;
+        let path = folder.join(ISSUE);
+        let content = read_file(&path, MAX_TEXT as u64 * 2)?;
+        let mut file = File::parse(&content);
+        let signature = file.get(DRAFT).unwrap_or_default().to_owned();
+        file.set(DRAFT, "");
+        let untouched = file.draft_signature(project, id, creator) == signature
+            && !self.settings(project).set_by_user.issues.contains(&id)
+            && std::fs::read_dir(&folder).is_ok_and(|mut entries| {
+                entries.all(|entry| entry.is_ok_and(|entry| entry.file_name() == ISSUE))
+            });
+        if !untouched {
+            return Ok(false);
+        }
+        if let Some(title) = title {
+            check_line("The title", title, MAX_TITLE)?;
+            file.set("title", title.trim());
+            file.set_draft(project, id, creator);
+            return write_file(&path, file.render().as_bytes()).map(|()| true);
+        }
+        // Never recursively delete an agent's issue. Another writer may have
+        // added attachments since we checked the folder.
+        std::fs::remove_file(&path).map_err(|error| error.to_string())?;
+        if let Err(error) = std::fs::remove_dir(&folder) {
+            let mut options = std::fs::OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            if let Ok(mut restore) = options.open(&path) {
+                restore.write_all(content.as_bytes()).map_err(|error| error.to_string())?;
+            }
+            return Err(format!("{}: {error}", folder.display()));
+        }
+        Ok(true)
     }
 
     /// Deletes an issue with its replies and pictures.
@@ -1526,7 +1641,7 @@ mod tests {
         let mut content = std::fs::read_to_string(&path).unwrap();
         content.push_str("{\"at\": 1, \"te\n");
         std::fs::write(&path, content).unwrap();
-        place.store.reply(&place.project, 1, reply("second", Some("a1b2c3d")), false).unwrap();
+        place.store.reply(&place.project, 1, reply("second", None), false).unwrap();
         let entries = place.store.read(&place.project, 1).unwrap().entries;
         assert_eq!(entries.last().unwrap().text, "second");
         assert_eq!(entries[0].text, "first");

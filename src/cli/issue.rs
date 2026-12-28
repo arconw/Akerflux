@@ -4,7 +4,7 @@ use super::project::project_params;
 use super::short::{rows, show, take_message, text};
 use super::*;
 
-const USAGE: &str = "Use `af issue`, or `af issue new|read|move|reply|who|board|on|off`.";
+const USAGE: &str = "Use `af issue`, or `af issue new|read|move|reply|rename|delete|who|board|on|off`.";
 
 pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut params = project_params(globals);
@@ -93,6 +93,23 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
             params["text"] = json!(reply.ok_or_else(|| CliError::Usage("missing text".into()))?);
             let value = call(globals, "issues.reply", params)?;
             show(globals, &value, |_| println!("{issue}\treplied"));
+        }
+        "rename" => {
+            params["issue"] = json!(number(&mut args)?);
+            params["title"] = json!(take_positional(&mut args, "new title")?);
+            ensure_positional(&args, 0, "Use `af issue rename NUMBER \"NEW TITLE\"`.")?;
+            let value = call(globals, "issues.edit", params)?;
+            show(globals, &value, |value| {
+                let issue = &value["issue"];
+                println!("{}\t{}", issue["id"], text(issue, "title"));
+            });
+        }
+        "delete" => {
+            let issue = number(&mut args)?;
+            ensure_positional(&args, 0, "Use `af issue delete NUMBER`.")?;
+            params["issue"] = json!(issue);
+            let value = call(globals, "issues.delete", params)?;
+            show(globals, &value, |_| println!("{issue}\tdeleted"));
         }
         "who" => return who(globals, params, args),
         "board" => {

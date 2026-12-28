@@ -53,7 +53,9 @@ Issues of the project:
                           issue to a subagent, which can then reply in it
   af issue reply NUMBER [--chat ID] [--commit HASH] [--ask] TEXT
                           ID is who did the work. --ask marks the issue as
-                          waiting for the user until the next reply
+                          waiting for an answer from the user
+  af issue rename NUMBER \"NEW TITLE\"
+  af issue delete NUMBER  Correct an untouched issue you created
   af issue who NUMBER|--category C [NAME | NAME=\"CONDITION\"]...
                           Roles and groups that work on it, or set them. The
                           first one without a condition is the default. An issue

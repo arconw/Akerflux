@@ -199,6 +199,13 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         print!("{HELP}");
         return Ok(0);
     }
+    if let [role, set, help] = rest
+        && role == "role" && set == "set" && matches!(help.as_str(), "--help" | "-h")
+    {
+        println!("Usage: af role set NAME CONNECTOR [--model MODEL] [--effort EFFORT] [RULES]");
+        println!("RULES may also come from -f FILE or - for standard input.");
+        return Ok(0);
+    }
     if rest
         .iter()
         .any(|argument| argument == "--help" || argument == "-h")

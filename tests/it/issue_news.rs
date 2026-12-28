@@ -51,6 +51,8 @@ fn the_chat_that_works_on_an_issue_hears_the_user() {
 
     // An answer goes to the chat that asked.
     setup.af(lead, &["issue", "reply", "1", "--ask", "Which release?"]).ok();
+    setup.af(child, &["issue", "reply", "1", "The patch is ready"]).ok();
+    assert!(setup.controller.issues().read(&project, 1).unwrap().issue.waiting);
     // It was stopped and holds an update about its subagent, which goes first.
     setup.controller.stop(ThreadId::new(lead));
     setup.af(lead, &["send", &child.to_string(), "Check the docs"]).ok();
@@ -58,6 +60,7 @@ fn the_chat_that_works_on_an_issue_hears_the_user() {
     setup.until("the held update", |setup| held(setup) > 0);
     of_user(&mut setup, "issues.reply", 1, json!({ "text": "The next one" }));
     assert!(next(&mut setup, lead, 1).contains("  > The next one\n"));
+    assert!(!setup.controller.issues().read(&project, 1).unwrap().issue.waiting);
     assert_eq!(held(&setup), 0);
 
     let board = json!({ "statuses": [{ "name": "To do" }, { "name": "In progress" },

@@ -58,6 +58,10 @@ fn agents_share_a_board_and_a_subagent_replies_only_in_its_own_issue() {
     assert!(setup.af(lead, &["issue"]).ok().contains("were never used"));
     assert!(!setup.controller.issues().enabled(&project));
 
+    crate::worktrees::repository(&project);
+    let hash = git(&project, &["rev-parse", "HEAD"]);
+    let short = &hash[..10];
+    let blob = git(&project, &["rev-parse", "HEAD:file.txt"]);
     let made = setup.af(lead, &["issue", "new", "Fix the parser", "It drops `;`", "--category", "Parser"]);
     assert_eq!(made.ok(), "1\tTo do\tFix the parser\n");
     setup.af(lead, &["issue", "new", "Old thing", "--status", "archive"]).ok();
@@ -78,7 +82,12 @@ fn agents_share_a_board_and_a_subagent_replies_only_in_its_own_issue() {
     let id = child.to_string();
     let moved = setup.af(lead, &["issue", "move", "1", "in progress", "--chat", &id]).ok();
     assert_eq!(moved, "1\tIn progress\tParser\n");
-    setup.af(child, &["issue", "reply", "1", "--commit", "a1b2c3d", "Fixed and tested"]).ok();
+    for rejected_hash in ["0000000000000000000000000000000000000000", &blob] {
+        let rejected = setup.af(child, &["issue", "reply", "1", "--commit", rejected_hash, "Invalid commit"]);
+        assert_ne!(rejected.code, Some(0));
+        assert!(rejected.err.contains("No commit with hash"), "{}", rejected.err);
+    }
+    setup.af(child, &["issue", "reply", "1", "--commit", short, "Fixed and tested"]).ok();
     for args in [
         &["issue", "reply", "2", "Not mine"][..],
         &["issue", "reply", "1", "--ask", "May I?"],
@@ -93,16 +102,18 @@ fn agents_share_a_board_and_a_subagent_replies_only_in_its_own_issue() {
     setup.af(lead, &["issue", "reply", "1", "--ask", "Which release?"]).ok();
     assert!(setup.af(lead, &["issue"]).ok().contains("Fix the parser\t(Waiting for you)"));
     let read = setup.af(lead, &["issue", "read", "1"]).ok();
-    for part in ["To do -> In progress, work of #", "Developer, commit a1b2c3d\nFixed and tested", "Which release?"] {
+    let fixed = format!("Developer, commit {short}\nFixed and tested");
+    assert!(!read.contains("Invalid commit"), "{read}");
+    for part in ["To do -> In progress, work of #", &fixed, "Which release?"] {
         assert!(read.contains(part), "{part} is missing in {read}");
     }
     let text = fs::read_to_string(
         setup.controller.issues().read(&project, 1).unwrap().folder.join("issue.md"),
     );
     assert!(text.unwrap().ends_with("---\nIt drops `;`\n"), "replies leave the text alone");
-    // An agent has no command for the text, and the operation is the owner's.
-    let delete = setup.af(lead, &["call", "issues.delete", r#"{"issue":1}"#]);
-    assert_eq!(delete.code, Some(4), "{}{}", delete.out, delete.err);
+    let delete = setup.af(lead, &["issue", "delete", "1"]);
+    assert_eq!(delete.code, Some(4));
+    assert!(delete.err.contains("untouched issue"), "{}", delete.err);
     setup.owner("issues.delete", json!({ "workspace": project, "issue": 2 }));
     assert!(!setup.af(lead, &["issue", "--all"]).ok().contains("Old thing"));
 
@@ -112,6 +123,42 @@ fn agents_share_a_board_and_a_subagent_replies_only_in_its_own_issue() {
     assert!(setup.af(stranger, &["issue"]).ok().contains("were never used"));
     let foreign = setup.af(lead, &["issue", "move", "1", "Test", "--chat", &stranger.to_string()]);
     assert_ne!(foreign.code, Some(0));
+}
+
+#[test]
+fn a_chat_can_correct_only_its_own_untouched_issue() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let other = setup.chat(&project);
+
+    let help = setup.af(lead, &["role", "set", "--help"]).ok();
+    assert!(help.starts_with("Usage: af role set NAME CONNECTOR"), "{help}");
+
+    setup.af(lead, &["issue", "new", "Mistake", "Original"]).ok();
+    let denied = setup.af(other, &["issue", "rename", "1", "Someone else's issue"]);
+    assert_ne!(denied.code, Some(0));
+    assert_ne!(setup.af(other, &["issue", "delete", "1"]).code, Some(0));
+    setup.af(lead, &["issue", "rename", "1", "Corrected"]).ok();
+    assert!(setup.af(lead, &["issue", "read", "1"]).ok().contains("Corrected"));
+    setup.af(lead, &["issue", "delete", "1"]).ok();
+    assert_ne!(setup.af(lead, &["issue", "read", "1"]).code, Some(0));
+
+    setup.af(lead, &["issue", "new", "Draft", "Original"]).ok();
+    let details = setup.controller.issues().read(&project, 1).unwrap();
+    let path = details.folder.join("files");
+    fs::create_dir(&path).unwrap();
+    let file = path.join("attachment.txt");
+    fs::write(&file, "User data").unwrap();
+    assert_ne!(setup.af(lead, &["issue", "delete", "1"]).code, Some(0));
+    assert_eq!(fs::read_to_string(file).unwrap(), "User data");
+
+    setup.af(lead, &["issue", "new", "Another draft", "Original"]).ok();
+    for changed in ["Edited by the user", "Another draft"] {
+        setup.owner("issues.edit", json!({ "workspace": project, "issue": 2, "title": changed }));
+    }
+    assert_ne!(setup.af(lead, &["issue", "delete", "2"]).code, Some(0));
+    assert_ne!(setup.af(lead, &["issue", "rename", "2", "No"]).code, Some(0));
 }
 
 #[test]

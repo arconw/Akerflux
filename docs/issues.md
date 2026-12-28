@@ -45,8 +45,12 @@ stay, so a later version can add to both. Links to other places in the file
 system are not followed.
 
 The default statuses are To do, In progress, Test, Done and Archive (folded). An
-issue can also carry the mark "Waiting for you": `af issue reply --ask` sets it
-and the answer of the user clears it.
+issue can also carry the mark "Waiting for you". `af issue reply --ask` sets
+it, and an answer from the user clears it. Agent replies keep it visible.
+
+`af issue reply --commit HASH` accepts a commit hash in the project's Git
+repository. Refer to an Akerflux issue by name and number in commit messages.
+GitHub uses `Closes #N` for its own issues.
 
 ## Executors
 
@@ -100,11 +104,15 @@ move.
 
 ## Who can do what
 
-| | Read | Reply | Create, move | Statuses, folder, executors | Text, delete |
-| --- | --- | --- | --- | --- | --- |
-| User | yes | yes | yes | yes | yes |
-| Chat of the project | yes | yes | yes | yes, asks if the user set it | no |
-| Subagent | yes | in an issue given to it with `--chat` | no | no | no |
+| | Read | Reply | Create, move | Statuses, folder, executors | Change text | Rename, delete |
+| --- | --- | --- | --- | --- | --- | --- |
+| User | yes | yes | yes | yes | yes | yes |
+| Chat of the project | yes | yes | yes | yes, asks if the user set it | no | a fresh issue that chat created |
+| Subagent | yes | in an issue given to it with `--chat` | no | no | no | no |
+
+A chat can correct an issue it created with `af issue rename NUMBER "TITLE"`
+or `af issue delete NUMBER` while the issue is untouched and has no replies
+or attachments.
 
 An own list of an issue would replace what the user chose for its category, so
 that needs the same approval.

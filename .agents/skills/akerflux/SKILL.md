@@ -149,6 +149,8 @@ not offer them again.
 af issue                                   # --category NAME, --all for folded statuses
 af issue new "Title" "Text" --category Parser
 af issue read 12
+af issue rename 12 "New title"              # An untouched issue this chat created
+af issue delete 12                         # An untouched issue this chat created
 af issue move 12 "In progress"
 af issue reply 12 --commit HASH "What changed and how it was checked"
 af issue reply 12 --ask "A question to the user"
@@ -167,6 +169,10 @@ af issue on --folder FOLDER                # keeps issues there and moves the pr
 - Keep statuses current yourself: move an issue when work on it starts, goes to a
   test, or ends.
 - The text of an issue belongs to the user. Put results and questions in replies.
+  An answer from the user clears the waiting mark.
+- Use the hash of a commit in the project when replying with `--commit`.
+  In commit messages, write “Akerflux issue N”. Reserve `Closes #N` and
+  other closing keywords for GitHub issues.
 - Statuses and categories are yours to shape for the work. If `af issue board`
   says that the user set them by hand, `af issue who` says that the user chose the
   executors, or the user chose the folder or turned issues off, ask first. With

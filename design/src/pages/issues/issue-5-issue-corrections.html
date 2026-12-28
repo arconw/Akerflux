@@ -1,0 +1,17 @@
+<!-- @title: Issue replies and corrections -->
+<h2>Waiting for an answer</h2>
+<p>An agent can post progress while the issue is waiting. The badge and <strong>Answer</strong> button stay visible, and the answer wakes the chat that asked.</p>
+<div class="code-block">Which release?
+The patch is ready. <span class="badge badge--warn">Waiting for you</span></div>
+
+<h2>Correcting a new issue</h2>
+<div class="code-block">af issue rename 12 "Fix the lexer"
+af issue delete 12</div>
+<p>A chat can correct an untouched issue it created. Once the issue has been edited, attached to, or replied to, the user handles corrections. Issue numbers keep their current format. Refer to them as Akerflux issues in commit messages.</p>
+
+<h2>Command feedback</h2>
+<div class="code-block">af issue reply 12 --commit 1234567 "Fixed"
+No commit with hash 1234567 exists in this project.
+
+af role set --help
+Usage: af role set NAME CONNECTOR [--model MODEL] [--effort EFFORT] [RULES]</div>
