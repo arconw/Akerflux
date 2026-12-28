@@ -570,6 +570,14 @@ export component Sidebar inherits Rectangle {
             content-height: thread-list.preferred-height;
             property <length> min-offset: min(0px, self.visible-height - self.content-height);
             changed min-offset => { self.content-y = clamp(self.content-y, self.min-offset, 0px); }
+            // Give offscreen rows their own clip so the dirty-region pass can
+            // skip their children. Leave room for logos that extend past a row.
+            pure function row-offscreen(top: length, height: length) -> bool {
+                let viewport-top = self.absolute-position.y;
+                let zoom = Settings.content-zoom;
+                return top + (height + 32px) * zoom <= viewport-top
+                    || top >= viewport-top + (self.visible-height + 32px) * zoom;
+            }
             property <length> drag-y: ThreadDrag.y - self.absolute-position.y;
             property <bool> drop-active: ThreadDrag.active && root.drag-x >= 0px && root.drag-x < root.width
                 && self.drag-y >= 0px && self.drag-y < self.height;
@@ -698,6 +706,7 @@ export component Sidebar inherits Rectangle {
                         property <[int]> child-rows: index < root.children.length ? root.children[index].rows : [];
                         property <bool> subagents-running: index < root.threads.length && root.threads[index].subagents-running;
                         ThreadRow {
+                            clip: thread-scroll.row-offscreen(self.absolute-position.y, self.height);
                             index: index;
                             gap-before: thread-family.padding-top;
                             drop-active: thread-scroll.drop-active;
@@ -719,6 +728,7 @@ export component Sidebar inherits Rectangle {
                             property <length> gap: Settings.subagent-row-gap * 1px;
                             height: subagent-row.height + self.gap;
                             subagent-row := ThreadRow {
+                                clip: thread-scroll.row-offscreen(self.absolute-position.y, self.height);
                                 y: parent.gap;
                                 gap-before: parent.gap;
                                 x: 25px;

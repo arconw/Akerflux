@@ -397,6 +397,8 @@ export component AppWindow inherits Window {
         return chat.receive-file-drop(data);
     }
 
+    callback transcript-wheel(length, length, length);
+    callback stop-transcript-wheel(length, length);
     public function scroll-chat-wheel(x: length, y: length, delta: length) -> bool {
         return !root.thread-dialog-open && !root.settings-open && !ChatPermissionsModel.open
             && !root.scripts-manage-open && !root.scripts-editor-open
@@ -406,6 +408,10 @@ export component AppWindow inherits Window {
 
     public function open-transcript-tail() {
         chat.open-transcript-tail();
+    }
+
+    public function stop-transcript-motion() {
+        chat.stop-scroll-motion();
     }
 
     // Called from the UI bridge with the result of dictation.
@@ -515,6 +521,8 @@ export component AppWindow inherits Window {
                 scripts-run-open: root.scripts-run-open;
                 scripts-filter <=> root.scripts-filter;
                 editing-queue <=> root.editing-queue;
+                wheel(x, y, delta) => { root.transcript-wheel(x, y, delta); }
+                stop-wheel(x, y) => { root.stop-transcript-wheel(x, y); }
                 send(t) => { return root.send(t); }
                 child-confirm-send => { root.child-confirm-send(); }
                 child-confirm-cancel => { root.child-confirm-cancel(); }

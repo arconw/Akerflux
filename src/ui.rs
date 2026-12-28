@@ -1584,6 +1584,7 @@ impl AppBridge {
         agent_configs: Rc<VecModel<AgentConfig>>,
         api: Option<ApiServer>,
     ) -> Self {
+        wheel::attach(ui);
         markdown_selection::attach(ui);
         for archive in [false, true] {
             let weak = ui.as_weak();

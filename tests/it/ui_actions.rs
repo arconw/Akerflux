@@ -4466,9 +4466,12 @@ fn transcript_scrolling_and_bottom_following() {
     let pointer_y = view.y + viewport.size().height / 2.0;
     assert!(ui.invoke_scroll_chat_wheel(pointer_x, pointer_y, 120.0));
     assert!(
-        transcript_bottom(&ui) > tail + 50.0,
-        "a regular wheel step moves before the animation clock advances"
+        (transcript_bottom(&ui) - tail).abs() <= 1.0,
+        "the wheel starts an animation without jumping"
     );
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(60));
+    let traveled = transcript_bottom(&ui) - tail;
+    assert!(traveled > 1.0 && traveled < 119.0, "travel after 60 ms: {traveled}");
     assert!(ui.invoke_scroll_chat_wheel(pointer_x, pointer_y, -120.0));
     settle_transcript(&ui, &bridge);
     viewport.scroll(0.0, 4.0);
@@ -4507,15 +4510,15 @@ fn transcript_scrolling_and_bottom_following() {
         "streaming must not move the viewport while following is disabled: {anchored} -> {moved}"
     );
 
-    viewport.scroll(0.0, -20000.0);
-    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(1500));
-    settle_transcript(&ui, &bridge);
+    assert!(ui.invoke_scroll_chat_wheel(pointer_x, pointer_y, -20000.0));
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(80));
     let view_bottom = view.y + viewport.size().height;
     assert!(
         (transcript_bottom(&ui) - (view_bottom - 34.0)).abs() <= 4.0,
         "returning to the bottom re-enables following"
     );
 
+    assert!(ui.invoke_scroll_chat_wheel(pointer_x, pointer_y, -108.0));
     assert!(ui.invoke_send("follow".into()));
     wait_for_turns(&bridge, &ui, thread, 4);
     settle_transcript(&ui, &bridge);
@@ -4546,7 +4549,14 @@ fn transcript_wheel_steps_accumulate_distance() {
     let view = viewport.absolute_position();
     let x = view.x + viewport.size().width / 2.0;
     let y = view.y + viewport.size().height / 2.0;
+    let settle = || {
+        for _ in 0..5 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(100));
+        }
+    };
+    ui.invoke_open_transcript_tail();
     assert!(ui.invoke_scroll_chat_wheel(x, y, 100000.0));
+    settle();
     let start = transcript_bottom(&ui);
     assert!(!ui.invoke_scroll_chat_wheel(view.x - 2.0, y, -120.0));
     for (count, delta) in [(1, 120.0), (4, 30.0), (8, 15.0)] {
@@ -4554,10 +4564,23 @@ fn transcript_wheel_steps_accumulate_distance() {
             assert!(ui.invoke_scroll_chat_wheel(x, y, -delta));
         }
     }
+    settle();
     let after = transcript_bottom(&ui);
     assert!((start - after - 360.0).abs() <= 1.0);
     assert!(ui.invoke_scroll_chat_wheel(x, y, 360.0));
+    settle();
     assert!((transcript_bottom(&ui) - start).abs() <= 1.0);
+
+    ui.global::<Settings>().set_content_zoom(1.25);
+    ui.invoke_open_transcript_tail();
+    settle();
+    let view = viewport.absolute_position();
+    let x = view.x + viewport.size().width / 2.0;
+    let y = view.y + viewport.size().height / 2.0;
+    let start = transcript_bottom(&ui);
+    assert!(ui.invoke_scroll_chat_wheel(x, y, 108.0));
+    settle();
+    assert!((transcript_bottom(&ui) - start - 108.0).abs() <= 1.0);
 }
 
 fn streaming_transcript_reserves_tail_height() {
@@ -4873,6 +4896,11 @@ fn markdown_selection_crosses_block_boundaries() {
 fn markdown_selection_scrolls_while_pressed() {
     let (ui, _bridge) = window(Controller::load(None, fixture()));
     ui.window().set_size(LogicalSize::new(1360.0, 720.0));
+    ui.set_threads(ModelRc::new(VecModel::from(vec![Thread {
+        id: "selection-wheel-test".into(),
+        ..Default::default()
+    }])));
+    ui.set_current_thread(0);
     let body = (1..=90)
         .map(|line| format!("Line {line:02} of the reply"))
         .collect::<Vec<_>>()
@@ -4897,10 +4925,18 @@ fn markdown_selection_scrolls_while_pressed() {
     let top = text.absolute_position();
     let start = LogicalPosition::new(top.x + 1.0, top.y + 6.0);
     let end = LogicalPosition::new(top.x + 80.0, top.y + 28.0);
+    assert!(ui.invoke_scroll_chat_wheel(start.x, start.y, -108.0));
     ui.window().dispatch_event(WindowEvent::PointerPressed {
         position: start,
         button: PointerEventButton::Left,
     });
+    let pressed_y = text.absolute_position().y;
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(200));
+    assert!(
+        (text.absolute_position().y - pressed_y).abs() <= 1.0,
+        "pressing to select stops the pending wheel movement: {pressed_y} -> {}",
+        text.absolute_position().y
+    );
     ui.window()
         .dispatch_event(WindowEvent::PointerMoved { position: end });
     for _ in 0..2 {

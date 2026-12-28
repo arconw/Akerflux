@@ -28,6 +28,9 @@ pub(super) fn attach(ui: &AppWindow) {
             let Some(window) = ui.upgrade() else {
                 return "".into();
             };
+            if kind == PointerEventKind::Down {
+                window.invoke_stop_transcript_motion();
+            }
             let outcome = update(&selection, |state| {
                 state.pointer(&window, kind, point, shift)
             });

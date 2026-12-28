@@ -12,9 +12,12 @@ use super::profile::Profile;
 use crate::agents::{self, AgentId};
 use crate::app::{
     ChildSendOptions, ConfigControl, ConfigSelection, Controller, ImportCallerKey, ImportListingError, ImportOwner,
-    ImportSession, PermissionView, SendRejection,
+    ImportSession, PermissionView, SendRejection, SessionConfigState,
 };
-use crate::domain::{QueueEntryId, Thread, ThreadId, TurnId};
+use crate::domain::{
+    ActiveTurn, Branch, CompletedTurn, ContextHandoff, QueueEntryId, SegmentId, Thread, ThreadId,
+    ThreadStatus, TurnId,
+};
 use crate::skills::{SkillError, normalize_skill_name};
 use crate::scripts::{ScriptError, ScriptScope, ScriptStore, ScriptUpdate, ScopedScript};
 use crate::store::{PermissionRule, PermissionRules};
@@ -308,13 +311,27 @@ struct Fingerprints {
     import: String,
     chat_imports: BTreeMap<String, String>,
     permissions: BTreeMap<u64, String>,
-    configs: BTreeMap<u64, String>,
+    configs: BTreeMap<u64, (SessionConfigState, bool)>,
     diffs: BTreeMap<u64, Option<DiffFingerprint>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ThreadFingerprint {
-    metadata: Value,
+    title: String,
+    title_edited: bool,
+    workspace: PathBuf,
+    agent: AgentId,
+    updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    segments: Value,
+    active_segment: Option<SegmentId>,
+    completed_turns: Vec<CompletedTurn>,
+    branch: Branch,
+    handoff: Option<ContextHandoff>,
+    queue: Vec<Value>,
+    status: ThreadStatus,
+    active_turn: Option<ActiveTurn>,
+    pending_send_now: Option<QueueEntryId>,
+    dispatch_paused: bool,
     message_count: usize,
     transcript_revision: u64,
 }
@@ -336,23 +353,22 @@ impl Fingerprints {
                 (
                     thread.id.get(),
                     ThreadFingerprint {
-                        metadata: json!({
-                            "title": thread.title,
-                            "title_edited": thread.title_edited,
-                            "workspace": thread.workspace,
-                            "agent": thread.agent,
-                            "updated_at": thread.updated_at,
-                            "segments": thread.segments,
-                            "active_segment": thread.active_segment,
-                            "completed_turns": thread.completed_turns,
-                            "branch": thread.branch,
-                            "handoff": thread.handoff,
-                            "queue": queue_json(thread),
-                            "status": thread.status,
-                            "active_turn": thread.active_turn(),
-                            "pending_send_now": thread.pending_send_now,
-                            "dispatch_paused": thread.dispatch_paused,
-                        }),
+                        title: thread.title.clone(),
+                        title_edited: thread.title_edited,
+                        workspace: thread.workspace.clone(),
+                        agent: thread.agent,
+                        updated_at: thread.updated_at,
+                        // Keep the published field set for segments and queued prompts.
+                        segments: json!(thread.segments),
+                        active_segment: thread.active_segment,
+                        completed_turns: thread.completed_turns.clone(),
+                        branch: thread.branch.clone(),
+                        handoff: thread.handoff.clone(),
+                        queue: queue_json(thread),
+                        status: thread.status,
+                        active_turn: thread.active_turn().cloned(),
+                        pending_send_now: thread.pending_send_now,
+                        dispatch_paused: thread.dispatch_paused,
                         // History replay and appended messages grow the list.
                         // Updates to existing messages advance the revision.
                         message_count: thread.messages.len(),
@@ -367,11 +383,7 @@ impl Fingerprints {
             .map(|thread| {
                 (
                     thread.id.get(),
-                    serde_json::to_string(&config_state_json(
-                        &controller.session_config(thread.id),
-                        controller.can_compact(thread.id),
-                    ))
-                    .unwrap_or_default(),
+                    (controller.session_config(thread.id), controller.can_compact(thread.id)),
                 )
             })
             .collect();
@@ -7062,10 +7074,7 @@ mod tests {
         );
         let before = Fingerprints::read(&controller);
         assert!(
-            !before.threads[&id.get()]
-                .metadata
-                .to_string()
-                .contains("large transcript response")
+            !format!("{:?}", before.threads[&id.get()]).contains("large transcript response")
         );
         controller.test_edit_transcript(id, message, "streamed update");
         let after = Fingerprints::read(&controller);

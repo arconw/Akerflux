@@ -108,6 +108,7 @@ fn qt_native_chat_wheel_counts_full_and_fractional_detents() {
         .unwrap();
     let ui = AppWindow::new().unwrap();
     crate::ui_scale::init(&ui, 100, true);
+    super::wheel::attach(&ui);
     ui.set_threads(ModelRc::new(VecModel::from(vec![Thread {
         id: "native-wheel".into(),
         ..Default::default()

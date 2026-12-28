@@ -287,9 +287,18 @@ export component ChatPane inherits Rectangle {
     }
 
     function move-transcript(delta: length) {
-        transcript.content-y = clamp(transcript.content-y + delta,
-            min(0px, transcript.visible-height - transcript.content-height), 0px);
+        transcript.content-y = clamp(transcript.content-y + delta, root.transcript-bottom-offset, 0px);
     }
+
+    public function stop-scroll-motion() {
+        if root.transcript-overflows {
+            let origin = transcript.absolute-position;
+            let zoom = Settings.content-zoom;
+            root.stop-wheel(origin.x + transcript.visible-width * zoom / 2,
+                origin.y + transcript.visible-height * zoom / 2);
+        }
+    }
+
     property <length> seek-position;
     function seek-transcript(target: length) {
         let delta = target - transcript-scrollbar.offset;
@@ -320,22 +329,28 @@ export component ChatPane inherits Rectangle {
     }
 
     function scroll-to-bottom() {
-        transcript.content-y = min(0px, transcript.visible-height - transcript.content-height);
+        transcript.content-y = root.transcript-bottom-offset;
     }
 
+    callback wheel(length, length, length);
+    callback stop-wheel(length, length);
+    property <bool> dispatching-wheel: false;
     public function scroll-wheel(x: length, y: length, delta: length) -> bool {
         if !root.transcript-overflows { return false; }
         let origin = transcript.absolute-position;
         let zoom = Settings.content-zoom;
         if x < origin.x || x >= origin.x + transcript.visible-width * zoom
             || y < origin.y || y >= origin.y + transcript.visible-height * zoom { return false; }
-        transcript-scrollbar.scroll-by(delta / zoom);
+        // A downward notch needs no movement while the viewport is following.
+        if delta < 0px && root.follow-bottom { return true; }
+        root.dispatching-wheel = true;
+        root.wheel(x, y, delta / zoom);
+        root.dispatching-wheel = false;
         return true;
     }
 
     pure function at-bottom() -> bool {
-        return transcript.content-y
-            - min(0px, transcript.visible-height - transcript.content-height) <= 0.5px;
+        return root.transcript-offset - root.transcript-bottom-offset <= 0.5px;
     }
 
     // Following only happens when the user is already reading the tail.
@@ -376,6 +391,7 @@ export component ChatPane inherits Rectangle {
     property <length> transcript-height: transcript.content-height;
     property <length> transcript-viewport-height: transcript.visible-height;
     property <length> transcript-offset: transcript.content-y;
+    property <length> transcript-bottom-offset: min(0px, root.transcript-viewport-height - root.transcript-height);
     property <bool> transcript-overflows: transcript-height > transcript-viewport-height;
     property <bool> running: thread.running;
     property <length> scrollbar-extent;
@@ -395,7 +411,17 @@ export component ChatPane inherits Rectangle {
     }
     changed running => { root.schedule-scrollbar-measurement(); }
     changed transcript-offset => {
-        if follow-after-scroll.running { follow-after-scroll.restart(); }
+        if follow-after-scroll.running {
+            if root.transcript-offset == root.transcript-bottom-offset {
+                // Resume as soon as the motion reaches the limit, even if a
+                // streaming reply grows again before the settle timer fires.
+                follow-after-scroll.stop();
+                root.follow-bottom = true;
+                scroll-timer.running = true;
+            } else {
+                follow-after-scroll.restart();
+            }
+        }
     }
     public function open-transcript-tail() {
         follow-after-scroll.stop();
@@ -855,15 +881,15 @@ export component ChatPane inherits Rectangle {
                         }
                     }
                     scrolled => {
-                        // A wheel step can reach the current limit before the
-                        // ListView measures the newly visible rows.
-                        if !root.follow-bottom && !follow-after-scroll.running && root.at-bottom() {
+                        // An immediate scroll can hit the current limit before
+                        // the ListView measures the newly visible rows.
+                        if !root.dispatching-wheel && !root.follow-bottom
+                            && !follow-after-scroll.running && root.at-bottom() {
                             root.follow-bottom = true;
                             scroll-timer.start();
                             return;
                         }
-                        // Slint reports wheel input before smooth scrolling
-                        // reaches its destination.
+                        // Slint reports wheel input before the animation settles.
                         root.follow-bottom = false;
                         if follow-after-scroll.running {
                             follow-after-scroll.restart();
@@ -933,7 +959,12 @@ export component ChatPane inherits Rectangle {
                     root.follow-bottom = root.at-bottom();
                 }
                 changed dragging => {
-                    if !self.dragging && root.follow-bottom {
+                    if self.dragging {
+                        // Taking the thumb stops any wheel animation in place.
+                        root.stop-scroll-motion();
+                        follow-after-scroll.stop();
+                        root.follow-bottom = root.at-bottom();
+                    } else if root.follow-bottom {
                         scroll-timer.running = true;
                     }
                 }
