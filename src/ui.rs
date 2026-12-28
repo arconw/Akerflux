@@ -227,7 +227,7 @@ fn thread_row(
         agent_id: thread.agent.as_str().as_ref().into(),
         agent_template: thread.agent.display_name().into(),
         folder: thread.workspace.display().to_string().into(),
-        running: matches!(state, "running" | "cancelling"),
+        running: matches!(state, "running" | "cancelling" | "waiting_for_approval"),
         subagent: thread.subagent.is_some(),
         has_active_subagents: false,
         subagents_running: false,
@@ -246,7 +246,7 @@ fn thread_row(
             .into(),
         workspace_editable: thread.subagent.is_none() && thread.active_segment.is_none(),
         state: state.into(),
-        needs_approval,
+        needs_approval: needs_approval || state == "waiting_for_approval",
     }
 }
 
@@ -675,7 +675,7 @@ fn refresh(ui: &AppWindow, controller: &Controller, view: &mut ViewState) {
             thread
                 .subagent
                 .as_ref()
-                .filter(|_| matches!(controller.thread_state(thread.id), "running" | "cancelling"))
+                .filter(|_| thread.status != crate::domain::ThreadStatus::Idle)
                 .map(|child| child.parent)
         })
         .collect::<HashSet<_>>();

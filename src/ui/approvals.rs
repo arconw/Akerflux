@@ -497,7 +497,7 @@ fn apply_thread_flags(view: &mut ViewState, bound: &HashSet<ThreadId>) {
         let Some(mut row) = view.threads.row_data(index) else {
             continue;
         };
-        let needed = ids.contains(row.id.as_str());
+        let needed = ids.contains(row.id.as_str()) || row.state == "waiting_for_approval";
         if row.needs_approval != needed {
             row.needs_approval = needed;
             view.threads.set_row_data(index, row);

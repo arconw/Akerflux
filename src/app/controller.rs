@@ -1580,6 +1580,10 @@ impl Controller {
         }
     }
 
+    pub(super) fn has_pending_adapter_permission(&self, thread: ThreadId) -> bool {
+        self.permissions.iter().any(|pending| pending.view.thread == thread)
+    }
+
     pub fn permission_for(&self, thread: ThreadId) -> Option<PermissionView> {
         self.permissions
             .iter()
@@ -1792,6 +1796,9 @@ impl Controller {
             .thread(pending.view.thread)
             .is_some_and(|thread| thread.is_current(pending.ticket));
         if current {
+            if let Some(worker) = self.workers.get_mut(&pending.segment) {
+                worker.last_active = Instant::now();
+            }
             let _ = pending.tx.send(WorkerCommand::Permission {
                 local_id: pending.local_id,
                 decision,

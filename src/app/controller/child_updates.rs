@@ -264,7 +264,6 @@ impl Controller {
         }
         self.child_updates.next_stall_check = now + STALL_CHECK;
         let mut stalled = Vec::new();
-        let mut asking = Vec::new();
         for thread in &self.chat.threads {
             let worker = thread.active_segment.and_then(|segment| self.workers.get(&segment));
             let (Some(_), Some(worker), ThreadStatus::Running) =
@@ -272,8 +271,7 @@ impl Controller {
             else {
                 continue;
             };
-            if self.permissions.iter().any(|pending| pending.view.thread == thread.id) {
-                asking.extend(thread.active_segment);
+            if self.has_pending_adapter_permission(thread.id) {
                 continue;
             }
             let silence = now.saturating_duration_since(worker.last_active);
@@ -285,12 +283,6 @@ impl Controller {
             let in_command = thread.runs_a_tool();
             if !in_command || silence >= STALLED_IN_COMMAND {
                 stalled.push((thread.id, worker.last_active, silence.as_secs() / 60, in_command));
-            }
-        }
-        // The time until the user answers is not the child's silence.
-        for segment in asking {
-            if let Some(worker) = self.workers.get_mut(&segment) {
-                worker.last_active = now;
             }
         }
         let mut changed = false;
@@ -678,6 +670,52 @@ mod tests {
         family.controller.stop_subagent(family.child, family.parent).expect("stop");
         assert!(!family.controller.waits_for_background_work(family.child));
         let _ = command.wait();
+    }
+
+    #[test]
+    fn a_native_approval_notifies_the_parent_and_pauses_the_stall_clock() {
+        use super::super::tests::attach_worker;
+        use crate::api::approvals::{AdapterPermissionChoice, AdapterPermissionKind};
+
+        let mut family = Family::new();
+        let child = family.child;
+        let ChatState { threads, ids, .. } = &mut family.controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == child).unwrap();
+        let segment = thread.active_segment.unwrap();
+        thread.send(ids, "work");
+        let ticket = thread.active_ticket().unwrap();
+        let generation = thread.segment(segment).unwrap().generation;
+        let worker = attach_worker(&mut family.controller, segment);
+        let request = || WorkerEvent {
+            worker: 1,
+            segment,
+            generation,
+            kind: WorkerEventKind::Permission {
+                session: "session".into(),
+                ticket: Some(ticket),
+                local_id: 1,
+                title: "Private command".into(),
+                options: vec![AdapterPermissionChoice {
+                    option_id: "allow".into(),
+                    name: "Allow once".into(),
+                    kind: AdapterPermissionKind::AllowOnce,
+                }],
+            },
+        };
+
+        assert!(family.controller.apply(request()));
+        assert_eq!(family.controller.thread_state(child), "waiting_for_approval");
+        assert!(family.updates().contains("requested approval from the user"));
+        assert!(!family.updates().contains("Private command"));
+        assert!(!family.controller.apply(request()), "ignore duplicate requests");
+        assert!(!family.controller.report_stalled_children(Instant::now() + STALLED_IN_COMMAND * 2));
+        assert_eq!(family.updates().matches("requested approval").count(), 1);
+        assert!(worker.try_recv().is_err(), "only the user can answer");
+
+        let permission = family.controller.permission_for(child).unwrap();
+        assert!(family.controller.resolve_permission(permission.id, Some(0)));
+        assert_eq!(family.controller.thread_state(child), "running");
+        assert!(matches!(worker.try_recv(), Ok(WorkerCommand::Permission { local_id: 1, .. })));
     }
 
     #[test]

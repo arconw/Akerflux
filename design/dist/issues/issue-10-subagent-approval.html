@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show the parent when a subagent needs approval · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Show the parent when a subagent needs approval</h1></header>
+    <p class="lead">As soon as a subagent’s connector asks for approval, its parent receives a status update. The user decides in the existing approval dialog.</p>
+<div class="code-block">[Akerflux] Subagent update:<br>- #12 "Parser" (antigravity): requested approval from the user.</div>
+<h2 class="section-label">Subagent list while the request is open</h2>
+<div class="code-block">12&nbsp;&nbsp; waiting_for_approval&nbsp;&nbsp; antigravity&nbsp;&nbsp; Parser</div>
+<p><code>af wait</code> returns this state when the child is blocked. The desktop row uses the existing <b>Needs approval</b> label. The subagent returns to <b>Running…</b> after the request is resolved and the turn continues.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

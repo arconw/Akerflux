@@ -855,7 +855,7 @@ fn subagent_wait_states(
                 .and_then(Value::as_str)
                 .unwrap_or("unknown");
             running |= matches!(state, "running" | "cancelling")
-                || summary["background_work"] == true;
+                || state != "waiting_for_approval" && summary["background_work"] == true;
             states.push(json!({
                 "id": thread,
                 "state": state,

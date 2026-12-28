@@ -15,6 +15,11 @@ impl Controller {
             return "idle";
         };
         match thread.status {
+            ThreadStatus::Running
+                if thread.subagent.is_some() && self.has_pending_adapter_permission(id) =>
+            {
+                "waiting_for_approval"
+            }
             ThreadStatus::Running => "running",
             ThreadStatus::Cancelling => "cancelling",
             ThreadStatus::Idle => {

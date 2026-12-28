@@ -580,8 +580,13 @@ fn child_approvals_follow_rapid_sidebar_selection() {
     let profile = Profile::new(dir.path());
     let server = ApiServer::start(&profile).expect("start fixture host");
     let approvals = server.approvals().clone();
-    let provider: LaunchProvider = Arc::new(|_| {
-        Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--mode", "permission"]))
+    let provider: LaunchProvider = Arc::new(|agent| {
+        let mode = if agent == AgentId::OpenCode {
+            "basic"
+        } else {
+            "permission"
+        };
+        Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--mode", mode]))
     });
     let mut controller = Controller::load(None, provider);
     server.apply_launch_environment(&mut controller);
@@ -620,7 +625,9 @@ fn child_approvals_follow_rapid_sidebar_selection() {
     let parent_row = thread_rows.iter().position(|row| row.id == parent.to_string()).unwrap();
     let child_row = thread_rows.iter().position(|row| row.id == child.to_string()).unwrap();
     assert!(!thread_rows.row_data(parent_row).unwrap().needs_approval);
-    assert!(thread_rows.row_data(child_row).unwrap().needs_approval);
+    let row = thread_rows.row_data(child_row).unwrap();
+    assert!(row.needs_approval);
+    assert_eq!(row.state, "waiting_for_approval");
 
     let mut alerts = ElementHandle::find_by_accessible_label(&ui, "Action required");
     let alert = alerts.next().expect("child approval indicator");

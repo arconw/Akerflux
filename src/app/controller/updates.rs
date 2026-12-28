@@ -483,6 +483,7 @@ impl Controller {
                 };
                 let id = PermissionId(self.next_permission);
                 self.next_permission = self.next_permission.wrapping_add(1);
+                let first = !self.has_pending_adapter_permission(thread_id);
                 self.permissions.push(PendingPermission {
                     view: PermissionView {
                         id,
@@ -498,6 +499,9 @@ impl Controller {
                     request_id,
                     tx: worker_tx,
                 });
+                if first {
+                    self.notify_parent_approval_requested(thread_id);
+                }
                 true
             }
             WorkerEventKind::PromptFinished { ticket, result } => {
@@ -1396,6 +1400,27 @@ impl Controller {
             line.push_str(&reply);
         }
         self.deliver_subagent_update(parent_id, &line);
+    }
+
+    pub(super) fn notify_parent_approval_requested(&mut self, child: ThreadId) {
+        let Some(thread) = self.chat.thread(child) else {
+            return;
+        };
+        let Some(parent) = thread
+            .subagent
+            .as_ref()
+            .and_then(|subagent| self.chat.thread(subagent.parent))
+            .filter(|parent| !self.agents.is_missing(parent.agent))
+        else {
+            return;
+        };
+        let line = format!(
+            "- #{} \"{}\" ({}): requested approval from the user.",
+            child.get(),
+            child_title(thread),
+            thread.agent.as_str(),
+        );
+        self.deliver_subagent_update(parent.id, &line);
     }
 
     /// Tells the parent that a running child has been silent for `minutes`.

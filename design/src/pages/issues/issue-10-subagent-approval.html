@@ -1,0 +1,6 @@
+<!-- @title: Show the parent when a subagent needs approval -->
+<p class="lead">As soon as a subagent’s connector asks for approval, its parent receives a status update. The user decides in the existing approval dialog.</p>
+<div class="code-block">[Akerflux] Subagent update:<br>- #12 "Parser" (antigravity): requested approval from the user.</div>
+<h2 class="section-label">Subagent list while the request is open</h2>
+<div class="code-block">12&nbsp;&nbsp; waiting_for_approval&nbsp;&nbsp; antigravity&nbsp;&nbsp; Parser</div>
+<p><code>af wait</code> returns this state when the child is blocked. The desktop row uses the existing <b>Needs approval</b> label. The subagent returns to <b>Running…</b> after the request is resolved and the turn continues.</p>
