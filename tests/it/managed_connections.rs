@@ -4,7 +4,7 @@
 //! Claude Code CLI and adapter are never launched. Live OpenCode and Codex
 //! installs are opt-in with `--ignored`.
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::acp::Launch;
 use akerflux::agents::{self, AgentId, ConnectorTemplate};
 use akerflux::app::{CheckState, Controller, LaunchProvider, UpdatePhase, UpdateState};
@@ -22,13 +22,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -478,19 +477,28 @@ fn slint_install_callback_reuses_the_installed_package() {
     i_slint_backend_testing::init_no_event_loop();
     let scratch = scratch();
     let profile = scratch.path().join("p");
-    std::fs::create_dir_all(&profile).expect("profile");
-    let mut controller = Controller::load(None, fixture_launch());
-    controller.set_managed_root(profile.join("managed"));
-    let (archive, digest) = synthetic_claude_archive(scratch.path());
-    let plan = claude_plan(&profile, &archive, &digest);
-    controller.start_managed_plan(plan).expect("seed install");
-    pump_controller(&mut controller, TIMEOUT, |controller| {
-        !managed_running(controller, AgentId::ClaudeCode)
+    let dir = profile.join("managed/agents/claude-code").join(catalog::CLAUDE_VERSION);
+    std::fs::create_dir_all(&dir).expect("managed directory");
+    let command = dir.join("claude-agent-acp");
+    // This test reopens an installed package. Use the already linked fixture
+    // so a child forked by another test can't inherit its launcher open for writing.
+    std::os::unix::fs::symlink(FIXTURE, &command).expect("managed launcher");
+    let store = Store::new(profile.join("state.json"));
+    let mut state = PersistedState::empty(UiSettings::default());
+    state.managed.installs.push(ManagedInstall {
+        agent: "claude-code".into(),
+        version: catalog::CLAUDE_VERSION.into(),
+        dir: dir.display().to_string(),
+        command: command.display().to_string(),
+        args: "--mode basic".into(),
+        env: String::new(),
+        artifacts: Vec::new(),
+        installed_at: 1,
     });
-    assert_eq!(
-        controller.managed_status(AgentId::ClaudeCode).state,
-        "installed"
-    );
+    store.save(&state).expect("seed installed package");
+    let mut controller = Controller::load(Some(store), fixture_launch());
+    controller.set_managed_root(profile.join("managed"));
+    assert!(!controller.managed_status(AgentId::ClaudeCode).selected);
 
     let ui = AppWindow::new().expect("headless window");
     let configs = Rc::new(VecModel::from(vec![AgentConfig {
@@ -506,6 +514,7 @@ fn slint_install_callback_reuses_the_installed_package() {
     ui.set_agent_configs(ModelRc::from(configs.clone()));
     let bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(controller)), configs.clone());
     ui.invoke_agent_install(0);
+    assert_eq!(configs.row_data(0).expect("agent row").install_status, "downloading");
     let deadline = Instant::now() + TIMEOUT;
     loop {
         bridge.pump(&ui);
@@ -513,8 +522,10 @@ fn slint_install_callback_reuses_the_installed_package() {
         if config.install_status == "installed" {
             assert!(config.managed);
             assert!(config.install_detail.contains("Initialize succeeded"));
+            assert_eq!(config.command.as_str(), command.to_str().unwrap());
             break;
         }
+        assert_ne!(config.install_status, "failed", "{}", config.install_detail);
         assert!(
             Instant::now() < deadline,
             "UI callback timed out: {config:?}"
@@ -537,7 +548,7 @@ struct Host {
 
 impl Host {
     fn start(profile: &Path) -> Self {
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -586,7 +597,7 @@ impl Drop for Host {
 }
 
 fn cli_raw(profile: &Path, grant: Option<&str>, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json").arg("--profile").arg(profile);
     if let Some(grant) = grant {
         command.arg("--grant").arg(grant);

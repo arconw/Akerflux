@@ -17,7 +17,7 @@
 #![cfg(unix)]
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
@@ -27,27 +27,22 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 fn sanitize(command: &mut Command) -> &mut Command {
     command
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE")
         .env("AKERFLUX_NO_SHELL_ENV", "1")
 }
 
 fn cli_command(profile: &Path) -> Command {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json").arg("--profile").arg(profile);
     sanitize(&mut command);
     command
 }
 
 fn bare_command(args: &[&str]) -> Command {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.args(args);
     sanitize(&mut command);
     command
@@ -386,7 +381,7 @@ struct Host {
 
 impl Host {
     fn start(profile: &Path) -> Self {
-        let mut command = Command::new(BIN);
+        let mut command = akerflux_command();
         sanitize(&mut command);
         let child = command
             .arg("--json")

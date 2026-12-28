@@ -510,8 +510,13 @@ pub(crate) fn repository(path: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 #[cfg(all(test, unix))]
+#[path = "../tests/support/temp_dir.rs"]
+mod test_temp_dir;
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use super::test_temp_dir::TempDirWithReadOnlyChildren;
 
     fn scratch() -> tempfile::TempDir {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
@@ -624,7 +629,7 @@ mod tests {
 
     #[test]
     fn links_follow_the_audience_and_aliases_last_until_removed() {
-        let root = scratch();
+        let root = TempDirWithReadOnlyChildren(scratch());
         let target = root.path().join("target.txt");
         std::fs::write(&target, "text").unwrap();
         let base = root.path().join("af");

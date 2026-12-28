@@ -2,15 +2,14 @@
 //!
 //! Every profile and workspace lives under `.tmp/akerflux-acp/10-batch-import`.
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::agents::AgentId;
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -21,7 +20,7 @@ struct Host {
 
 impl Host {
     fn start(profile: &Path) -> Self {
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -66,16 +65,12 @@ impl Drop for Host {
 }
 
 fn cli_raw(profile: &Path, args: &[&str]) -> Output {
-    Command::new(BIN)
+    akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(profile)
         .arg("--owner")
         .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE")
         .output()
         .expect("run akerflux CLI")
 }

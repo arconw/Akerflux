@@ -13,15 +13,14 @@
 
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch as tempdir;
+use crate::support::{akerflux_command, scratch as tempdir};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 
 const START_TIMEOUT: Duration = Duration::from_secs(20);
@@ -32,17 +31,13 @@ const CHILD_TIMEOUT: Duration = Duration::from_secs(10);
 /// `AKERFLUX_*` variables for its own session; inheriting them would point the
 /// CLI at a foreign host or mark the caller as an agent.
 fn cli_raw(profile: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command
         .arg("--json")
         .arg("--owner")
         .arg("--profile")
         .arg(profile)
-        .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE");
+        .args(args);
     command.output().expect("run akerflux CLI")
 }
 
@@ -89,15 +84,11 @@ impl Host {
     fn spawn(&mut self) {
         let log = std::fs::File::create(&self.log).expect("create host log");
         let stderr = log.try_clone().expect("clone host log");
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(&self.profile)
             .args(["host", "start"])
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE")
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()

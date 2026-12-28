@@ -1,6 +1,6 @@
 //! MCP registration, chat authority and bridge policy using disposable profiles.
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::acp::Launch;
 use akerflux::agents::AgentId;
 use akerflux::app::{Controller, LaunchProvider};
@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -167,13 +167,11 @@ fn mcp_serve_keeps_stdout_clean_when_startup_fails() {
     let scratch = scratch();
     let profile = scratch.path().join("profile");
     fs::create_dir_all(&profile).expect("profile");
-    let output = Command::new(BIN)
+    let output = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
         .args(["mcp", "serve"])
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
         .output()
         .expect("run mcp serve without a host");
     assert_eq!(output.status.code(), Some(1));
@@ -266,12 +264,11 @@ async fn mcp_uses_an_inherited_chat_grant_when_caller_marker_is_unset() {
     .expect("write MCP exposure policy");
 
     let transport =
-        TokioChildProcess::new(tokio::process::Command::new(BIN).configure(|command| {
+        TokioChildProcess::new(tokio::process::Command::from(akerflux_command()).configure(|command| {
             command
                 .args(["mcp", "serve", "--profile"])
                 .arg(&profile)
-                .env("AKERFLUX_GRANT", &chat_grant)
-                .env_remove("AKERFLUX_CALLER");
+                .env("AKERFLUX_GRANT", &chat_grant);
         }))
         .expect("spawn grant-authenticated MCP server");
     let client = ().serve(transport).await.expect("MCP initialize");
@@ -331,7 +328,7 @@ async fn mcp_thread_resources_follow_the_operation_policy() {
     )
     .expect("write MCP policy");
     let transport =
-        TokioChildProcess::new(tokio::process::Command::new(BIN).configure(|command| {
+        TokioChildProcess::new(tokio::process::Command::from(akerflux_command()).configure(|command| {
             command
                 .args(["--owner", "mcp", "serve", "--profile"])
                 .arg(&profile);
@@ -370,7 +367,7 @@ fn mcp_policy_cli_migrates_retired_extension_settings() {
         .expect("MCP exposure policy"),
     )
     .expect("write MCP policy");
-    let output = Command::new(BIN)
+    let output = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
@@ -404,7 +401,7 @@ struct HostProcess {
 
 impl HostProcess {
     fn start(profile: &Path) -> Self {
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -452,7 +449,7 @@ impl Drop for HostProcess {
 }
 
 fn cli_raw(profile: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(BIN)
+    akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(profile)

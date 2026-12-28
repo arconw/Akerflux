@@ -4,7 +4,7 @@
 //! The tests use the deterministic ACP fixture through the saved agent launch
 //! settings, so no Claude Code adapter is started.
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::api::{ApiServer, HostStartError, Profile};
 use akerflux::app::Controller;
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
@@ -14,12 +14,11 @@ use slint::{ModelRc, VecModel};
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Output, Stdio};
 use std::rc::Rc;
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -36,7 +35,7 @@ struct Host {
 
 impl Host {
     fn start(profile: &Path) -> Self {
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -91,7 +90,7 @@ impl Watch {
     }
 
     fn start_with_grant(profile: &Path, grant: Option<&str>, args: &[&str]) -> Self {
-        let mut command = Command::new(BIN);
+        let mut command = akerflux_command();
         command.arg("--json").arg("--profile").arg(profile);
         if let Some(grant) = grant {
             command.arg("--grant").arg(grant);
@@ -126,7 +125,7 @@ impl Drop for Watch {
 }
 
 fn cli_raw(profile: &Path, grant: Option<&str>, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json").arg("--profile").arg(profile);
     if let Some(grant) = grant {
         command.arg("--grant").arg(grant);
@@ -137,7 +136,7 @@ fn cli_raw(profile: &Path, grant: Option<&str>, args: &[&str]) -> Output {
 }
 
 fn cli_raw_bare(profile: &Path, args: &[&str]) -> Output {
-    Command::new(BIN)
+    akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(profile)
@@ -611,7 +610,7 @@ fn host_cli_catalog_preferences_grants_events_and_profile_ownership() {
     assert_eq!(revoked.0, 4);
     assert_eq!(revoked.1["error"]["code"], "permission_denied");
 
-    let competing = Command::new(BIN)
+    let competing = akerflux_command()
         .arg("--profile")
         .arg(&profile)
         .args(["host", "start"])
@@ -866,7 +865,7 @@ fn cli_requires_explicit_owner_and_agent_context_cannot_escalate() {
     assert_eq!(local["caller"]["kind"], "local");
 
     let (token, _) = issue_token(&profile, "agent-env", &["threads.list", "system.version"]);
-    let agent_version = Command::new(BIN)
+    let agent_version = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
@@ -884,7 +883,7 @@ fn cli_requires_explicit_owner_and_agent_context_cannot_escalate() {
         serde_json::from_slice(&agent_version.stdout).expect("agent version JSON");
     assert_eq!(agent_version["caller"]["kind"], "agent");
 
-    let owner_from_agent = Command::new(BIN)
+    let owner_from_agent = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
@@ -904,19 +903,18 @@ fn cli_requires_explicit_owner_and_agent_context_cannot_escalate() {
             .contains("permission denied")
     );
 
-    let owner_without_grant = Command::new(BIN)
+    let owner_without_grant = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
         .arg("--owner")
         .arg("version")
-        .env_remove("AKERFLUX_GRANT")
         .env("AKERFLUX_CALLER", "agent")
         .output()
         .expect("run agent CLI without grant");
     assert_eq!(owner_without_grant.status.code(), Some(4));
 
-    let owner_only = Command::new(BIN)
+    let owner_only = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(&profile)
@@ -951,12 +949,11 @@ fn cli_requires_explicit_owner_and_agent_context_cannot_escalate() {
         "an agent cannot request permission to resolve permissions"
     );
 
-    let agent_host_start = Command::new(BIN)
+    let agent_host_start = akerflux_command()
         .arg("--profile")
         .arg(&profile)
         .args(["host", "start"])
         .env("AKERFLUX_CALLER", "agent")
-        .env_remove("AKERFLUX_GRANT")
         .output()
         .expect("run agent host start");
     assert_eq!(agent_host_start.status.code(), Some(4));
@@ -2017,7 +2014,7 @@ fn host_start_failure_cleans_endpoint_and_lock() {
     let profile = scratch.path().join("profile");
     std::fs::create_dir_all(&profile).expect("profile directory");
     std::fs::write(profile.join("grants.json"), b"not json").expect("invalid grants");
-    let failed = Command::new(BIN)
+    let failed = akerflux_command()
         .arg("--profile")
         .arg(&profile)
         .args(["host", "start"])

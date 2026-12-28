@@ -11,10 +11,11 @@
 
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -29,7 +30,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 // ---------------------------------------------------------------------------
 
 fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json");
     if owner {
         command.arg("--owner");
@@ -37,11 +38,7 @@ fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
     command
         .arg("--profile")
         .arg(profile)
-        .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE");
+        .args(args);
     command.output().expect("run akerflux CLI")
 }
 
@@ -103,15 +100,11 @@ impl Host {
 
     fn spawn(&mut self) {
         let stderr = std::fs::File::create(&self.log).expect("host log");
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(&self.profile)
             .args(["host", "start"])
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE")
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -351,8 +344,34 @@ impl Agent {
                 shell_quote(&release_file.display().to_string())
             ));
         }
+        // Listing launches share the script, but lack the chat's grant. They
+        // must never claim a command from the live chat's queue.
         let body = format!(
-            "#!/bin/sh\nDIR='{dir}'\nBIN='{bin}'\nmkdir -p \"$DIR/q\" \"$DIR/r\"\n(\n  while :; do\n    for f in \"$DIR\"/q/*; do\n      [ -f \"$f\" ] || continue\n      n=$(basename \"$f\")\n      mv \"$f\" \"$DIR/r/$n.cmd\" 2>/dev/null || continue\n      ( sh -c \"$BIN --json $(cat \"$DIR/r/$n.cmd\")\" > \"$DIR/r/$n.out\" 2> \"$DIR/r/$n.err\"; echo $? > \"$DIR/r/$n.code\" ) &\n    done\n    sleep 0.02\n  done\n) &\nLOOP=$!\n'{fixture}' --mode {mode} {fixture_args}\"$@\"\ncode=$?\nkill \"$LOOP\" 2>/dev/null\nwait \"$LOOP\" 2>/dev/null\nexit \"$code\"\n",
+            r#"#!/bin/sh
+DIR='{dir}'
+BIN='{bin}'
+if [ -z "${{AKERFLUX_GRANT:-}}" ]; then
+  exec '{fixture}' --mode {mode} {fixture_args}"$@"
+fi
+mkdir -p "$DIR/q" "$DIR/r"
+(
+  while :; do
+    for f in "$DIR"/q/*; do
+      [ -f "$f" ] || continue
+      n=$(basename "$f")
+      mv "$f" "$DIR/r/$n.cmd" 2>/dev/null || continue
+      ( sh -c "$BIN --json $(cat "$DIR/r/$n.cmd")" > "$DIR/r/$n.out" 2> "$DIR/r/$n.err"; echo $? > "$DIR/r/$n.code" ) &
+    done
+    sleep 0.02
+  done
+) &
+LOOP=$!
+'{fixture}' --mode {mode} {fixture_args}"$@"
+code=$?
+kill "$LOOP" 2>/dev/null
+wait "$LOOP" 2>/dev/null
+exit "$code"
+"#,
             dir = dir.display(),
             bin = BIN,
             fixture = FIXTURE,
@@ -392,7 +411,9 @@ impl Agent {
         std::fs::create_dir_all(self.dir.join("q")).expect("queue dir");
         std::fs::create_dir_all(self.dir.join("r")).expect("result dir");
         let id = self.seq.fetch_add(1, Ordering::SeqCst).to_string();
-        std::fs::write(self.dir.join("q").join(&id), args).expect("write agent command");
+        let mut command = tempfile::NamedTempFile::new_in(&self.dir).expect("agent command file");
+        command.write_all(args.as_bytes()).expect("write agent command");
+        command.persist(self.dir.join("q").join(&id)).expect("publish agent command");
         id
     }
 

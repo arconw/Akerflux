@@ -5,7 +5,7 @@
 
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::acp::Launch;
 use akerflux::agents::AgentId;
 use akerflux::app::{Controller, LaunchProvider};
@@ -16,13 +16,12 @@ use serde_json::{Value, json};
 use slint::{Model, ModelRc, VecModel};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -33,7 +32,7 @@ fn workspace(root: &Path, name: &str) -> PathBuf {
 }
 
 fn cli_raw(profile: &Path, owner: bool, grant: Option<&str>, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json");
     if owner {
         command.arg("--owner");
@@ -44,11 +43,7 @@ fn cli_raw(profile: &Path, owner: bool, grant: Option<&str>, args: &[&str]) -> O
     command
         .arg("--profile")
         .arg(profile)
-        .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE");
+        .args(args);
     command.output().expect("run akerflux CLI")
 }
 
@@ -126,15 +121,11 @@ impl Host {
 
     fn spawn(&mut self) {
         let stderr = fs::File::create(&self.log).expect("host log");
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(&self.profile)
             .args(["host", "start"])
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE")
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -315,14 +306,9 @@ fn owner_cli_round_trip_persists_and_offline_builtin_skill_show_still_works() {
     let dir = scratch();
     let profile = dir.path().join("profile");
     for args in [vec!["skill", "show"], vec!["skill", "show", "subagents"]] {
-        let mut command = Command::new(BIN);
+        let mut command = akerflux_command();
         command.arg("--json").arg("--profile").arg(&profile);
         command.args(&args);
-        command
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE");
         let output = command.output().expect("run offline built-in skill");
         assert!(
             output.status.success(),

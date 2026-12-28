@@ -14,10 +14,10 @@
 
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,7 +32,6 @@ use serde_json::Value;
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
 const FIXTURE: &str = env!("CARGO_BIN_EXE_acp-fixture");
 const UI_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -536,16 +535,12 @@ fn stop_all_menu_and_user_action() {
 // ---------------------------------------------------------------------------
 
 fn cli_raw(profile: &Path, args: &[&str]) -> Output {
-    Command::new(BIN)
+    akerflux_command()
         .arg("--json")
         .arg("--owner")
         .arg("--profile")
         .arg(profile)
         .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE")
         .output()
         .expect("run akerflux CLI")
 }
@@ -580,15 +575,11 @@ impl Host {
         std::fs::create_dir_all(&profile).expect("create profile");
         let log = dir.path().join("host.log");
         let stderr = std::fs::File::create(&log).expect("host log");
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(&profile)
             .args(["host", "start"])
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE")
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -727,12 +718,18 @@ fn numeric_field(result: &Value, names: &[&str]) -> Option<u64> {
 fn agent_bulk_stop_reports_each_running_child() {
     let host = Host::start(scratch());
     host.configure("opencode", "subagent-parent-stop-all");
-    host.configure("codex", "slow-turn");
+    // Keep the first prompt active until the adapter receives session/cancel.
+    // A sleeping adapter can finish while the parent is still queuing work.
+    host.configure("codex", "config-running");
     let parent = host.create_thread("opencode");
 
     host.send(parent, "go");
     let update = wait_until("stop-all report", Duration::from_secs(20), || {
-        host.thread(parent)["messages"]
+        let parent = host.thread(parent);
+        if parent["status"] != "idle" {
+            return None;
+        }
+        parent["messages"]
             .as_array()
             .and_then(|messages| {
                 messages.iter().find_map(|message| {

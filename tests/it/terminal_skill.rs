@@ -2,7 +2,7 @@
 //! agent skill. Every profile and workspace lives under
 //! `.tmp`.
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use akerflux::api::{ApiServer, Profile};
 use akerflux::app::Controller;
 use akerflux::ui::{AgentConfig, AppBridge, AppWindow, ChatPermissionsModel, NativePicker};
@@ -12,21 +12,9 @@ use std::cell::RefCell;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Output, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-
-const BIN: &str = env!("CARGO_BIN_EXE_akerflux");
-
-fn fixture_command() -> Command {
-    let mut command = Command::new(BIN);
-    command
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE");
-    command
-}
 
 fn workspace(root: &Path, name: &str) -> PathBuf {
     let path = root.join(name);
@@ -41,7 +29,7 @@ struct Host {
 
 impl Host {
     fn start(profile: &Path) -> Self {
-        let child = fixture_command()
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -92,7 +80,7 @@ struct Watch {
 
 impl Watch {
     fn start(profile: &Path, args: &[&str]) -> Self {
-        let mut child = fixture_command()
+        let mut child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(profile)
@@ -124,7 +112,7 @@ impl Drop for Watch {
 }
 
 fn cli_raw(profile: &Path, grant: Option<&str>, args: &[&str]) -> Output {
-    let mut command = fixture_command();
+    let mut command = akerflux_command();
     command.arg("--json").arg("--profile").arg(profile);
     if let Some(grant) = grant {
         command.env("AKERFLUX_GRANT", grant);
@@ -530,7 +518,7 @@ fn skill_install_writes_the_portable_project_skill() {
     let project = workspace(scratch.path(), "skill-project");
     let target = project.join(".agents/skills/akerflux/SKILL.md");
 
-    let output = fixture_command()
+    let output = akerflux_command()
         .arg("--json")
         .args(["skill", "install"])
         .arg(&project)
@@ -557,7 +545,7 @@ fn skill_install_writes_the_portable_project_skill() {
     assert!(content.contains("`--profile <dir>` or `AKERFLUX_PROFILE`"));
     assert!(!content.contains("resolves the host from `AKERFLUX_ENDPOINT`"));
 
-    let duplicate = fixture_command()
+    let duplicate = akerflux_command()
         .args(["skill", "install"])
         .arg(&project)
         .output()
@@ -570,7 +558,7 @@ fn skill_install_writes_the_portable_project_skill() {
     );
 
     fs::write(&target, b"outdated").expect("replace installed skill");
-    let forced = fixture_command()
+    let forced = akerflux_command()
         .arg("--json")
         .args(["skill", "install", "--force"])
         .arg(&project)
@@ -582,7 +570,7 @@ fn skill_install_writes_the_portable_project_skill() {
         content
     );
 
-    let shown = fixture_command()
+    let shown = akerflux_command()
         .arg("--json")
         .args(["skill", "show"])
         .output()

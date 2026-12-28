@@ -2,7 +2,32 @@
 
 use akerflux::api::{Client, Profile, read_owner_token};
 use serde_json::{Value, json};
+use std::ffi::OsStr;
 use std::path::Path;
+use std::process::Command;
+
+#[path = "../support/temp_dir.rs"]
+mod temp_dir;
+pub use temp_dir::TempDirWithReadOnlyChildren;
+
+pub fn akerflux_command() -> Command {
+    isolated_command(env!("CARGO_BIN_EXE_akerflux"))
+}
+
+/// Let each fixture supply its own host identity and job settings. Clearing
+/// them on the child keeps parallel tests from changing one another's environment.
+pub fn isolated_command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"AKERFLUX_") {
+            command.env_remove(name);
+        }
+    }
+    for name in ["CARGO_BUILD_JOBS", "MAKEFLAGS", "RUST_TEST_THREADS"] {
+        command.env_remove(name);
+    }
+    command
+}
 
 /// A temporary directory with a short path. A checkout can be anywhere, and a
 /// host inside it could exceed the length limit of a Unix socket path.

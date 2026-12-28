@@ -14,7 +14,7 @@
 
 #![allow(clippy::too_many_lines)]
 
-use crate::support::scratch;
+use crate::support::{akerflux_command, scratch};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -46,7 +46,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 // ---------------------------------------------------------------------------
 
 fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
-    let mut command = Command::new(BIN);
+    let mut command = akerflux_command();
     command.arg("--json");
     if owner {
         command.arg("--owner");
@@ -54,11 +54,7 @@ fn cli_raw(profile: &Path, owner: bool, args: &[&str]) -> Output {
     command
         .arg("--profile")
         .arg(profile)
-        .args(args)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_GRANT")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE");
+        .args(args);
     command.output().expect("run akerflux CLI")
 }
 
@@ -120,15 +116,11 @@ impl Host {
 
     fn spawn(&mut self) {
         let stderr = std::fs::File::create(&self.log).expect("host log");
-        let child = Command::new(BIN)
+        let child = akerflux_command()
             .arg("--json")
             .arg("--profile")
             .arg(&self.profile)
             .args(["host", "start"])
-            .env_remove("AKERFLUX_CALLER")
-            .env_remove("AKERFLUX_GRANT")
-            .env_remove("AKERFLUX_ENDPOINT")
-            .env_remove("AKERFLUX_PROFILE")
             .stdout(Stdio::null())
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -478,15 +470,12 @@ fn seed_git_workspace(path: &Path) {
 }
 
 fn grant_call(profile: &Path, token: &str, args: &[&str]) -> (Option<i32>, Value) {
-    let output = Command::new(BIN)
+    let output = akerflux_command()
         .arg("--json")
         .arg("--profile")
         .arg(profile)
         .args(args)
         .env("AKERFLUX_GRANT", token)
-        .env_remove("AKERFLUX_CALLER")
-        .env_remove("AKERFLUX_ENDPOINT")
-        .env_remove("AKERFLUX_PROFILE")
         .output()
         .expect("run akerflux CLI with a grant");
     (output.status.code(), parse_json(&output.stdout))

@@ -1,7 +1,7 @@
 //! The short `af` commands and the shared aliases, called the way an agent
 //! calls them: through the PATH and the credential its adapter was given.
 
-use crate::support::{owner_call, require_approvals, scratch};
+use crate::support::{TempDirWithReadOnlyChildren, isolated_command, owner_call, require_approvals, scratch};
 use akerflux::api::{ApiServer, Profile};
 use akerflux::aliases::{Alias, AliasValue, Audience};
 use akerflux::app::{Controller, DropSpot};
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -57,12 +57,12 @@ impl Drop for Started {
 
 /// A host in the test process, so a test can also drag chats.
 pub struct Setup {
-    pub root: tempfile::TempDir,
     pub project: PathBuf,
     pub profile: PathBuf,
     /// `None` only while the host starts again.
     server: Option<ApiServer>,
     pub controller: Controller,
+    pub root: TempDirWithReadOnlyChildren,
 }
 
 impl Setup {
@@ -72,7 +72,7 @@ impl Setup {
     }
 
     pub fn with_approvals(required: bool) -> Self {
-        let root = scratch();
+        let root = TempDirWithReadOnlyChildren(scratch());
         let path = root.path().canonicalize().unwrap();
         let (project, profile) = (path.join("project"), path.join("p"));
         fs::create_dir_all(project.join("docs")).unwrap();
@@ -84,10 +84,18 @@ impl Setup {
 
         let adapter = path.join("adapter.sh");
         let script = format!(
-            "#!/bin/sh\nexport AKERFLUX_CLI='{BIN}'\nenv > '{0}/env/tmp.$$' && mv '{0}/env/tmp.$$' '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\"\ncat /proc/self/mountinfo > '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".mounts\ntee '{0}/env/'\"${{AKERFLUX_CHAT##*-}}\".in | '{FIXTURE}' \"$@\"\n",
+            r#"#!/bin/sh
+export AKERFLUX_CLI='{BIN}'
+chat='{0}/env/'"${{AKERFLUX_CHAT##*-}}"
+cat /proc/self/mountinfo > "$chat.mounts"
+printf '%s\n' "PATH=$PATH" "AKERFLUX_CHAT=$AKERFLUX_CHAT" "AKERFLUX_CLI=$AKERFLUX_CLI" \
+    "AKERFLUX_CALLER=$AKERFLUX_CALLER" "AKERFLUX_ENDPOINT=$AKERFLUX_ENDPOINT" \
+    "AKERFLUX_PROFILE=$AKERFLUX_PROFILE" "AKERFLUX_GRANT=$AKERFLUX_GRANT" > "$chat.$$.tmp"
+mv "$chat.$$.tmp" "$chat"
+tee "$chat.in" | '{FIXTURE}' "$@"
+"#,
             path.display()
-        )
-        .replace("tmp.$$'", "tmp.'$$");
+        );
         fs::write(&adapter, script).unwrap();
         fs::set_permissions(&adapter, fs::Permissions::from_mode(0o755)).unwrap();
         let mut state = PersistedState::empty(UiSettings::default());
@@ -163,7 +171,8 @@ impl Setup {
     }
 
     /// Whether the adapter of a chat sees `folder` as a read-only mount.
-    pub fn sees_read_only(&self, chat: u64, folder: &Path) -> bool {
+    pub fn sees_read_only(&mut self, chat: u64, folder: &Path) -> bool {
+        self.until("the adapter to record its mounts", |setup| setup.env_file(chat).exists());
         let mounts = self.root.path().join(format!("env/{chat}.mounts"));
         fs::read_to_string(mounts).unwrap().lines().any(|line| {
             let fields = line.split(' ').collect::<Vec<_>>();
@@ -195,7 +204,7 @@ impl Setup {
         self.until("the adapter to start", |setup| setup.env_file(chat).exists());
         let env = fs::read_to_string(self.env_file(chat)).unwrap();
         let env = env.lines().filter_map(|line| line.split_once('=')).collect::<HashMap<_, _>>();
-        let mut command = Command::new("/bin/sh");
+        let mut command = isolated_command("/bin/sh");
         command
             .args(["-c", "exec \"$@\"", "sh", program])
             .args(args)
@@ -203,9 +212,7 @@ impl Setup {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        for (key, value) in env.iter().filter(|(key, _)| key.starts_with("AKERFLUX_") || **key == "PATH") {
-            command.env(key, value);
-        }
+        command.envs(env);
         let mut child = command.spawn().unwrap();
         std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
         Started(Some(child))
@@ -451,6 +458,10 @@ fn aliases_reach_the_chosen_chats_and_follow_a_dragged_one() {
     assert!(setup.controller.aliases().visible(&place).is_empty());
     let waited = setup.af(parent, &["wait", &sibling.to_string()]);
     assert_eq!(waited.code, Some(4), "a chat of another project needs approval: {}", waited.out);
+
+    let root = setup.root.path().to_owned();
+    drop(setup);
+    assert!(!root.exists(), "the alias folders must be removable");
 }
 
 #[test]
