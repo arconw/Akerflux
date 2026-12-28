@@ -35,7 +35,22 @@ export struct MarkdownBlock {
     segment: int,
 }
 
+export struct ToolContent {
+    command: string,
+    details: string,
+}
+
+export struct ToolLayout {
+    width: length,
+    font-size: length,
+    spacing: float,
+    scale: float,
+    zoom: float,
+}
+
 export struct ChatItem {
+    // Position in the complete transcript for a virtual viewport slot.
+    row-index: int,
     // Stable MessageId; expansion overrides are keyed by it.
     id: string,
     kind: ItemKind,
@@ -46,9 +61,8 @@ export struct ChatItem {
     blocks: [MarkdownBlock],
     screenshots: [image],
     markers: [string],
-    tool-command: string,
-    // Tool parameters and output, independent of the collapsed preview.
-    tool-details: string,
+    // A single lazy row. Collapsed headers never read the command body.
+    tool-content: [ToolContent],
     // tool: command line; thinking: label
     title: string,
     // tool: "running" | "ok" | "failed"
@@ -797,7 +811,10 @@ export global Motion {
 
 // Small string helpers implemented in Rust.
 export global Logic {
-    // First `n` lines of `text`.
+    pure callback tool-parts(string) -> [string];
+    pure callback tool-height(string, ToolLayout) -> length;
+    pure callback measured-tool-height(string, ToolLayout, length) -> length;
+    measured-tool-height(text, layout, measured) => { return measured; }
     // First non-empty line, suffixed with " …" when another non-empty line follows.
     pure callback first-line(string) -> string;
     pure callback line-count(string) -> int;

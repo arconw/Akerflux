@@ -142,11 +142,31 @@ pub struct ToolUpdate {
     pub raw_output: Option<String>,
 }
 
+/// A snapshot shares message bodies with the live chat. Streaming or editing
+/// detaches only the affected message while a writer still holds the old one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Message(Arc<MessageData>);
+
+impl std::ops::Deref for Message {
+    type Target = MessageData;
+
+    fn deref(&self) -> &MessageData {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Message {
+    fn deref_mut(&mut self) -> &mut MessageData {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
 /// One transcript entry. `turn` is the turn that produced it; user prompts and
 /// completed-turn anchors share that identity. `stream_id` is the adapter's
 /// message or tool-call identity, used to merge deltas and reconcile tools.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Message {
+pub struct MessageData {
     pub id: MessageId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnId>,
@@ -283,7 +303,7 @@ impl Message {
 
     #[must_use]
     pub fn new(id: MessageId, turn: Option<TurnId>, kind: MessageKind, text: String) -> Self {
-        Self {
+        Self(Arc::new(MessageData {
             id,
             turn,
             kind,
@@ -298,7 +318,7 @@ impl Message {
             peer_notice: None,
             peer_hops: None,
             peer_chain: Vec::new(),
-        }
+        }))
     }
 
     #[must_use]
@@ -339,5 +359,29 @@ mod question_tests {
         ] {
             assert_eq!(closing_question(reply), None, "{reply}");
         }
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_keeps_the_same_json_while_the_live_message_changes() {
+        let mut live = Message::new(MessageId::new(1), None, MessageKind::Tool, "result".into());
+        live.tool = Some(ToolState {
+            title: "check".into(),
+            status: ToolStatus::Running,
+            raw_input: Some("command".into()),
+            raw_output: Some("output".repeat(10_000)),
+        });
+        let saved = live.clone();
+        assert!(Arc::ptr_eq(&saved.0, &live.0));
+        let original = serde_json::to_string(&*live).unwrap();
+        live.text.push_str(" continued");
+        live.tool.as_mut().unwrap().raw_output = None;
+        assert_eq!(serde_json::to_string(&saved).unwrap(), original);
+        assert_eq!(serde_json::from_str::<Message>(&original).unwrap(), saved);
+        assert_ne!(saved, live);
     }
 }

@@ -131,8 +131,9 @@ fn message_attachment(
 ) -> Option<Attachment> {
     message(controller, message_id)?
         .attachments
-        .into_iter()
+        .iter()
         .find(|item| item.marker == marker)
+        .cloned()
 }
 
 /// Images render as thumbnails in `Message::images` order: image attachments
@@ -153,9 +154,10 @@ fn thumbnail_attachment(
     if index < image_count {
         return message
             .attachments
-            .into_iter()
+            .iter()
             .filter(|item| item.image().is_some())
-            .nth(index);
+            .nth(index)
+            .cloned();
     }
     let screenshot = message.screenshots.get(index - image_count)?;
     Some(Attachment {

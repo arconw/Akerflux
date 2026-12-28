@@ -853,6 +853,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     let Some(id) = view.current else {
         refresh_edit_dialog(ui, controller, view);
         view.transcript.reconcile(controller, None);
+        transcript_scroll::publish(ui, &view.transcript);
         if view.shown_thread.take().is_some() {
             ui.invoke_open_transcript_tail();
         }
@@ -897,6 +898,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     };
     let switched = view.shown_thread != Some(id);
     view.transcript.reconcile(controller, view.pending_transcript.is_none().then_some(id));
+    transcript_scroll::publish(ui, &view.transcript);
     ui.set_queue_paused(thread.dispatch_paused);
     ui.set_reply_pending(thread.messages.last().is_some_and(|message| message.is_host_prompt()));
     let queue_rows = queue_rows(controller, thread);
@@ -1623,6 +1625,20 @@ impl AppBridge {
         let api: Shared<Option<ApiServer>> = Rc::new(RefCell::new(api));
         let logic = ui.global::<Logic>();
         logic.on_first_line(|text| transcript::first_line(&text).into());
+        logic.on_tool_parts(|text| {
+            let parts = transcript::tool_parts(&text).into_iter().map(SharedString::from);
+            ModelRc::new(VecModel::from_iter(parts))
+        });
+        let heights = Rc::new(RefCell::new(transcript::ToolHeights::default()));
+        logic.on_tool_height({
+            let heights = heights.clone();
+            move |text, layout| heights.borrow().get(&text, &layout)
+        });
+        // Memoize the preferred height as soon as Slint computes it.
+        logic.on_measured_tool_height(move |text, layout, height| {
+            heights.borrow_mut().record(text, layout, height);
+            height
+        });
         logic.on_search_rows(|query, groups, labels, ids| {
             let projection = search::project(&query, &groups, &labels, &ids);
             SearchRows {

@@ -1,4 +1,4 @@
-import { Theme, Settings, Logic, ChatItem, ItemKind } from "theme.slint";
+import { Theme, Settings, Logic, ChatItem, ItemKind, ToolLayout } from "theme.slint";
 import { Icon, IconButton, Badge, Check, Divider } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
 
@@ -22,21 +22,30 @@ export global MarkdownSelection {
     pure callback span(string, int, int, int) -> SelectionSpan;
 }
 
-// Whole-message select mode. Checked ids live in Rust so virtualized rows can
-// be recreated without losing the choice.
-// Scroll metrics from remembered row heights. The host fills them in from the
-// rows' reports; `total` stays zero until a row has been measured.
+export struct TranscriptWindow {
+    first: int,
+    count: int,
+    top: length,
+}
+
 export global TranscriptScroll {
     in-out property <length> total;
     in-out property <length> before;
-    in-out property <int> target-row;
-    // Reports: a row's height, the first visible row with the distance it is
-    // scrolled past the top, and a position to find the row of.
+    in-out property <length> correction;
+    in-out property <bool> measuring;
+    in-out property <[int]> samples;
+    pure callback window(length, length, length) -> TranscriptWindow;
+    in-out property <[ChatItem]> slots;
+    in-out property <bool> indexed;
+    callback display(int, int);
     callback measured(int, length);
-    callback top(int, length);
-    callback seek(length);
+    callback top(length);
+    callback reflow;
+    callback measure-more(bool);
 }
 
+// Whole-message select mode. Checked ids live in Rust so virtualized rows can
+// be recreated without losing the choice.
 export global TranscriptSelection {
     in-out property <bool> active: false;
     // Bumped by Rust whenever the checked set changes.
@@ -685,6 +694,8 @@ component Thinking inherits Rectangle {
 }
 
 component ToolCall inherits Rectangle {
+    in property <length> viewport-y;
+    in property <length> viewport-height;
     in property <ChatItem> item;
     in property <int> index;
     in property <bool> expanded;
@@ -693,10 +704,10 @@ component ToolCall inherits Rectangle {
     callback scroll-selection(length);
     private property <SelectionSpan> header-selection: MarkdownSelection.span(
         root.item.id, root.index, 0, MarkdownSelection.revision);
-    property <string> command: item.tool-command != "" ? item.tool-command
+    property <string> command: item.tool-content[0].command != "" ? item.tool-content[0].command
         : (title-text.preferred-width > title-text.width || Logic.line-count(item.title) > 1) ? item.title : "";
-    property <string> details: command == "" ? item.tool-details
-        : item.tool-details == "" ? command : command + "\n\n" + item.tool-details;
+    property <string> details: command == "" ? item.tool-content[0].details
+        : item.tool-content[0].details == "" ? command : command + "\n\n" + item.tool-content[0].details;
     property <color> status-color: item.status == "ok" ? Theme.success : item.status == "failed" ? Theme.danger : Theme.warning;
     property <bool> selected: TranscriptSelection.active
         && TranscriptSelection.is-selected(root.item.id, TranscriptSelection.revision);
@@ -785,21 +796,45 @@ component ToolCall inherits Rectangle {
             spacing: 6px * Settings.text-spacing;
             details-preview := Rectangle {
                 visible: root.details != "";
-                height: root.details == "" ? 0px : details-text.height;
+                height: root.details == "" ? 0px : parts.preferred-height;
                 clip: true;
-                details-text := TranscriptText {
+                parts := VerticalLayout {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: self.preferred-height;
-                    wrap: char-wrap;
-                    text: root.details;
-                    font-family: Theme.font-mono;
-                    font-size: Settings.chat-font - 1px;
-                    color: Theme.muted;
-                    selection-row: root.item.id;
-                    selection-index: root.index;
-                    selection-segment: 1;
+                    for part[i] in (Logic.line-count(root.details) > 64
+                        ? Logic.tool-parts(root.details) : [root.details]): Rectangle {
+                        // A returning row only needs text layout for the blocks in view.
+                        width: parent.width;
+                        property <ToolLayout> layout-key: {
+                            width: self.width, font-size: Settings.chat-font - 1px,
+                            spacing: Settings.text-spacing, scale: 1px / 1phx, zoom: Settings.content-zoom,
+                        };
+                        property <length> known: Logic.tool-height(part, self.layout-key);
+                        height: self.known > 0px ? self.known
+                            : Logic.measured-tool-height(part, self.layout-key, details-text.preferred-height);
+                        clip: true;
+                        // TextInput shapes even clipped text. Observe the position after
+                        // layout so the text binding cannot depend on its own geometry.
+                        property <length> relative-y: (self.absolute-position.y - root.viewport-y) / Settings.content-zoom;
+                        property <bool> near: self.relative-y < root.viewport-height + 128px
+                            && self.relative-y + self.height > -128px;
+                        property <bool> show-text;
+                        changed near => { self.show-text = self.near; }
+                        details-text := TranscriptText {
+                            width: parent.width;
+                            height: parent.height;
+                            wrap: char-wrap;
+                            text: parent.known == 0px || parent.show-text ? part : "";
+                            font-family: Theme.font-mono;
+                            font-size: Settings.chat-font - 1px;
+                            color: Theme.muted;
+                            selection-row: root.item.id;
+                            selection-index: root.index;
+                            selection-segment: 1 + i;
+                        }
+                    }
                 }
                 SelectionArea {
                     x: 0px;
@@ -964,6 +999,9 @@ component CompactedMarker inherits HorizontalLayout {
 }
 
 export component TranscriptRow inherits VerticalLayout {
+    in property <length> viewport-y;
+    in property <length> viewport-height;
+    in property <bool> measuring;
     in property <ChatItem> item;
     in property <int> index;
     in property <bool> last;
@@ -981,7 +1019,7 @@ export component TranscriptRow inherits VerticalLayout {
         width: 0px;
         height: 0px;
         color: transparent;
-        text: "akerflux-transcript-row:" + root.index + ":" + root.item.id;
+        text: root.measuring ? "" : "akerflux-transcript-row:" + root.index + ":" + root.item.id;
     }
     selection-focus := FocusScope {
         width: 0px;
@@ -1085,6 +1123,8 @@ export component TranscriptRow inherits VerticalLayout {
                             scroll-selection(delta) => { root.scroll-selection(delta); }
                         }
                         if root.item.kind == ItemKind.tool: ToolCall {
+                            viewport-y: root.viewport-y;
+                            viewport-height: root.viewport-height;
                             item: root.item;
                             index: root.index;
                             expanded: root.item.tool-overridden

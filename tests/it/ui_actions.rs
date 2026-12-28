@@ -1968,7 +1968,10 @@ fn tool_details_are_hidden_until_expanded() {
     ui.set_items(ModelRc::new(VecModel::from(vec![ChatItem {
         kind: ItemKind::Tool,
         title: "Run a command".into(),
-        tool_command: format!("printf first\n{}\nprintf last", "x".repeat(900)).into(),
+        tool_content: ModelRc::from([akerflux::ui::ToolContent {
+            command: format!("printf first\n{}\nprintf last", "x".repeat(900)).into(),
+            ..Default::default()
+        }]),
         ..Default::default()
     }])));
     let preview = || ElementHandle::find_by_element_id(&ui, "ToolCall::details-preview").next();
@@ -1977,6 +1980,7 @@ fn tool_details_are_hidden_until_expanded() {
     let shown = preview().expect("expanded tool command");
     let details = ElementHandle::find_by_element_id(&ui, "ToolCall::details-text")
         .next().expect("full tool command");
+    assert!(details.size().height > 0.0);
     assert!((shown.size().height - details.size().height).abs() <= 1.0);
     settings.set_tool_expanded(false);
     assert!(preview().is_none());

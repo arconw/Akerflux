@@ -258,9 +258,12 @@
     if (expand) {
       const box = expand.closest('.expandable');
       if (box) {
+        const scroller = expand.closest('.transcript[data-scroll]');
+        const top = scroller && expand.getBoundingClientRect().top;
         const open = !box.classList.contains('is-open');
         box.classList.toggle('is-open', open);
         expand.setAttribute('aria-expanded', String(open));
+        if (scroller) scroller.scrollTop += expand.getBoundingClientRect().top - top;
       }
     }
     if (e.target.closest('[data-reset-settings]')) {

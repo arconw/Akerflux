@@ -1,0 +1,34 @@
+<!-- @title: Scrolling through long chats -->
+<section class="specimen specimen--col" aria-label="Chat scrolling">
+  <h2>Reading a long chat</h2>
+  <p>Scroll through the reply or drag the thumb. Its size reflects the visible share of the transcript, down to a 24 px minimum. Dragging into a tall command lands inside its output. The wheel eases between steps and touchpad movement follows the fingers.</p>
+  <div class="transcript" data-scroll style="height: 280px; flex: none; overflow-y: auto">
+    <div class="transcript__inner">
+      <div class="msg-user">Run the tests and check the output.</div>
+      <div class="msg-agent"><p>The first batch has finished. Open the command to inspect the individual results.</p></div>
+      <div class="expandable tool">
+        <button class="tool__head" type="button" data-expand aria-expanded="false"><span class="chev-closed">{{icon:chevron-right}}</span><span class="chev-open">{{icon:chevron-down}}</span>{{icon:terminal}}<span class="tool__cmd">cargo test --lib</span><span class="badge badge--ok">done</span></button>
+        <div class="tool__body"><div class="tool__code">cargo test --lib</div><div class="tool__out">running 12 tests
+test chat::open ... ok
+test chat::load ... ok
+test chat::stream ... ok
+test chat::scroll ... ok
+test chat::drag ... ok
+test chat::expand ... ok
+test chat::collapse ... ok
+test chat::resize ... ok
+test chat::select ... ok
+test chat::copy ... ok
+test chat::save ... ok
+test chat::restore ... ok
+
+test result: ok. 12 passed</div></div>
+      </div>
+      <div class="msg-agent"><p>All 12 tests passed. I’m checking the remaining cases while the next batch runs.</p></div>
+      <div class="msg-user">Can I read the earlier output while the new results arrive?</div>
+      <div class="msg-agent"><p>Yes. Scroll back to the end to follow new replies again.</p></div>
+    </div>
+  </div>
+  <p>Opening a command pauses following and keeps its header under the pointer. Closing it keeps the same position unless the end of the chat would leave empty space. The thumb updates as the output opens and closes. Returning to the bottom resumes following.</p>
+  <p>When a chat opens or text wraps at a new width, the thumb starts with estimated heights for unseen rows. Measurements replace those estimates in small batches while the current message stays in place. Scrolling takes priority over measuring the rest of the chat.</p>
+</section>

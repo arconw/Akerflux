@@ -1,10 +1,13 @@
-use super::{ChatItem, ItemKind, MarkdownBlock, MarkdownCell, MarkdownRow, Shared, screenshots};
+use super::{
+    ChatItem, ItemKind, MarkdownBlock, MarkdownCell, MarkdownRow, Shared, ToolContent, ToolLayout,
+    screenshots,
+};
 use crate::app::Controller;
 use crate::domain::{Message, MessageId, MessageKind, MessageOrigin, ThreadId, ToolStatus};
 use i_slint_core::styled_text::get_raw_text;
-use slint::{Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
+use slint::{Model, ModelExt, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
     rc::{Rc, Weak},
 };
@@ -116,10 +119,23 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
         MessageKind::Error => (ItemKind::Error, "Error", ""),
         MessageKind::Notice => (ItemKind::Notice, "", ""),
     };
-    let (tool_command, tool_details) = if message.kind == MessageKind::Tool {
-        tool_details(message)
+    // A tool may contain megabytes of output. Measuring the collapsed
+    // header and scrolling past it only need the title and status.
+    let tool_content = if message.kind == MessageKind::Tool {
+        let content = OnceCell::new();
+        ModelRc::new(VecModel::from(vec![message.clone()]).map(move |message| {
+            content
+                .get_or_init(|| {
+                    let (command, details) = tool_details(&message);
+                    ToolContent {
+                        command: command.into(),
+                        details: details.into(),
+                    }
+                })
+                .clone()
+        }))
     } else {
-        (String::new(), String::new())
+        ModelRc::default()
     };
     let markers = message
         .attachments
@@ -133,9 +149,14 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
         (String::new(), String::new(), String::new(), String::new())
     };
     ChatItem {
+        row_index: 0,
         id: message.id.to_string().into(),
         kind,
-        text: message.text.clone().into(),
+        text: if kind == ItemKind::Tool {
+            SharedString::default()
+        } else {
+            message.text.as_str().into()
+        },
         user_text: if kind == ItemKind::User {
             user_styled_text(&message.text, &markers)
         } else {
@@ -158,8 +179,7 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
                 .map(SharedString::from)
                 .collect::<Vec<_>>(),
         )),
-        tool_command: tool_command.into(),
-        tool_details: tool_details.into(),
+        tool_content,
         title: title.into(),
         status: status.into(),
         meta: "".into(),
@@ -204,20 +224,68 @@ pub(super) fn first_line(text: &str) -> String {
 }
 
 pub(super) fn tool_display_details(item: &ChatItem) -> String {
-    let command = if !item.tool_command.is_empty() {
-        item.tool_command.to_string()
+    let body = item.tool_content.row_data(0).unwrap_or_default();
+    let command = if !body.command.is_empty() {
+        body.command.to_string()
     } else if item.title.lines().count() > 1 {
         item.title.to_string()
     } else {
         String::new()
     };
     if command.is_empty() {
-        item.tool_details.to_string()
-    } else if item.tool_details.is_empty() {
+        body.details.to_string()
+    } else if body.details.is_empty() {
         command
     } else {
-        format!("{command}\n\n{}", item.tool_details)
+        format!("{command}\n\n{}", body.details)
     }
+}
+
+/// Keep block heights when a virtualized tool delegate leaves the screen.
+/// Matching the actual text also reuses unchanged blocks of a running command.
+#[derive(Default)]
+pub(super) struct ToolHeights {
+    entries: HashMap<SharedString, (ToolLayout, f32)>,
+    bytes: usize,
+}
+
+impl ToolHeights {
+    pub(super) fn get(&self, text: &SharedString, layout: &ToolLayout) -> f32 {
+        self.entries
+            .get(text)
+            .filter(|(key, _)| key == layout)
+            .map_or(0., |(_, height)| *height)
+    }
+
+    pub(super) fn record(&mut self, text: SharedString, layout: ToolLayout, height: f32) {
+        const LIMIT: usize = 4 * 1024 * 1024;
+        if layout.width <= 0. || text.len() > LIMIT {
+            return;
+        }
+        if self.entries.len() >= 512 || self.bytes + text.len() > LIMIT {
+            self.entries.clear();
+            self.bytes = 0;
+        }
+        let len = text.len();
+        if self.entries.insert(text, (layout, height)).is_none() {
+            self.bytes += len;
+        }
+    }
+}
+
+/// Keep long outputs in independently clipped text layouts. Split only at
+/// newlines, which selection restores when joining adjacent segments.
+pub(super) fn tool_parts(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (line, (offset, _)) in text.match_indices('\n').enumerate() {
+        if line % 64 == 63 && offset > start && offset + 1 < text.len() {
+            parts.push(&text[start..offset]);
+            start = offset + 1;
+        }
+    }
+    parts.push(&text[start..]);
+    parts
 }
 
 /// The plain text segments a row shows, in reading order. Used by transcript-wide
@@ -269,15 +337,15 @@ pub(super) fn visible_segments(item: &ChatItem, options: &SegmentOptions) -> Vec
         }
         ItemKind::Tool => {
             let mut segments = vec![segment(first_line(&item.title))];
-            let details = tool_display_details(item);
-            if !details.is_empty() {
-                let expanded = if item.tool_overridden {
-                    item.tool_expanded
-                } else {
-                    options.tool_expanded
-                };
-                if expanded {
-                    segments.push(segment(details));
+            let expanded = if item.tool_overridden {
+                item.tool_expanded
+            } else {
+                options.tool_expanded
+            };
+            if expanded {
+                let details = tool_display_details(item);
+                if !details.is_empty() {
+                    segments.extend(tool_parts(&details).into_iter().map(|part| segment(part.into())));
                 }
             }
             segments
@@ -292,6 +360,7 @@ pub(super) fn visible_segments(item: &ChatItem, options: &SegmentOptions) -> Vec
 /// controller and are materialized only for rows Slint asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TranscriptRow {
+    source: usize,
     id: MessageId,
     revision: u64,
 }
@@ -369,8 +438,8 @@ pub struct TranscriptModel {
     rows: RefCell<Vec<TranscriptRow>>,
     cache: RefCell<TranscriptCache>,
     expansions: RefCell<HashMap<(ThreadId, MessageId), TranscriptExpansion>>,
-    /// Last measured row heights, kept after a row leaves the screen.
-    heights: RefCell<HashMap<(ThreadId, MessageId), f32>>,
+    pub(super) visible: Rc<VecModel<ChatItem>>,
+    pub(super) heights: RefCell<super::transcript_scroll::Heights>,
     #[cfg(test)]
     materializations: std::cell::Cell<u64>,
 }
@@ -384,7 +453,8 @@ impl TranscriptModel {
             rows: RefCell::new(Vec::new()),
             cache: RefCell::new(TranscriptCache::default()),
             expansions: RefCell::new(HashMap::new()),
-            heights: RefCell::new(HashMap::new()),
+            visible: Rc::default(),
+            heights: RefCell::default(),
             #[cfg(test)]
             materializations: std::cell::Cell::new(0),
         }
@@ -395,8 +465,10 @@ impl TranscriptModel {
             thread
                 .messages
                 .iter()
-                .filter(|message| !message.is_host_prompt())
-                .map(|message| TranscriptRow {
+                .enumerate()
+                .filter(|(_, message)| !message.is_host_prompt())
+                .map(|(source, message)| TranscriptRow {
+                    source,
                     id: message.id,
                     revision: controller.transcript_revision(thread.id, message.id),
                 })
@@ -446,8 +518,10 @@ impl TranscriptModel {
         if *self.thread.borrow() != thread {
             *self.thread.borrow_mut() = thread;
             let rows = thread.map_or_else(Vec::new, |id| Self::indexed_rows(controller, id));
+            self.heights.borrow_mut().reset(rows.len());
             *self.rows.borrow_mut() = rows;
             self.notify.reset();
+            self.refresh_visible();
             return;
         }
         let Some(thread) = thread else {
@@ -455,6 +529,24 @@ impl TranscriptModel {
         };
         let next = Self::indexed_rows(controller, thread);
         self.reconcile_rows(thread, next);
+        self.refresh_visible();
+    }
+
+    pub(super) fn visible_item(&self, row_index: i32) -> ChatItem {
+        let mut item = self.row_data(row_index as usize).unwrap_or_default();
+        item.row_index = row_index;
+        item
+    }
+
+    // Reading items[index] directly in every delegate invalidates the whole
+    // viewport when the model changes, even for an offscreen stream delta.
+    fn refresh_visible(&self) {
+        for (i, old) in self.visible.iter().enumerate() {
+            let item = self.visible_item(old.row_index);
+            if item != old {
+                self.visible.set_row_data(i, item);
+            }
+        }
     }
 
     fn reconcile_rows(&self, thread: ThreadId, next: Vec<TranscriptRow>) {
@@ -472,18 +564,21 @@ impl TranscriptModel {
                 let mut changed = Vec::new();
                 for (index, (current, next)) in rows.iter_mut().zip(next).enumerate() {
                     if current.revision != next.revision {
-                        *current = next;
                         changed.push(index);
                     }
+                    *current = next;
                 }
                 drop(rows);
                 for index in changed {
+                    self.heights.borrow_mut().invalidate(index);
                     self.notify.row_changed(index);
                 }
                 return;
             }
             rows.clone()
         };
+        let key = |row: &TranscriptRow| (row.id, row.revision);
+        self.heights.borrow_mut().reorder(current.iter().map(key), next.iter().map(key));
         let mut next_index = HashMap::with_capacity(next.len());
         for (index, row) in next.iter().enumerate() {
             next_index.insert(row.id, index);
@@ -529,12 +624,9 @@ impl TranscriptModel {
             if existing.contains(&next[cursor].id) {
                 let changed = {
                     let mut rows = self.rows.borrow_mut();
-                    if rows[cursor].revision == next[cursor].revision {
-                        false
-                    } else {
-                        rows[cursor].revision = next[cursor].revision;
-                        true
-                    }
+                    let changed = rows[cursor].revision != next[cursor].revision;
+                    rows[cursor] = next[cursor];
+                    changed
                 };
                 if changed {
                     self.notify.row_changed(cursor);
@@ -598,32 +690,10 @@ impl TranscriptModel {
             cache.segments.retain(|(cached, _), _| *cached != id);
         }
         self.cache.borrow_mut().remove(id);
+        self.heights.borrow_mut().invalidate(row);
         self.notify.row_changed(row);
+        self.refresh_visible();
         true
-    }
-
-    pub(super) fn set_row_height(&self, row: usize, height: f32) {
-        let thread = *self.thread.borrow();
-        let id = self.rows.borrow().get(row).map(|row| row.id);
-        if let (Some(thread), Some(id)) = (thread, id)
-            && height > 0.0
-        {
-            self.heights.borrow_mut().insert((thread, id), height);
-        }
-    }
-
-    /// The height of every row of the shown chat, measured or estimated.
-    pub(super) fn row_heights(&self) -> Vec<f32> {
-        let Some(thread) = *self.thread.borrow() else {
-            return Vec::new();
-        };
-        let heights = self.heights.borrow();
-        super::transcript_scroll::filled(
-            self.rows
-                .borrow()
-                .iter()
-                .map(|row| heights.get(&(thread, row.id)).copied()),
-        )
     }
 
     #[cfg(test)]
@@ -659,7 +729,7 @@ impl Model for TranscriptModel {
         // A notification can read rows while an insertion or removal is being
         // reconciled. The UI index and the domain indices may briefly differ.
         let message = messages
-            .get(row)
+            .get(entry.source)
             .filter(|message| message.id == entry.id)
             .or_else(|| messages.iter().find(|message| message.id == entry.id))?;
         let mut item = chat_item(message);

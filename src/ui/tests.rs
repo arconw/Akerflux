@@ -946,11 +946,12 @@ fn tool_details_show_the_full_command_once_and_keep_other_fields() {
         raw_output: Some("raw output\nwithout truncation".into()),
     });
     let item = chat_item(&message);
+    let body = item.tool_content.row_data(0).unwrap();
     assert_eq!(
-        item.tool_details,
+        body.details,
         "Input\n{\n  \"cwd\": \"/workspace\"\n}\n\nRaw output\nraw output\nwithout truncation\n\nContent\nfirst line\nsecond line"
     );
-    assert_eq!(item.tool_command, "printf hello\nprintf world");
+    assert_eq!(body.command, "printf hello\nprintf world");
     assert_eq!(item.title, "Run a command");
 }
 
@@ -1948,6 +1949,63 @@ fn programmatic_text_input_selection_renders_without_focus() {
     );
 }
 
+fn tool_output(details: impl Into<SharedString>) -> ModelRc<ToolContent> {
+    ModelRc::from([ToolContent {
+        details: details.into(),
+        ..Default::default()
+    }])
+}
+
+#[test]
+fn tool_block_heights_follow_the_text_and_wrapping_settings() {
+    let mut heights = transcript::ToolHeights::default();
+    let text = SharedString::from("a block of command output");
+    let mut layout = ToolLayout {
+        width: 400.,
+        font_size: 14.,
+        spacing: 1.,
+        scale: 1.,
+        zoom: 1.,
+    };
+    heights.record(text.clone(), layout.clone(), 20.);
+    assert_eq!(heights.get(&text, &layout), 20.);
+    assert_eq!(heights.get(&"updated output".into(), &layout), 0.);
+    layout.width = 120.;
+    assert_eq!(heights.get(&text, &layout), 0.);
+    heights.record(text.clone(), layout.clone(), 40.);
+    assert_eq!(heights.get(&text, &layout), 40.);
+    layout.spacing = 1.5;
+    assert_eq!(heights.get(&text, &layout), 0.);
+}
+
+#[test]
+fn copying_a_long_tool_selection_keeps_line_breaks_across_layouts() {
+    use super::markdown_selection::{Endpoint, copy_selection};
+    let text = "first line\n\nsecond line\n".repeat(100);
+    let model = VecModel::from(vec![ChatItem {
+        id: "message-1".into(),
+        kind: ItemKind::Tool,
+        title: "Command".into(),
+        tool_content: tool_output(text.as_str()),
+        ..Default::default()
+    }]);
+    let endpoint = |segment, offset| Endpoint {
+        row: 0,
+        id: "message-1".into(),
+        segment,
+        offset,
+    };
+    let options = SegmentOptions {
+        tool_expanded: true,
+        ..Default::default()
+    };
+    let parts = transcript::tool_parts(&text);
+    assert!(parts.len() > 1);
+    let start = endpoint(1, 0);
+    let end = endpoint(parts.len(), i32::MAX);
+    assert_eq!(copy_selection(&model, &start, &end, &options), text);
+}
+
 #[test]
 fn model_copy_spans_user_agent_and_collapsed_tool_rows() {
     use super::markdown_selection::{Endpoint, copy_selection};
@@ -1971,7 +2029,7 @@ fn model_copy_spans_user_agent_and_collapsed_tool_rows() {
             id: "message-3".into(),
             kind: ItemKind::Tool,
             title: "Run command".into(),
-            tool_details: "first\nsecond\nthird".into(),
+            tool_content: tool_output("first\nsecond\nthird"),
             ..Default::default()
         },
     ]);
@@ -2099,7 +2157,7 @@ fn transcript_drag_stays_within_the_starting_message() {
             id: "message-3".into(),
             kind: ItemKind::Tool,
             title: "Run command".into(),
-            tool_details: "gamma\ndelta".into(),
+            tool_content: tool_output("gamma\ndelta"),
             ..Default::default()
         },
     ])));
@@ -2539,7 +2597,7 @@ fn select_mode_tool_fence_outgrows_inner_backticks() {
         id: "message-1".into(),
         kind: ItemKind::Tool,
         title: "Run command".into(),
-        tool_details: "before ``` after".into(),
+        tool_content: tool_output("before ``` after"),
         ..Default::default()
     }])));
     ui.window().set_size(slint::LogicalSize::new(900.0, 600.0));
@@ -2580,11 +2638,12 @@ fn collapsed_tool_details_do_not_steal_selection_from_the_next_message() {
             id: "message-1".into(),
             kind: ItemKind::Tool,
             title: "Run command".into(),
-            tool_details: (1..=30)
-                .map(|line| format!("hidden output line {line}"))
-                .collect::<Vec<_>>()
-                .join("\n")
-                .into(),
+            tool_content: tool_output(
+                (1..=30)
+                    .map(|line| format!("hidden output line {line}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
             ..Default::default()
         },
         ChatItem {
@@ -3556,6 +3615,206 @@ fn one_long_row_does_not_distort_the_transcript_scrollbar() {
     let total = metrics.get_total();
     // Sixty short rows and one of 400 lines: far less than sixty tall rows.
     assert!(total > 6000.0 && total < 16000.0, "estimated height {total}");
+}
+
+fn scroll_window(messages: Vec<Message>) -> (AppWindow, AppBridge) {
+    ensure_testing_backend();
+    let controller = transcript_controller();
+    let chat = controller
+        .borrow_mut()
+        .create_thread(AgentId::OpenCode, transcript_workspace());
+    controller.borrow_mut().test_seed_transcript(chat, messages);
+    let ui = AppWindow::new().unwrap();
+    let bridge = AppBridge::attach(&ui, controller, Rc::new(VecModel::default()));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(1100., 750.));
+    ui.show().unwrap();
+    for _ in 0..150 {
+        scroll_frame();
+    }
+    assert!(!ui.global::<TranscriptScroll>().get_measuring());
+    (ui, bridge)
+}
+
+fn scroll_frame() {
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(8));
+}
+
+fn drag_transcript(ui: &AppWindow, fractions: impl Iterator<Item = f32>) {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::LogicalPosition;
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    let metrics = ui.global::<TranscriptScroll>();
+    let find = |name| ElementHandle::find_by_element_id(ui, name).next().unwrap();
+    let track = find("ChatPane::transcript-scrollbar");
+    let thumb = find("VerticalScrollbar::thumb");
+    let grab = thumb.size().height / 2.;
+    let start = thumb.absolute_position();
+    let height = track.size().height;
+    let range = metrics.get_total() - height;
+    let button = PointerEventButton::Left;
+    let mut position = LogicalPosition::new(start.x + 3., start.y + grab);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    for fraction in fractions {
+        position.y = track.absolute_position().y + grab + fraction * (height - 2. * grab);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        scroll_frame();
+        let wanted = fraction * range;
+        assert!(
+            (metrics.get_before() - wanted).abs() < 2.,
+            "at {fraction}, expected {wanted}, got {}",
+            metrics.get_before()
+        );
+    }
+    ui.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    for _ in 0..35 {
+        scroll_frame();
+    }
+    assert!((thumb.absolute_position().y + grab - position.y).abs() <= 1.);
+}
+
+#[test]
+fn command_header_stays_put_and_drag_seeks_inside_the_output() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::{item_tree::ItemRc, items::TextInput, window::WindowInner};
+    use slint::platform::PointerEventButton;
+
+    let mut messages: Vec<_> = (1..=90)
+        .map(|id| transcript_message(id, MessageKind::Notice, "Earlier line"))
+        .collect();
+    let mut tool = transcript_message(91, MessageKind::Tool, "");
+    tool.tool = Some(crate::domain::ToolState {
+        title: "Test command".into(),
+        status: ToolStatus::Completed,
+        raw_input: None,
+        raw_output: Some("example output\n".repeat(600)),
+    });
+    messages.push(tool);
+    messages.push(transcript_message(92, MessageKind::Agent, "Done."));
+    let (ui, _bridge) = scroll_window(messages);
+    let metrics = ui.global::<TranscriptScroll>();
+    let settle = || (0..35).for_each(|_| scroll_frame());
+    let find = |name| ElementHandle::find_by_element_id(&ui, name).next().unwrap();
+    let check_size = || {
+        let height = find("ChatPane::transcript-scrollbar").size().height;
+        let thumb = find("VerticalScrollbar::thumb").size().height;
+        assert!((thumb - (height * height / metrics.get_total()).max(24.)).abs() < 1.);
+    };
+    check_size();
+    let header = || find("ToolCall::header-ta");
+    let original_y = header().absolute_position().y;
+    let collapsed = metrics.get_total();
+    let toggle = || {
+        header().mock_single_click(PointerEventButton::Left);
+        settle();
+        check_size();
+        assert!((header().absolute_position().y - original_y).abs() <= 1.);
+    };
+    toggle();
+    let expanded = metrics.get_total();
+    assert!(expanded > collapsed + 5000.);
+    toggle();
+    assert!((metrics.get_total() - collapsed).abs() <= 1.);
+    toggle();
+    assert!((metrics.get_total() - expanded).abs() <= 1.);
+
+    drag_transcript(&ui, [0.01, 0.6, 0.8, 0.7].into_iter());
+    assert!((metrics.get_total() - expanded).abs() <= 1.);
+    let viewport = find("ChatPane::transcript");
+    let middle = viewport.absolute_position().y + viewport.size().height / 2.;
+    let tree = ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+    let mut readable = false;
+    tree.visit_descendants::<()>(|item| {
+        if let Some(text) = item.downcast::<TextInput>()
+            && text.as_pin_ref().text().contains("example output")
+        {
+            let rect = item.geometry();
+            readable |= item.map_to_window(rect.origin).y <= middle
+                && item.map_to_window(rect.max()).y >= middle;
+        }
+        std::ops::ControlFlow::Continue(())
+    });
+    assert!(readable, "returning to a measured block displays its text");
+}
+
+#[test]
+fn continuous_thumb_drag_through_a_long_history_lands_on_the_requested_row() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::{item_tree::ItemRc, items::SimpleText, window::WindowInner};
+
+    let messages = (1..=600)
+        .map(|id| {
+            transcript_message(
+                id,
+                MessageKind::Notice,
+                "Earlier line\n".repeat(1 + id as usize % 5),
+            )
+        })
+        .collect();
+    let (ui, bridge) = scroll_window(messages);
+    let viewport = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript")
+        .next()
+        .unwrap();
+    let height = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript-scrollbar")
+        .next()
+        .unwrap()
+        .size()
+        .height;
+    let range = ui.global::<TranscriptScroll>().get_total() - height;
+    drag_transcript(&ui, (10..50).rev().map(|step| step as f32 / 50.));
+    let (row, inner) = bridge
+        .view
+        .borrow()
+        .transcript
+        .heights
+        .borrow()
+        .locate(0.2 * range);
+    let check_anchor = |index: usize| {
+        let mut found = false;
+        let marker = format!("akerflux-transcript-row:{index}:message-{}", row + 1);
+        let tree = ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+        tree.visit_descendants::<()>(|item| {
+            if let Some(text) = item.downcast::<SimpleText>()
+                && text.as_pin_ref().text().as_str() == marker
+            {
+                let y = item.map_to_window(item.geometry().origin).y;
+                let top = viewport.absolute_position().y;
+                assert!(
+                    (y - top + inner).abs() < 2.,
+                    "row {index}: {y} vs {top} - {inner}"
+                );
+                found = true;
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        assert!(found, "missing row {row}");
+    };
+    check_anchor(row);
+
+    let chat = bridge.view.borrow().current.unwrap();
+    bridge.controller.borrow_mut().test_insert_transcript(
+        chat,
+        0,
+        vec![transcript_message(
+            601,
+            MessageKind::Notice,
+            "Earlier history\n".repeat(12),
+        )],
+    );
+    bridge.controller.borrow_mut().test_edit_transcript(
+        chat,
+        MessageId::new(600),
+        "Streaming tail\n".repeat(100),
+    );
+    bridge.refresh(&ui);
+    for _ in 0..35 {
+        scroll_frame();
+    }
+    check_anchor(row + 1);
 }
 
 fn model_select_option() -> ConfigOption {
