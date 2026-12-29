@@ -75,6 +75,7 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
         "set" => {
             let setups = take_setups(&mut args)?;
             let none = take_switch(&mut args, "--no-models");
+            let keep = take_switch(&mut args, "--keep-models");
             let mut first = json!({});
             for key in ["model", "effort"] {
                 if let Some(value) = take_value(&mut args, &format!("--{key}"))? {
@@ -85,17 +86,17 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             params["name"] = json!(name);
             let usage = "Use `af role set NAME CONNECTOR [--model M] [--effort E] [RULES]`, \
                          `af role set NAME --setup \"CONNECTOR, MODEL, EFFORT\"... [RULES]` \
-                         or `af role set NAME --no-models [RULES]`.";
-            if setups.is_empty() && !none {
+                         or `af role set NAME --no-models|--keep-models [RULES]`.";
+            if setups.is_empty() && !none && !keep {
                 params["connector"] = json!(take_positional(&mut args, "connector")?);
                 if let Some(object) = first.as_object() {
                     for (key, value) in object {
                         params[key] = value.clone();
                     }
                 }
-            } else if first != json!({}) || (none && !setups.is_empty()) {
+            } else if first != json!({}) || (none || keep) && !setups.is_empty() || none && keep {
                 return Err(CliError::Usage(usage.into()));
-            } else {
+            } else if !keep {
                 params["setups"] = json!(setups);
             }
             if let Some(rules) = take_message(args)? {
@@ -154,6 +155,10 @@ fn group(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     match action.as_str() {
         "set" => {
             let setups = take_setups(&mut args)?;
+            let none = take_switch(&mut args, "--no-models");
+            if none && !setups.is_empty() {
+                return Err(CliError::Usage("Pass either --no-models or one or more --setup options.".into()));
+            }
             let name = take_positional(&mut args, "group name")?;
             // Names of roles have no spaces, so the text starts where they end.
             let is_role = |arg: &String| crate::project_storage::check_role_name(arg).is_ok();
@@ -167,7 +172,9 @@ fn group(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             let roles = args.drain(..count).collect::<Vec<_>>();
             params["name"] = json!(name);
             params["roles"] = json!(roles);
-            params["setups"] = json!(setups);
+            if none || !setups.is_empty() {
+                params["setups"] = json!(setups);
+            }
             if let Some(text) = take_message(args)? {
                 params["text"] = json!(text);
             }
@@ -444,7 +451,9 @@ pub(super) fn overview(globals: &Globals) -> String {
     }
     let trees = rows(&worktrees, "worktrees").map(|row| format!("- {}", worktree_line(row).replace('\t', ", ")));
     let mut trees = trees.collect::<Vec<_>>();
-    if ["read-only", "writable"].iter().any(|state| worktrees["main_checkout"] == *state) {
+    if worktrees["main_checkout"] == "writable"
+        || (!trees.is_empty() && worktrees["main_checkout"] == "read-only")
+    {
         trees.insert(0, main_checkout(&worktrees));
     }
     add("Worktrees:", trees);

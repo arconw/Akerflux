@@ -315,23 +315,51 @@ impl Controller {
         self.access_decision(id, action) == (PermissionRule::Allow, true)
     }
 
+    pub(crate) fn allows_model_edits(&self, id: ThreadId) -> bool {
+        self.thread(id).is_some_and(|thread| thread.allow_model_edits)
+    }
+
+    pub(crate) fn set_model_edits(&mut self, id: ThreadId, allow: bool) -> Result<(), String> {
+        let thread = self.chat.thread_mut(id).ok_or("The chat is unavailable.")?;
+        let previous = std::mem::replace(&mut thread.allow_model_edits, allow);
+        if previous == allow {
+            return Ok(());
+        }
+        self.touch();
+        if let Err(error) = self.persist_now() {
+            if let Some(thread) = self.chat.thread_mut(id) {
+                thread.allow_model_edits = previous;
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn allows_all(&self, scope: &SettingsScope) -> bool {
+        let [folder, agent] = self.scope_chain(scope);
+        if matches!(scope, SettingsScope::Agent(id) if self.thread(*id).is_none()) {
+            return false;
+        }
+        agent.and_then(|settings| settings.access.allow_all)
+            .or_else(|| folder.and_then(|settings| settings.access.allow_all))
+            .or_else(|| self.access_settings(&SettingsScope::Global).ok()?.allow_all)
+            == Some(true)
+    }
+
     fn access_decision(&self, id: ThreadId, action: &str) -> (PermissionRule, bool) {
-        let [folder, agent] = self.scope_chain(&SettingsScope::Agent(id));
-        // Unreadable settings give no global layer, so nothing is allowed by it.
+        let scope = SettingsScope::Agent(id);
+        let [folder, agent] = self.scope_chain(&scope);
         let global = self.access_settings(&SettingsScope::Global).ok();
-        let global = global.as_ref();
-        let layers = [agent.map(|s| &s.access), folder.map(|s| &s.access), global];
-        let profile_allows_all = global.is_some_and(|layer| layer.allow_all == Some(true))
-            && layers.iter().flatten().all(|layer| layer.allow_all != Some(false));
-        let mut allow_all = true;
-        for layer in layers.into_iter().flatten() {
-            if allow_all && layer.allow_all == Some(true) {
-                return (PermissionRule::Allow, profile_allows_all);
-            }
-            if let Some(rule) = layer.rule(action) {
-                return (rule, true);
-            }
-            allow_all &= layer.allow_all != Some(false);
+        let layers = [agent.map(|s| &s.access), folder.map(|s| &s.access), global.as_ref()];
+        if let Some(rule) = layers.into_iter().flatten().find_map(|layer| layer.rule(action)) {
+            return (rule, true);
+        }
+        if self.allows_all(&scope) {
+            // Managing active global MCP connections requires the global
+            // profile's allowance as well as the caller's effective setting.
+            let profile_allows_all = global.is_some_and(|layer| layer.allow_all == Some(true))
+                && [folder, agent].into_iter().flatten().all(|layer| layer.access.allow_all != Some(false));
+            return (PermissionRule::Allow, profile_allows_all);
         }
         (PermissionRule::Default, false)
     }

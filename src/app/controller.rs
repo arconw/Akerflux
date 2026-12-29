@@ -649,6 +649,7 @@ enum WorkerEventKind {
         ticket: Option<TurnTicket>,
         local_id: u64,
         title: String,
+        needs_user_input: bool,
         options: Vec<AdapterPermissionChoice>,
     },
     PromptFinished {
@@ -2252,7 +2253,7 @@ impl Controller {
         let protect = worktree
             .as_ref()
             .map(|(_, own)| own.project.clone())
-            .filter(|project| self.project_contents(project).main_writable == Some(false));
+            .filter(|project| self.project_contents(project).main_checkout_read_only());
         let introduction = thread
             .filter(|thread| existing.is_none() || thread.completed_turns.is_empty())
             .and_then(|thread| self.introduction(thread));

@@ -22,6 +22,14 @@ fn subagent_thread(controller: &Controller, id: ThreadId) -> Result<&Thread, Api
         .ok_or_else(ApiError::permission_denied)
 }
 
+fn read_or_stop_target(controller: &Controller, caller: ThreadId, target: ThreadId) -> Result<&Thread, ApiError> {
+    if controller.allows_all(&crate::app::SettingsScope::Agent(caller)) {
+        expect_thread(controller, target)
+    } else {
+        subagent_thread(controller, target)
+    }
+}
+
 const MESSAGE_KINDS: [(&str, MessageKind); 8] = [
     ("user", MessageKind::User),
     ("agent", MessageKind::Agent),
@@ -223,7 +231,7 @@ pub(super) fn dispatch(
         }
         "subagents.read" => {
             let id = thread_id(params)?;
-            let thread = subagent_thread(controller, id)?;
+            let thread = read_or_stop_target(controller, parent, id)?;
             let list = params.optional_bool("list")?.unwrap_or(false);
             let kind = params.optional_str("type")?.map(message_kind).transpose()?;
             let message = params.optional_u64("message")?;
@@ -334,8 +342,9 @@ pub(super) fn dispatch(
                 }
             } else {
                 let id = thread_id(params)?;
-                let title = subagent_thread(controller, id)?.title.clone();
-                let before = expect_thread(controller, id)?.status;
+                let target = read_or_stop_target(controller, parent, id)?;
+                let title = target.title.clone();
+                let before = target.status;
                 let status_before = controller.thread_state(id);
                 let (stopped, processes) = controller
                     .stop_subagent(id, parent)

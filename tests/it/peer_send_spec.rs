@@ -6765,6 +6765,7 @@ where
         "remove recovered target"
     );
     chat.select(sender);
+    crate::support::require_approvals(&root);
     let store = Store::new(root.join("chat-state.json"));
     let state = PersistedState::from_chat(&chat, AgentSettings::default(), UiSettings::default());
     store.save(&state).expect("seed recovered chat state");

@@ -383,6 +383,7 @@ impl Controller {
                 ticket,
                 local_id,
                 title,
+                needs_user_input,
                 options,
             } => {
                 let Some(thread_id) = self.thread_for_segment(event.segment) else {
@@ -450,6 +451,20 @@ impl Controller {
                         && pending.local_id == local_id
                 }) {
                     return false;
+                }
+                if !needs_user_input && self.allows_all(&SettingsScope::Agent(thread_id)) {
+                    use crate::api::approvals::AdapterPermissionKind::{AllowOnce, Unknown};
+
+                    let mut allow_once = options.iter().filter(|option| option.kind == AllowOnce);
+                    let choice = allow_once.next();
+                    // Custom choices or several one-time answers need the user.
+                    if allow_once.next().is_none() && options.iter().all(|option| option.kind != Unknown) {
+                        let decision = choice.map_or(PermissionDecision::Cancelled, |option| {
+                            PermissionDecision::Selected(option.option_id.clone())
+                        });
+                        let _ = worker_tx.send(WorkerCommand::Permission { local_id, decision });
+                        return true;
+                    }
                 }
                 let option_ids: Vec<String> = options
                     .iter()

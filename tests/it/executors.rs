@@ -46,8 +46,8 @@ fn an_agent_keeps_who_works_on_a_category_and_starts_from_that() {
     let project = setup.project.clone();
     let lead = setup.chat(&project);
     let child = setup.child(lead, "Developer");
-    setup.af(lead, &["role", "set", "developer", "codex", "--model", "gpt-5", "--effort", "high"]).ok();
-    setup.af(lead, &["role", "set", "reviewer", "opencode"]).ok();
+    setup.owner("storage.set_role", json!({"workspace":project, "name":"developer", "connector":"codex", "model":"gpt-5", "effort":"high"}));
+    setup.owner("storage.set_role", json!({"workspace":project, "name":"reviewer", "connector":"opencode"}));
     let made = setup.af(lead, &["group", "set", "pair", "developer", "reviewer", "The reviewer checks each commit."]);
     assert_eq!(made.ok(), "pair\tdeveloper, reviewer\tprofile\n");
     assert_eq!(setup.af(child, &["group"]).ok(), "pair\tdeveloper, reviewer\tprofile\n");
@@ -66,7 +66,7 @@ fn an_agent_keeps_who_works_on_a_category_and_starts_from_that() {
 
     setup.af(lead, &["issue", "new", "One", "--category", "Editor"]).ok();
     assert!(setup.af(lead, &["issue", "read", "1"]).ok().contains("Executors: not chosen"));
-    assert!(setup.af(lead, &["issue", "who", "1"]).ok().contains("Ask the user before you start"));
+    assert!(setup.af(lead, &["issue", "who", "1"]).ok().contains("No executors are set"));
     let condition = "developer=Only texts or docs change";
     let set = setup.af(lead, &["issue", "who", "--category", "Editor", "pair", condition]).ok();
     assert_eq!(set, "Editor\tpair, or developer if “Only texts or docs change”\n");
@@ -99,7 +99,7 @@ fn an_agent_keeps_who_works_on_a_category_and_starts_from_that() {
     ] {
         assert_ne!(setup.af(lead, args).code, Some(0), "{args:?}");
     }
-    for args in [&["issue", "who", "1", "pair"][..], &["issue", "who", "1", "--clear"], &["group", "rm", "pair"]] {
+    for args in [&["issue", "who", "1", "pair"][..], &["issue", "who", "1", "--clear"]] {
         assert_ne!(setup.af(child, args).code, Some(0), "a subagent only reads: {args:?}");
     }
     assert!(setup.controller.issues().read(&project, 3).is_err(), "nothing is left of a refused issue");
@@ -113,7 +113,7 @@ fn an_agent_keeps_who_works_on_a_category_and_starts_from_that() {
     setup.af(lead, &["issue", "who", "2", "--clear"]).ok();
     setup.af(lead, &["issue", "who", "--category", "editor", "--clear"]).ok();
     assert_eq!(setup.af(lead, &["group", "rm", "pair"]).ok(), "pair\tremoved\n");
-    setup.af(lead, &["role", "rm", "developer"]).ok();
+    setup.owner("storage.remove_role", json!({"workspace":project, "name":"developer"}));
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn an_agent_asks_before_it_changes_executors_that_the_user_chose() {
     let project = setup.project.clone();
     let lead = setup.chat(&project);
     for name in ["developer", "tester"] {
-        setup.af(lead, &["role", "set", name, "codex"]).ok();
+        setup.owner("storage.set_role", json!({"workspace":project, "name":name, "connector":"codex"}));
     }
     setup.af(lead, &["issue", "new", "One", "--category", "Editor"]).ok();
     setup.af(lead, &["issue", "new", "Two"]).ok();
@@ -132,7 +132,7 @@ fn an_agent_asks_before_it_changes_executors_that_the_user_chose() {
     let list = json!([{ "name": "developer" }]);
     setup.owner("issues.set_executors", json!({ "workspace": project, "category": "Editor", "executors": list }));
     setup.owner("issues.set_executors", json!({ "workspace": project, "issue": 2, "executors": list }));
-    assert!(setup.af(lead, &["issue", "who", "2"]).ok().contains("Ask before you change it"));
+    assert!(setup.af(lead, &["issue", "who", "2"]).ok().contains("The user chose these executors"));
     for args in [
         &["issue", "who", "--category", "editor", "tester"][..],
         &["issue", "who", "2", "tester"],

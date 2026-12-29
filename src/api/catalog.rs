@@ -567,7 +567,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "subagents.read",
             "subagents",
-            "Read a child chat's transcript and advertised session options. With list, return a message index (number, type, author, first line), optionally of one type. With message, return only that message.",
+            "Read a chat's transcript and advertised session options. With list, return a message index (number, type, author, first line), optionally of one type. With message, return only that message.",
             params(
                 json!({"thread": int(), "list": boolean(), "type": string(), "message": int()}),
                 &["thread"],
@@ -1350,7 +1350,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "projects.access",
             "projects",
-            "Read or update Access rules in a folder or chat.",
+            "Read Access rules in a folder or chat. Only the user can update the rules.",
             params(json!({"workspace": string(), "thread": int(), "access": object()}), &["workspace"]),
             result(object(), &[]),
             false,
@@ -1481,7 +1481,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.list",
             "storage",
-            "List the roles, groups of roles, notes and docs that subagents of a project get, and the state of its .akerflux folder. by_user names the roles and groups that the user saved: ask before you change them.",
+            "List the roles, groups of roles, notes and docs that subagents of a project get, and the state of its .akerflux folder. by_user names the roles and groups that the user saved.",
             params(json!({ "workspace": string() }), &[]),
             result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
@@ -1490,7 +1490,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.set_role",
             "storage",
-            "Add or replace a role in the profile: its models in priority order and the standing rules of a kind of subagent. Pass setups, or connector with an optional model and effort for one model. Without either, the role takes the models of its group.",
+            "Add or replace a role in the profile: its models in priority order and the standing rules of a kind of subagent. Pass setups, or connector with an optional model and effort for one model. Omit both to keep the saved list. Use empty setups to take the group's models. Changing models requires explicit chat permission or approval.",
             params(json!({ "name": string(), "connector": string(), "model": string(), "effort": string(), "setups": setups(), "rules": string(), "workspace": string() }), &["name"]),
             result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
@@ -1508,7 +1508,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.set_group",
             "storage",
-            "Add or replace a group in the profile: roles that work on an issue together, text about how they do it, and models in priority order for its roles that have none. A role can be there twice.",
+            "Add or replace a group in the profile: roles that work on an issue together, text about how they do it, and models in priority order for its roles that have none. A role can be there twice. Omit setups to keep the saved models. Changing models requires explicit chat permission or approval.",
             params(json!({ "name": string(), "roles": json!({ "type": "array", "items": string() }), "setups": setups(), "text": string(), "workspace": string() }), &["name", "roles"]),
             result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
@@ -1589,7 +1589,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "worktrees.protect",
             "worktrees",
-            "Save whether the main checkout is read-only for agents in worktrees, as the user answered. Only the user can turn this off again.",
+            "Set whether the main checkout is read-only for agents in worktrees. It is read-only by default and only the user can make it writable.",
             params(json!({ "on": boolean(), "workspace": string() }), &["on"]),
             result(json!({ "worktrees": json!({ "type": "array" }), "checking": boolean(), "cleaning": object(), "main_checkout": string() }), &["worktrees", "checking", "cleaning", "main_checkout"]),
             false,

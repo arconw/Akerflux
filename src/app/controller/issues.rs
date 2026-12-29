@@ -214,7 +214,7 @@ impl Controller {
             match store.settings(project).enabled {
                 Some(true) => {}
                 Some(false) => {
-                    return Err("Issues are turned off in this project. Ask the user first, then `af issue on` turns them on.".into());
+                    return Err("Issues are turned off in this project. Use `af issue on` to turn them on.".into());
                 }
                 None => store.configure(project, Some(true), None, false)?,
             }

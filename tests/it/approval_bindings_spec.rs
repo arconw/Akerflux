@@ -183,6 +183,7 @@ struct Host {
 impl Host {
     fn start(dir: tempfile::TempDir) -> Self {
         let profile = dir.path().join("profile");
+        crate::support::require_approvals(&profile);
         std::fs::create_dir_all(&profile).expect("create profile");
         let log = dir.path().join("host.log");
         let mut host = Self {

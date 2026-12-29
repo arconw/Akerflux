@@ -349,6 +349,9 @@ pub struct Thread {
     pub mcp_connections: std::collections::BTreeSet<String>,
     #[serde(default, skip_serializing_if = "crate::store::ScopedSettings::is_empty")]
     pub(crate) scoped_settings: crate::store::ScopedSettings,
+    /// The user's standing permission for this chat to edit role and group models.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) allow_model_edits: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
@@ -428,6 +431,7 @@ impl Thread {
             agent: self.agent,
             mcp_connections: self.mcp_connections.clone(),
             scoped_settings: self.scoped_settings.clone(),
+            allow_model_edits: self.allow_model_edits,
             updated_at: self.updated_at,
             segments: self.segments.clone(),
             active_segment: self.active_segment,
@@ -472,6 +476,7 @@ impl Thread {
             agent,
             mcp_connections: std::collections::BTreeSet::new(),
             scoped_settings: crate::store::ScopedSettings::default(),
+            allow_model_edits: false,
             updated_at: Some(chrono::Utc::now()),
             segments: Vec::new(),
             active_segment: None,

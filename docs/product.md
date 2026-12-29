@@ -152,8 +152,9 @@ background command stays connected.
 ## Chat permissions, presets and the agent skill
 
 **Allow all** is on by default in the global rules. Folders inherit it and store
-nothing until customized; turn it off globally or for one folder to require
-approvals there.
+nothing until customized. With Allow all on, chats can act across folders and
+Akerflux selects Allow once for harness tool permissions. Explicit Ask and
+Block rules, connector limits and requests for a user decision still apply.
 
 Open Permissions from a chat's Actions menu. Chat rules apply to the CLI and
 MCP using the same chat identity. A matching approval is reused for its target.

@@ -59,9 +59,13 @@ cannot remove one that is used, the user is told where it is used first.
   first message. A project without them adds nothing.
 - An agent that works alone gets nothing extra. It meets roles and notes only in
   `af skill show subagents`.
-- A top-level chat can change roles, groups and notes of its own project. A
-  subagent can only read them. What the user saved in the settings
-  (`by_user` in `shared.json`) needs an approval without Allow all.
+- Chats can edit roles and groups in their own project. A top-level chat can also
+  change notes. Edits to settings the user saved can require approval with
+  Allow all off.
+- Model lists need approval by default, including with Allow all enabled.
+  **Allow for this chat** on the request grants standing permission. The same
+  switch is in the chat's Permissions dialog. Subagents get their own permission.
+  Use `af role set NAME --keep-models [RULES]` to edit the role's text.
 
 ## Safety
 

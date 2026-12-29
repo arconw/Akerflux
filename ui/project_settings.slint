@@ -340,6 +340,11 @@ export component ProjectSettingsDialog inherits Rectangle {
                             }
                             Text { text: "Allow all"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
                         }
+                        if !ProjectSettingsModel.inherits: Text {
+                            text: "Skip permission prompts for Akerflux operations and allow the harness’s tool requests once. Ask and Block rules and connector limits still apply.";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
                         if !ProjectSettingsModel.inherits: HorizontalLayout {
                             spacing: 6px;
                             Dropdown {

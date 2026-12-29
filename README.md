@@ -127,6 +127,6 @@ Agents started by Akerflux can use the short command `af`. Run `af help` for the
 
 **Access rules.** A verified independent local agent can use non-owner operations across the selected profile. Agents launched from an Akerflux chat inherit that chat’s identity and access rules. Only the owner can issue grants or resolve approvals.
 
-New profiles enable **Allow all** for Akerflux operations. Turn it off under **Settings → Access → Global access rules** or for a specific project to apply finer rules. Each connector’s sandbox and tool permissions are separate.
+New profiles enable **Allow all** for Akerflux operations and answer harness tool permissions with **Allow once**. Change the setting under **Settings → Access → Global access rules** or for a specific project. Connector limits and explicit access rules still apply. Editing role and group models requires approval or explicit permission in the chat.
 
 [User guide](docs/product.md) · [Architecture](docs/architecture.md) · [Report an issue](https://github.com/arconw/akerflux/issues)

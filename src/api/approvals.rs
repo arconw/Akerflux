@@ -39,6 +39,20 @@ const SESSION_CHANGED_ACTOR: &str = "system:session_binding_changed";
 /// standing authority for a later adapter request.
 pub(crate) const NATIVE_PERMISSION_CAPABILITY: &str = "acp.permission";
 
+pub(crate) const MODEL_EDIT_PERMISSION: &str = "storage.models";
+pub(crate) const MODEL_EDIT_CHAT_SCOPE: &str = "chat_model_edits";
+
+pub(crate) fn model_request(capability: &str, target: &str) -> bool {
+    if !matches!(capability, "storage.set_role" | "storage.set_group" | "storage.remove_role" | "storage.remove_group") {
+        return false;
+    }
+    target.strip_prefix("project:")
+        .and_then(|target| serde_json::from_str::<Vec<String>>(target).ok())
+        .is_some_and(|parts| matches!(parts.as_slice(), [kind, _, _, binding]
+            if matches!(kind.as_str(), "role" | "group") && binding.strip_prefix("models:")
+                .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))))
+}
+
 /// One trusted choice offered by the adapter in a native permission request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct AdapterPermissionChoice {

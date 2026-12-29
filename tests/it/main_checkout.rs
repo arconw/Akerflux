@@ -89,23 +89,17 @@ fn the_read_only_checkout_preserves_system_ssh_configuration() {
 }
 
 #[test]
-fn the_user_is_asked_once_and_only_agents_in_worktrees_are_affected() {
+fn protection_defaults_to_read_only_and_only_agents_in_worktrees_are_affected() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     repository(&project);
     let lead = setup.chat(&project);
-    let asked = setup.af(lead, &["new", "codex", "Parser", "--worktree", "parser"]);
-    assert_ne!(asked.code, Some(0));
-    assert!(asked.err.contains("Ask the user once"), "{}", asked.err);
-    assert_eq!(setup.af(lead, &["ls"]).ok(), "", "no subagent is left behind");
+    let listed = setup.owner("worktrees.list", json!({"workspace": project}));
+    assert_eq!(listed["main_checkout"], "read-only");
 
-    let saved = setup.af(lead, &["worktree", "protect", "on"]).ok();
-    assert_eq!(saved, "The main checkout is read-only for agents in worktrees.\n");
-    let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();
-    assert!(guide.contains("The main checkout is read-only"), "{guide}");
     let undone = setup.af(lead, &["worktree", "protect", "off"]);
     assert_eq!(undone.code, Some(4), "only the user: {}", undone.err);
-    assert!(!project.join(".akerflux").exists(), "the answer is in the profile");
+    assert!(!project.join(".akerflux").exists(), "no project file is needed");
 
     let plain = setup.child(lead, "Plain");
     let top = fs::canonicalize(&project).unwrap();
@@ -121,6 +115,8 @@ fn the_user_is_asked_once_and_only_agents_in_worktrees_are_affected() {
     setup.af(lead, &["wait", &child.to_string()]).ok();
     let prompt = setup.prompts(child).remove(0);
     assert!(prompt.contains("is read-only for you"), "{prompt}");
+    let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();
+    assert!(guide.contains("The main checkout is read-only"), "{guide}");
 
     setup.owner("worktrees.protect", json!({ "workspace": project, "on": false }));
     let made = setup.af(lead, &["new", "codex", "Lexer", "--worktree", "lexer"]).ok();

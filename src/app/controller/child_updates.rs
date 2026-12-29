@@ -729,6 +729,7 @@ mod tests {
         use crate::api::approvals::{AdapterPermissionChoice, AdapterPermissionKind};
 
         let mut family = Family::new();
+        family.controller.require_approvals();
         let child = family.child;
         let ChatState { threads, ids, .. } = &mut family.controller.chat;
         let thread = threads.iter_mut().find(|thread| thread.id == child).unwrap();
@@ -746,6 +747,7 @@ mod tests {
                 ticket: Some(ticket),
                 local_id: 1,
                 title: "Private command".into(),
+                needs_user_input: false,
                 options: vec![AdapterPermissionChoice {
                     option_id: "allow".into(),
                     name: "Allow once".into(),

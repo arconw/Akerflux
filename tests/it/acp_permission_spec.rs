@@ -58,9 +58,12 @@ struct Host {
 }
 
 impl Host {
-    fn start(dir: tempfile::TempDir) -> Self {
+    fn start(dir: tempfile::TempDir, allow_all: bool) -> Self {
         let profile = dir.path().join("profile");
         std::fs::create_dir_all(&profile).expect("create profile");
+        if !allow_all {
+            crate::support::require_approvals(&profile);
+        }
         let log = dir.path().join("host.log");
         let mut host = Self {
             profile,
@@ -259,8 +262,33 @@ fn wait_outcome(host: &Host, thread: u64, outcome: &str, expected_count: usize) 
 }
 
 #[test]
+fn allow_all_answers_tool_permissions_and_leaves_plan_approval_to_the_user() {
+    let host = Host::start(scratch(), true);
+    host.configure_fixture("permission");
+    let tool = host.create_thread("tool");
+    host.send(tool, "request permission");
+    wait_outcome(&host, tool, "permission:selected:allow-once", 1);
+    assert!(host.pending().is_empty());
+    assert!(host.grants().is_empty());
+
+    host.configure_fixture("permission-plan");
+    let plan = host.create_thread("plan");
+    host.send(plan, "request plan approval");
+    let pending = wait_native_pending(&host);
+    assert_eq!(pending["owning_thread"].as_u64(), Some(plan));
+    let prompts = host.adapter_prompts(plan);
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0]["title"], "Approve Plan");
+    owner_json(
+        &host.profile,
+        &["permissions", "approve", pending["id"].as_str().unwrap(), "--scope", "thread"],
+    );
+    wait_outcome(&host, plan, "permission:selected:allow-once", 1);
+}
+
+#[test]
 fn owner_approve_resolves_one_adapter_request_and_lifecycle() {
-    let host = Host::start(scratch());
+    let host = Host::start(scratch(), false);
     host.configure_fixture("permission");
     let thread = host.create_thread("approve");
     host.send(thread, "request permission");
@@ -376,7 +404,7 @@ fn owner_approve_resolves_one_adapter_request_and_lifecycle() {
 
 #[test]
 fn owner_deny_uses_the_offered_reject_choice() {
-    let host = Host::start(scratch());
+    let host = Host::start(scratch(), false);
     host.configure_fixture("permission");
     let thread = host.create_thread("deny");
     host.send(thread, "request permission");
@@ -424,7 +452,7 @@ fn owner_deny_uses_the_offered_reject_choice() {
 
 #[test]
 fn desktop_choice_path_shares_the_record_and_audit() {
-    let host = Host::start(scratch());
+    let host = Host::start(scratch(), false);
     host.configure_fixture("permission");
     let thread = host.create_thread("desktop");
     host.send(thread, "request permission");
@@ -485,7 +513,7 @@ fn desktop_choice_path_shares_the_record_and_audit() {
 
 #[test]
 fn stale_record_after_disconnect_and_restart_cannot_execute() {
-    let mut host = Host::start(scratch());
+    let mut host = Host::start(scratch(), false);
     host.configure_fixture("permission-exit");
     let thread = host.create_thread("stale");
     host.send(thread, "request then exit");

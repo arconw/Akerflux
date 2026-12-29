@@ -293,6 +293,8 @@ fn request_row(
         reason: safe_label(&request.reason, 800).into(),
         time: time_text(request.created_at).into(),
         bound,
+        model_change: crate::api::approvals::model_request(&request.capability, &request.target),
+        can_trust_chat: request.owning_thread.is_some_and(|id| controller.thread(id).is_some()),
     }
 }
 

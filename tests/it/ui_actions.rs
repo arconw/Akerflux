@@ -578,6 +578,7 @@ fn child_approvals_follow_rapid_sidebar_selection() {
     i_slint_backend_testing::init_no_event_loop();
     let dir = scratch();
     let profile = Profile::new(dir.path());
+    crate::support::require_approvals(profile.dir());
     let server = ApiServer::start(&profile).expect("start fixture host");
     let approvals = server.approvals().clone();
     let provider: LaunchProvider = Arc::new(|agent| {
@@ -588,7 +589,7 @@ fn child_approvals_follow_rapid_sidebar_selection() {
         };
         Ok(Launch::new(env!("CARGO_BIN_EXE_acp-fixture")).args(["--mode", mode]))
     });
-    let mut controller = Controller::load(None, provider);
+    let mut controller = Controller::load(Some(profile.store()), provider);
     server.apply_launch_environment(&mut controller);
     let parent = controller.create_thread(AgentId::OpenCode, dir.path());
     assert!(controller.rename(parent, "Parent Chat"));

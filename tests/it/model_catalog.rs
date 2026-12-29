@@ -107,6 +107,8 @@ fn a_role_takes_its_first_available_model_and_says_what_it_skipped() {
         set.extend(["--setup", entry]);
     }
     set.push("Never push.");
+    assert_eq!(setup.af(lead, &set).code, Some(4));
+    setup.approve_model_edit(lead, false);
     let line = setup.af(lead, &set).ok();
     assert_eq!(line, format!("dev\t{}\tprofile\n", entries.join(" → ")));
 
@@ -154,6 +156,8 @@ fn a_role_without_models_takes_its_group_and_without_a_group_the_user_decides() 
     assert_eq!(setup.af(lead, &["ls"]).ok(), "");
 
     let group = ["group", "set", "pair", "tester", "--setup", "opencode, claude-sonnet", "--setup", "codex, gpt-5"];
+    assert_eq!(setup.af(lead, &group).code, Some(4));
+    setup.approve_model_edit(lead, false);
     let line = setup.af(lead, &group).ok();
     assert_eq!(line, "pair\ttester\tmodels opencode, claude-sonnet → codex, gpt-5\tprofile\n");
     let made = setup.af(lead, &["new", "tester", "Tests", "Cover the parser"]).ok();

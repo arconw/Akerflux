@@ -256,7 +256,7 @@ impl ApiServer {
             return caller.profile_access();
         };
         let project = |id| controller.chat_place_of(id).map(|place| place.project);
-        project(*thread) == project(chat) || self.caller_can_see_thread(caller, controller, chat)
+        project(*thread) == project(chat) || self.chat_target_in_scope(controller, *thread, chat)
     }
 
     fn job_owner(&self, caller: &Caller, controller: &Controller, job: &Job) -> String {

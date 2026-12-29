@@ -262,7 +262,7 @@ fn on(controller: &Controller, project: &Path) -> Result<(), ApiError> {
         return Ok(());
     }
     Err(ApiError::invalid_state(if controller.issues().settings(project).enabled.is_some() {
-        "Issues are turned off in this project. Turn them on only when the user asks for it."
+        "Issues are turned off in this project. Use `af issue on` to turn them on."
     } else {
         "This project has no issues. `af issue new` creates the first one."
     }))

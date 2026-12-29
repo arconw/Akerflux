@@ -311,6 +311,16 @@ impl Worker {
             .title
             .clone()
             .unwrap_or_else(|| "Permission requested".into());
+        let fields = &permission.tool_call.fields;
+        let tool_name = permission.tool_call.meta.as_ref()
+            .and_then(|meta| meta.get("claudeCode"))
+            .and_then(|meta| meta.get("toolName"))
+            .and_then(serde_json::Value::as_str);
+        let needs_user_input = matches!(fields.kind, Some(acp::wire::ToolKind::SwitchMode))
+            || matches!(tool_name, Some("AskUserQuestion" | "ExitPlanMode"))
+            || fields.raw_input.as_ref().is_some_and(|input|
+                ["question", "questions", "plan", "planFilePath"].iter()
+                    .any(|key| input.get(*key).is_some()));
         let options = permission_choices(&permission.options);
         self.permissions.insert(local_id, request);
         self.send(WorkerEventKind::Permission {
@@ -318,6 +328,7 @@ impl Worker {
             ticket: self.current.as_ref().map(|(ticket, _)| *ticket),
             local_id,
             title,
+            needs_user_input,
             options,
         });
     }

@@ -190,6 +190,7 @@ async fn mcp_uses_an_inherited_chat_grant_when_caller_marker_is_unset() {
     let profile = root.join("profile");
     let owner_workspace = root.join("owner-workspace");
     let outside_workspace = root.join("outside-workspace");
+    crate::support::require_approvals(&profile);
     fs::create_dir_all(&profile).expect("profile");
     fs::create_dir_all(&owner_workspace).expect("owner workspace");
     fs::create_dir_all(&outside_workspace).expect("outside workspace");

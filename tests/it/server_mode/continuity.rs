@@ -157,7 +157,7 @@ fn a_pending_adapter_question_outlives_the_ssh_window() {
         return;
     };
     let profile = dir.path().join("profile");
-    save_fixture_agent(&profile, "--mode permission".into());
+    save_fixture_agent(&profile, "--mode permission-plan".into());
     let _host = Host::start(&profile);
     let route = ssh_route(&sshd, &profile);
     let mut client = window(route.clone());

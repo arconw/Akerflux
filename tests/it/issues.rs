@@ -33,16 +33,14 @@ fn first_line(text: &str) -> &str {
 }
 
 #[test]
-fn a_no_to_the_offer_of_issues_is_kept_for_every_chat_of_the_project() {
+fn turning_off_issues_applies_to_every_chat_of_the_project() {
     let mut setup = Setup::with_approvals(true);
     let project = setup.project.clone();
     let single = setup.chat(&project);
-    let guide = setup.af(single, &["skill", "show"]).ok();
-    assert!(guide.contains("more than two tasks"), "{guide}");
     assert!(setup.af(single, &["issue"]).ok().contains("were never used"));
     setup.af(single, &["issue", "off"]).ok();
     let later = setup.chat(&project);
-    assert!(setup.af(later, &["issue"]).ok().contains("Do not offer them again"));
+    assert!(setup.af(later, &["issue"]).ok().contains("Issues are turned off"));
     assert_ne!(setup.af(later, &["issue", "new", "One"]).code, Some(0));
     // The user can change their mind.
     setup.af(later, &["issue", "on"]).ok();
@@ -183,7 +181,7 @@ fn an_agent_shapes_the_board_and_asks_before_it_changes_what_the_user_set() {
     setup.owner("issues.set_board", json!({ "workspace": project, "board": user }));
     setup.owner("issues.configure", json!({ "workspace": project, "folder": "tracker" }));
     assert!(project.join("tracker/1/issue.md").is_file(), "the issues moved along");
-    assert!(setup.af(lead, &["issue", "board"]).ok().contains("Ask before you change it"));
+    assert!(setup.af(lead, &["issue", "board"]).ok().contains("The user set this by hand"));
 
     let wanted = board(&["To do", "Theirs"]);
     assert_eq!(setup.af(lead, &["issue", "board", &wanted]).code, Some(4));
@@ -204,16 +202,23 @@ fn an_agent_shapes_the_board_and_asks_before_it_changes_what_the_user_set() {
 }
 
 #[test]
-fn allow_all_does_not_stop_an_agent_and_an_explicit_off_stays() {
+fn allow_all_changes_issue_settings_the_user_set_without_an_approval() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let lead = setup.chat(&project);
     setup.owner("issues.configure", json!({ "workspace": project, "enabled": false }));
     let refused = setup.af(lead, &["issue", "new", "One"]);
     assert_ne!(refused.code, Some(0));
-    assert!(refused.err.contains("Ask the user first"), "{}", refused.err);
+    assert!(refused.err.contains("Use `af issue on`"), "{}", refused.err);
     assert_eq!(first_line(&setup.af(lead, &["issue", "on"]).ok()), "on\tAkerflux profile");
     setup.af(lead, &["issue", "new", "One"]).ok();
+    let board = json!({"statuses":[{"name":"To do"},{"name":"Review"}]}).to_string();
+    setup.owner("issues.set_board", json!({"workspace":project, "board": {
+        "statuses":[{"name":"To do"},{"name":"Working"}]
+    }}));
+    setup.af(lead, &["issue", "board", &board]).ok();
+    assert!(setup.af(lead, &["issue", "board"]).ok().contains("Review"));
+    assert_eq!(setup.owner("permissions.pending", json!({}))["requests"], json!([]));
     let outside = setup.af(lead, &["issue", "on", "--folder", "../elsewhere"]);
     assert_ne!(outside.code, Some(0));
 }

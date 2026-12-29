@@ -16,7 +16,7 @@ pub(super) fn sync_selection(ui: &AppWindow, controller: &Controller) {
 mod desktop {
     use super::super::approvals::safe_label;
     use super::*;
-    use crate::api::approvals::{ApprovalGrant, ApprovalGrantStatus};
+    use crate::api::approvals::MODEL_EDIT_PERMISSION;
     use crate::api::catalog::{self, OperationSpec};
     use crate::domain::ThreadId;
     use crate::desktop_sync::{Call, ChatPermissionsView, call_as};
@@ -52,19 +52,7 @@ mod desktop {
             let calls = control.server_calls().ok_or("Chat permissions need a server.")?;
             return call_as(&*calls, Call::ChatPermissions { thread: id });
         };
-        let effective = catalog::grantable_operations()
-            .iter()
-            .map(|operation| {
-                let rule = server.chat_rule(control, id, operation.id);
-                let standing = server.chat_action_standing(control, id, operation.id);
-                (operation.id.to_owned(), (rule, standing))
-            })
-            .collect();
-        Ok(ChatPermissionsView {
-            rules: server.chat_rules(control, id),
-            effective,
-            grants: grants_for_chat(server, control, id),
-        })
+        Ok(server.chat_permissions_view(control, id))
     }
 
     fn set_rule(
@@ -96,34 +84,6 @@ mod desktop {
                 call_as(&*calls, Call::ApplyChatRules { thread: id, rules: rules.clone() })
             }
         }
-    }
-
-    fn grants_for_chat(
-        server: &ApiServer,
-        control: &Controller,
-        id: ThreadId,
-    ) -> Vec<ApprovalGrant> {
-        let Some(thread) = control.thread(id) else {
-            return Vec::new();
-        };
-        let requester = thread.agent.as_str();
-        let requests = server
-            .approvals()
-            .requests_for_identity(Some(id), &requester);
-        let requests = requests
-            .iter()
-            .map(|request| request.id.as_str())
-            .collect::<HashSet<_>>();
-        server
-            .approvals()
-            .grants()
-            .into_iter()
-            .filter(|grant| {
-                grant.status == ApprovalGrantStatus::Active
-                    && grant.requester == requester
-                    && requests.contains(grant.request_id.as_str())
-            })
-            .collect()
     }
 
     fn group(operation: &OperationSpec) -> &'static str {
@@ -247,6 +207,8 @@ mod desktop {
                 }
             })
             .collect::<Vec<_>>();
+        model.set_allow_model_edits(shown.effective.get(MODEL_EDIT_PERMISSION)
+            .is_some_and(|(rule, _)| *rule == PermissionRule::Allow));
         model.set_chat_id(id.to_string().into());
         model.set_chat_title(thread.title.clone().into());
         model.set_context(

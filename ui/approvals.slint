@@ -1,6 +1,6 @@
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow } from "theme.slint";
-import { Button, Badge, IconButton, Divider, Dropdown, Field } from "widgets.slint";
+import { Button, Badge, IconButton, Divider, Dropdown, Field, Switch } from "widgets.slint";
 
 export struct ChatCapabilityGrant { id: string, label: string }
 export struct ChatCapabilityAction { id: string, summary: string, state: string, rule: int }
@@ -24,6 +24,7 @@ export global ChatPermissionsModel {
     in-out property <[string]> preset-options;
     in-out property <int> preset-index: -1;
     in-out property <bool> editing-preset;
+    in-out property <bool> allow-model-edits;
     in-out property <bool> confirming-delete;
     in-out property <string> preset-name;
     callback open-dialog;
@@ -164,6 +165,23 @@ export component ChatPermissionsDialog inherits Rectangle {
                 text: ChatPermissionsModel.error;
                 color: Theme.danger;
                 wrap: word-wrap;
+            }
+            if !ChatPermissionsModel.editing-preset: HorizontalLayout {
+                spacing: 8px;
+                Switch {
+                    checked: ChatPermissionsModel.allow-model-edits;
+                    accessible-role: checkbox;
+                    accessible-label: "Edit role and group models";
+                    toggled(value) => { ChatPermissionsModel.set-rule("storage.models", value ? 3 : 0); }
+                }
+                VerticalLayout {
+                    Text { text: "Edit role and group models"; color: Theme.text; }
+                    Text {
+                        text: "Allow this chat to change model lists without approval. Subagents need their own permission.";
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                }
             }
             ScrollColumn {
                 vertical-stretch: 1;
@@ -345,8 +363,12 @@ export component ApprovalPrompt inherits Rectangle {
             }
             approve-button := Button {
                 primary: true;
-                text: "Approve";
+                text: root.request.model-change ? "Approve change" : "Approve";
                 clicked => { root.approve(root.request.id, root.request.scope); }
+            }
+            if root.request.model-change && root.request.can-trust-chat: Button {
+                text: "Allow for this chat";
+                clicked => { root.approve(root.request.id, "chat_model_edits"); }
             }
         }
     }
@@ -426,8 +448,12 @@ export component ApprovalSettings inherits VerticalLayout {
                 }
                 pending-approve := Button {
                     primary: true;
-                    text: "Approve";
+                    text: r.model-change ? "Approve change" : "Approve";
                     clicked => { root.approve(r.id, r.scope); }
+                }
+                if r.model-change && r.can-trust-chat: Button {
+                    text: "Allow for this chat";
+                    clicked => { root.approve(r.id, "chat_model_edits"); }
                 }
             }
         }

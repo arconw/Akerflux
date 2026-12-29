@@ -203,7 +203,7 @@ impl ApiServer {
 
     /// What the Chat Permissions dialog shows about `thread`.
     pub(crate) fn chat_permissions_view(&self, controller: &Controller, thread: ThreadId) -> ChatPermissionsView {
-        let effective = crate::api::catalog::grantable_operations()
+        let mut effective: std::collections::BTreeMap<_, _> = crate::api::catalog::grantable_operations()
             .iter()
             .map(|operation| {
                 let rule = self.chat_rule(controller, thread, operation.id);
@@ -211,6 +211,11 @@ impl ApiServer {
                 (operation.id.to_owned(), (rule, standing))
             })
             .collect();
+        let allow_models = controller.allows_model_edits(thread);
+        effective.insert(
+            crate::api::approvals::MODEL_EDIT_PERMISSION.to_owned(),
+            (if allow_models { crate::store::PermissionRule::Allow } else { crate::store::PermissionRule::Ask }, allow_models),
+        );
         let grants = controller.thread(thread).map_or_else(Vec::new, |chat| {
             let requester = chat.agent.as_str();
             let requests = self.approvals.requests_for_identity(Some(thread), &requester);

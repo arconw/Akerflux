@@ -23,7 +23,7 @@ pub(super) fn rows(
 ) -> Result<Vec<ProjectItem>, String> {
     let project = project(scope)?;
     show_build_folders(ui, control, &project)?;
-    ui.set_main_read_only(control.project_contents(&project).main_writable == Some(false));
+    ui.set_main_read_only(control.project_contents(&project).main_checkout_read_only());
     let rows = control.project_worktrees(&project).into_iter().map(|(row, chat)| {
         let origin = chat.map_or_else(
             || "chat deleted".into(),

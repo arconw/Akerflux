@@ -1540,6 +1540,7 @@ fn non_transcript_unsolicited_updates_do_not_open_a_turn() {
 #[test]
 fn unsolicited_permission_attaches_to_the_agent_turn_and_blocks_silence() {
     let dir = temp_dir();
+    crate::support::require_approvals(dir.path());
     let marker = dir.path().join("unsolicited-permission-marker");
     let mut controller = Controller::load(
         Some(Store::new(dir.path().join("state.json"))),
@@ -1723,8 +1724,9 @@ fn queue_edit_preserves_position_and_send_now_uses_it() {
 }
 
 #[test]
-fn permissions_use_offered_options_and_never_auto_approve() {
+fn manual_permissions_wait_for_an_offered_option() {
     let dir = temp_dir();
+    crate::support::require_approvals(dir.path());
     let mut controller = controller(&dir, "permission");
     let thread = controller.create_thread(AgentId::OpenCode, workspace(&dir, "workspace"));
     assert!(controller.send(thread, "permission"));
@@ -1752,6 +1754,7 @@ fn permissions_use_offered_options_and_never_auto_approve() {
 #[test]
 fn stop_cancels_a_pending_permission() {
     let dir = temp_dir();
+    crate::support::require_approvals(dir.path());
     let mut controller = controller(&dir, "permission");
     let thread = controller.create_thread(AgentId::OpenCode, workspace(&dir, "workspace"));
     assert!(controller.send(thread, "permission"));
@@ -1774,6 +1777,7 @@ fn stop_cancels_a_pending_permission() {
 #[test]
 fn disconnect_and_turn_end_dismiss_permissions() {
     let dir = temp_dir();
+    crate::support::require_approvals(dir.path());
     let mut controller = controller(&dir, "permission-exit");
     let thread = controller.create_thread(AgentId::OpenCode, workspace(&dir, "workspace"));
     assert!(controller.send(thread, "permission"));

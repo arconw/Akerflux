@@ -9,12 +9,15 @@ pub(super) fn checked_scope(
     caller: &Caller,
     params: &mut Params,
     controller: &Controller,
+    across_chats: bool,
 ) -> Result<SettingsScope, ApiError> {
     let workspace = canonical_workspace_param(params.required_str("workspace")?)?;
     if !workspace.is_dir() {
         return Err(ApiError::invalid_params("Workspace must be a directory"));
     }
-    if let Caller::Parent { thread, .. } = caller {
+    if let Caller::Parent { thread, .. } = caller
+        && !(across_chats && params.get("thread").is_some())
+    {
         let chat = controller
             .thread(*thread)
             .ok_or_else(|| ApiError::not_found("Chat unavailable"))?;
@@ -32,6 +35,7 @@ pub(super) fn checked_scope(
             return Err(ApiError::permission_denied());
         }
         if let Caller::Parent { thread, .. } = caller
+            && !across_chats
             && id != *thread
             && !chat
                 .subagent

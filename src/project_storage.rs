@@ -212,9 +212,15 @@ pub struct Contents {
     /// Whether the user allows the `.akerflux` folder.
     pub allowed: bool,
     pub files: Vec<SharedFile>,
-    /// Whether agents in worktrees may write to the main checkout. `None`
-    /// until the user has been asked.
+    /// The user's choice for the main checkout. Worktree agents get read-only
+    /// access by default.
     pub main_writable: Option<bool>,
+}
+
+impl Contents {
+    pub fn main_checkout_read_only(&self) -> bool {
+        self.main_writable != Some(true)
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -707,6 +713,33 @@ impl ProjectStorage {
         contents
     }
 
+    pub(crate) fn profile_role(&self, project: &Path, name: &str) -> Result<Option<Role>, String> {
+        self.profile_entry(project, name, "roles", parse_role)
+    }
+
+    pub(crate) fn profile_group(&self, project: &Path, name: &str) -> Result<Option<Group>, String> {
+        self.profile_entry(project, name, "groups", parse_group)
+    }
+
+    fn profile_entry<T>(
+        &self,
+        project: &Path,
+        name: &str,
+        kind: &str,
+        parse: impl FnOnce(&str, &str, Origin) -> Result<T, String>,
+    ) -> Result<Option<T>, String> {
+        check_role_name(name)?;
+        let Some(folder) = self.folders.as_ref().and_then(|folders| folders.find(project)) else {
+            return Ok(None);
+        };
+        let path = folder.join(kind).join(format!("{name}.md"));
+        if !path.try_exists().map_err(|error| error.to_string())? {
+            return Ok(None);
+        }
+        let text = read_file(&path)?;
+        parse(name, &text, Origin::Profile).map(Some)
+    }
+
     pub fn set_role(&mut self, project: &Path, role: &Role) -> Result<(), String> {
         check_role(role)?;
         if self.read(project).group(&role.name).is_some() {
@@ -857,7 +890,7 @@ impl ProjectStorage {
         self.change_approvals(project, |approvals| approvals.allowed = allowed)
     }
 
-    /// Keeps the answer of the user about the main checkout.
+    /// Saves the user's choice for the main checkout.
     pub fn set_main_writable(&mut self, project: &Path, writable: bool) -> Result<(), String> {
         use crate::desktop_sync::Call;
         if let Some(result) = self.forward(|| Call::StorageSetMainWritable { project: project.to_owned(), writable }) {

@@ -70,8 +70,7 @@ Issues of the project:
                           {\"statuses\": [{\"name\": \"To do\", \"rule\": \"\"}], \"categories\": []}
   af issue on [--folder FOLDER]
   af issue off            Show or hide the tab. FOLDER is in the project
-An issue in To do is not an order: take it when the user says so. Ask the user
-before you change a board, switch, folder or executors that they set by hand.
+Start an issue in To do when the user asks you to work on it.
 A subagent only reads issues and replies in the ones it was given.
 
 Heavy commands, such as builds and test suites, take turns:

@@ -120,6 +120,16 @@ tee "$chat.in" | '{FIXTURE}' "$@"
         }
     }
 
+    pub(crate) fn approve_model_edit(&mut self, chat: u64, for_chat: bool) {
+        let pending = self.owner("permissions.pending", json!({}));
+        let request = pending["requests"].as_array().unwrap().iter().find(|request| {
+            request["owning_thread"] == chat
+                && request["target"].as_str().is_some_and(|target| target.contains("models:"))
+        }).expect("pending model change");
+        let scope = if for_chat { "chat_model_edits" } else { request["scope"].as_str().unwrap() };
+        self.owner("permissions.approve", json!({"request_id":request["id"], "scope":scope}));
+    }
+
     fn start_host(profile: &Path) -> (ApiServer, Controller) {
         let profile = Profile::new(profile);
         let server = ApiServer::start(&profile).unwrap();
@@ -453,8 +463,8 @@ fn aliases_reach_the_chosen_chats_and_follow_a_dragged_one() {
     setup.pump();
     let place = setup.controller.chat_place_of(ThreadId::new(sibling)).unwrap();
     assert!(setup.controller.aliases().visible(&place).is_empty());
-    let waited = setup.af(parent, &["wait", &sibling.to_string()]);
-    assert_eq!(waited.code, Some(4), "a chat of another project needs approval: {}", waited.out);
+    let waited = setup.af(parent, &["wait", &sibling.to_string()]).ok();
+    assert!(waited.contains("\tidle\tTwo"), "{waited}");
 
     let root = setup.root.path().to_owned();
     drop(setup);
@@ -600,9 +610,9 @@ fn a_command_runs_only_after_its_chat_has_got_the_part_of_the_skill_for_it() {
     setup.af(other, &["rm", &fresh]).ok();
     let refused = setup.af(lead, &["new", "codex", "Printer", "--worktree", "printer"]);
     assert!(refused.err.contains("# Akerflux: worktrees for subagents"), "{}", refused.err);
-    let refused = setup.af(lead, &["role", "set", "dev", "codex", "Never push."]);
-    assert!(refused.err.contains("Never choose models for a role or group yourself"), "{}", refused.err);
-    setup.af(lead, &["role", "set", "dev", "codex", "Never push."]).ok();
+    let refused = setup.af(lead, &["role", "set", "dev", "--no-models", "Never push."]);
+    assert!(refused.err.contains("# Akerflux: roles"), "{}", refused.err);
+    setup.af(lead, &["role", "set", "dev", "--no-models", "Never push."]).ok();
     let refused = setup.af(lead, &["issue", "new", "One"]);
     assert!(refused.err.contains("# Akerflux: issues"), "{}", refused.err);
     assert!(setup.af(lead, &["issue"]).ok().contains("were never used"), "no issue was created");
@@ -647,6 +657,8 @@ fn a_role_keeps_its_first_model_when_the_guide_is_handed_over_first() {
     let project = setup.project.clone();
     let lead = setup.chat(&project);
     let role = ["role", "set", "dev", "--setup", "codex, claude-haiku, low", "--setup", "opencode, gpt-5"];
+    assert_eq!(setup.af(lead, &role).code, Some(4));
+    setup.approve_model_edit(lead, false);
     setup.af(lead, &role).ok();
     setup.controller.hand_over_skill_parts();
     let refused = setup.af(lead, &["new", "dev", "Parser", "Fix the parser"]);
@@ -696,7 +708,10 @@ fn a_role_fills_in_the_setup_of_a_subagent_and_there_are_no_agent_aliases() {
     assert_eq!(refused.code, Some(2));
     let hint = "af role set dev codex --model claude-haiku --effort low";
     assert!(refused.err.contains(hint), "{}", refused.err);
-    setup.af(chat, &hint.split(' ').skip(1).collect::<Vec<_>>()).ok();
+    let args = hint.split(' ').skip(1).collect::<Vec<_>>();
+    assert_eq!(setup.af(chat, &args).code, Some(4));
+    setup.approve_model_edit(chat, true);
+    setup.af(chat, &args).ok();
     let made = setup.af(chat, &["new", "dev", "Parser"]).ok();
     assert!(made.contains("\tcodex\tclaude-haiku\tlow\tParser"), "{made}");
     let made = setup.af(chat, &["new", "dev", "Printer", "--model", "gpt-5"]).ok();

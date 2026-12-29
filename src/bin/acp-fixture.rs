@@ -686,7 +686,7 @@ fn main() {
                     return;
                 }
                 if mode == "permission-exit" {
-                    write_permission_request(&mut writer);
+                    write_permission_request(&mut writer, "edit");
                     std::thread::sleep(Duration::from_millis(200));
                     return;
                 }
@@ -1125,8 +1125,9 @@ fn main() {
                     pending_prompt = None;
                     continue;
                 }
-                if mode == "permission" {
-                    let outcome = request_permission(&mut reader, &mut writer);
+                if matches!(mode.as_str(), "permission" | "permission-plan") {
+                    let kind = if mode == "permission-plan" { "switch_mode" } else { "edit" };
+                    let outcome = request_permission_for(&mut reader, &mut writer, kind);
                     send_update(&mut writer, &format!("permission:{outcome}"));
                 }
                 if mode == "inbound-unknown" {
@@ -1139,7 +1140,7 @@ fn main() {
                 }
                 if mode == "framing" {
                     send_framed_updates(&mut writer);
-                } else if mode != "permission" && mode != "inbound-unknown" {
+                } else if !matches!(mode.as_str(), "permission" | "permission-plan" | "inbound-unknown") {
                     send_update(&mut writer, "Hel");
                     send_update(&mut writer, "lo");
                 }
@@ -2545,7 +2546,7 @@ fn wait_for_response(reader: &mut impl BufRead, id: &str) -> Option<Value> {
     }
 }
 
-fn write_permission_request(writer: &mut impl Write) {
+fn write_permission_request(writer: &mut impl Write, kind: &str) {
     write_value(
         writer,
         &json!({
@@ -2556,8 +2557,8 @@ fn write_permission_request(writer: &mut impl Write) {
                 "sessionId": "fixture-session",
                 "toolCall": {
                     "toolCallId": "call-1",
-                    "title": "Write fixture file",
-                    "kind": "edit",
+                    "title": if kind == "switch_mode" { "Approve Plan" } else { "Write fixture file" },
+                    "kind": kind,
                     "status": "pending"
                 },
                 "options": [
@@ -2570,7 +2571,11 @@ fn write_permission_request(writer: &mut impl Write) {
 }
 
 fn request_permission(reader: &mut impl BufRead, writer: &mut impl Write) -> String {
-    write_permission_request(writer);
+    request_permission_for(reader, writer, "edit")
+}
+
+fn request_permission_for(reader: &mut impl BufRead, writer: &mut impl Write, kind: &str) -> String {
+    write_permission_request(writer, kind);
     let Some(response) = wait_for_response(reader, "perm-1") else {
         return "closed".to_owned();
     };

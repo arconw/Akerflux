@@ -950,6 +950,34 @@ impl ApiServer {
         }
     }
 
+    fn approve_models_for_chat(
+        &self,
+        id: &str,
+        user: &str,
+        controller: &mut Controller,
+    ) -> Result<Value, ApiError> {
+        let request = self.approvals.request_record(id)
+            .ok_or_else(|| ApiError::not_found("approval request does not exist"))?;
+        let chat = request.owning_thread
+            .filter(|_| super::approvals::model_request(&request.capability, &request.target))
+            .ok_or_else(|| ApiError::invalid_params("Only a chat's model change can be approved for future edits."))?;
+        self.approvals.check_decision(id, &request.scope, true, user, false).map_err(approval_api_error)?;
+        let already_allowed = controller.allows_model_edits(chat);
+        if !already_allowed {
+            controller.set_model_edits(chat, true).map_err(ApiError::store)?;
+        }
+        let (request, grant) = match self.approvals.decide(id, &request.scope, true, user) {
+            Ok(decision) => decision,
+            Err(error) => {
+                if !already_allowed {
+                    controller.set_model_edits(chat, false).map_err(ApiError::store)?;
+                }
+                return Err(approval_api_error(error));
+            }
+        };
+        Ok(json!({ "request": request, "grant": grant }))
+    }
+
     fn require_operation_authority(
         &self,
         caller: &Caller,
@@ -961,11 +989,12 @@ impl ApiServer {
         if caller.is_owner() {
             return Ok(());
         }
-        // A path outside the project is shown to the user once. Without that, an
-        // agent that may read its alias folder could be led to any file.
+        let needs_model_approval = matches!(prepared, Prepared::Project(call) if call.changes_models)
+            && !matches!(caller, Caller::Parent { thread, .. } if controller.allows_model_edits(*thread));
+        // These targets need an exact approval under manual access rules.
         let outside = match prepared {
             Prepared::Alias(call) => call.outside,
-            Prepared::Project(call) => call.set_by_user,
+            Prepared::Project(call) => call.set_by_user || needs_model_approval,
             _ => false,
         };
         if matches!(caller, Caller::Local) && !outside {
@@ -979,6 +1008,22 @@ impl ApiServer {
         }
         if spec.id == "events.unsubscribe" {
             return Ok(());
+        }
+        match (caller, prepared) {
+            (Caller::Parent { thread, .. }, _) => {
+                if spec.owner_only && controller.allows_all(&crate::app::SettingsScope::Agent(*thread)) {
+                    return Err(owner_action_required(spec.id));
+                }
+                if !needs_model_approval && !spec.owner_only && self.allow_all_covers(controller, *thread, spec.id) {
+                    return Ok(());
+                }
+            }
+            (Caller::Local, Prepared::Alias(call)) if !spec.owner_only
+                && controller.allows_all(&crate::app::SettingsScope::Folder(call.project.clone())) =>
+            {
+                return Ok(());
+            }
+            _ => {}
         }
         let attempt = self.operation_approval_attempt(caller, spec, params, prepared)?;
         self.approvals
@@ -996,11 +1041,10 @@ impl ApiServer {
             return Err(ApiError::permission_denied());
         }
 
-        // An independent create always needs its exact destination, so no
-        // standing terminal or profile allowance applies to it. An unbound
-        // terminal credential never supplies standing for a live session.
+        // Under manual access, an independent create needs an exact destination
+        // grant. An unbound credential never supplies standing for a live session.
         let live = live_session_capability(&attempt.capability);
-        let standing_allowed = attempt.capability != "threads.create"
+        let standing_allowed = !needs_model_approval && attempt.capability != "threads.create"
             && !(live && matches!(caller, Caller::Agent { .. }))
             && (spec.group != "scripts" || script_workspace_in_scope(caller, params, &attempt, controller));
         let ask = attempt.owning_thread.is_some_and(|thread| self.chat_requires_approval(controller, thread, spec.id));
@@ -1205,7 +1249,8 @@ impl ApiServer {
     ) -> bool {
         match caller {
             Caller::Owner { .. } | Caller::Local => true,
-            Caller::Parent { thread, .. } => self.chat_target_in_scope(controller, *thread, target),
+            Caller::Parent { thread, .. } => controller.allows_all(&crate::app::SettingsScope::Agent(*thread))
+                || self.chat_target_in_scope(controller, *thread, target),
             // Terminal grants have no chat binding and therefore carry no
             // workspace authority for discovery.
             Caller::Agent { .. } => false,
@@ -1276,7 +1321,8 @@ impl ApiServer {
         match caller {
             Caller::Owner { .. } | Caller::Local => true,
             Caller::Parent { thread, .. } => {
-                self.session_visible_to_parent(controller, *thread, session)
+                controller.allows_all(&crate::app::SettingsScope::Agent(*thread))
+                    || self.session_visible_to_parent(controller, *thread, session)
             }
             Caller::Agent { .. } => false,
         }
@@ -1370,6 +1416,9 @@ impl ApiServer {
         controller: &mut Controller,
     ) -> Result<Option<ImportSession>, ApiError> {
         if caller.profile_access() {
+            return Ok(None);
+        }
+        if matches!(caller, Caller::Parent { thread, .. } if self.allow_all_covers(controller, *thread, "sessions.resolve")) {
             return Ok(None);
         }
         let workspace = lexical_absolute_workspace(workspace)?;
@@ -1539,6 +1588,9 @@ impl ApiServer {
         in_scope: bool,
         controller: &Controller,
     ) -> Result<bool, ApiError> {
+        if attempt.owning_thread.is_some_and(|thread| self.allow_all_covers(controller, thread, operation)) {
+            return Ok(true);
+        }
         let session = self.live_session_state(controller, attempt);
         if self.approvals.allows_with_session(attempt, &session) {
             return Ok(true);
@@ -1682,6 +1734,13 @@ impl ApiServer {
                 "peer send requires a caller bound to a chat",
             ));
         };
+        let connector = controller
+            .thread(*sender)
+            .map(|thread| thread.agent)
+            .ok_or_else(|| ApiError::invalid_state("the sender chat is unavailable"))?;
+        let policy = controller
+            .agent_setting(connector)
+            .map_or(crate::store::PeerSendPolicy::Default, |setting| setting.peer_send);
         let attempt = self.approval_attempt(
             caller,
             "threads.send".to_owned(),
@@ -1692,6 +1751,9 @@ impl ApiServer {
         self.approvals
             .ensure_settled(&attempt)
             .map_err(approval_api_error)?;
+        if self.allow_all_covers(controller, *sender, operation) {
+            return Ok(());
+        }
         if self.approvals.allows(&attempt) {
             return Ok(());
         }
@@ -1714,16 +1776,7 @@ impl ApiServer {
             }
         }
 
-        let in_scope = self.caller_can_see_thread(caller, controller, target);
-        let connector = controller
-            .thread(*sender)
-            .map(|thread| thread.agent)
-            .ok_or_else(|| ApiError::invalid_state("the sender chat is unavailable"))?;
-        let policy = controller
-            .agent_setting(connector)
-            .map_or(crate::store::PeerSendPolicy::Default, |setting| {
-                setting.peer_send
-            });
+        let in_scope = self.chat_target_in_scope(controller, *sender, target);
         let auto_allowed = policy == crate::store::PeerSendPolicy::Default
             && in_scope
             && !self.chat_requires_approval(controller, *sender, operation)
@@ -1732,7 +1785,7 @@ impl ApiServer {
         // sender itself still win.
         let team_allowed = policy != crate::store::PeerSendPolicy::Deny
             && [operation, "threads.send"].iter().all(|action| {
-                self.chat_rule(controller, *sender, action) != PermissionRule::Block
+                !matches!(self.chat_rule(controller, *sender, action), PermissionRule::Ask | PermissionRule::Block)
             })
             && self.share_approved_team(*sender, target, controller);
         if auto_allowed || team_allowed {
@@ -1931,7 +1984,8 @@ impl ApiServer {
             return true;
         }
         match caller {
-            Caller::Parent { thread, .. } => manual && !self.chat_requires_approval(controller, *thread, "events.subscribe"),
+            Caller::Parent { thread, .. } => self.allow_all_covers(controller, *thread, "events.subscribe")
+                || manual && !self.chat_requires_approval(controller, *thread, "events.subscribe"),
             Caller::Agent { grant, .. } => {
                 self.grants.get(grant).is_some_and(|grant| {
                     self.grants.policy_allows("events.subscribe")
@@ -1971,6 +2025,9 @@ impl ApiServer {
         self.approvals
             .ensure_settled(&attempt)
             .map_err(approval_api_error)?;
+        if matches!(caller, Caller::Parent { thread, .. } if self.allow_all_covers(controller, *thread, "threads.read")) {
+            return Ok(());
+        }
         if self.approvals.allows(&attempt) {
             return Ok(());
         }
@@ -2150,6 +2207,17 @@ impl ApiServer {
                 .is_some_and(|capability| self.chat_rule(controller, thread, capability) == PermissionRule::Ask)
     }
 
+    fn allow_all_covers(&self, controller: &Controller, thread: ThreadId, operation: &str) -> bool {
+        controller.allows_all(&crate::app::SettingsScope::Agent(thread))
+            && (!matches!(operation, "threads.send" | "subagents.send")
+                || controller.thread(thread).is_some_and(|chat|
+                    controller.agent_setting(chat.agent).is_none_or(|setting|
+                        setting.peer_send == crate::store::PeerSendPolicy::Default)))
+            && [Some(operation), catalog::chat_authority_capability(operation)]
+                .into_iter().flatten()
+                .all(|action| !matches!(self.chat_rule(controller, thread, action), PermissionRule::Ask | PermissionRule::Block))
+    }
+
     fn profile_operation_allowed(&self, caller: &Caller, operation: &str, controller: &Controller) -> bool {
         matches!(caller, Caller::Parent { thread, .. }
             if self.chat_rule(controller, *thread, operation) == PermissionRule::Allow
@@ -2176,6 +2244,9 @@ impl ApiServer {
     ) -> Result<(), String> {
         if controller.thread(thread).is_none() {
             return Err("The chat is unavailable.".into());
+        }
+        if action == super::approvals::MODEL_EDIT_PERMISSION {
+            return controller.set_model_edits(thread, rule == PermissionRule::Allow);
         }
         let mut rules = self.chat_rules(controller, thread);
         if rule == PermissionRule::Default { rules.remove(action); } else { rules.insert(action.into(), rule); }
@@ -3186,7 +3257,12 @@ impl ApiServer {
         params.validate(&spec)?;
         Self::hand_over_skill_part(caller, spec.id, &params, controller)?;
         if spec.group == "projects" {
-            let scope = project_settings::checked_scope(caller, &mut params, controller)?;
+            if spec.id == "projects.access" && params.get("access").is_some() && !caller.is_owner() {
+                return Err(owner_action_required(spec.id));
+            }
+            let across_chats = matches!(caller, Caller::Parent { thread, .. }
+                if controller.allows_all(&crate::app::SettingsScope::Agent(*thread)));
+            let scope = project_settings::checked_scope(caller, &mut params, controller, across_chats)?;
             self.require_operation_authority(caller, &spec, &params, &Prepared::None, controller)?;
             return project_settings::dispatch(&spec, &params, &scope, controller);
         }
@@ -4323,19 +4399,41 @@ impl ApiServer {
                         ))
                     })?
                     .to_owned();
+                let model_request = super::approvals::model_request(&capability, target);
+                if let Caller::Parent { thread, .. } = caller
+                    && controller.allows_all(&crate::app::SettingsScope::Agent(*thread))
+                {
+                    if catalog::operation(requested_capability).is_some_and(|spec| spec.owner_only) {
+                        return Err(owner_action_required(requested_capability));
+                    }
+                    if [requested_capability, capability.as_str()].into_iter()
+                        .any(|action| self.chat_rule(controller, *thread, action) == PermissionRule::Block)
+                    {
+                        return Err(ApiError::permission_denied_by_rule("chat permissions", requested_capability));
+                    }
+                    if !model_request && self.allow_all_covers(controller, *thread, requested_capability) {
+                        return Err(ApiError::invalid_state("Allow all already covers this operation. Run the operation directly."));
+                    }
+                }
                 let pin_sessions = capability == "sessions.resolve";
                 let target = if capability.starts_with("skills.") && capability != "skills.list" {
                     normalize_skill_name(target).map_err(ApiError::invalid_params)?
                 } else {
                     target.to_owned()
                 };
-                let attempt = self.approval_attempt(
+                let mut attempt = self.approval_attempt(
                     caller,
                     capability,
                     target,
                     params.required_str("scope")?.to_owned(),
                     params.required_str("reason")?.to_owned(),
                 )?;
+                if model_request {
+                    // Model requests must describe a change the host prepared.
+                    attempt.reason = self.approvals.request_for_binding(&attempt)
+                        .ok_or_else(|| ApiError::not_found("Attempt the model change before requesting approval."))?
+                        .reason;
+                }
                 let (request, _) = self
                     .approvals
                     .request_explicit(attempt)
@@ -4377,6 +4475,9 @@ impl ApiServer {
                 let Caller::Owner { client } = caller else {
                     return Err(ApiError::permission_denied());
                 };
+                if spec.id == "permissions.approve" && scope == super::approvals::MODEL_EDIT_CHAT_SCOPE {
+                    return self.approve_models_for_chat(request_id, client, controller);
+                }
                 if self
                     .approvals
                     .request_record(request_id)
@@ -6267,6 +6368,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         let sender = controller.create_thread(AgentId::OpenCode, &workspace);
         let removed = controller.create_thread(AgentId::Codex, &workspace);
         let other = controller.create_thread(AgentId::Codex, &workspace);
@@ -6459,6 +6561,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         let parent = controller.create_thread(AgentId::OpenCode, directory.path());
         let stranger = controller.create_thread(AgentId::OpenCode, directory.path());
         let connector = controller
@@ -6552,6 +6655,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         let sender = controller.create_thread(AgentId::OpenCode, directory.path());
         let missing = ThreadId::new(sender.get().saturating_add(100));
         let token = server
@@ -6692,6 +6796,64 @@ mod tests {
     }
 
     #[test]
+    fn allow_all_covers_other_chats_and_folders_except_explicit_rules() {
+        use crate::app::SettingsScope;
+
+        let dir = tempfile::tempdir().unwrap();
+        let profile = Profile::new(dir.path().join("profile"));
+        let project = dir.path().join("project");
+        let other = dir.path().join("other");
+        for path in [&project, &other] {
+            std::fs::create_dir(path).unwrap();
+        }
+        let mut server = ApiServer::start(&profile).unwrap();
+        let mut controller = Controller::load(
+            Some(profile.store()),
+            std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
+        );
+        controller.open_aliases(&profile, Path::new("akerflux"));
+        let parent = controller.create_thread(AgentId::OpenCode, &project);
+        let connector = controller
+            .create_connector(agents::ConnectorTemplate::Codex, "Worker".into())
+            .unwrap();
+        let sender = controller.create_subagent(parent, connector, "Sender", None, None).unwrap();
+        let target = controller.create_thread(AgentId::OpenCode, &other);
+        let caller = chat_caller(&server, sender, connector);
+        let thread = target.get();
+
+        assert!(server.caller_can_see_thread(&caller, &controller, target));
+        server.require_peer_send_authority(&caller, target, "threads.send", &mut controller).unwrap();
+        for (op, params) in [
+            ("threads.read", json!({"thread":thread})),
+            ("threads.stop", json!({"thread":thread})),
+            ("subagents.read", json!({"thread":thread, "list":true})),
+            ("subagents.stop", json!({"thread":thread})),
+            ("threads.create", json!({"agent":connector, "workspace":other})),
+            ("projects.skills", json!({"workspace":other, "thread":thread, "action":"list"})),
+            ("scripts.add", json!({"name":"build", "scope":"folder", "folder":other, "command":"true"})),
+            ("aliases.set", json!({"name":"other", "path":other})),
+        ] {
+            server.dispatch(&caller, op, params, &mut controller)
+                .unwrap_or_else(|error| panic!("{op}: {error:?}"));
+        }
+        let error = server.dispatch(&caller, "host.stop", json!({}), &mut controller).unwrap_err();
+        assert_eq!(error.machine, "permission_denied");
+        assert!(server.approvals.requests().is_empty());
+
+        controller.update_settings(&SettingsScope::Global, |settings| {
+            settings.access.allow_all = Some(true);
+            settings.access.rules.insert("threads.stop".into(), PermissionRule::Block);
+            settings.access.rules.insert("threads.read".into(), PermissionRule::Ask);
+            Ok(())
+        }).unwrap();
+        for (op, code) in [("threads.stop", "permission_denied"), ("threads.read", "permission_request_pending")] {
+            let error = server.dispatch(&caller, op, json!({"thread":thread}), &mut controller).unwrap_err();
+            assert_eq!(error.machine, code, "{op}");
+        }
+        controller.shutdown();
+    }
+
+    #[test]
     fn same_directory_subagent_stop_requires_exact_approval_from_subchat() {
         let root = std::env::temp_dir();
         std::fs::create_dir_all(&root).unwrap();
@@ -6711,6 +6873,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let top_level = controller.create_thread(AgentId::OpenCode, &workspace);
         let other_parent = controller.create_thread(AgentId::OpenCode, &workspace);
@@ -6819,6 +6982,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let caller_thread = controller.create_thread(AgentId::OpenCode, &base);
         let base_peer = controller.create_thread(AgentId::OpenCode, &base);
@@ -6954,6 +7118,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let creator = controller.create_thread(AgentId::OpenCode, &base);
         let agent_created = controller.create_thread(AgentId::OpenCode, &base);
@@ -7223,6 +7388,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let parent = controller.create_thread(AgentId::OpenCode, &base);
         let child = controller.create_thread(AgentId::OpenCode, &nested);
@@ -8014,6 +8180,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let parent = controller.create_thread(AgentId::OpenCode, &base);
         let first = controller.create_thread(AgentId::OpenCode, &first_workspace);
@@ -8064,6 +8231,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let parent = controller.create_thread(AgentId::OpenCode, &base);
         let target = controller.create_thread(AgentId::OpenCode, &outside);
@@ -8152,7 +8320,7 @@ mod tests {
             "enabled_for_all": true
         }});
         let err = server.dispatch(&caller, "mcp.connections.add", params.clone(), &mut controller).unwrap_err();
-        assert_eq!(err.machine, "permission_request_pending");
+        assert_eq!(err.machine, "permission_denied");
 
         controller.update_settings(&crate::app::SettingsScope::Global, |settings| {
             settings.access.allow_all = Some(true);
@@ -8166,7 +8334,7 @@ mod tests {
             "id": id, "connection": { "enabled_for_all": false }
         }), &mut controller).unwrap();
         server.dispatch(&caller, "mcp.connections.remove", json!({ "id": id }), &mut controller).unwrap();
-        assert_eq!(server.approvals().requests().len(), 1);
+        assert!(server.approvals().requests().is_empty());
         controller.shutdown();
     }
 
@@ -8181,6 +8349,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         let workspace = directory.path().join("project");
         let outside = directory.path().join("other");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -8411,6 +8580,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let parent = controller.create_thread(AgentId::OpenCode, &workspace);
         let caller = chat_caller(&server, parent, AgentId::OpenCode);
@@ -8516,6 +8686,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         server.apply_launch_environment(&mut controller);
         let chat = controller.create_thread(AgentId::OpenCode, &base);
         let child = controller.create_thread(AgentId::OpenCode, &nested);
@@ -9706,6 +9877,7 @@ mod tests {
             None,
             std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
         );
+        controller.require_approvals();
         let sender = controller.create_thread(AgentId::OpenCode, &workspace);
         let target = controller.create_thread(AgentId::Codex, &child);
 

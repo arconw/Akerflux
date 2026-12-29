@@ -48,9 +48,10 @@ fn a_role_and_the_notes_reach_a_new_child_with_its_first_message_only() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let lead = setup.chat(&project);
-    let set = setup
-        .af(lead, &["role", "set", "dev", "codex", "--model", "gpt-5", "--effort", "high", "Never push."])
-        .ok();
+    let args = ["role", "set", "dev", "codex", "--model", "gpt-5", "--effort", "high", "Never push."];
+    assert_eq!(setup.af(lead, &args).code, Some(4));
+    setup.approve_model_edit(lead, true);
+    let set = setup.af(lead, &args).ok();
     assert_eq!(set, "dev\tcodex, gpt-5, high\tprofile\n");
     setup.af(lead, &["note", "add", "The build needs fontconfig."]).ok();
     assert_eq!(setup.af(lead, &["note"]).ok(), "The build needs fontconfig.\tprofile\n");
@@ -80,6 +81,31 @@ fn a_role_and_the_notes_reach_a_new_child_with_its_first_message_only() {
 }
 
 #[test]
+fn allow_all_needs_model_approval_until_the_user_trusts_the_chat() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let role = ["role", "set", "dev", "codex", "--model", "gpt-5"];
+    assert_eq!(setup.af(lead, &role).code, Some(4));
+    setup.approve_model_edit(lead, false);
+    setup.af(lead, &role).ok();
+
+    setup.af(lead, &["role", "set", "dev", "--keep-models", "Build first."]).ok();
+    assert!(setup.af(lead, &["role", "dev"]).ok().contains("gpt-5"));
+    let group = ["group", "set", "pair", "dev", "--setup", "codex, gpt-5"];
+    assert_eq!(setup.af(lead, &group).code, Some(4));
+    setup.approve_model_edit(lead, true);
+    setup.af(lead, &group).ok();
+    setup.af(lead, &["group", "set", "pair", "dev", "--no-models"]).ok();
+    setup.af(lead, &["role", "set", "dev", "codex", "--model", "gpt-5-mini"]).ok();
+
+    let child = setup.child(lead, "Child");
+    let other = ["role", "set", "dev", "codex", "--model", "gpt-5"];
+    assert_eq!(setup.af(child, &other).code, Some(4));
+    assert!(setup.af(lead, &["role", "dev"]).ok().contains("gpt-5-mini"));
+}
+
+#[test]
 fn a_project_without_notes_adds_nothing_and_a_single_agent_never_hears_of_it() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
@@ -90,7 +116,7 @@ fn a_project_without_notes_adds_nothing_and_a_single_agent_never_hears_of_it() {
     let before = setup.prompts(plain.parse().unwrap()).remove(0);
     assert!(!before.contains("Notes for") && !before.contains("role in this project"), "{before}");
 
-    setup.af(lead, &["role", "set", "dev", "codex", "Never push."]).ok();
+    setup.owner("storage.set_role", json!({"workspace":project, "name":"dev", "connector":"codex", "rules":"Never push."}));
     setup.af(lead, &["note", "add", "A note of the project"]).ok();
     let other = setup.chat(&project);
     setup.owner("threads.send", json!({ "thread": other, "text": "Fix a typo" }));
@@ -108,7 +134,7 @@ fn the_subagent_guide_ends_with_what_the_project_has() {
     let lead = setup.chat(&project);
     let empty = setup.af(lead, &["skill", "show", "subagents"]).ok();
     assert!(empty.contains("no roles, notes or shared paths yet"), "{empty}");
-    setup.af(lead, &["role", "set", "dev", "codex", "Never push."]).ok();
+    setup.owner("storage.set_role", json!({"workspace":project, "name":"dev", "connector":"codex", "rules":"Never push."}));
     setup.af(lead, &["note", "add", "The build needs fontconfig."]).ok();
     setup.af(lead, &["alias", "path", "spec", "docs/spec.md"]).ok();
     let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();

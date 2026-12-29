@@ -1,0 +1,49 @@
+<!-- @title: Allow all approvals -->
+<style>
+  .access-preview { position: static; width: min(660px, 100%); color: var(--c-text); }
+  .access-preview .dialog__body { display: grid; gap: 8px; }
+  .access-preview .row-list__row { justify-content: flex-start; gap: 8px; }
+  .access-preview p { margin: 0; color: var(--c-muted); }
+  .approval-flow { margin-top: 24px; max-width: 70ch; }
+</style>
+
+<section class="dialog access-preview" aria-label="Access settings">
+  <div class="dialog__head"><h3>Access</h3></div>
+  <div class="dialog__body">
+    <div class="row-list__row">
+      <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Allow all" aria-describedby="allow-all-description"></button>
+      <span>Allow all</span>
+    </div>
+    <p id="allow-all-description">Skip permission prompts for Akerflux operations and allow the harness’s tool requests once. Ask and Block rules and connector limits still apply.</p>
+  </div>
+</section>
+
+<section class="approval-flow">
+  <h2>With Allow all on</h2>
+  <ul>
+    <li>Agents can message, read, stop, and configure other chats across folders and hierarchies. They can create independent chats and use scripts and aliases outside their own folder.</li>
+    <li>Changes to role and group text, notes, and issue settings follow the access rules without a second approval for settings the user chose.</li>
+    <li>The first worktree uses a read-only main checkout by default. The project’s saved choice takes effect when present.</li>
+    <li>A tool permission request that offers Allow once receives that choice automatically. Questions, choices, and plans that need the user’s decision still appear in the chat.</li>
+  </ul>
+  <p>The user grants rights, answers requests, and stops the server. Review of <code>.akerflux</code> files stays with the user.</p>
+  <h2>Role and group models</h2>
+  <p>Model changes need approval by default, including with Allow all enabled. Editing text keeps the saved models.</p>
+  <section class="dialog access-preview" aria-label="Model change approval">
+    <div class="dialog__head"><h3>Approval request · Developer</h3></div>
+    <div class="dialog__body">
+      <p>Set the models for the role “reviewer” to codex, gpt-5.</p>
+      <div class="row-list__row">
+        <button class="btn" type="button">Deny</button>
+        <button class="btn" type="button">Approve change</button>
+        <button class="btn btn--primary" type="button">Allow for this chat</button>
+      </div>
+    </div>
+  </section>
+  <h3>Chat permissions</h3>
+  <div class="row-list__row">
+    <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Edit role and group models" aria-describedby="model-edits-description"></button>
+    <span>Edit role and group models</span>
+  </div>
+  <p id="model-edits-description">Allow this chat to change model lists without approval. Subagents need their own permission.</p>
+</section>

@@ -143,7 +143,7 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
                     println!("Mark for `reply --ask`: {mark}");
                 }
                 if value["set_by_user"]["board"] == true {
-                    println!("The user set this by hand. Ask before you change it.");
+                    println!("The user set this by hand.");
                 }
             });
         }
@@ -222,20 +222,20 @@ fn print_who(who: &Value) {
         let how = entry["how"].as_str().filter(|how| !how.is_empty());
         println!("  {when}\t{name}{}", how.map(|how| format!("\t{how}")).unwrap_or_default());
         if entry["missing"] == true {
-            println!("    There is no role or group `{name}` any more. Ask the user.");
+            println!("    The role or group `{name}` is no longer available.");
         }
         for role in rows(entry, "roles") {
             let name = text(role, "name");
             match role["setup"].as_str() {
                 Some(setup) => println!("    af new {name}\t{setup}"),
-                None => println!("    There is no role `{name}` any more. Ask the user."),
+                None => println!("    The role `{name}` is no longer available."),
             }
         }
     }
     if rows(who, "executors").next().is_none() {
-        println!("Nobody was chosen. Ask the user before you start, then keep the answer with `af issue who`.");
+        println!("No executors are set.");
     } else if who["by_user"] == true {
-        println!("The user chose this. Ask before you change it.");
+        println!("The user chose these executors.");
     }
 }
 
@@ -250,7 +250,7 @@ fn number(args: &mut Vec<String>) -> Result<u64, CliError> {
 /// Titles by status, in the order of the pipeline.
 fn list(value: &Value, all: bool) {
     if value["turned_off"] == true {
-        println!("Issues are turned off in this project. Do not offer them again. `af issue on` turns them on when the user asks for it.");
+        println!("Issues are turned off in this project. Use `af issue on` to turn them on.");
         return;
     }
     if value["enabled"] != true {

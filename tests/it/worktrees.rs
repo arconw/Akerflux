@@ -336,7 +336,7 @@ fn an_agent_gets_works_in_and_cleans_up_a_worktree() {
     let project = setup.project.clone();
     repository(&project);
     let lead = setup.chat(&project);
-    setup.af(lead, &["worktree", "protect", "off"]).ok();
+    setup.owner("worktrees.protect", json!({"workspace": project, "on": false}));
     let made = setup.af(lead, &["new", "codex", "Parser", "--worktree", "parser", "Fix it"]).ok();
     let id = made.split('\t').next().unwrap().to_owned();
     let folder = setup.profile.canonicalize().unwrap().join("p/project/w/parser");
@@ -374,7 +374,7 @@ fn only_the_user_can_throw_work_away() {
     let project = setup.project.clone();
     repository(&project);
     let lead = setup.chat(&project);
-    setup.af(lead, &["worktree", "protect", "off"]).ok();
+    setup.owner("worktrees.protect", json!({"workspace": project, "on": false}));
     let made = setup.af(lead, &["new", "codex", "Lexer", "--worktree", "lexer"]).ok();
     let id = made.split('\t').next().unwrap().to_owned();
     let folder = setup.profile.canonicalize().unwrap().join("p/project/w/lexer");
@@ -401,7 +401,6 @@ fn a_project_without_a_repository_has_no_worktrees() {
     let mut setup = Setup::new();
     let project = setup.project.clone();
     let lead = setup.chat(&project);
-    setup.af(lead, &["worktree", "protect", "off"]).ok();
     let failed = setup.af(lead, &["new", "codex", "Parser", "--worktree", "parser"]);
     assert!(failed.err.contains("not in a Git repository"), "{}", failed.err);
     assert_eq!(setup.af(lead, &["ls"]).ok(), "", "no subagent is left behind");
@@ -440,9 +439,10 @@ fn the_user_removes_a_worktree_and_old_build_folders_in_the_settings() {
     until("the check", &|| row().description == "1 commit not merged");
     assert_eq!((row().name.as_str(), row().origin.as_str()), ("lexer", "chat deleted"));
 
+    assert!(model.get_main_read_only());
+    model.invoke_protect_main(false);
     assert!(!model.get_main_read_only());
     model.invoke_protect_main(true);
-    assert!(model.get_main_read_only());
     let contents = controller.borrow().project_contents(&bench.project);
     assert_eq!(contents.main_writable, Some(false));
 
