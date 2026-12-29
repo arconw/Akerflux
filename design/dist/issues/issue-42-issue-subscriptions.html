@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project issue subscriptions · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Project issue subscriptions</h1></header>
+    <p class="lead">A chat can subscribe to issue changes in its project. Akerflux wakes it automatically when the user or another chat changes an issue.</p>
+
+<h2>Subscribe from a chat</h2>
+<div class="code-block">$ af issue subscribe
+Subscribed to issue changes
+
+$ af issue unsubscribe
+Unsubscribed from issue changes</div>
+<p>The subscription starts with the next change and survives a restart. A chat in a worktree follows the same issue board as the main checkout. Moving a chat to a different project ends its subscription.</p>
+
+<h2>What the chat receives</h2>
+<div class="code-block">[Akerflux] Project issues changed:
+- Issue 12 "Search open files": created (user)
+- Issue 12 "Search open files": moved from To do to In progress (chat #48)
+- Issue 12 "Search open files": replied (user)
+  &gt; Include unsaved files.
+- Issue 12 "Search open files": changed the description (chat #51)
+`af issue read NUMBER` shows all of it. If you already handled this, continue without repeating work.</div>
+<p>The chat's own changes are omitted. Changes that arrive during its turn come together when it is ready, including changes saved before a restart. Unsubscribing discards pending subscription updates.</p>
+<p>Replies and status moves from the user still wake the chat assigned to the issue. If that chat subscribes, it receives the change once. A stop holds the subscription updates until the chat resumes.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

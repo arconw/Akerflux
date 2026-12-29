@@ -744,22 +744,28 @@ impl IssueStore {
         if let Some(result) = self.forward(|| Call::IssueRead { project: project.to_owned(), id }) {
             return result;
         }
-        let board = self.board(project)?;
-        let folder = self.issue_folder(project, id)?;
-        let content = read_file(&folder.join(ISSUE), MAX_TEXT as u64 * 2)
-            .map_err(|error| format!("Issue {id} cannot be read: {error}."))?;
-        let file = File::parse(&content);
-        let replies = folder.join(REPLIES);
+        let mut details = self.read_head(project, id)?;
+        let replies = details.folder.join(REPLIES);
         let lines = match replies.symlink_metadata() {
             Ok(_) => read_file(&replies, MAX_REPLIES)
                 .map_err(|error| format!("The replies cannot be read: {error}."))?,
             Err(_) => String::new(),
         };
+        // A line that a crash cut short must not hide the others.
+        details.entries = lines.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
+        Ok(details)
+    }
+
+    pub(crate) fn read_head(&self, project: &Path, id: u64) -> Result<Details, String> {
+        let board = self.board(project)?;
+        let folder = self.issue_folder(project, id)?;
+        let content = read_file(&folder.join(ISSUE), MAX_TEXT as u64 * 2)
+            .map_err(|error| format!("Issue {id} cannot be read: {error}."))?;
+        let file = File::parse(&content);
         Ok(Details {
             issue: file.issue(id, &board),
             text: file.text.strip_suffix('\n').unwrap_or(file.text).to_owned(),
-            // A line that a crash cut short must not hide the others.
-            entries: lines.lines().filter_map(|line| serde_json::from_str(line).ok()).collect(),
+            entries: Vec::new(),
             folder,
         })
     }

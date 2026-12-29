@@ -25,6 +25,7 @@ use crate::managed::ManagedSettings;
 use crate::voice::VoiceSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
@@ -34,6 +35,20 @@ use std::sync::{Arc, Mutex};
 pub const CURRENT_VERSION: u32 = 1;
 pub const STORE_FILE_NAME: &str = "state.json";
 pub const LEGACY_SCALE_FILE_NAME: &str = "ui-scale";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct IssueSubscription {
+    pub project: PathBuf,
+    pub pending: Vec<IssueNotification>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct IssueNotification {
+    pub line: String,
+    pub details: String,
+    pub author: Option<ThreadId>,
+    pub directed: bool,
+}
 
 /// Everything the application persists between runs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -55,6 +70,8 @@ pub struct PersistedState {
     pub skills: SkillsSettings,
     #[serde(default)]
     pub ui: UiSettings,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) issue_subscriptions: BTreeMap<ThreadId, IssueSubscription>,
 }
 
 impl PersistedState {
@@ -71,6 +88,7 @@ impl PersistedState {
             policy: PolicySettings::default(),
             skills: SkillsSettings::default(),
             ui,
+            issue_subscriptions: BTreeMap::new(),
         }
     }
 
@@ -97,6 +115,7 @@ impl PersistedState {
             policy: PolicySettings::default(),
             skills: SkillsSettings::default(),
             ui,
+            issue_subscriptions: BTreeMap::new(),
         }
     }
 
@@ -344,6 +363,7 @@ impl Store {
             policy,
             skills,
             ui,
+            issue_subscriptions,
             ..
         } = state;
         let mut chat = ChatState::from_parts(threads, selection, ids);
@@ -362,6 +382,7 @@ impl Store {
             policy,
             skills,
             ui,
+            issue_subscriptions,
         })
     }
 

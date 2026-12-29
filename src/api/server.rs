@@ -3273,6 +3273,9 @@ impl ApiServer {
             return aliases::dispatch(&spec, call, &params, controller);
         }
         if spec.group == "issues" {
+            if spec.id == "issues.subscribe" {
+                self.authorize(caller, "issues.read", controller)?;
+            }
             let call = issues::prepare(caller, &spec, &params, controller)?;
             let prepared = Prepared::Project(call.clone());
             self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;

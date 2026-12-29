@@ -16,11 +16,11 @@ impl Controller {
             Call::IssueRead { project, id } => json(self.issues.read(&project, id)?),
             Call::IssueBoard { project } => json(self.issues.board(&project)?),
             Call::IssueCreate { project, change } => {
-                json(self.change_issues(|store| store.create(&project, &change))?)
+                json(self.create_issue_for_user(&project, &change)?)
             }
-            Call::IssueRemove { project, id } => json(self.change_issues(|store| store.remove(&project, id))?),
+            Call::IssueRemove { project, id } => json(self.remove_issue_for_user(&project, id)?),
             Call::IssueSetBoard { project, board, by_user } => {
-                json(self.change_issues(|store| store.set_board(&project, board, by_user))?)
+                json(self.set_issue_board(&project, board, by_user, None)?)
             }
             Call::IssueConfigure { project, enabled, folder, by_user } => json(
                 self.change_issues(|store| store.configure(&project, enabled, folder.as_deref(), by_user))?,

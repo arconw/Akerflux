@@ -13,7 +13,21 @@ pub(super) fn prepare(
     params: &Params,
     controller: &Controller,
 ) -> Result<ProjectCall, ApiError> {
+    let subscription = matches!(spec.id, "issues.subscribe" | "issues.unsubscribe");
+    if subscription && !matches!(caller, Caller::Parent { .. }) {
+        return Err(ApiError::invalid_state("Issue subscriptions require a caller bound to a chat."));
+    }
     let (project, chat) = caller_project(caller, params, controller)?;
+    if subscription {
+        let reason = if spec.id == "issues.subscribe" {
+            "Wake this chat when its project issues change."
+        } else {
+            "Stop issue updates for this chat."
+        };
+        let action = spec.id.trim_start_matches("issues.");
+        let target = format!("project:{}", json!(["issue", action]));
+        return Ok(ProjectCall::new(project, target, reason.into()));
+    }
     let child = chat
         .and_then(|id| controller.thread(id))
         .is_some_and(|chat| chat.subagent.is_some());
@@ -295,6 +309,14 @@ pub(super) fn dispatch(
         _ => None,
     };
     match spec.id {
+        "issues.subscribe" | "issues.unsubscribe" => {
+            let Caller::Parent { thread, .. } = caller else {
+                return Err(ApiError::invalid_state("Issue subscriptions require a caller bound to a chat."));
+            };
+            let subscribe = spec.id == "issues.subscribe";
+            controller.set_issue_subscription(*thread, project, subscribe).map_err(ApiError::store)?;
+            Ok(json!({ "subscribed": subscribe }))
+        }
         "issues.list" => {
             let settings = controller.issues().settings(project);
             let enabled = controller.issues().enabled(project);
@@ -346,18 +368,16 @@ pub(super) fn dispatch(
                     .check_executors(project, &list, known)
                     .map_err(ApiError::invalid_params)?;
                 let by_user = caller.is_owner();
-                controller
-                    .change_issues(|store| match (id, category) {
-                        (Some(id), _) => {
-                            let change = Change { executors: Some(list), by_user, ..Default::default() };
-                            store.change(project, id, &change, None).map(drop)
-                        }
-                        (None, category) => {
-                            let category = category.unwrap_or_default();
-                            store.set_category_executors(project, category, list, by_user)
-                        }
-                    })
-                    .map_err(ApiError::invalid_params)?;
+                match id {
+                    Some(id) => {
+                        let change = Change { executors: Some(list), by_user, ..Default::default() };
+                        controller.change_issue(project, id, &change, author.as_ref()).map(drop)
+                    }
+                    None => controller.change_issues(|store| {
+                        store.set_category_executors(project, category.unwrap_or_default(), list, by_user)
+                    }),
+                }
+                .map_err(ApiError::invalid_params)?;
             }
             let who = who_json(controller, project, issue(controller)?.as_ref(), category)?;
             Ok(json!({ "who": who }))
@@ -399,14 +419,13 @@ pub(super) fn dispatch(
                 let creator = author.ok_or_else(|| owner_action_required(spec.id))?.chat;
                 let title = params.required_str("title")?;
                 require_correction(
-                    controller.change_issues(|store| store.correct_draft(project, id, creator, Some(title))),
+                    controller.correct_issue(project, id, creator, Some(title)),
                 )?;
                 let details = controller.issues().read(project, id).map_err(ApiError::not_found)?;
                 return Ok(issue_json(&details.issue));
             }
             let issue = match &author {
-                Some(_) => controller
-                    .change_issues(|store| store.change(project, id, &change, author.as_ref())),
+                Some(author) => controller.change_issue(project, id, &change, Some(author)),
                 None => controller.change_issue_for_user(project, id, &change),
             };
             let issue = issue.map_err(ApiError::invalid_state)?;
@@ -416,7 +435,6 @@ pub(super) fn dispatch(
             on(controller, project)?;
             let work = work(params, project, controller)?;
             let ask = params.optional_bool("ask")? == Some(true);
-            let by_user = author.is_none();
             let entry = Entry {
                 author,
                 text: params.required_str("text")?.to_owned(),
@@ -425,21 +443,17 @@ pub(super) fn dispatch(
                 ..Default::default()
             };
             let id = params.required_u64("issue")?;
-            let replied = match by_user {
-                true => controller.reply_for_user(project, id, entry, ask),
-                false => controller.change_issues(|store| store.reply(project, id, entry, ask)),
-            };
-            replied.map_err(ApiError::invalid_params)?;
+            controller.reply_to_issue(project, id, entry, ask, &[]).map_err(ApiError::invalid_params)?;
             Ok(json!({ "replied": true }))
         }
         "issues.delete" => {
             on(controller, project)?;
             let id = params.required_u64("issue")?;
             let deleted = if caller.is_owner() {
-                controller.change_issues(|store| store.remove(project, id).map(|()| true))
+                controller.remove_issue_for_user(project, id).map(|()| true)
             } else {
                 let creator = author.ok_or_else(|| owner_action_required(spec.id))?.chat;
-                controller.change_issues(|store| store.correct_draft(project, id, creator, None))
+                controller.correct_issue(project, id, creator, None)
             };
             require_correction(deleted)?;
             Ok(json!({ "removed": true }))
@@ -449,12 +463,10 @@ pub(super) fn dispatch(
             let board = params.get("board").cloned().unwrap_or_default();
             let board = serde_json::from_value::<Board>(board)
                 .map_err(|error| ApiError::invalid_params(format!("board: {error}")))?;
-            let board = controller
-                .change_issues(|store| {
-                    store.set_board(project, board, caller.is_owner())?;
-                    store.board(project)
-                })
+            controller
+                .set_issue_board(project, board, caller.is_owner(), author.map(|author| author.chat))
                 .map_err(ApiError::invalid_state)?;
+            let board = controller.issues().board(project).map_err(ApiError::invalid_state)?;
             Ok(json!({ "board": board }))
         }
         "issues.configure" => {

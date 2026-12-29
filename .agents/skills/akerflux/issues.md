@@ -2,6 +2,8 @@
 
 `af issue` lists the issues of the project by status (`--all` with the folded ones); the user sees the same list in the Issues tab. `af help` has every command.
 
+`af issue subscribe` wakes this chat with changes by the user or other chats in its project, batched while it is busy and kept across restarts. Stop with `af issue unsubscribe`.
+
 ```sh
 af issue new "Title" "Text" --category Parser
 af issue move 12 "In progress"

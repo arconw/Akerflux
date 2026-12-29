@@ -711,7 +711,7 @@ fn save(ui: &AppWindow, controller: &mut Controller, state: &IssuesUi) -> Result
     let known = [&*dialog.was.executors, inherited].concat();
     controller.check_executors(&dialog.project, &shown.executors, &known)?;
     let Some(id) = dialog.id else {
-        return controller.change_issues(|store| store.create(&dialog.project, &change)).map(drop);
+        return controller.create_issue_for_user(&dialog.project, &change).map(drop);
     };
     controller.change_issue_for_user(&dialog.project, id, &change)?;
     send_answer(ui, controller, dialog, id)
@@ -976,7 +976,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 let Some(Dialog { project, id: Some(id), .. }) = &state.dialog else {
                     return Ok(true);
                 };
-                controller.change_issues(|store| store.remove(project, *id)).map(|()| true)
+                controller.remove_issue_for_user(project, *id).map(|()| true)
             });
         }
     });
@@ -1188,7 +1188,7 @@ pub(super) fn board_action(
                 mark: old.mark.clone(),
                 ..Default::default()
             };
-            controller.change_issues(|store| store.set_board(project, board, true))?;
+            controller.set_issue_board(project, board, true, None)?;
             model.set_statuses_edited(false);
             return Ok(());
         }

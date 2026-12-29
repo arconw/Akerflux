@@ -111,6 +111,10 @@ impl Controller {
         state.policy = self.policy.clone();
         state.voice = self.voice.clone();
         state.skills = self.skills.clone();
+        state.issue_subscriptions = self.issue_subscriptions.iter()
+            .filter(|(id, _)| self.chat.thread(**id).is_some())
+            .map(|(id, subscription)| (*id, subscription.clone()))
+            .collect();
         for thread in &mut state.threads {
             let Some(pending) = self.pending_cli.get(&thread.id) else {
                 continue;

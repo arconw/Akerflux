@@ -810,6 +810,7 @@ pub struct Controller {
     show_request: (u64, Option<ThreadId>),
     /// What the user did to issues, until the chats can be woken.
     issue_news: Vec<(ThreadId, String)>,
+    issue_subscriptions: BTreeMap<ThreadId, crate::store::IssueSubscription>,
     aliases: aliases::SharedAliases,
     alias_hints: alias_hints::AliasHints,
     storage: crate::project_storage::ProjectStorage,
@@ -984,6 +985,7 @@ impl Controller {
                 });
             }
         }
+        let issue_subscriptions = std::mem::take(&mut state.issue_subscriptions);
         Self {
             chat: state.into_chat(),
             store,
@@ -1008,6 +1010,7 @@ impl Controller {
             ui_api: (0, Vec::new()),
             show_request: (0, None),
             issue_news: Vec::new(),
+            issue_subscriptions,
             aliases: aliases::SharedAliases::default(),
             alias_hints: alias_hints::AliasHints::default(),
             storage: Default::default(),
@@ -1781,6 +1784,7 @@ impl Controller {
             return Err("workspace can only change before the first message".into());
         }
         thread.set_workspace(workspace)?;
+        self.drop_issue_subscription_outside_project(id);
         self.refresh_diff(id);
         self.touch();
         Ok(())

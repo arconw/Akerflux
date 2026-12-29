@@ -4,7 +4,7 @@ use super::project::project_params;
 use super::short::{rows, show, take_message, text};
 use super::*;
 
-const USAGE: &str = "Use `af issue`, or `af issue new|read|move|reply|rename|delete|who|board|on|off`.";
+const USAGE: &str = "Use `af issue`, or `af issue new|read|subscribe|unsubscribe|move|reply|rename|delete|who|board|on|off`.";
 
 pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut params = project_params(globals);
@@ -60,6 +60,17 @@ pub(super) fn command(globals: &Globals, mut args: Vec<String>) -> Result<i32, C
             ensure_positional(&args, 0, "issue read takes one number")?;
             let value = call(globals, "issues.read", params)?;
             show(globals, &value, print_issue);
+        }
+        action @ ("subscribe" | "unsubscribe") => {
+            ensure_positional(&args, 0, USAGE)?;
+            let value = call(globals, &format!("issues.{action}"), json!({}))?;
+            show(globals, &value, |value| {
+                if value["subscribed"] == true {
+                    println!("Subscribed to issue changes");
+                } else {
+                    println!("Unsubscribed from issue changes");
+                }
+            });
         }
         "move" => {
             take(&mut args, "category")?;

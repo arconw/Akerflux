@@ -1620,6 +1620,24 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "issues.subscribe",
+            "issues",
+            "Wake this chat with changes that the user or other chats make to its project issues. Changes are batched while the chat is busy, and the subscription survives a restart.",
+            params(json!({}), &[]),
+            result(json!({ "subscribed": boolean() }), &["subscribed"]),
+            false,
+            false,
+        ),
+        spec(
+            "issues.unsubscribe",
+            "issues",
+            "Stop waking this chat for project issue changes and discard pending subscription updates.",
+            params(json!({}), &[]),
+            result(json!({ "subscribed": boolean() }), &["subscribed"]),
+            false,
+            false,
+        ),
+        spec(
             "issues.create",
             "issues",
             "Create an issue. The first one of an agent turns the Issues tab on. Without a status it gets the first one.",
@@ -1956,7 +1974,7 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "worktrees.remove" | "worktrees.clean" | "worktrees.protect" | "issues.list"
         | "issues.read" | "issues.create" | "issues.move" | "issues.reply"
         | "issues.executors" | "issues.set_executors" | "issues.set_board" | "issues.configure"
-        | "issues.edit" | "issues.delete" => &[Project],
+        | "issues.edit" | "issues.delete" | "issues.subscribe" | "issues.unsubscribe" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],

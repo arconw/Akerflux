@@ -87,6 +87,68 @@ fn the_chat_that_works_on_an_issue_hears_the_user() {
 }
 
 #[test]
+fn a_chat_subscribes_to_its_project_across_restart_and_can_drop_pending_news() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let subscriber = setup.chat(&project);
+    let writer = setup.chat(&project);
+    let other_project = project.join("docs");
+    let other = setup.chat(&other_project);
+    let chat = ThreadId::new(subscriber);
+    let updates = |setup: &Setup| {
+        setup.controller.thread(chat).unwrap().messages.iter()
+            .filter(|message| message.host && message.text.starts_with("[Akerflux] Project issues changed:\n"))
+            .map(|message| message.text.clone())
+            .collect::<Vec<_>>()
+    };
+    setup.af(writer, &["issue", "new", "Before subscribing"]).ok();
+    assert_eq!(setup.af(subscriber, &["issue", "subscribe"]).ok(), "Subscribed to issue changes\n");
+    setup.controller.stop(chat);
+    setup.af(subscriber, &["issue", "new", "Own issue"]).ok();
+    setup.af(subscriber, &["issue", "rename", "2", "Own draft"]).ok();
+    setup.af(subscriber, &["issue", "move", "2", "In progress"]).ok();
+    setup.af(subscriber, &["issue", "reply", "2", "Own reply"]).ok();
+    setup.af(other, &["issue", "new", "Other project"]).ok();
+    setup.af(writer, &["issue", "new", "Peer issue"]).ok();
+    setup.af(writer, &["issue", "rename", "3", "Peer draft"]).ok();
+    setup.af(writer, &["issue", "move", "3", "In progress"]).ok();
+    setup.af(writer, &["issue", "reply", "3", "Peer reply"]).ok();
+    setup.af(subscriber, &["issue", "subscribe"]).ok();
+    setup.owner("issues.create", json!({ "workspace": project, "title": "User issue" }));
+    assert!(updates(&setup).is_empty());
+
+    setup.restart();
+    setup.owner("issues.edit", json!({ "workspace": project, "issue": 4, "text": "Updated" }));
+    setup.owner("issues.reply", json!({ "workspace": project, "issue": 4, "chat": subscriber, "text": "User reply" }));
+    setup.until("the batched issue update", |setup| updates(setup).len() == 1);
+    let all = updates(&setup);
+    let update = &all[0];
+    let expected = [
+        format!("Issue 3 \"Peer issue\": created (chat #{writer})"),
+        format!("Issue 3 \"Peer draft\": renamed from \"Peer issue\" (chat #{writer})"),
+        format!("Issue 3 \"Peer draft\": moved from To do to In progress (chat #{writer})"),
+        format!("Issue 3 \"Peer draft\": replied (chat #{writer})"),
+        "Issue 4 \"User issue\": created (user)".into(),
+        "Issue 4 \"User issue\": changed the description (user)".into(),
+        "Issue 4 \"User issue\": replied (user)".into(),
+    ];
+    let lines = update.lines().filter_map(|line| line.strip_prefix("- ")).collect::<Vec<_>>();
+    assert_eq!(lines, expected);
+    assert!(update.contains("  > Peer reply\n") && update.contains("  > User reply\n"), "{update}");
+    assert!(news(&setup.controller, subscriber).is_empty(), "the directed reply was already included");
+
+    setup.until("the subscriber to finish", |setup| setup.controller.thread_state(chat) == "idle");
+    setup.controller.stop(chat);
+    setup.owner("issues.create", json!({ "workspace": project, "title": "Drop this update" }));
+    assert_eq!(setup.af(subscriber, &["issue", "unsubscribe"]).ok(), "Unsubscribed from issue changes\n");
+    setup.restart();
+    setup.owner("issues.create", json!({ "workspace": project, "title": "After unsubscribing" }));
+    assert!(setup.controller.send(chat, "Resume"));
+    setup.until("the resumed chat to finish", |setup| setup.controller.thread_state(chat) == "idle");
+    assert_eq!(updates(&setup), all);
+}
+
+#[test]
 fn the_issue_description_grows_by_forty_percent_when_the_dialog_has_room() {
     use i_slint_backend_testing::ElementHandle;
     use slint::ComponentHandle;

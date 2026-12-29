@@ -51,6 +51,8 @@ Issues of the project:
   af issue [--category C] [--all]
                           List them by status. --all shows hidden ones
   af issue read NUMBER    The text of the user and the replies
+  af issue subscribe      Wake this chat for issue changes by the user or other chats
+  af issue unsubscribe    Stop these updates
   af issue new \"TITLE\" [--status S] [--category C] [--who NAME...] [TEXT]
                           Create one. The first one shows the Issues tab
   af issue move NUMBER [\"STATUS\"] [--category C] [--chat ID]
