@@ -3576,7 +3576,18 @@ impl ApiServer {
                 &self.instance,
                 self.started_at,
             )),
-            "host.stop" => {
+            "host.stop" | "host.stop_connection" => {
+                if spec.id == "host.stop_connection" {
+                    match params.get("confirmed_instance").and_then(Value::as_str) {
+                        Some(instance) if instance != self.instance => {
+                            return Err(ApiError::conflict("The server restarted. Refresh its connection before stopping it."));
+                        }
+                        None if controller.work_in_progress() > 0 => {
+                            return Ok(json!({ "stopping": false, "instance": self.instance }));
+                        }
+                        _ => {}
+                    }
+                }
                 if params.get("exit").and_then(Value::as_bool) == Some(true) {
                     self.announce_exit();
                     return Ok(json!({ "stopping": true }));

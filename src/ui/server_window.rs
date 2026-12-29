@@ -4,14 +4,17 @@
 //! its server; any other loss opens a dialog that says what happened and
 //! offers to start the server again or to close the window.
 
-use super::{AppWindow, ServerConnection, ServerModel, Shared};
+mod connections;
+
+use super::{AppWindow, ServerModel, Shared};
+use connections::Connections;
 use crate::api::Profile;
 use crate::app::Controller;
 use crate::build_info::{BuildInfo, VersionMatch};
 use crate::connection_check::Finding;
 use crate::link::{Route, SshTarget};
 use crate::server_startup::Startup;
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -31,8 +34,7 @@ struct State {
     job: Option<Receiver<Result<Vec<String>, String>>>,
     /// Reading or changing how the server starts.
     startup: Option<Receiver<Result<Startup, String>>>,
-    /// When the connections file last changed, to follow other windows.
-    connections_changed: Option<std::time::SystemTime>,
+    connections: Connections,
     lost: Lost,
 }
 
@@ -76,11 +78,12 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, route: &Ro
         restarting: false,
         job: None,
         startup: None,
-        connections_changed: None,
+        connections: Connections::new(ui),
         lost: Lost::default(),
     }));
-    follow_connections(ui, &mut state.borrow_mut());
+    state.borrow_mut().connections.follow(profile);
     wire_callbacks(ui, controller, &state);
+    connections::wire(ui, &state);
 
     let timer = Timer::default();
     let weak = ui.as_weak();
@@ -110,10 +113,13 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, route: &Ro
             summary_at = Instant::now();
             refresh_summary(&ui, &controller.borrow(), &state.borrow());
             check_version(&ui, &controller.borrow(), &mut state.borrow_mut(), false);
-            follow_connections(&ui, &mut state.borrow_mut());
+            let mut state = state.borrow_mut();
+            let profile = state.profile.clone();
+            state.connections.follow(&profile);
         }
         poll_job(&ui, &state);
         poll_startup(&ui, &state);
+        state.borrow_mut().connections.poll();
     });
     // The timer lives as long as the window.
     std::mem::forget(timer);
@@ -357,14 +363,11 @@ fn wire_callbacks(ui: &AppWindow, controller: &Shared<Controller>, state: &Rc<Re
             if target.host.is_empty() {
                 return;
             }
-            let shown = shown_connection(&ui, index);
-            change_connections(&ui, &mut state.borrow_mut(), |connections| match shown {
-                Some(shown) => match connections.iter().position(|known| same(known, &shown)) {
-                    Some(position) => connections[position] = target,
-                    None => connections.push(target),
-                },
-                None => connections.push(target),
-            });
+            let mut state = state.borrow_mut();
+            let profile = state.profile.clone();
+            if let Err(error) = state.connections.save(&profile, index, Some(target)) {
+                ui.set_startup_notice(format!("Could not save the connections: {error}").into());
+            }
             ui.global::<ServerModel>().set_editing(-2);
         }
     });
@@ -373,12 +376,10 @@ fn wire_callbacks(ui: &AppWindow, controller: &Shared<Controller>, state: &Rc<Re
         let state = state.clone();
         move |index| {
             let Some(ui) = weak.upgrade() else { return };
-            if let Some(shown) = shown_connection(&ui, index) {
-                change_connections(&ui, &mut state.borrow_mut(), |connections| {
-                    if let Some(position) = connections.iter().position(|known| same(known, &shown)) {
-                        connections.remove(position);
-                    }
-                });
+            let mut state = state.borrow_mut();
+            let profile = state.profile.clone();
+            if let Err(error) = state.connections.save(&profile, index, None) {
+                ui.set_startup_notice(format!("Could not save the connections: {error}").into());
             }
         }
     });
@@ -747,65 +748,6 @@ fn connect(weak: &slint::Weak<AppWindow>, local: &Profile, target: &SshTarget) {
             ui.set_startup_notice(format!("Could not connect to {host}: {reason}").into());
         });
     });
-}
-
-fn connections_path(profile: &Profile) -> PathBuf {
-    profile.window_settings_path().with_file_name("connections.json")
-}
-
-fn load_connections(profile: &Profile) -> Vec<SshTarget> {
-    std::fs::read(connections_path(profile))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
-}
-
-fn same(a: &SshTarget, b: &SshTarget) -> bool {
-    (a.host.as_str(), a.program.as_str(), a.profile.as_str()) == (b.host.as_str(), b.program.as_str(), b.profile.as_str())
-}
-
-/// The connection that row `index` of Settings shows.
-fn shown_connection(ui: &AppWindow, index: i32) -> Option<SshTarget> {
-    let row = ui.global::<ServerModel>().get_connections().row_data(usize::try_from(index).ok()?)?;
-    Some(SshTarget { host: row.host.into(), program: row.program.into(), profile: row.profile.into(), ssh: Vec::new() })
-}
-
-/// Changes the saved connections, which other windows of this profile pick up.
-fn change_connections(ui: &AppWindow, state: &mut State, change: impl FnOnce(&mut Vec<SshTarget>)) {
-    let mut connections = load_connections(&state.profile);
-    change(&mut connections);
-    let saved = serde_json::to_vec_pretty(&connections)
-        .map_err(|error| error.to_string())
-        .and_then(|json| std::fs::write(connections_path(&state.profile), json).map_err(|error| error.to_string()));
-    if let Err(error) = saved {
-        ui.set_startup_notice(format!("Could not save the connections: {error}").into());
-    }
-    follow_connections(ui, state);
-}
-
-/// Shows the saved connections when the file changed, also from another window.
-fn follow_connections(ui: &AppWindow, state: &mut State) {
-    let path = connections_path(&state.profile);
-    let changed = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
-    if changed.is_some() && changed == state.connections_changed {
-        return;
-    }
-    state.connections_changed = changed;
-    let rows: Vec<ServerConnection> = load_connections(&state.profile)
-        .iter()
-        .map(|target| ServerConnection {
-            host: target.host.clone().into(),
-            program: target.program.clone().into(),
-            profile: target.profile.clone().into(),
-        })
-        .collect();
-    let model = ui.global::<ServerModel>();
-    let current = model.get_connections();
-    if current.row_count() != rows.len()
-        || current.iter().zip(&rows).any(|(a, b)| a.host != b.host || a.program != b.program || a.profile != b.profile)
-    {
-        model.set_connections(ModelRc::from(Rc::new(VecModel::from(rows))));
-    }
 }
 
 #[cfg(test)]

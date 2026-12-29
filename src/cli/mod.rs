@@ -580,7 +580,7 @@ fn command_server(_globals: &Globals, _args: &[String]) -> Result<i32, CliError>
 fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     let Some(action) = args.first().map(String::as_str) else {
         return Err(CliError::Usage(
-            "host requires start, stop or status".into(),
+            "host requires start, ensure, stop, status or relay".into(),
         ));
     };
     match action {
@@ -591,6 +591,22 @@ fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
                 _ => return Err(CliError::Usage("host start takes only --tray".into())),
             };
             run_host(globals, tray)
+        }
+        #[cfg(unix)]
+        "ensure" => {
+            if args.len() != 1 {
+                return Err(CliError::Usage("host ensure takes no arguments".into()));
+            }
+            if globals.grant.is_some() || !globals.owner
+                || std::env::var("AKERFLUX_CALLER").as_deref() == Ok("agent")
+                || std::env::var_os("AKERFLUX_GRANT").is_some()
+            {
+                return Err(CliError::Permission);
+            }
+            let profile = resolve_profile(globals)?;
+            let started = crate::host::ensure_running(&profile, false).map_err(CliError::Unavailable)?;
+            print_value(globals, "host", &json!({ "started": started }));
+            Ok(0)
         }
         #[cfg(unix)]
         "relay" => {
@@ -606,18 +622,35 @@ fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
         "stop" => {
             let mut wait = false;
             let mut exit = false;
-            for flag in &args[1..] {
+            let mut check_work = false;
+            let mut confirmed = None;
+            let mut flags = args[1..].iter();
+            while let Some(flag) = flags.next() {
                 match flag.as_str() {
                     "--wait" => wait = true,
                     "--exit" => exit = true,
-                    _ => return Err(CliError::Usage("host stop takes --wait and --exit".into())),
+                    "--check-work" => check_work = true,
+                    "--confirm-instance" => {
+                        confirmed = Some(flags.next().ok_or_else(|| {
+                            CliError::Usage("--confirm-instance requires an instance".into())
+                        })?);
+                    }
+                    _ => return Err(CliError::Usage(format!("unknown host stop option {flag}"))),
                 }
             }
-            // --exit is Exit Akerflux of the tray: the server's windows close too.
-            let params = if exit { json!({ "exit": true }) } else { json!({}) };
-            let value = call(globals, "host.stop", params)?;
+            if (exit && check_work) || (confirmed.is_some() && !check_work) {
+                return Err(CliError::Usage("use --check-work with optional --confirm-instance, or --exit".into()));
+            }
+            let value = if check_work {
+                let params = confirmed.map_or_else(|| json!({}), |instance| json!({ "confirmed_instance": instance }));
+                call(globals, "host.stop_connection", params)?
+            } else {
+                // --exit is Exit Akerflux of the tray: the server's windows close too.
+                let params = if exit { json!({ "exit": true }) } else { json!({}) };
+                call(globals, "host.stop", params)?
+            };
             #[cfg(unix)]
-            if wait {
+            if wait && value.get("stopping").and_then(Value::as_bool) == Some(true) {
                 let profile = resolve_profile(globals)?;
                 let deadline = Instant::now() + Duration::from_secs(60);
                 while !crate::host::stopped(&profile) {
@@ -2897,7 +2930,10 @@ Commands:
   host start [--tray]               Run the state-owning server; --tray adds the tray icon
   host stop [--wait] [--exit]       Ask the server to save and exit; --wait until it has;
                                     --exit closes its windows too, like Exit Akerflux
+                                    --check-work checks for active work before stopping
+                                    --confirm-instance ID confirms a stop for that instance
   host status                       Report the running host
+  host ensure                       Start the host in the background if needed (owner only)
   host relay [--start]              Carry a window's API over standard input and output
   window [--ssh HOST]               Open a window for this computer's server or one over SSH
                                     (--remote-program PATH, --remote-profile DIR)

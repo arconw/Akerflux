@@ -6,6 +6,13 @@ export struct ServerConnection {
     host: string,
     program: string,
     profile: string,
+    server-state: string,
+    startup-system: bool,
+    startup-changeable: bool,
+    startup-hint: string,
+    progress: string,
+    error: string,
+    confirm-instance: string,
 }
 
 export global ServerModel {
@@ -41,6 +48,11 @@ export global ServerModel {
     // Saves the form at `editing`; removes a connection.
     callback save-connection(int, string, string, string);
     callback remove-connection(int);
+    callback refresh-connections();
+    callback choose-connection-startup(int, bool);
+    callback start-connection(int);
+    callback stop-connection(int);
+    callback confirm-connection-stop(int, bool);
     callback open-local();
     callback check-update();
     callback update-now();

@@ -88,3 +88,80 @@ fn a_window_changes_how_its_server_starts_without_stopping_it() {
     assert!(!calls.contains("--now") && !calls.contains(" stop") && !calls.contains("restart"), "{calls}");
     drop(host);
 }
+
+#[test]
+fn a_saved_ssh_connection_manages_startup_and_confirms_a_busy_server_stop() {
+    use akerflux::server_connection as connection;
+
+    let dir = scratch();
+    let Some(sshd) = Sshd::start(dir.path()) else {
+        eprintln!("skipped: no private sshd");
+        return;
+    };
+    let profile = dir.path().join("remote profile");
+    let other_profile = dir.path().join("other");
+    let _other = Host::start(&other_profile);
+    let release = dir.path().join("release");
+    save_fixture_agent(&profile, format!("--mode prompt-marker --prompt-release-file {}", release.display()));
+
+    let program = dir.path().join("remote akerflux");
+    let mut script = String::from("#!/bin/sh\n");
+    for (name, value) in machine(dir.path()) {
+        script.push_str(&format!("export {name}={}\n", shell_words::quote(&value)));
+    }
+    script.push_str(&format!("exec {} \"$@\"\n", shell_words::quote(AKERFLUX)));
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let target = SshTarget {
+        host: "aftest".into(),
+        program: program.display().to_string(),
+        profile: profile.display().to_string(),
+        ssh: sshd.ssh(),
+    };
+    let other_target = SshTarget { profile: other_profile.display().to_string(), ..target.clone() };
+    let _cleanup = StopProfileOnDrop(&profile);
+
+    assert!(!connection::running(&target).unwrap());
+    assert!(!connection::startup(&target, None).unwrap().system);
+    assert!(connection::startup(&target, Some(true)).unwrap().system);
+    assert!(!connection::startup(&other_target, None).unwrap().system);
+    assert!(!connection::running(&target).unwrap(), "autostart changes take effect on the next start");
+    connection::start(&target).unwrap();
+    assert!(connection::running(&target).unwrap());
+
+    let mut client = window(Route::Ssh(target.clone()));
+    let thread = client.create_thread(AgentId::OpenCode, dir.path());
+    assert!(client.send(thread, "busy turn"));
+    pump(&mut client, "the running turn", |c| c.thread_state(thread) == "running");
+
+    let reply = connection::stop(&target, None).unwrap();
+    assert!(!reply.stopping);
+    let instance = reply.instance.expect("the confirmation identifies the busy server");
+    assert!(connection::running(&target).unwrap());
+    assert!(connection::stop(&target, Some("different-instance")).is_err());
+    assert!(connection::running(&target).unwrap());
+
+    assert!(connection::stop(&target, Some(&instance)).unwrap().stopping);
+    pump(&mut client, "the window to see the stop", |c| c.remote_lost().is_some());
+    assert!(!connection::running(&target).unwrap());
+    assert!(connection::startup(&target, None).unwrap().system);
+    assert!(!connection::startup(&target, Some(false)).unwrap().system);
+    assert!(!connection::running(&target).unwrap());
+
+    connection::start(&target).unwrap();
+    pump(&mut client, "the saved chat after restart", |c| c.thread(thread).is_some() && c.remote_lost().is_none());
+    drop(client);
+    assert!(connection::stop(&target, Some(&instance)).is_err(), "confirmation cannot stop a later instance");
+    assert!(connection::stop(&target, None).unwrap().stopping, "idle servers stop immediately");
+    assert!(!connection::running(&target).unwrap());
+    assert!(connection::running(&other_target).unwrap());
+}
+
+struct StopProfileOnDrop<'a>(&'a Path);
+
+impl Drop for StopProfileOnDrop<'_> {
+    fn drop(&mut self) {
+        let _ = akerflux_command().arg("--profile").arg(self.0)
+            .args(["--owner", "host", "stop", "--wait"]).output();
+    }
+}

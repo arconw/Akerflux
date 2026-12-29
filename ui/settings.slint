@@ -218,6 +218,7 @@ component ConnectionForm inherits Rectangle {
                 enabled: ServerModel.host != "";
                 clicked => {
                     ServerModel.save-connection(ServerModel.editing, ServerModel.host, ServerModel.program, ServerModel.profile);
+                    ServerModel.refresh-connections();
                 }
             }
         }
@@ -226,6 +227,7 @@ component ConnectionForm inherits Rectangle {
 
 // The server of this window, and the servers over SSH that the user added.
 component ServersPage inherits VerticalLayout {
+    init => { ServerModel.refresh-connections(); }
     if ServerModel.label != "": Section { text: "THIS WINDOW"; }
     if ServerModel.label != "": Row {
         label: "This window";
@@ -269,7 +271,14 @@ component ServersPage inherits VerticalLayout {
 
     HorizontalLayout {
         height: 30px;
+        spacing: 6px;
         Section { text: "CONNECTIONS"; horizontal-stretch: 1; }
+        Button {
+            y: parent.height - self.height;
+            text: "Refresh";
+            enabled: ServerModel.connections.length > 0;
+            clicked => { ServerModel.refresh-connections(); }
+        }
         IconButton {
             y: parent.height - self.height;
             size: 24px;
@@ -335,6 +344,77 @@ component ServersPage inherits VerticalLayout {
                 enabled: ServerModel.editing == -2;
                 clicked => { ServerModel.remove-connection(i); }
             }
+        }
+        if ServerModel.editing != i: VerticalLayout {
+            padding-bottom: 10px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 6px;
+                Check {
+                    checked: connection.startup-system;
+                    enabled: connection.startup-changeable && connection.progress == "" && connection.confirm-instance == "";
+                    y: (parent.height - self.height) / 2;
+                    toggled(system) => { ServerModel.choose-connection-startup(i, system); }
+                }
+                Text {
+                    text: "Start with the system";
+                    font-size: Theme.font-size-md;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if connection.server-state != "": Button {
+                    text: connection.server-state == "Running" ? "Stop server" : "Start server";
+                    enabled: connection.progress == "" && connection.confirm-instance == "";
+                    clicked => {
+                        if connection.server-state == "Running" { ServerModel.stop-connection(i); }
+                        else { ServerModel.start-connection(i); }
+                    }
+                }
+            }
+            if connection.progress != "" || connection.server-state != "" || connection.startup-hint != "": Text {
+                text: connection.progress != "" ? connection.progress
+                    : connection.server-state == "" ? connection.startup-hint
+                    : connection.startup-hint == "" ? connection.server-state
+                    : connection.server-state + " · " + connection.startup-hint;
+                font-size: Theme.font-size-sm;
+                color: Theme.faint;
+                wrap: word-wrap;
+            }
+            if connection.error != "": Text {
+                text: connection.error;
+                font-size: Theme.font-size-sm;
+                color: Theme.danger;
+                wrap: word-wrap;
+            }
+            if connection.confirm-instance != "": Rectangle {
+                border-width: 1px;
+                border-color: Theme.border;
+                border-radius: 6px;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    Text {
+                        text: "Work is in progress on " + connection.host + ". Stopping the server will interrupt it.";
+                        font-size: Theme.font-size-sm;
+                        color: Theme.warning;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        Button {
+                            text: "Cancel";
+                            clicked => { ServerModel.confirm-connection-stop(i, false); }
+                        }
+                        Button {
+                            text: "Stop server";
+                            clicked => { ServerModel.confirm-connection-stop(i, true); }
+                        }
+                    }
+                }
+            }
+            Divider { }
         }
         if ServerModel.editing == i: VerticalLayout {
             padding-top: 4px;

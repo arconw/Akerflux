@@ -185,6 +185,15 @@ pub fn operations() -> Vec<OperationSpec> {
             true,
         ),
         spec(
+            "host.stop_connection",
+            "system",
+            "Stop an idle host or return its instance for confirmation. Confirming can stop only that instance.",
+            params(json!({ "confirmed_instance": string() }), &[]),
+            result(json!({ "stopping": boolean(), "instance": string() }), &["stopping"]),
+            false,
+            true,
+        ),
+        spec(
             "threads.list",
             "threads",
             "List locally known threads and the current selection.",
@@ -1969,6 +1978,7 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "catalog.list"
         | "host.status"
         | "host.stop"
+        | "host.stop_connection"
         | "threads.list"
         | "subagents.connectors"
         | "subagents.limits"

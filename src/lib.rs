@@ -26,6 +26,8 @@ pub mod keep_awake;
 #[cfg(unix)]
 pub mod link;
 #[cfg(unix)]
+pub mod server_connection;
+#[cfg(unix)]
 pub mod server_install;
 #[cfg(unix)]
 pub mod server_startup;
