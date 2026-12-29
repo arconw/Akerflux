@@ -12,6 +12,11 @@ what they would repeat, as an alias, a script or a proposed line for the project
 instructions. The first message of a session lists the aliases that its chat
 sees (see [agent-skill.md](agent-skill.md)).
 
+On Unix, the host also hints when an agent uses a long command or path that
+matches a visible alias or repeats a long operation. `af alias save NAME`
+saves the suggested body. When only values change, the hint suggests a script
+with arguments.
+
 ```mermaid
 flowchart LR
     A[af alias] --> Host{Path outside the project?}
@@ -43,8 +48,9 @@ one for named chats, its parent's, and the project's.
   Any other target needs approval of the exact name, path and readers, unless
   the chat's permissions allow `aliases.set`. The host resolves the target once,
   when the alias is set.
-- **A name keeps its meaning.** Only its owner or the user can change an alias,
-  and nobody can add a name that one of the readers already sees.
+- **A suggested replacement needs confirmation.** The agent sees the alias
+  body and owner before it confirms. Replacement keeps the owner and readers
+  and sends the owner the change.
 - Hidden characters are refused in values. The user sees all aliases in the
   project settings and deletes one or all of them there.
 

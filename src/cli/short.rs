@@ -34,6 +34,8 @@ CONNECTOR is an ID, its unique beginning, a name, or a project role.
 Shared aliases of the project (they stay until somebody removes them):
   af alias                List them
   af alias NAME           Show one
+  af alias save NAME [--replace TOKEN]
+                          Save the host's latest alias suggestion
   af alias path NAME PATH
                           Every reader gets a short path, for file tools too
   af alias cmd NAME \"COMMAND\"
@@ -578,6 +580,17 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
                 if args.is_empty() { "NAME CONNECTOR".into() } else { args.join(" ") }
             )))
         }
+        "save" if !args.is_empty() => {
+            if let Some(token) = take_value(&mut args, "--replace")? {
+                params["confirm"] = json!(token);
+            }
+            params["name"] = json!(take_positional(&mut args, "alias name")?);
+            params["suggested"] = json!(true);
+            ensure_positional(&args, 0, "Pass a name for the suggested alias.")?;
+            let result = call(globals, "aliases.set", params)?;
+            show(globals, &result, print_alias_save);
+            Ok(if result["status"] == "confirm_replace" { 5 } else { 0 })
+        }
         "path" | "cmd" => {
             let seen_by = take_value(&mut args, "--for")?;
             params["name"] = json!(take_positional(&mut args, "alias name")?);
@@ -645,6 +658,31 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
             });
             Ok(0)
         }
+    }
+}
+
+fn print_alias_save(result: &Value) {
+    let alias = &result["alias"];
+    let name = text(alias, "name");
+    match result["status"].as_str() {
+        Some("confirm_replace") => {
+            let owner = alias["owner"].as_u64().map_or_else(
+                || "the user".into(), |id| format!("chat #{id}")
+            );
+            let kind = text(alias, "kind");
+            let body = text(alias, "value");
+            let prefix = if kind == "command" { "$ " } else { "" };
+            println!("Alias {name} belongs to {owner}. Its current {kind} is
+{prefix}{body}");
+            if let Some(token) = result["confirm"].as_str() {
+                println!("Replace it with the suggestion? Run `af alias save {name} --replace {token}`.");
+            } else {
+                println!("Choose another name for the suggestion.");
+            }
+        }
+        Some("reused") => println!("The same value is already saved as `{name}`. {}", alias_line(alias)),
+        Some("replaced") => println!("Alias {name} replaced. {}", alias_line(alias)),
+        _ => println!("Alias {name} saved. {}", alias_line(alias)),
     }
 }
 

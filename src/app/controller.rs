@@ -5,10 +5,12 @@
 //! thread by [`Controller::poll`], so a Slint bridge can refresh its models in
 //! one place. Stale workers, stale tickets and mismatched sessions are dropped.
 
+mod alias_hints;
 mod aliases;
 mod child_git;
 mod child_processes;
 mod child_updates;
+mod compaction;
 mod connection;
 mod connectors;
 mod diff_view;
@@ -53,7 +55,7 @@ use workspace::workspace_missing_message;
 use super::handoff::{self, HandoffPrompt};
 use super::opencode_sessions::SessionServer;
 use crate::acp::wire::{
-    AvailableCommandsUpdate, CompactionStatus, CompactionUpdate, ConfigOptionUpdate, ContentBlock,
+    AvailableCommandsUpdate, ConfigOptionUpdate, ContentBlock,
     CurrentModeUpdate, ImageContent, LegacySessionModelState, ResourceLink, SessionConfigKind,
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
     SessionConfigSelectOptions, SessionModeState, UsageUpdate,
@@ -354,6 +356,8 @@ struct SessionCommands {
 
 struct CompactRun {
     ticket: TurnTicket,
+    adapter_id: Option<String>,
+    started: bool,
     confirmed: bool,
     cancelled: bool,
     error: Option<String>,
@@ -551,11 +555,18 @@ struct WorkerPrompt {
     handoff: Option<HandoffPrompt>,
     skills_hint: Option<String>,
     mcp_hint: Option<String>,
+    alias_hint: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum SteerTarget {
+    Queue(QueueEntryId),
+    AliasHint,
 }
 
 struct WorkerSteer {
     ticket: TurnTicket,
-    entry: QueueEntryId,
+    target: SteerTarget,
     text: String,
     screenshots: Vec<Screenshot>,
     attachments: Vec<Attachment>,
@@ -615,10 +626,11 @@ enum WorkerEventKind {
     },
     PromptStarted {
         ticket: TurnTicket,
+        alias_hint: bool,
     },
     SteerFinished {
         ticket: TurnTicket,
-        entry: QueueEntryId,
+        target: SteerTarget,
         session: SessionId,
         result: SteerResult,
     },
@@ -797,6 +809,7 @@ pub struct Controller {
     /// What the user did to issues, until the chats can be woken.
     issue_news: Vec<(ThreadId, String)>,
     aliases: aliases::SharedAliases,
+    alias_hints: alias_hints::AliasHints,
     storage: crate::project_storage::ProjectStorage,
     worktrees: worktrees::SharedWorktrees,
     jobs: crate::jobs::JobQueue,
@@ -849,6 +862,7 @@ pub struct Controller {
     pending_config: HashMap<(ThreadId, u64), PendingConfigEdit>,
     commands: HashMap<(ThreadId, SegmentId), SessionCommands>,
     compactions: HashMap<ThreadId, CompactRun>,
+    reported_compactions: HashMap<(SegmentId, u64, String), compaction::ReportedCompaction>,
     agent_turns: HashMap<ThreadId, AgentTurnWatch>,
     stop_issuers: HashMap<ThreadId, ThreadId>,
     /// Marks the processes of this controller's subagents.
@@ -993,6 +1007,7 @@ impl Controller {
             show_request: (0, None),
             issue_news: Vec::new(),
             aliases: aliases::SharedAliases::default(),
+            alias_hints: alias_hints::AliasHints::default(),
             storage: Default::default(),
             worktrees: Default::default(),
             jobs: crate::jobs::JobQueue::default(),
@@ -1043,6 +1058,7 @@ impl Controller {
             pending_config: HashMap::new(),
             commands: HashMap::new(),
             compactions: HashMap::new(),
+            reported_compactions: HashMap::new(),
             agent_turns: HashMap::new(),
             stop_issuers: HashMap::new(),
             process_token: getrandom::u64().unwrap_or_default(),
@@ -1506,8 +1522,14 @@ impl Controller {
 
     pub(crate) fn chat_activity(&self, id: ThreadId) -> &'static str {
         if let Some(text) = self.remote_text(id, |view| &view.activity) { return text; }
-        if self.compactions.contains_key(&id) {
-            return "Compacting context…";
+        if let Some(run) = self.compactions.get(&id) {
+            if run.confirmed || run.cancelled || run.error.is_some() {
+                return "";
+            }
+            return if run.started { Thread::COMPACTING } else { "Requesting compaction…" };
+        }
+        if self.reported_compactions.values().any(|run| run.active_in(id)) {
+            return Thread::COMPACTING;
         }
         let Some(segment) = self.chat.thread(id).and_then(Thread::current_segment) else {
             return "";
@@ -1582,11 +1604,17 @@ impl Controller {
             id,
             CompactRun {
                 ticket,
+                adapter_id: None,
+                started: false,
                 confirmed: false,
                 cancelled: false,
                 error: None,
             },
         );
+        self.reset_alias_hint_counts(id);
+        if let Some(prompt) = self.chat.thread(id).and_then(Thread::active_turn).map(|turn| turn.prompt) {
+            self.note_transcript_change(id, prompt);
+        }
         self.dispatch(effect);
         self.touch();
         Ok(())
@@ -1599,6 +1627,9 @@ impl Controller {
         };
         if self.pending_cli.contains_key(&id) {
             return Some("A CLI change is in progress.");
+        }
+        if self.reported_compactions.values().any(|run| run.active_in(id)) {
+            return Some("The agent is already compacting its context.");
         }
         if thread.status != ThreadStatus::Idle || thread.active_turn().is_some() {
             return Some("Wait for the active turn to finish or stop it before compacting.");
@@ -2250,6 +2281,8 @@ impl Controller {
         }
         self.first_tools.remove(&segment);
         if let Some(previous) = self.workers.remove(&segment) {
+            self.finish_reported_compactions(segment, None, "Compaction interrupted.");
+            self.abandon_alias_steer(segment);
             previous.stop.store(true, Ordering::SeqCst);
             let _ = previous.tx.send(WorkerCommand::Shutdown);
             if let Some(thread) = thread_id.and_then(|id| self.chat.thread_mut(id)) {
@@ -2436,51 +2469,6 @@ impl Controller {
             .map_or(&[], |commands| commands.skills.as_slice())
     }
 
-    fn apply_compaction_update(
-        &mut self,
-        thread_id: ThreadId,
-        ticket: TurnTicket,
-        update: &CompactionUpdate,
-    ) -> bool {
-        let Some(run) = self.compactions.get_mut(&thread_id) else {
-            return false;
-        };
-        if run.ticket != ticket {
-            return false;
-        }
-        match update.status {
-            CompactionStatus::Completed => {
-                let changed = !run.confirmed || run.cancelled || run.error.is_some();
-                run.confirmed = true;
-                run.cancelled = false;
-                run.error = None;
-                changed
-            }
-            CompactionStatus::Failed => {
-                let message = update
-                    .error
-                    .clone()
-                    .take()
-                    .filter(|error| !error.trim().is_empty())
-                    .unwrap_or_else(|| "The agent reported a compaction failure.".to_owned());
-                let changed = run.error.as_deref() != Some(message.as_str());
-                run.confirmed = false;
-                run.cancelled = false;
-                run.error = Some(message);
-                changed
-            }
-            CompactionStatus::Cancelled => {
-                let changed = !run.cancelled || run.confirmed || run.error.is_some();
-                run.confirmed = false;
-                run.cancelled = true;
-                run.error = None;
-                changed
-            }
-            CompactionStatus::InProgress | CompactionStatus::Other(_) => false,
-            _ => false,
-        }
-    }
-
     fn cancel_permission(&self, segment: SegmentId, local_id: u64) {
         if let Some(worker) = self.workers.get(&segment) {
             let _ = worker.tx.send(WorkerCommand::Permission {
@@ -2492,6 +2480,8 @@ impl Controller {
 
     fn stop_worker(&mut self, segment: SegmentId) {
         if let Some(worker) = self.workers.remove(&segment) {
+            self.finish_reported_compactions(segment, None, "Compaction interrupted.");
+            self.abandon_alias_steer(segment);
             worker.stop.store(true, Ordering::SeqCst);
             let _ = worker.tx.send(WorkerCommand::Shutdown);
         }

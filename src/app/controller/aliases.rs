@@ -99,7 +99,7 @@ impl Controller {
         &self.aliases.store
     }
 
-    fn chat_place(thread: &Thread) -> ChatPlace {
+    pub(super) fn chat_place(thread: &Thread) -> ChatPlace {
         ChatPlace {
             id: thread.id,
             parent: thread.subagent.as_ref().map(|child| child.parent),
@@ -123,6 +123,65 @@ impl Controller {
         // Aliases travel to windows with the settings, sent after a touch.
         self.touch();
         Ok(())
+    }
+
+    pub(crate) fn replace_suggested_alias(
+        &mut self,
+        previous: &Alias,
+        value: AliasValue,
+        set_at: u64,
+        changed_by: ThreadId,
+    ) -> Result<Alias, String> {
+        let chats = self.chat_places();
+        let alias = self
+            .aliases
+            .store
+            .replace_value(previous, value, set_at, &chats)?;
+        if let Some(owner) = previous.owner.filter(|owner| *owner != changed_by)
+            && self
+                .chat_place_of(owner)
+                .is_some_and(|place| place.project == previous.project)
+        {
+            self.notify_alias_owner(owner, changed_by, previous, &alias);
+        }
+        self.touch();
+        Ok(alias)
+    }
+
+    fn notify_alias_owner(
+        &mut self,
+        owner: ThreadId,
+        changed_by: ThreadId,
+        previous: &Alias,
+        current: &Alias,
+    ) {
+        let start = self.can_deliver_peer_update(owner);
+        let ChatState { threads, ids, .. } = &mut self.chat;
+        let Some(chat) = threads.iter_mut().find(|chat| chat.id == owner) else {
+            return;
+        };
+        let body = |value: &AliasValue| {
+            let prefix = if matches!(value, AliasValue::Command { .. }) {
+                "$ "
+            } else {
+                ""
+            };
+            format!("{prefix}{}", value.text())
+        };
+        let text = format!(
+            "[Akerflux] Chat #{} changed your shared alias `{}`.\nPrevious {}\n{}\nCurrent {}\n{}",
+            changed_by.get(),
+            previous.name,
+            previous.value.kind(),
+            body(&previous.value),
+            current.value.kind(),
+            body(&current.value)
+        );
+        if let HostPromptOutcome::Started(effect) =
+            chat.deliver_host_prompt(ids, text, "", "", start)
+        {
+            self.dispatch(effect);
+        }
     }
 
     /// Removes the chosen aliases of a project and returns how many there were.

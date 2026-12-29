@@ -4586,7 +4586,7 @@ fn compaction_shows_progress() {
     assert_eq!(ui.get_chat_activity(), "Connecting to agent…");
     pump_until(&bridge, &ui, |controller| controller.can_compact(id));
     ui.invoke_compact();
-    assert_eq!(ui.get_chat_activity(), "Compacting context…");
+    assert_eq!(ui.get_chat_activity(), "Requesting compaction…");
     pump_until(&bridge, &ui, |_| ui.get_chat_activity().is_empty());
 }
 

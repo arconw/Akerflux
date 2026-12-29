@@ -10,7 +10,7 @@ enum PendingConfigRequest {
 
 struct PendingSteer {
     ticket: TurnTicket,
-    entry: QueueEntryId,
+    target: SteerTarget,
 }
 
 /// The last prompt that carried Akerflux's hints: what the user wrote and
@@ -85,6 +85,7 @@ impl Worker {
             handoff,
             skills_hint,
             mcp_hint,
+            alias_hint,
         } = prompt;
         if self.current.is_some() {
             self.send(WorkerEventKind::PromptFinished {
@@ -133,13 +134,19 @@ impl Worker {
         if !slash_command && let Some(text) = self.commands_hint.take() {
             hint(text);
         }
+        let alias_hint = if let Some(text) = alias_hint && !slash_command {
+            hint(text);
+            true
+        } else {
+            false
+        };
         if !hints.is_empty() {
             self.prompt_echo = Some(PromptEcho { user: text.clone(), sent: format!("{text} {}", hints.join(" ")) });
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {
                 self.current = Some((ticket, id));
-                self.send(WorkerEventKind::PromptStarted { ticket });
+                self.send(WorkerEventKind::PromptStarted { ticket, alias_hint });
             }
             Err(error) => {
                 self.send(WorkerEventKind::PromptFinished {
@@ -181,7 +188,7 @@ impl Worker {
     fn steer(&mut self, steer: WorkerSteer) {
         let WorkerSteer {
             ticket,
-            entry,
+            target,
             text,
             screenshots,
             attachments,
@@ -193,7 +200,7 @@ impl Worker {
         if self.steering == acp::wire::Steering::Unsupported || !current_matches {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket,
-                entry,
+                target,
                 session: self.session.clone(),
                 result: SteerResult::NotSent,
             });
@@ -205,7 +212,7 @@ impl Worker {
         {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket,
-                entry,
+                target,
                 session: self.session.clone(),
                 result: SteerResult::NotSent,
             });
@@ -216,7 +223,7 @@ impl Worker {
         if has_images && !self.prompt_capabilities.image {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket,
-                entry,
+                target,
                 session: self.session.clone(),
                 result: SteerResult::NotSent,
             });
@@ -233,16 +240,16 @@ impl Worker {
                 self.superseded = self
                     .current
                     .replace((ticket, id))
-                    .map(|(_, replaced)| (replaced, PendingSteer { ticket, entry }));
+                    .map(|(_, replaced)| (replaced, PendingSteer { ticket, target }));
             }
             Ok(id) => {
                 self.pending_steers
-                    .insert(id, PendingSteer { ticket, entry });
+                    .insert(id, PendingSteer { ticket, target });
             }
             Err(error) => {
                 let _ = self.send(WorkerEventKind::SteerFinished {
                     ticket,
-                    entry,
+                    target,
                     session: self.session.clone(),
                     result: SteerResult::Uncertain(format!("Could not start steering: {error}")),
                 });
@@ -256,7 +263,7 @@ impl Worker {
         for pending in pending_steers.into_values().chain(superseded) {
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket: pending.ticket,
-                entry: pending.entry,
+                target: pending.target,
                 session: self.session.clone(),
                 result: SteerResult::Uncertain(message.to_owned()),
             });
@@ -354,7 +361,7 @@ impl Worker {
             };
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket: pending.ticket,
-                entry: pending.entry,
+                target: pending.target,
                 session: self.session.clone(),
                 result,
             });
@@ -372,7 +379,7 @@ impl Worker {
             }
             let _ = self.send(WorkerEventKind::SteerFinished {
                 ticket: pending.ticket,
-                entry: pending.entry,
+                target: pending.target,
                 session: self.session.clone(),
                 result: if refused { SteerResult::NotSent } else { SteerResult::Injected },
             });

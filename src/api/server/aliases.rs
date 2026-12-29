@@ -4,6 +4,14 @@
 use super::*;
 use crate::aliases::{Alias, AliasValue, Audience, belongs_to_project, normalize_name};
 
+#[derive(Clone)]
+enum SuggestedSave {
+    Create,
+    Reuse(Alias),
+    Confirm(Alias),
+    Replace(Alias),
+}
+
 /// One alias call with its project and values resolved before authorization.
 #[derive(Clone)]
 pub(super) struct AliasCall {
@@ -15,6 +23,7 @@ pub(super) struct AliasCall {
     pub(super) outside: bool,
     owner: Option<ThreadId>,
     alias: Option<Alias>,
+    save: Option<SuggestedSave>,
 }
 
 /// The project a call is about, and the calling chat. A chat always means its
@@ -60,8 +69,15 @@ pub(super) fn prepare(
         outside: false,
         owner,
         alias: None,
+        save: None,
     };
     match spec.id {
+        "aliases.set" if params.optional_bool("suggested")? == Some(true) => {
+            prepare_suggested_save(call, params, controller)
+        }
+        "aliases.set" if params.optional_str("confirm")?.is_some() => {
+            Err(ApiError::invalid_params("Confirm a replacement through af alias save."))
+        }
         "aliases.set" => prepare_set(call, params, controller),
         "aliases.remove" => {
             let all = params.optional_bool("all")? == Some(true);
@@ -124,6 +140,112 @@ fn prepare_set(
     call.reason = format!("Share the {kind} alias “{}” with {seen_by}: {shown}", alias.name);
     call.alias = Some(alias);
     Ok(call)
+}
+
+fn prepare_suggested_save(
+    mut call: AliasCall,
+    params: &Params,
+    controller: &Controller,
+) -> Result<AliasCall, ApiError> {
+    let owner = call.owner.ok_or_else(|| {
+        ApiError::invalid_state("Only the chat that got the suggestion can save it.")
+    })?;
+    if ["path", "command", "visibility", "chats"]
+        .iter()
+        .any(|key| params.get(key).is_some())
+    {
+        return Err(ApiError::invalid_params(
+            "Save the suggestion by giving its name.",
+        ));
+    }
+    let name = normalize_name(params.required_str("name")?).map_err(ApiError::invalid_params)?;
+    let confirm = params.optional_str("confirm")?;
+    let value = controller
+        .suggested_alias(owner)
+        .ok_or_else(|| ApiError::invalid_state("This chat has no alias suggestion to save."))?;
+    let place = controller
+        .chat_place_of(owner)
+        .ok_or_else(|| ApiError::not_found("Chat unavailable"))?;
+    let shown = controller.aliases().visible(&place);
+    let same_name = shown.iter().find(|alias| alias.name == name).copied();
+    let same_body = same_name
+        .filter(|alias| alias.value == value)
+        .or_else(|| shown.iter().find(|alias| alias.value == value).copied());
+    let mut alias = Alias {
+        name,
+        value,
+        audience: Audience::Project,
+        owner: Some(owner),
+        project: call.project.clone(),
+        set_at: unix_now(),
+    };
+    call.save = Some(if let Some(known) = same_body {
+        SuggestedSave::Reuse(known.clone())
+    } else if let Some(known) = same_name {
+        if known.owner.is_some()
+            && confirm
+                .is_some_and(|token| controller.alias_replacement_confirmed(owner, token, known))
+        {
+            alias.owner = known.owner;
+            alias.audience = known.audience.clone();
+            SuggestedSave::Replace(known.clone())
+        } else {
+            SuggestedSave::Confirm(known.clone())
+        }
+    } else if confirm.is_some() {
+        return Err(ApiError::conflict(
+            "That alias is no longer present. Save the suggestion again with just a name.",
+        ));
+    } else {
+        if controller
+            .aliases()
+            .in_project(&call.project)
+            .iter()
+            .any(|known| known.name == alias.name)
+        {
+            return Err(ApiError::conflict(
+                "That name is reserved in this project. Choose another name.",
+            ));
+        }
+        SuggestedSave::Create
+    });
+    let text = alias.value.text();
+    let kind = alias.value.kind();
+    let readers = alias.audience_text();
+    call.target = format!("alias:{}", json!([alias.name, kind, text, readers]));
+    call.reason = format!(
+        "Share the suggested {kind} alias “{}” with {readers}: {text}",
+        alias.name
+    );
+    if let Some(SuggestedSave::Replace(previous)) = &call.save {
+        call.target = suggested_binding(&alias, Some(previous))?;
+        call.reason = format!(
+            "Replace the alias “{}” for {readers}. Previous {} from chat #{}: {}. Proposed {kind}: {text}",
+            alias.name,
+            previous.value.kind(),
+            previous.owner.map_or(0, ThreadId::get),
+            previous.value.text()
+        );
+    } else if call.target.len() > 512 {
+        call.target = suggested_binding(&alias, None)?;
+    }
+    if let AliasValue::Path { path } = &alias.value {
+        call.outside = !belongs_to_project(&call.project, path);
+    }
+    call.alias = Some(alias);
+    Ok(call)
+}
+
+fn suggested_binding(alias: &Alias, previous: Option<&Alias>) -> Result<String, ApiError> {
+    use sha2::{Digest, Sha256};
+
+    let content = serde_json::to_vec(&(&alias.value, alias.owner, &alias.audience, previous))
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    let digest = format!("{:x}", Sha256::digest(content));
+    Ok(format!(
+        "alias:{}",
+        json!([alias.name, digest, "suggested value", "its readers"])
+    ))
 }
 
 fn audience(
@@ -209,6 +331,7 @@ pub(super) fn dispatch(
                 .collect::<Vec<_>>();
             Ok(json!({ "aliases": aliases }))
         }
+        "aliases.set" if call.save.is_some() => save_suggestion(call, controller),
         "aliases.set" => {
             let alias = call.alias.ok_or_else(|| ApiError::internal("alias was not prepared"))?;
             controller.set_alias(alias.clone()).map_err(ApiError::invalid_params)?;
@@ -270,6 +393,49 @@ pub(super) fn dispatch(
         }
         _ => Err(ApiError::method_not_found()),
     }
+}
+
+fn save_suggestion(mut call: AliasCall, controller: &mut Controller) -> Result<Value, ApiError> {
+    let alias = call
+        .alias
+        .take()
+        .ok_or_else(|| ApiError::internal("alias suggestion was not prepared"))?;
+    let owner = call
+        .owner
+        .ok_or_else(|| ApiError::internal("alias suggestion has no chat"))?;
+    let (alias, status) = match call.save {
+        Some(SuggestedSave::Create) => {
+            controller
+                .set_alias(alias.clone())
+                .map_err(ApiError::invalid_params)?;
+            (alias, "created")
+        }
+        Some(SuggestedSave::Reuse(existing)) => (existing, "reused"),
+        Some(SuggestedSave::Confirm(existing)) => {
+            let confirm = if existing.owner.is_some() {
+                Some(
+                    controller
+                        .offer_alias_replacement(owner, existing.clone())
+                        .map_err(ApiError::internal)?,
+                )
+            } else {
+                None
+            };
+            return Ok(json!({
+                "alias": alias_json(&existing, call.owner, controller),
+                "status": "confirm_replace",
+                "confirm": confirm,
+            }));
+        }
+        Some(SuggestedSave::Replace(existing)) => {
+            let replaced = controller
+                .replace_suggested_alias(&existing, alias.value, alias.set_at, owner)
+                .map_err(ApiError::conflict)?;
+            (replaced, "replaced")
+        }
+        None => return Err(ApiError::internal("alias save was not prepared")),
+    };
+    Ok(json!({ "alias": alias_json(&alias, call.owner, controller), "status": status }))
 }
 
 impl ApiServer {

@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 
 const MAX_PER_PROJECT: usize = 100;
 const MAX_NAME: usize = 32;
-const MAX_VALUE: usize = 1000;
+pub(crate) const MAX_VALUE: usize = 1000;
 const FILE: &str = "aliases.json";
 /// Words that `af alias` reads as its own.
-const RESERVED: [&str; 8] = ["add", "agent", "cmd", "help", "list", "path", "rm", "show"];
+const RESERVED: [&str; 9] = ["add", "agent", "cmd", "help", "list", "path", "rm", "save", "show"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -344,6 +344,19 @@ impl AliasStore {
         }
         next.push(Alias { name, ..alias });
         self.commit(next, chats)
+    }
+
+    /// Replaces the exact displayed entry without changing its owner or readers.
+    pub(crate) fn replace_value(&mut self, previous: &Alias, value: AliasValue, set_at: u64, chats: &[ChatPlace]) -> Result<Alias, String> {
+        value.validate()?;
+        let mut next = self.aliases.clone();
+        let found = next.iter_mut().find(|alias| *alias == previous)
+            .ok_or("The alias changed before it could be replaced.")?;
+        found.value = value;
+        found.set_at = set_at;
+        let alias = found.clone();
+        self.commit(next, chats)?;
+        Ok(alias)
     }
 
     /// Removes the chosen aliases of a project and returns how many there were.

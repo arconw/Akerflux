@@ -382,10 +382,24 @@ pub struct Thread {
     pub pending_send_now: Option<QueueEntryId>,
     #[serde(default)]
     pub dispatch_paused: bool,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) alias_hint_history: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_alias_hint: Option<u64>,
+    #[serde(default, skip_serializing_if = "alias_hint_calls_empty")]
+    pub(crate) alias_hint_calls: u64,
+}
+
+fn alias_hint_calls_empty(count: &u64) -> bool {
+    *count == 0
 }
 
 impl Thread {
     pub const DEFAULT_TITLE: &str = "New thread";
+    pub(crate) const COMPACTION_STREAM: &str = "akerflux:compaction";
+    pub(crate) const COMPACTION_REQUESTED: &str = "Compaction requested.";
+    pub(crate) const COMPACTION_SENT: &str = "Compaction request sent.";
+    pub(crate) const COMPACTING: &str = "Compacting context…";
 
     /// The chat with only its last `tail` messages, without pictures. A window
     /// gets this for the chats it does not show.
@@ -430,6 +444,9 @@ impl Thread {
             active_turn: self.active_turn.clone(),
             pending_send_now: self.pending_send_now,
             dispatch_paused: self.dispatch_paused,
+            alias_hint_history: std::collections::BTreeSet::new(),
+            last_alias_hint: None,
+            alias_hint_calls: 0,
         }
     }
 
@@ -471,6 +488,9 @@ impl Thread {
             active_turn: None,
             pending_send_now: None,
             dispatch_paused: false,
+            alias_hint_history: std::collections::BTreeSet::new(),
+            last_alias_hint: None,
+            alias_hint_calls: 0,
         }
     }
 
@@ -1235,12 +1255,11 @@ impl Thread {
         let generation = self.segment(segment)?.generation;
         let id = ids.turn();
         let prompt = ids.message();
-        self.messages.push(Message::new(
-            prompt,
-            Some(id),
-            MessageKind::Notice,
-            "Compacting context…".to_owned(),
-        ));
+        let mut notice = Message::new(
+            prompt, Some(id), MessageKind::Notice, Self::COMPACTION_REQUESTED.to_owned(),
+        );
+        notice.stream_id = Some(Self::COMPACTION_STREAM.to_owned());
+        self.messages.push(notice);
         let active = ActiveTurn {
             id,
             segment,
@@ -2106,6 +2125,17 @@ impl Thread {
     /// Converts in-flight work into an interrupted anchor, pauses dispatch and
     /// clears transient send-now intent. Pending queue entries stay untouched.
     pub fn restore_interrupted(&mut self) {
+        let active_prompt = self.active_turn.as_ref().map(|turn| turn.prompt);
+        for message in &mut self.messages {
+            if message.kind == MessageKind::Notice
+                && (message.stream_id.as_deref() == Some(Self::COMPACTION_STREAM)
+                    || Some(message.id) == active_prompt)
+                && matches!(message.text.as_str(),
+                    Self::COMPACTION_REQUESTED | Self::COMPACTION_SENT | Self::COMPACTING)
+            {
+                message.text = "Compaction interrupted.".to_owned();
+            }
+        }
         let mut uncertain_steer = false;
         for queued in &mut self.queue {
             if queued.steer.take().is_some() {

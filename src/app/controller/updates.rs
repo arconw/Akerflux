@@ -237,20 +237,24 @@ impl Controller {
                 }
                 true
             }
-            WorkerEventKind::PromptStarted { ticket } => {
+            WorkerEventKind::PromptStarted { ticket, alias_hint } => {
                 let Some(thread_id) = self.thread_for_segment(event.segment) else {
                     return false;
                 };
-                self.chat
-                    .thread_mut(thread_id)
+                let delivered = alias_hint && self.alias_hint_delivered(thread_id);
+                let compaction_sent = self.manual_compaction_sent(ticket);
+                delivered | compaction_sent | self.chat.thread_mut(thread_id)
                     .is_some_and(|thread| thread.mark_handoff_delivered(ticket))
             }
             WorkerEventKind::SteerFinished {
                 ticket,
-                entry,
+                target,
                 session,
                 result,
-            } => self.finish_steer(event.segment, ticket, entry, session, result),
+            } => match target {
+                SteerTarget::Queue(entry) => self.finish_steer(event.segment, ticket, entry, session, result),
+                SteerTarget::AliasHint => self.alias_hint_steered(ticket, result),
+            },
             WorkerEventKind::Update {
                 session,
                 ticket,
@@ -295,9 +299,9 @@ impl Controller {
                     SessionUpdate::SessionInfoUpdate(info) => {
                         self.apply_session_info(thread_id, event.segment, &info)
                     }
-                    SessionUpdate::CompactionUpdate(update) => ticket.is_some_and(|ticket| {
-                        self.apply_compaction_update(thread_id, ticket, &update)
-                    }),
+                    SessionUpdate::CompactionUpdate(update) => {
+                        self.apply_compaction_update(thread_id, event.segment, ticket, &update)
+                    }
                     SessionUpdate::CompactionSummaryChunk(_) => false,
                     update => {
                         if matches!(
@@ -340,6 +344,7 @@ impl Controller {
                         if ticketless {
                             self.touch_agent_turn(thread_id, ticket);
                         }
+                        self.observe_alias_call(ticket, &update);
                         let changed = {
                             let ChatState { threads, ids, .. } = &mut self.chat;
                             let Some(thread) =
@@ -853,6 +858,8 @@ impl Controller {
                 .expect("the compaction was checked above");
             return self.finish_compaction(thread_id, ticket, result, run);
         }
+        self.finish_reported_compactions(segment, Some(ticket), compaction::UNCONFIRMED);
+        let Some(thread) = self.chat.thread(thread_id) else { return false };
         let cancel_requested = thread
             .active_turn()
             .is_some_and(|active| active.cancel_requested);
@@ -1003,7 +1010,9 @@ impl Controller {
             .chat
             .thread(thread_id)
             .is_some_and(user_started_child_turn);
-        let (outcome, kind, text) = if let Some(error) = run.error {
+        let (outcome, kind, text) = if run.confirmed {
+            (TurnOutcome::Completed, MessageKind::Compacted, "Context compacted.".to_owned())
+        } else if let Some(error) = run.error {
             (
                 TurnOutcome::Failed,
                 MessageKind::Error,
@@ -1020,15 +1029,10 @@ impl Controller {
             )
         } else {
             match &result {
-                Ok(_) if run.confirmed => (
-                    TurnOutcome::Completed,
-                    MessageKind::Compacted,
-                    "Context compacted.".to_owned(),
-                ),
                 Ok(StopReason::EndTurn) => (
                     TurnOutcome::Completed,
-                    MessageKind::Compacted,
-                    "Context compacted.".to_owned(),
+                    MessageKind::Notice,
+                    compaction::UNCONFIRMED.to_owned(),
                 ),
                 Ok(stop) => (
                     TurnOutcome::Failed,
@@ -1046,6 +1050,7 @@ impl Controller {
             }
         };
         let failure_reason = (outcome == TurnOutcome::Failed).then(|| text.clone());
+        self.finish_reported_compactions(ticket.segment, Some(ticket), compaction::UNCONFIRMED);
         let settled = self
             .chat
             .thread_mut(thread_id)
@@ -1193,6 +1198,8 @@ impl Controller {
             .map(|run| run.ticket);
         self.compactions
             .retain(|_, run| run.ticket.segment != segment);
+        self.finish_reported_compactions(segment, None, "Compaction interrupted.");
+        self.abandon_alias_steer(segment);
         if was_alive {
             self.push_notice(
                 thread_id,

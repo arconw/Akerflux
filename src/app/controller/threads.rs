@@ -801,6 +801,7 @@ impl Controller {
         let mut removed = Vec::with_capacity(subtree.len());
         for thread in subtree {
             let selected = self.chat.selection == Some(thread);
+            self.forget_alias_calls(thread);
             let Some(thread_removed) = self.chat.remove_thread(thread) else {
                 continue;
             };

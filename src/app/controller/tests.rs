@@ -409,7 +409,7 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
         assert_eq!(queue_texts(controller, child), [text, "later"], "ahead of the queue");
         let entry = sent.queue_entry.expect("entry");
         assert!(commands.try_iter().any(
-            |command| matches!(command, WorkerCommand::Steer(steer) if steer.entry == entry)
+            |command| matches!(command, WorkerCommand::Steer(steer) if matches!(steer.target, SteerTarget::Queue(id) if id == entry))
         ));
         assert!(controller.finish_steer(segment, ticket, entry, session(), result));
     };
@@ -479,6 +479,8 @@ fn start_compaction_for_test(controller: &mut Controller, thread: ThreadId) -> T
         thread,
         CompactRun {
             ticket,
+            adapter_id: None,
+            started: false,
             confirmed: false,
             cancelled: false,
             error: None,
@@ -535,6 +537,11 @@ fn compaction_completion_commits_the_queued_peer_before_its_prompt() {
     assert!(controller.finish_prompt(segment, ticket, Ok(StopReason::EndTurn)));
 
     assert_eq!(adapter_commands(&commands), ["prompt:after compact"]);
+    let transcript = &controller.thread(recipient).unwrap().messages;
+    assert!(transcript.iter().any(|message| {
+        message.kind == MessageKind::Notice && message.text == compaction::UNCONFIRMED
+    }));
+    assert!(!transcript.iter().any(|message| message.kind == MessageKind::Compacted));
     assert_eq!(
         peer_receipts(&controller, sender, "peer-compact"),
         [PeerStatus::Delivered]
@@ -575,6 +582,11 @@ fn compaction_completion_holds_the_peer_when_its_commit_fails() {
     )
     .expect("peer queues behind the compaction");
 
+    use crate::acp::wire::{CompactionStatus, CompactionUpdate};
+    assert!(controller.apply_compaction_update(
+        recipient, segment, Some(ticket),
+        &CompactionUpdate::new("fixture-compaction", CompactionStatus::Completed),
+    ));
     break_store(&state_dir);
     assert!(controller.finish_prompt(segment, ticket, Ok(StopReason::EndTurn)));
 

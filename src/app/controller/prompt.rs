@@ -869,7 +869,7 @@ impl Controller {
     /// Why the running turn of a chat cannot take a message right now. Requires
     /// connector opt-in, an advertised extension, a live worker, and an active
     /// host-owned turn. OpenCode remains ordinary queue only.
-    fn steering_blocker(&self, id: ThreadId) -> Option<&'static str> {
+    pub(super) fn steering_blocker(&self, id: ThreadId) -> Option<&'static str> {
         const NO_TURN: &str = "no prompted turn is running";
         const NOT_READY: &str = "the agent session is still starting";
         let Some(thread) = self.chat.thread(id) else {
@@ -988,7 +988,7 @@ impl Controller {
         }
         let command = WorkerCommand::Steer(WorkerSteer {
             ticket: request.ticket,
-            entry: request.entry,
+            target: SteerTarget::Queue(request.entry),
             text: request.text,
             screenshots: request.screenshots,
             attachments: request.attachments,
@@ -1121,6 +1121,7 @@ impl Controller {
             self.stop_worker(ticket.segment);
         }
         let mut prompt = WorkerPrompt {
+            alias_hint: self.alias_hint_for_prompt(thread_id, &text),
             ticket,
             text,
             screenshots,
@@ -1162,6 +1163,9 @@ impl Controller {
             ticket
         };
 
+        if let Some(run) = self.compactions.get_mut(&thread_id) && run.ticket == ticket {
+            run.ticket = worker_ticket;
+        }
         prompt.ticket = worker_ticket;
         if let Err(error) = self.launch_worker(
             ticket.segment,

@@ -1389,19 +1389,21 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "aliases.set",
             "aliases",
-            "Share a short name for a path or a command text. Pass one of path or command. A setup for subagents is a role, see storage.set_role. visibility is project (the default), children, or chats with a list of thread IDs. A path outside the project needs approval.",
+            "Share a short name for a path or a command text. Pass one of path or command, or suggested=true to save the chat’s latest suggestion. A suggested save can return a confirm token for replacing a different visible alias of another chat. A setup for subagents is a role, see storage.set_role. visibility is project (the default), children, or chats with a list of thread IDs. A path outside the project needs approval.",
             params(
                 json!({
                     "name": string(),
                     "path": string(),
                     "command": string(),
+                    "suggested": boolean(),
+                    "confirm": string(),
                     "visibility": string(),
                     "chats": json!({ "type": "array", "items": int() }),
                     "workspace": string()
                 }),
                 &["name"],
             ),
-            result(json!({ "alias": object() }), &["alias"]),
+            result(json!({ "alias": object(), "status": string(), "confirm": json!({ "type": ["string", "null"] }) }), &["alias"]),
             false,
             false,
         ),
