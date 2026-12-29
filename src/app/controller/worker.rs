@@ -62,6 +62,7 @@ struct Worker {
     commands_hint: Option<String>,
     mention_file_links: bool,
     workspace_hint: Option<String>,
+    last_git_hint: Option<String>,
     events: Sender<WorkerEvent>,
 }
 
@@ -126,9 +127,6 @@ impl Worker {
         if let Some(text) = mcp_hint && !slash_command {
             hint(text);
         }
-        if !slash_command {
-            hint(git_hint);
-        }
         if self.mention_file_links && !slash_command {
             hint(crate::markdown::FILE_LINK_HINT.to_owned());
             self.mention_file_links = false;
@@ -144,11 +142,18 @@ impl Worker {
         } else {
             false
         };
+        let send_git_hint = !slash_command && self.last_git_hint.as_deref() != Some(git_hint.as_str());
+        if send_git_hint {
+            hint(git_hint.clone());
+        }
         if !hints.is_empty() {
             self.prompt_echo = Some(PromptEcho { user: text.clone(), sent: format!("{text} {}", hints.join(" ")) });
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {
+                if send_git_hint {
+                    self.last_git_hint = Some(git_hint);
+                }
                 self.current = Some((ticket, id));
                 self.send(WorkerEventKind::PromptStarted { ticket, alias_hint });
             }
@@ -413,6 +418,9 @@ impl Worker {
             Err(error) if agents::rpc_requires_sign_in(&error) => Err(agents::SIGN_IN_REQUIRED.into()),
             Err(error) => Err(error.to_string()),
         };
+        if result.is_err() {
+            self.last_git_hint = None;
+        }
         self.send(WorkerEventKind::PromptFinished { ticket, result });
         true
     }
@@ -935,6 +943,7 @@ pub(super) fn worker_main(
         commands_hint,
         mention_file_links: true,
         workspace_hint: crate::app::workspace_context::discover(&workspace, agent).supplement,
+        last_git_hint: None,
         events,
     };
     let mut initial = initial;

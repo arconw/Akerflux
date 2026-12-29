@@ -149,7 +149,7 @@ impl Controller {
     }
 
     fn notify_project_git_settings(&mut self, project: &Path) {
-        const UPDATE: &str = "[Akerflux] The project Git settings have changed. Follow the current Git settings below for your work.";
+        const UPDATE: &str = "[Akerflux] The project Git settings have changed. Follow the current Git settings for your work.";
         let ChatState { threads, ids, .. } = &mut self.chat;
         let mut started = Vec::new();
         for thread in threads {
