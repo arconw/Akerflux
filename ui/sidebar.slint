@@ -14,6 +14,7 @@ export component ProviderIcon inherits Rectangle {
     in property <string> provider;
     in property <string> connector;
     in property <float> scale: Settings.provider-logo-percent / 100;
+    in property <string> label: root.has-logo ? root.provider : root.connector;
 
     property <bool> has-logo: root.provider == "Claude Code" || root.provider == "Codex"
         || root.provider == "OpenCode" || root.provider == "Antigravity";
@@ -32,11 +33,13 @@ export component ProviderIcon inherits Rectangle {
             : root.provider == "OpenCode" ? (Theme.dark ? @image-url("icons/providers/opencode-dark.svg") : @image-url("icons/providers/opencode-light.svg"))
             : @image-url("icons/providers/antigravity.svg");
         accessible-role: image;
-        accessible-label: root.provider;
+        accessible-label: root.label;
     }
     if !root.has-logo: letter := Rectangle {
         border-radius: root.scale * 7px;
         background: AgentColors.of(root.provider).with-alpha(18%);
+        accessible-role: image;
+        accessible-label: root.label;
         Text {
             text: Logic.initial(root.connector);
             font-size: root.scale * Theme.font-size-md;

@@ -1437,6 +1437,9 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   padding: 0 8px 0 18px;
   border-bottom: 1px solid var(--c-border);
 }
+.chat-head__provider {
+  --logo-scale: 0.75;
+}
 .chat-head__title {
   font-size: var(--fs-lg);
   font-weight: 700;

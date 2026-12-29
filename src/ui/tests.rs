@@ -3265,11 +3265,13 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
     ui.window().set_size(slint::LogicalSize::new(900.0, 700.0));
     ui.show().unwrap();
 
+    let sidebar = ElementHandle::find_by_element_type_name(&ui, "Sidebar").next().unwrap();
+    let sidebar_icons = |id: &str| sidebar.query_descendants().match_id(id).find_all();
     for theme in 0..UiSettings::THEMES.len() as i32 {
         ui.global::<Theme>().set_index(theme);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
         let frame = ui.window().take_snapshot().unwrap();
-        let logos: Vec<_> = ElementHandle::find_by_element_id(&ui, "ProviderIcon::logo").collect();
+        let logos = sidebar_icons("ProviderIcon::logo");
         let labels: Vec<_> = logos.iter().filter_map(ElementHandle::accessible_label).collect();
         assert_eq!(labels, providers, "each provider has a logo, whatever its connector is called");
         for (logo, provider) in logos.iter().zip(&providers) {
@@ -3281,7 +3283,7 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
             assert!(colors.len() > 2, "{provider} is drawn in theme {theme}");
         }
         assert_eq!(
-            ElementHandle::find_by_element_id(&ui, "ProviderIcon::letter").count(),
+            sidebar_icons("ProviderIcon::letter").len(),
             1,
             "a custom connector keeps its letter"
         );
@@ -3296,7 +3298,8 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
         ui.global::<Settings>().set_provider_logo_percent(percent);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
         let width = |id: &str, label: &str| {
-            ElementHandle::find_by_element_id(&ui, id)
+            sidebar_icons(id)
+                .into_iter()
                 .find(|item| label.is_empty() || item.accessible_label().as_deref() == Some(label))
                 .unwrap()
                 .size()
@@ -3312,6 +3315,47 @@ fn every_builtin_provider_draws_its_logo_in_the_chat_list() {
         titles.push(title_x());
     }
     assert!(titles.is_sorted() && titles[0] < titles[2], "titles follow the logo column");
+}
+
+#[test]
+fn chat_header_identifies_connectors_that_share_a_provider_icon() {
+    use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    ui.set_threads(ModelRc::new(VecModel::from(vec![
+        Thread {
+            agent: "OpenCode (Work)".into(),
+            ..sidebar_thread("work", "Work chat", false, "running")
+        },
+        Thread {
+            agent: "OpenCode (Personal)".into(),
+            ..sidebar_thread("personal", "Personal chat", false, "idle")
+        },
+    ])));
+    ui.set_current_thread(0);
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(1024.0, 700.0));
+    ui.show().unwrap();
+
+    let header = ElementHandle::find_by_element_id(&ui, "ChatPane::chat-header")
+        .next()
+        .unwrap();
+    let title = header
+        .query_descendants()
+        .match_id("ChatPane::header-title")
+        .find_first()
+        .unwrap();
+    for (index, connector, badges) in [(0, "OpenCode (Work)", 1), (1, "OpenCode (Personal)", 0)] {
+        ui.set_current_thread(index);
+        let logos = header.query_descendants().match_id("ProviderIcon::logo").find_all();
+        let [logo] = logos.as_slice() else {
+            panic!("expected one provider logo in the chat header");
+        };
+        assert_eq!(logo.accessible_label().as_deref(), Some(connector));
+        assert!(logo.absolute_position().x < title.absolute_position().x);
+        assert_eq!(header.query_descendants().match_inherits("Badge").find_all().len(), badges);
+    }
 }
 
 #[test]

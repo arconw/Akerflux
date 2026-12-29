@@ -1,7 +1,7 @@
 import { VerticalScrollView, ScrollWindow } from "vertical_scroll.slint";
 import { Theme, Settings, DiagnosticsModel, Logic, ChatItem, ItemKind, Queued, Thread, ConfigOption, DraftAttachment, DraftSelection, ApprovalRequestRow, ScriptRow } from "theme.slint";
 import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, NativePicker, FolderBrowserModel, PixelActivity } from "widgets.slint";
-import { AgentColors } from "sidebar.slint";
+import { ProviderIcon } from "sidebar.slint";
 import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.slint";
 import { QueueRow } from "chat_queue.slint";
 import { TranscriptRow, TranscriptText, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat_transcript.slint";
@@ -402,13 +402,21 @@ export component ChatPane inherits Rectangle {
 
     VerticalLayout {
         // Header
-        Rectangle {
+        chat-header := Rectangle {
             height: 44px;
             HorizontalLayout {
                 padding-left: 18px;
                 padding-right: 8px;
                 spacing: 8px;
-                Text {
+                if root.has-thread: header-provider := ProviderIcon {
+                    y: (parent.height - self.height) / 2;
+                    provider: root.thread.agent-template;
+                    connector: root.thread.agent;
+                    scale: 0.75;
+                    label: root.thread.agent;
+                    Tooltip { text: @markdown("\{root.thread.agent}"); }
+                }
+                header-title := Text {
                     text: root.thread.title;
                     font-size: Theme.font-size-lg;
                     font-weight: 700;
@@ -461,12 +469,6 @@ export component ChatPane inherits Rectangle {
                             if path != "" { root.workspace-updated(path); }
                         }
                     }
-                }
-                Badge {
-                    y: (parent.height - self.height) / 2;
-                    text: root.thread.agent;
-                    fg: AgentColors.of(root.thread.agent-template);
-                    bg: AgentColors.of(root.thread.agent-template).with-alpha(14%);
                 }
                 if root.thread.state == "running": Badge {
                     y: (parent.height - self.height) / 2;

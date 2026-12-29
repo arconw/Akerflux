@@ -93,9 +93,11 @@
     const head = app.querySelector('.chat-head');
     head.querySelector('.chat-head__title').textContent = row.dataset.title;
     head.querySelector('.chat-head__path span').textContent = row.dataset.path;
-    const badge = head.querySelector('[data-agent-badge]');
-    badge.textContent = row.dataset.agent;
-    badge.style.setProperty('--c', row.dataset.color);
+    const provider = row.querySelector('.provider-icon').cloneNode(true);
+    provider.classList.add('chat-head__provider');
+    provider.title = row.dataset.agent;
+    provider.setAttribute('aria-label', row.dataset.agent);
+    head.querySelector('.chat-head__provider').replaceWith(provider);
   }
 
   // Details of the chat or project under the pointer (ui/sidebar.slint, SidebarTip).
