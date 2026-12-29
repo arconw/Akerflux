@@ -1,0 +1,21 @@
+<!-- @title: Alias hints for repeated commands -->
+<style>
+  .alias-hint { max-width: 860px; overflow-x: auto; white-space: pre; }
+</style>
+
+<p class="lead">The agent receives one line of host guidance when a tool call exposes a long command or path it could save or reuse.</p>
+
+<h2>First use with a matching alias</h2>
+<div class="code-block alias-hint">[Akerflux] A shared command alias matches part of this call. Read it with `af alias verify-api`.</div>
+<p>Akerflux picks the longest exact match of at least 40 characters among aliases the chat can read. A command matches on whole words and a path on whole segments. A leading directory change, shell variables and extra flags can be left out of the comparison. A path hint uses a link to the current checkout.</p>
+
+<h2>Second observed use across the project</h2>
+<div class="code-block alias-hint">[Akerflux] This command has come up twice in this project. Save it with `af alias cmd cargo-test 'cargo test --workspace --all-targets --no-fail-fast --features integration-fixtures -- --test-threads=4 --include-ignored --show-output'`.</div>
+<p>The repeated command or path must be at least 120 characters. The chat whose call reaches the threshold gets the hint. Another chat can get the same hint on its next use. The alias stores text for the agent to read. The agent runs the full command under its usual permissions.</p>
+
+<h2>Same command with different values</h2>
+<div class="code-block alias-hint">[Akerflux] This command repeats with different values. Extract the value for --package into a script argument, then save an alias to the script with `af alias path &lt;name&gt; &lt;script-path&gt;`.</div>
+
+<p>A script suggestion requires two calls with the same structure and a few different argument values, over at least five lines or 200 characters. Here-document bodies never count.</p>
+
+<p>Akerflux hints once per alias or repeated pattern in each chat. At least one tool call separates any two hints. Compacting starts the affected chat’s counts over. Connectors with steering enabled can receive it in the current turn. Otherwise it goes in a separate block with the next regular prompt, outside the user's words and the visible queue. Only tool inputs reported by the connector can trigger hints. Hints are available on Unix.</p>
