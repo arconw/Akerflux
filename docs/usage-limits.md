@@ -42,6 +42,9 @@ What the connectors report, checked with real accounts on 2026-12-27:
 - A reached limit (`exceeded`, 100% used or an exhausted pool) blocks only the
   models it names: a limit whose name shares a word with some models of the
   connector, such as "Weekly Opus limit", counts for those, any other for all.
+- The paid allowance beside a plan, Codex `credits` and Claude Code
+  `extra_usage`, blocks no model: an account that bought no credits reports them
+  as exhausted while its plan has room.
 - Nothing is asked in the background. The tab reads when it opens or when a chat
   of another connector is selected, and on its refresh button. Google
   [permits](https://antigravity.google/docs/faq) running the unmodified CLI from

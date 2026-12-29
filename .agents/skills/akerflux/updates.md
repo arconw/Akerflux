@@ -39,5 +39,6 @@ opencode	OpenCode	#53
 
 - Ask before you hand out a large batch of work, or when a child fails because of a limit. No model is called, and an answer is repeated for one minute, so do not poll. `--json` adds `resets_at` and `read_at`.
 - A limit can cover only some models, as its name says. Compare it with the models in `af ls`.
+- `Credits` and `Extra usage` are paid allowance beside the plan. `exhausted` there does not stop a connector whose plan limits have room.
 - `does not report usage limits` means unknown, not unlimited. Do not guess a number. An older Claude Code or Codex adapter may report limits after an update in Settings. `failed:` gives the reason and does not affect the children.
 - Akerflux never switches a running child, stops it or holds a message back because of a limit. Only `af new ROLE` skips models of the role whose limit is reached. Otherwise you decide: wait for the reset, or give the work to a child on another connector. Ask the user before you leave the agreed setup.

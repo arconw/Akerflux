@@ -159,6 +159,11 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Pools with the paid allowance beside the plan: the credits of Codex and the
+/// extra usage of Claude Code. A plan with room works without them, and an
+/// account that bought none reports them as exhausted, so they block no model.
+const PAID_EXTRA_POOLS: [&str; 2] = ["credits", "extra_usage"];
+
 impl Limit {
     fn reached(&self) -> bool {
         self.status.as_deref() == Some("exceeded") || self.used_percent.is_some_and(|used| used >= 100.0)
@@ -187,7 +192,7 @@ impl Reading {
             let scope = names.iter().flatten().flat_map(|name| words(name)).filter(|word| family.contains(word)).collect::<Vec<_>>();
             scope.is_empty() || scope.iter().any(|word| model.contains(word))
         };
-        for pool in pools {
+        for pool in pools.iter().filter(|pool| !PAID_EXTRA_POOLS.contains(&pool.id.as_str())) {
             let pool_names = [Some(pool.id.as_str()), pool.name.as_deref()];
             if pool.state.as_deref() == Some("exhausted") && applies(&pool_names) {
                 let reset = pool.limits.iter().filter_map(|limit| limit.resets_in(now)).last();
@@ -485,6 +490,37 @@ mod tests {
             "the connector's own name covers every model"
         );
         assert_eq!(Reading::failed("x").reached_for("opus", &family, "Claude Code", now), None);
+    }
+
+    #[test]
+    fn paid_extra_allowance_blocks_no_model() {
+        let now = Utc::now();
+        let reached = |status: Value, model: &str, owner: &str| {
+            Reading::reported(acp_pools(&status)).reached_for(model, &[model.to_owned()], owner, now)
+        };
+        // Codex with a plan and no bought credits, as its adapter reports it.
+        let codex = |weekly: u32| {
+            json!({"pools": [
+                {"poolId": "codex", "state": if weekly < 100 { "available" } else { "exhausted" }, "meters": [
+                    {"meterId": "primary", "label": "Weekly limit", "usedPercent": weekly, "window": "P7D"}
+                ]},
+                {"poolId": "credits", "label": "Credits", "state": "exhausted", "meters": [
+                    {"meterId": "balance", "remaining": 0, "unit": "credits", "status": "exceeded"}
+                ]}
+            ]})
+        };
+        assert_eq!(reached(codex(25), "gpt-6.2-sol", "Codex"), None);
+        assert_eq!(reached(codex(100), "gpt-6.2-sol", "Codex").as_deref(), Some("usage limit reached (codex)"));
+        // Claude Code whose extra usage reached its monthly cap.
+        let claude = json!({"pools": [
+            {"poolId": "plan", "label": "Plan usage", "state": "available", "meters": [
+                {"meterId": "seven_day", "label": "Weekly limit", "usedPercent": 14.7}
+            ]},
+            {"poolId": "extra_usage", "label": "Extra usage", "state": "exhausted", "meters": [
+                {"meterId": "monthly_cap", "label": "Monthly spend limit", "usedPercent": 100, "status": "exceeded"}
+            ]}
+        ]});
+        assert_eq!(reached(claude, "claude-opus-5-5", "Claude Code"), None);
     }
 
     /// Checks one installed connector, for example
