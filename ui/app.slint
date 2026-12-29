@@ -1,7 +1,7 @@
 import "fonts/AdwaitaSans-Regular.ttf";
 import "fonts/AdwaitaMono-Regular.ttf";
 import { Palette } from "std-widgets.slint";
-import { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, ThreadGroup, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, TerminalColors, TerminalRow, ScriptRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
+import { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, ThreadGroup, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, ScriptRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { ChatPermissionsDialog, ChatPermissionsModel } from "approvals.slint";
 import { ProjectSettingsDialog, ProjectSettingsModel } from "project_settings.slint";
 export { ScrollWindow, ScrollInput } from "vertical_scroll.slint";
@@ -26,13 +26,13 @@ import { ImportDialog } from "import.slint";
 import { NewThreadDialog, ThreadDialog, ForkDialog, ThreadMoveDialog } from "edit.slint";
 import { AttachmentPreviewDialog } from "attachment_preview.slint";
 import { WorkspaceRelocateDialog } from "workspace_relocate.slint";
-import { TerminalPane } from "terminal.slint";
 import { IssuesModel, IssuesPane, IssueDialog } from "issues.slint";
 export { IssuesModel, IssueRow, IssueReply, IssueStatus, ExecutorRow, CategoryExecutors } from "issues.slint";
 import { ScriptsManageDialog, ScriptEditorDialog } from "scripts.slint";
+export { ScriptOutputModel } from "scripts.slint";
 import { Divider, NativePicker, Segmented } from "widgets.slint";
 
-export { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, TerminalColors }
+export { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow }
 export { ScriptRow, SkillRow, VoiceProviderRow, VoiceModelRow }
 export { MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll }
 export { NativePicker }
@@ -123,6 +123,7 @@ export component AppWindow inherits Window {
     in-out property <string> scripts-editor-name;
     in-out property <string> scripts-editor-description;
     in-out property <string> scripts-editor-command;
+    in-out property <bool> scripts-editor-run-in-terminal: true;
     in-out property <int> scripts-editor-scope: 0;
     in property <string> scripts-editor-folder;
     in property <string> scripts-editor-error;
@@ -331,7 +332,7 @@ export component AppWindow inherits Window {
     callback layout-changed;
 
     in-out property <bool> right-visible: true;
-    // Stored tab IDs: 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues.
+    // Stored tab IDs: 0 Agent, 1 Git, 2 File Diff, 4 Issues.
     in-out property <int> right-tab: 1;
     pure function git-tab-label() -> string {
         return GitPanelModel.change-count > 0 ? "Git  " + GitPanelModel.change-count : "Git";
@@ -344,41 +345,10 @@ export component AppWindow inherits Window {
     changed right-visible => { root.layout-changed(); }
     changed right-tab => {
         root.layout-changed();
-        // Leaving the terminal must not leave an invisible FocusScope holding
-        // typed keys; the composer gets focus back.
-        if root.right-tab != 3 { chat.focus-composer(); }
+        chat.focus-composer();
     }
     changed right-width => { root.layout-changed(); }
     changed sidebar-width => { root.layout-changed(); }
-    // Styled rows and status line for the terminal tab. Rust owns the shell
-    // and replaces only rows that alacritty_terminal marks as damaged.
-    in property <[TerminalRow]> terminal-rows;
-    in property <string> terminal-message;
-    in-out property <int> terminal-focus-request: 0;
-    // Real monospace cell measured by Slint; Rust uses it for the pty grid.
-    terminal-measure := Text {
-        x: 0;
-        y: 0;
-        opacity: 0;
-        text: "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM";
-        font-family: Theme.font-mono;
-        font-size: Theme.font-size-lg * Settings.content-zoom;
-        wrap: no-wrap;
-    }
-    out property <length> terminal-cell-width: terminal-measure.preferred-width / 100;
-    out property <length> terminal-cell-height: terminal-measure.preferred-height;
-    out property <length> terminal-pane-width: max(0px, root.right-actual - 12px);
-    out property <length> terminal-pane-height: root.right-body-height;
-    callback terminal-key(string, bool, bool, bool, bool) -> bool;
-    in property <bool> terminal-can-copy;
-    callback terminal-mouse-pressed(int, length, length, bool, bool, bool) -> bool;
-    callback terminal-mouse-moved(length, length, bool, bool, bool);
-    callback terminal-mouse-released(length, length, bool, bool, bool);
-    callback terminal-mouse-cancelled;
-    in property <int> terminal-history;
-    in property <int> terminal-offset;
-    callback terminal-seek(int);
-    callback terminal-wheel(length, length, length, bool, bool, bool);
     // Keep both side panes reachable at high zoom in a small window.
     property <length> compact-inset: max(0px, root.chat-min + 470px - content.width) / 2;
     property <length> right-min: max(170px, 260px - compact-inset);
@@ -600,9 +570,9 @@ export component AppWindow inherits Window {
                             fit-width: true;
                             horizontal-stretch: 1;
                             options: IssuesModel.available
-                                ? [root.issues-tab-label(), "File Diff", root.git-tab-label(), "Agent", "Terminal"]
-                                : ["File Diff", root.git-tab-label(), "Agent", "Terminal"];
-                            option-ids: IssuesModel.available ? [4, 2, 1, 0, 3] : [2, 1, 0, 3];
+                                ? [root.issues-tab-label(), "File Diff", root.git-tab-label(), "Agent"]
+                                : ["File Diff", root.git-tab-label(), "Agent"];
+                            option-ids: IssuesModel.available ? [4, 2, 1, 0] : [2, 1, 0];
                             index <=> root.right-tab;
                         }
                     }
@@ -676,35 +646,6 @@ export component AppWindow inherits Window {
                             width: parent.width;
                             height: parent.height;
                         }
-                        if root.right-tab == 3: TerminalPane {
-                            width: parent.width;
-                            height: parent.height;
-                            rows: root.terminal-rows;
-                            history: root.terminal-history;
-                            display-offset: root.terminal-offset;
-                            seek(lines) => { root.terminal-seek(lines); }
-                            cell-width: root.terminal-cell-width;
-                            cell-height: root.terminal-cell-height;
-                            message: root.terminal-message;
-                            can-copy: root.terminal-can-copy;
-                            focus-request: root.terminal-focus-request;
-                            key-pressed(text, control, shift, alt, meta) => {
-                                return root.terminal-key(text, control, shift, alt, meta);
-                            }
-                            mouse-pressed(button, x, y, shift, control, alt) => {
-                                return root.terminal-mouse-pressed(button, x, y, shift, control, alt);
-                            }
-                            mouse-moved(x, y, shift, control, alt) => {
-                                root.terminal-mouse-moved(x, y, shift, control, alt);
-                            }
-                            mouse-released(x, y, shift, control, alt) => {
-                                root.terminal-mouse-released(x, y, shift, control, alt);
-                            }
-                            mouse-cancelled => { root.terminal-mouse-cancelled(); }
-                            wheel(x, y, delta, shift, control, alt) => {
-                                root.terminal-wheel(x, y, delta, shift, control, alt);
-                            }
-                        }
                     }
                 }
             }
@@ -737,6 +678,7 @@ export component AppWindow inherits Window {
             close => { root.scripts-manage-closed(); }
             add => { root.scripts-add-clicked(); }
             toggle(key) => { root.scripts-row-toggled(key); }
+            run(scope, folder, name) => { root.scripts-run-script(scope, folder, name); }
             edit(key) => { root.scripts-row-edit(key); }
             delete(key) => { root.scripts-row-delete(key); }
             delete-selected => { root.scripts-delete-selected(); }
@@ -750,6 +692,7 @@ export component AppWindow inherits Window {
             script-name <=> root.scripts-editor-name;
             description <=> root.scripts-editor-description;
             command <=> root.scripts-editor-command;
+            run-in-terminal <=> root.scripts-editor-run-in-terminal;
             scope-index <=> root.scripts-editor-scope;
             folder: root.scripts-editor-folder;
             title: root.scripts-editor-title;

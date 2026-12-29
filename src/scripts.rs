@@ -21,6 +21,12 @@ pub struct Script {
     #[serde(default)]
     pub description: String,
     pub command: String,
+    #[serde(default = "default_run_in_terminal")]
+    pub run_in_terminal: bool,
+}
+
+fn default_run_in_terminal() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +67,15 @@ pub struct ScopedScript {
 }
 
 impl ScopedScript {
+    pub(crate) fn key(&self) -> String {
+        format!(
+            "{}:{}:{}",
+            self.scope.label(),
+            self.scope.folder().map(|folder| folder.display().to_string()).unwrap_or_default(),
+            self.script.name.to_lowercase(),
+        )
+    }
+
     #[must_use]
     pub fn folder(&self) -> Option<&Path> {
         self.scope.folder()
@@ -72,6 +87,7 @@ pub struct ScriptUpdate {
     pub new_name: Option<String>,
     pub description: Option<String>,
     pub command: Option<String>,
+    pub run_in_terminal: Option<bool>,
     pub new_scope: Option<ScriptScope>,
 }
 
@@ -347,6 +363,7 @@ impl ScriptStore {
         name: &str,
         description: &str,
         command: &str,
+        run_in_terminal: bool,
     ) -> Result<ScopedScript, ScriptError> {
         let scope = canonical_scope(scope)?;
         let name = validate_name(name)?;
@@ -359,6 +376,7 @@ impl ScriptStore {
             name,
             description: description.to_owned(),
             command: command.to_owned(),
+            run_in_terminal,
         };
         scripts.push(script.clone());
         self.write_scope(&scope, &scripts)?;
@@ -400,6 +418,7 @@ impl ScriptStore {
             name: new_name,
             description,
             command,
+            run_in_terminal: update.run_in_terminal.unwrap_or(source[index].run_in_terminal),
         };
         validate_name(&updated.name)?;
         validate_command(&updated.command)?;
@@ -659,7 +678,7 @@ fn check_folder_store(scope: &ScriptScope) -> Result<(), ScriptError> {
     Ok(())
 }
 
-fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), ScriptError> {
+pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), ScriptError> {
     let Some(directory) = path.parent() else {
         return Err(ScriptError::Io {
             path: path.to_path_buf(),
@@ -707,37 +726,15 @@ fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), ScriptEr
     Ok(())
 }
 
-/// Why a script could not be handed to the desktop terminal. No fallback
-/// shell is started for an API call.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TerminalRunError {
-    NoWorkspace,
-    Unavailable,
-    Exited,
-}
-
-impl TerminalRunError {
-    #[must_use]
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::NoWorkspace => "No active thread or workspace. Open a chat to run a script.",
-            Self::Unavailable => "Terminal unavailable. Check the terminal tab and try again.",
-            Self::Exited => "Shell exited. Start the terminal and run the script again.",
-        }
-    }
-}
-
-impl fmt::Display for TerminalRunError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.message())
-    }
-}
-
-impl std::error::Error for TerminalRunError {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_scripts_open_the_system_terminal() {
+        let saved: Script = serde_json::from_str(r#"{"name":"Build","command":"cargo build"}"#).unwrap();
+        assert!(saved.run_in_terminal);
+    }
 
     #[test]
     fn registered_folders_keep_independent_script_stores() {
@@ -755,6 +752,7 @@ mod tests {
                 "Build",
                 "Compile",
                 "printf 'global\\n'",
+                true,
             )
             .unwrap();
         store
@@ -763,6 +761,7 @@ mod tests {
                 "First",
                 "Check tests",
                 "printf 'first\\n'",
+                true,
             )
             .unwrap();
         store
@@ -771,11 +770,12 @@ mod tests {
                 "Second",
                 "Check docs",
                 "printf 'second\\n'",
+                true,
             )
             .unwrap();
         assert!(
             store
-                .add(&ScriptScope::Global, "build", "Duplicate", "true")
+                .add(&ScriptScope::Global, "build", "Duplicate", "true", true)
                 .unwrap_err()
                 .is_conflict()
         );

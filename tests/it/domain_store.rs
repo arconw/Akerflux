@@ -912,7 +912,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     assert_eq!(loaded.subagent_row_height, 25);
     assert_eq!(loaded.chat_row_gap, 5);
     assert_eq!(loaded.subagent_row_gap, 3);
-    assert_eq!(loaded.right_tab, 3, "the old terminal tab stays terminal");
+    assert_eq!(loaded.right_tab, 1, "the removed terminal tab falls back to Git");
     assert_eq!(
         loaded.right_tab_version,
         UiSettings::CURRENT_RIGHT_TAB_VERSION
@@ -927,7 +927,14 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     assert!(loaded.git_manager_enabled, "the old switch still loads");
     assert!(!loaded.validate().is_err());
 
+    let mut terminal_tab = serde_json::to_value(UiSettings::default()).unwrap();
+    terminal_tab["right_tab_version"] = 2.into();
+    terminal_tab["right_tab"] = 3.into();
+    let loaded: UiSettings = serde_json::from_value(terminal_tab).unwrap();
+    assert_eq!(loaded.right_tab, 1, "the recent terminal tab also falls back to Git");
+
     let mut new_file_diff = serde_json::to_value(UiSettings::default()).unwrap();
+    new_file_diff["right_tab_version"] = 2.into();
     new_file_diff["right_tab"] = 2.into();
     let loaded: UiSettings = serde_json::from_value(new_file_diff).unwrap();
     assert_eq!(loaded.right_tab, 2, "the new File Diff tab stays at index 2");

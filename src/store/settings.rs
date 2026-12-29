@@ -51,7 +51,7 @@ pub struct UiSettings {
     pub thread_sort_version: u8,
     pub collapsed_thread_groups: BTreeSet<String>,
     pub right_visible: bool,
-    /// 0 Agent, 1 Git, 2 File Diff, 3 Terminal (alpha).
+    /// 0 Agent, 1 Git, 2 File Diff, 4 Issues.
     pub right_tab: i32,
     /// Layout schema of `right_tab`. Older stores omitted it and used the
     /// combined Git/File Diff tab and a terminal tab at index 2.
@@ -74,7 +74,7 @@ pub struct UiSettings {
 }
 
 impl UiSettings {
-    pub const CURRENT_RIGHT_TAB_VERSION: u8 = 2;
+    pub const CURRENT_RIGHT_TAB_VERSION: u8 = 3;
     pub const CURRENT_THREAD_SORT_VERSION: u8 = 1;
     pub const CURRENT_CHAT_LIST_VERSION: u8 = 1;
 
@@ -102,7 +102,8 @@ impl UiSettings {
         }
         if self.right_tab_version < Self::CURRENT_RIGHT_TAB_VERSION {
             self.right_tab = match self.right_tab {
-                2 => 3,
+                2 if self.right_tab_version < 2 => 1,
+                3 => 1,
                 other => other,
             };
             self.right_tab_version = Self::CURRENT_RIGHT_TAB_VERSION;
@@ -335,7 +336,7 @@ impl UiSettings {
                 return Err(format!("{name} must be a positive finite number"));
             }
         }
-        if !(0..=4).contains(&self.right_tab) {
+        if !matches!(self.right_tab, 0 | 1 | 2 | 4) {
             return Err(format!("right tab {} is out of range", self.right_tab));
         }
         if self.thinking_lines == 0 || self.tool_lines == 0 {

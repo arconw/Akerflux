@@ -31,14 +31,13 @@ flowchart LR
 | `src/git_diff.rs` | Read-only Git status and diff projection for an explicit workspace. |
 | `src/git_panel.rs`, `src/ui/git_panel.rs` | Repository status, history and explicit desktop Git actions. Workers keep Git I/O off the UI thread, and the bridge scopes results to the selected workspace. |
 | `src/ui_scale.rs` | Platform window scaling. The settings store owns the persisted scale value. |
-| `src/ui/terminal.rs`, `ui/terminal.slint` | Terminal tab: `alacritty_terminal` grid and pty, damaged rows rebuilt as Slint text runs and rectangles, key, pointer and mouse-report translation, one shell per workspace. |
 | `src/project_storage.rs`, `src/cli/project.rs` | [Roles, notes and the `.akerflux` folder](project-storage.md) of a project. |
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
 | `src/issues.rs`, `src/ui/issues.rs`, `ui/issues.slint` | [Issues](issues.md) of a project: files, the tab and its dialog. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
 | `src/jobs.rs`, `src/cli/jobs.rs`, `src/cli/jobs/` | [Heavy commands and background jobs](jobs.md): the host hands out turns and wakes chats, `af run` and `af bg` run the commands. |
-| `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, chat Manage/Run surfaces, and verbatim delivery to the desktop workspace terminal. |
+| `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, and chat Manage/Run surfaces. `src/system_terminal.rs` launches the desktop default. `src/script_runs.rs` owns background processes and logs. |
 
 Module boundaries follow responsibility. Keep leaf helpers in their owning block and compose use cases in the controller.
 
@@ -245,7 +244,7 @@ Use the adapter's advertised list, load, resume, fork, configuration, commands, 
 
 ## Build channels
 
-The right tabs persist as 0 Agent, 1 Git, 2 File Diff, 3 Terminal, 4 Issues. A project without issues shows Git instead of 4. When loading an older store without `right_tab_version`, the terminal index 2 migrates to 3 and the old Git Manager switch is ignored. The `alpha` Cargo feature and the installer flag are compatibility aliases.
+The right tabs persist as 0 Agent, 1 Git, 2 File Diff and 4 Issues. A project without issues shows Git instead of 4. Saved selections of the removed Terminal tab fall back to Git. The `alpha` Cargo feature and the installer flag are compatibility aliases.
 
 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) · [OpenCode ACP](https://opencode.ai/docs/cli/acp/) · [Codex adapter](https://github.com/agentclientprotocol/codex-acp) · [Claude Code adapter](https://github.com/agentclientprotocol/claude-agent-acp) · [ACP registry](https://github.com/agentclientprotocol/registry) (Antigravity)
 

@@ -1,0 +1,40 @@
+<!-- @title: Run scripts in the system terminal or in the background -->
+<section class="specimen specimen--col" aria-label="Right panel">
+  <div class="segmented segmented--block" style="max-width:420px">
+    <button type="button">Issues</button>
+    <button type="button" class="is-active" aria-current="true">File Diff</button>
+    <button type="button">Git</button>
+    <button type="button">Agent</button>
+  </div>
+  <div class="row"><button class="btn btn--subtle" type="button">Run in Terminal</button> <span class="hint">File Diff opens the desktop’s default terminal.</span></div>
+</section>
+<section class="specimen specimen--col" aria-label="Manage scripts">
+  <h2>Edit script</h2>
+  <label class="row"><input type="checkbox" checked> Run in terminal</label>
+  <p class="hint">Turn off to run in the background and save output to a log.</p>
+</section>
+<section class="specimen specimen--col" aria-label="Last run in the script list">
+  <div class="row"><span style="flex:1">Checking docs</span><button class="btn btn--subtle" type="button">Run</button><button class="btn btn--subtle" type="button">Running · View output</button></div>
+  <div class="row"><span style="flex:1">Build</span><button class="btn btn--subtle" type="button">Exit code 1 · View output</button></div>
+</section>
+<section class="specimen specimen--col" aria-label="Script output over the top of the chat">
+  <style>
+    .script-chat-demo { position:relative; min-height:310px; padding:16px; background:var(--c-bg); border:1px solid var(--c-border); border-radius:8px; }
+    .script-output-demo { position:absolute; inset:12px 12px auto; padding:12px; background:var(--c-surface); border:1px solid var(--c-border-strong); border-radius:8px; box-shadow:0 10px 24px #0006; }
+    .script-output-demo pre { max-height:120px; overflow:auto; background:var(--c-bg); padding:10px; white-space:pre-wrap; }
+  </style>
+  <div class="script-chat-demo">
+    <article class="script-output-demo" aria-label="Script output">
+      <div class="row"><strong style="flex:1">Checking docs · Running</strong><button class="btn btn--subtle" type="button">Stop</button><button class="btn btn--subtle" type="button">Close</button></div>
+      <pre>Checking Markdown links…
+Checked 86 files.
+Checking anchors…
+Checked 273 anchors.
+Checking local references…
+Checking image references…</pre>
+      <div class="row" style="justify-content:flex-end"><button class="btn btn--subtle" type="button">Copy output</button><button class="btn btn--primary" type="button">Ask about output</button></div>
+    </article>
+    <p class="hint" style="position:absolute;bottom:14px">Chat transcript</p>
+  </div>
+  <div class="row"><span style="flex:1;color:var(--c-danger)">Build failed with exit code 1.</span><button class="btn btn--subtle" type="button">View output</button><button class="btn btn--subtle" type="button">Dismiss</button></div>
+</section>

@@ -51,7 +51,6 @@ mod search;
 mod scripts;
 pub(crate) mod shortcuts;
 mod skills;
-mod terminal;
 mod thread_drag;
 mod thread_list;
 mod transcript;
@@ -110,7 +109,6 @@ pub struct ViewState {
     paste_dir: Option<std::path::PathBuf>,
     draft_attachments: Rc<VecModel<DraftAttachment>>,
     import_rows: Rc<VecModel<ImportRow>>,
-    terminal: terminal::TerminalUi,
     approvals: approvals::ApprovalUi,
     scripts: scripts::ScriptUi,
     voice: voice::VoiceUi,
@@ -138,16 +136,6 @@ impl ViewState {
             controller.report_connect_error(id, &error);
         }
         true
-    }
-
-    /// A diff is not reused when the user left the window or has a shell open,
-    /// because files may change there without a turn or a Git action.
-    fn watch_outside_changes(&self, controller: &mut Controller, window_active: bool) {
-        if !window_active
-            || self.terminal.open_folders().any(|folder| controller.selected_diff_covers(folder))
-        {
-            controller.expect_outside_changes();
-        }
     }
 
     fn transcript_due(&self) -> bool {
@@ -205,7 +193,6 @@ impl ViewState {
             paste_dir: None,
             draft_attachments: Rc::new(VecModel::default()),
             import_rows: Rc::new(VecModel::default()),
-            terminal: terminal::TerminalUi::new(),
             approvals: approvals::ApprovalUi::default(),
             scripts: scripts::ScriptUi::default(),
             voice: voice::VoiceUi::new(),
@@ -1496,20 +1483,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
     result
 }
 
-/// Starts the terminal paint/pty pump only while the terminal tab is visible.
-fn start_terminal_timer(
-    ui: &AppWindow,
-    timer: &Timer,
-    controller: &Shared<Controller>,
-    view: &Shared<ViewState>,
-) {
-    let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
-    timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
-        let Some(ui) = weak.upgrade() else { return };
-        view.borrow_mut().terminal.tick(&ui, &controller.borrow());
-    });
-}
-
 /// Starts the shared low-rate animation tick only while an indicator is
 /// visible, so an idle window has no periodic animation repaints.
 fn sync_motion(ui: &AppWindow, timer: &Timer, active: &Cell<bool>, view: &ViewState) {
@@ -1546,7 +1519,6 @@ pub struct AppBridge {
     _check_timer: Timer,
     _poll_timer: Timer,
     _save_timer: Timer,
-    _terminal_timer: Rc<Timer>,
     _motion_timer: Rc<Timer>,
     _motion_active: Rc<Cell<bool>>,
 }
@@ -1685,38 +1657,7 @@ impl AppBridge {
         if let Ok(profile) = Profile::from_env() {
             view.borrow_mut().paste_dir = profile.pasted_text_dir().parent().map(Path::to_path_buf);
         }
-        {
-            let weak = ui.as_weak();
-            let view = Rc::downgrade(&view);
-            let controller_ref = Rc::downgrade(&controller);
-            controller.borrow_mut().set_script_terminal_runner(Some(Box::new(
-                move |workspace: &std::path::Path, command: &str| {
-                    let (Some(ui), Some(view)) = (weak.upgrade(), view.upgrade()) else {
-                        return Err(crate::scripts::TerminalRunError::Unavailable);
-                    };
-                    view.borrow_mut()
-                        .terminal
-                        .run_script_command(&ui, workspace, command)?;
-                    let weak = weak.clone();
-                    let controller = controller_ref.clone();
-                    let workspace = workspace.to_path_buf();
-                    slint::Timer::single_shot(Duration::ZERO, move || {
-                        let (Some(ui), Some(controller)) = (weak.upgrade(), controller.upgrade()) else {
-                            return;
-                        };
-                        let is_selected = {
-                            let controller = controller.borrow();
-                            controller.selection().and_then(|id| controller.thread(id))
-                                .is_some_and(|thread| thread.folder() == workspace)
-                        };
-                        if is_selected {
-                            scripts::focus_terminal(&ui);
-                        }
-                    });
-                    Ok(())
-                },
-            )));
-        }
+        controller.borrow_mut().enable_desktop_scripts();
         message_select::attach(ui, &view.borrow().message_select);
         attachment_preview::bind(ui, &controller, &view);
         git_panel::attach(ui, &controller, &view);
@@ -2736,111 +2677,18 @@ impl AppBridge {
             });
         }
 
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            ui.on_terminal_key(move |text, control, shift, alt, meta| {
-                let Some(ui) = weak.upgrade() else {
-                    return false;
-                };
-                let modifiers = terminal::KeyModifiers {
-                    control,
-                    shift,
-                    alt,
-                    meta,
-                };
-                view.borrow_mut()
-                    .terminal
-                    .key(&ui, text.as_str(), modifiers)
-            });
-        }
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            ui.on_terminal_mouse_pressed(move |button, x, y, shift, control, alt| {
-                let Some(ui) = weak.upgrade() else {
-                    return false;
-                };
-                let modifiers = terminal::KeyModifiers {
-                    control,
-                    shift,
-                    alt,
-                    meta: false,
-                };
-                let button = u8::try_from(button).unwrap_or(0);
-                view.borrow_mut()
-                    .terminal
-                    .mouse_pressed(&ui, button, x, y, modifiers)
-            });
-        }
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            ui.on_terminal_mouse_moved(move |x, y, shift, control, alt| {
-                if weak.upgrade().is_some() {
-                    let modifiers = terminal::KeyModifiers {
-                        control,
-                        shift,
-                        alt,
-                        meta: false,
-                    };
-                    view.borrow_mut().terminal.mouse_moved(x, y, modifiers);
-                }
-            });
-        }
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            ui.on_terminal_mouse_released(move |x, y, shift, control, alt| {
-                let Some(ui) = weak.upgrade() else {
-                    return;
-                };
-                let modifiers = terminal::KeyModifiers {
-                    control,
-                    shift,
-                    alt,
-                    meta: false,
-                };
-                view.borrow_mut().terminal.mouse_released(&ui, x, y, modifiers);
-            });
-        }
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            ui.on_terminal_mouse_cancelled(move || {
-                if weak.upgrade().is_some() {
-                    view.borrow_mut().terminal.mouse_cancelled();
-                }
-            });
-        }
-        {
-            let (weak, view) = (ui.as_weak(), view.clone());
-            let terminal = view.clone();
-            ui.on_terminal_seek(move |lines| terminal.borrow_mut().terminal.seek(lines));
-            ui.on_terminal_wheel(move |x, y, delta, shift, control, alt| {
-                if weak.upgrade().is_some() {
-                    let modifiers = terminal::KeyModifiers {
-                        control,
-                        shift,
-                        alt,
-                        meta: false,
-                    };
-                    view.borrow_mut().terminal.wheel(x, y, delta, modifiers);
-                }
-            });
-        }
-
         skills::bind(ui, &controller, &view);
         scripts::bind(ui, &controller, &view);
         voice::bind(ui, controller.clone(), &view);
         issues::bind(ui, &controller, &view);
 
         let poll_timer = Timer::default();
-        let terminal_timer = Rc::new(Timer::default());
-        let terminal_active = Rc::new(Cell::new(false));
         {
             let (weak, controller, view, api) =
                 (ui.as_weak(), controller.clone(), view.clone(), api.clone());
             let cfgs = agent_configs.clone();
             let motion_timer = motion_timer.clone();
             let motion_active = motion_active.clone();
-            let terminal_timer = terminal_timer.clone();
-            let terminal_active = terminal_active.clone();
             poll_timer.start(TimerMode::Repeated, Duration::from_millis(40), move || {
                 if let Some(ui) = weak.upgrade() {
                     let focused = i_slint_core::window::WindowInner::from_pub(ui.window()).active()
@@ -2849,7 +2697,9 @@ impl AppBridge {
                     let selected = controller.selection();
                     controller.set_notice_view(selected, focused, std::time::Instant::now());
                     let active = i_slint_core::window::WindowInner::from_pub(ui.window()).active();
-                    view.borrow().watch_outside_changes(&mut controller, active);
+                    if !active {
+                        controller.expect_outside_changes();
+                    }
                 }
                 let mut changed = {
                     let mut controller = controller.borrow_mut();
@@ -2890,26 +2740,13 @@ impl AppBridge {
                         issues::sync(&ui, &controller_guard, &mut state.issues);
                         state.sync_diff_browser(&ui);
                     }
+                    scripts::sync_runs(&ui, &controller_guard, &mut state.scripts);
                     let pending_tab = state.git.take_pending_tab();
                     drop(state);
                     voice::tick(&ui, &controller_guard, &view);
                     drop(controller_guard);
                     if let Some(tab) = pending_tab {
                         ui.set_right_tab(tab);
-                    }
-                    let terminal_needed = ui.get_right_visible() && ui.get_right_tab() == 3;
-                    if terminal_needed != terminal_active.get() {
-                        terminal_active.set(terminal_needed);
-                        if terminal_needed {
-                            start_terminal_timer(&ui, &terminal_timer, &controller, &view);
-                        } else {
-                            terminal_timer.stop();
-                        }
-                    }
-                    if terminal_needed {
-                        view.borrow_mut().terminal.tick(&ui, &controller.borrow());
-                    } else {
-                        view.borrow_mut().terminal.prune(&controller.borrow());
                     }
                     sync_motion(&ui, &motion_timer, &motion_active, &view.borrow());
                 }
@@ -2934,7 +2771,6 @@ impl AppBridge {
             _check_timer: check_timer,
             _poll_timer: poll_timer,
             _save_timer: save_timer,
-            _terminal_timer: terminal_timer,
             _motion_timer: motion_timer,
             _motion_active: motion_active,
         }
@@ -2980,13 +2816,8 @@ impl AppBridge {
             issues::sync(ui, &controller, &mut view.issues);
             view.sync_diff_browser(ui);
         }
+        scripts::sync_runs(ui, &controller, &mut view.scripts);
         let pending_tab = view.git.take_pending_tab();
-        let terminal_needed = ui.get_right_visible() && ui.get_right_tab() == 3;
-        if terminal_needed {
-            view.terminal.tick(ui, &controller);
-        } else {
-            view.terminal.prune(&controller);
-        }
         drop(view);
         voice::tick(ui, &controller, &self.view);
         drop(controller);

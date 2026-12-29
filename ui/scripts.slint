@@ -33,6 +33,7 @@ export component ScriptSquareButton inherits Rectangle {
 component ScriptManageRow inherits Rectangle {
     in property <ScriptRow> entry;
     callback toggle;
+    callback run;
     callback edit;
     callback delete;
 
@@ -87,6 +88,22 @@ component ScriptManageRow inherits Rectangle {
                 fg: Theme.muted;
                 bg: Theme.border;
             }
+            if root.entry.runnable: Button {
+                y: (parent.height - self.height) / 2;
+                text: "Run";
+                subtle: true;
+                accessible-role: button;
+                accessible-label: "Run " + root.entry.name;
+                clicked => { root.run(); }
+            }
+            if root.entry.last-run != "": Button {
+                y: (parent.height - self.height) / 2;
+                text: root.entry.last-status + " · View output";
+                subtle: true;
+                accessible-role: button;
+                accessible-label: "View output for " + root.entry.name + ", " + root.entry.last-status;
+                clicked => { ScriptOutputModel.open(root.entry.last-run); }
+            }
             IconButton {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("icons/pencil.svg");
@@ -116,6 +133,7 @@ export component ScriptsManageDialog inherits Rectangle {
     callback close;
     callback add;
     callback toggle(string);
+    callback run(string, string, string);
     callback edit(string);
     callback delete(string);
     callback delete-selected;
@@ -236,6 +254,7 @@ export component ScriptsManageDialog inherits Rectangle {
                         for script in root.scripts: ScriptManageRow {
                             entry: script;
                             toggle => { root.toggle(script.key); }
+                            run => { root.run(script.scope, script.folder, script.name); }
                             edit => { root.edit(script.key); }
                             delete => { root.delete(script.key); }
                         }
@@ -315,6 +334,7 @@ export component ScriptEditorDialog inherits Rectangle {
     in-out property <string> script-name;
     in-out property <string> description;
     in-out property <string> command;
+    in-out property <bool> run-in-terminal: true;
     in-out property <int> scope-index;
     in property <string> folder;
     in property <string> title;
@@ -495,6 +515,33 @@ export component ScriptEditorDialog inherits Rectangle {
                     color: Theme.muted;
                     wrap: word-wrap;
                 }
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 8px;
+                    alignment: start;
+                    run-in-terminal-check := Check {
+                        y: (parent.height - self.height) / 2;
+                        checked: root.run-in-terminal;
+                        accessible-role: checkbox;
+                        accessible-label: "Run in terminal";
+                        toggled(checked) => { root.run-in-terminal = checked; }
+                    }
+                    Text {
+                        text: "Run in terminal";
+                        color: Theme.text;
+                        font-size: Theme.font-size-md;
+                        vertical-alignment: center;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.run-in-terminal = !root.run-in-terminal; }
+                        }
+                    }
+                }
+                if !root.run-in-terminal: Text {
+                    text: "Runs in the background and saves output to a log.";
+                    color: Theme.muted;
+                    font-size: Theme.font-size-sm;
+                }
                 if root.error != "": Text {
                     text: root.error;
                     font-size: Theme.font-size-sm;
@@ -534,30 +581,45 @@ component ScriptRunItem inherits Rectangle {
     border-radius: 6px;
     background: item-ta.has-hover ? Theme.hover : transparent;
 
-    VerticalLayout {
+    HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
-        alignment: center;
-        spacing: 1px;
-        Text {
-            text: root.script.name;
-            font-size: Theme.font-size-md;
-            font-weight: 600;
-            color: Theme.text;
-            overflow: elide;
+        spacing: 8px;
+
+        item-ta := TouchArea {
+            horizontal-stretch: 1;
+            mouse-cursor: pointer;
+            clicked => { root.run(); }
+            accessible-role: button;
+            accessible-label: "Run " + root.script.name;
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: root.script.name;
+                    font-size: Theme.font-size-md;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                if root.script.description != "": Text {
+                    text: root.script.description;
+                    font-size: Theme.font-size-sm;
+                    color: Theme.faint;
+                    overflow: elide;
+                }
+            }
         }
-        Text {
-            text: root.script.description;
-            font-size: Theme.font-size-sm;
-            color: Theme.faint;
-            overflow: elide;
-            visible: root.script.description != "";
+        if root.script.last-run != "": Button {
+            y: (parent.height - self.height) / 2;
+            text: root.script.last-status + " · View output";
+            subtle: true;
+            accessible-role: button;
+            accessible-label: "View output for " + root.script.name + ", " + root.script.last-status;
+            clicked => { ScriptOutputModel.open(root.script.last-run); }
         }
     }
-    item-ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.run(); }
-    }
+
 }
 
 export component ScriptRunPopup inherits Rectangle {
@@ -663,6 +725,166 @@ export component ScriptRunPopup inherits Rectangle {
                         run => { root.run(script.scope, script.folder, script.name); }
                     }
                 }
+            }
+        }
+    }
+}
+
+export global ScriptOutputModel {
+    in property <string> id;
+    in property <string> title;
+    in property <string> status;
+    in property <bool> running;
+    in property <string> text;
+    in property <string> log-path;
+    in property <string> error;
+    in property <bool> earlier;
+    in property <bool> latest: true;
+    in property <int> scroll-request;
+    in property <string> failure-id;
+    in property <string> failure;
+    callback open(string);
+    callback close;
+    callback stop;
+    callback open-log;
+    callback copy-output;
+    callback ask-output;
+    callback go-earlier;
+    callback go-latest;
+    callback dismiss-failure;
+}
+
+export component ScriptFailureNotice inherits Rectangle {
+    height: 34px;
+    background: Theme.danger.with-alpha(10%);
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 4px;
+        Text {
+            text: ScriptOutputModel.failure;
+            color: Theme.danger;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Button {
+            text: "View output";
+            subtle: true;
+            clicked => { ScriptOutputModel.open(ScriptOutputModel.failure-id); }
+        }
+        IconButton {
+            icon: @image-url("icons/close.svg");
+            accessible-role: button;
+            accessible-label: "Dismiss script failure";
+            clicked => { ScriptOutputModel.dismiss-failure(); }
+        }
+    }
+}
+
+export component ScriptOutputPanel inherits Rectangle {
+    in property <bool> can-ask;
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: Theme.surface;
+    drop-shadow-blur: 20px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000066;
+    clip: true;
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: ScriptOutputModel.title + " · " + ScriptOutputModel.status;
+                color: Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if ScriptOutputModel.running: Button {
+                text: "Stop";
+                subtle: true;
+                clicked => { ScriptOutputModel.stop(); }
+            }
+            IconButton {
+                icon: @image-url("icons/close.svg");
+                accessible-role: button;
+                accessible-label: "Close script output";
+                clicked => { ScriptOutputModel.close(); }
+            }
+        }
+        Rectangle {
+            background: Theme.bg;
+            border-radius: 5px;
+            vertical-stretch: 1;
+            log-scroll := VerticalScrollView {
+                width: 100%;
+                height: 100%;
+                content-height: log-text.preferred-height + 16px;
+                follow-end: ScriptOutputModel.latest;
+                property <int> scroll-request: ScriptOutputModel.scroll-request;
+                changed scroll-request => {
+                    if ScriptOutputModel.latest { self.scroll-to-end(); }
+                    else { self.content-y = 0px; }
+                }
+                log-text := Text {
+                    x: 8px;
+                    y: 8px;
+                    width: max(0px, log-scroll.visible-width - 16px);
+                    height: self.preferred-height;
+                    text: ScriptOutputModel.text;
+                    color: Theme.text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-sm;
+                    wrap: word-wrap;
+                    accessible-label: "Script output";
+                }
+            }
+        }
+        if ScriptOutputModel.error != "": Text {
+            text: ScriptOutputModel.error;
+            color: Theme.danger;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            Button {
+                text: "Open log";
+                subtle: true;
+                Tooltip { text: @markdown("\{ScriptOutputModel.log-path}"); }
+                clicked => { ScriptOutputModel.open-log(); }
+            }
+            if ScriptOutputModel.earlier: Button {
+                text: "Earlier";
+                subtle: true;
+                clicked => { ScriptOutputModel.go-earlier(); }
+            }
+            if !ScriptOutputModel.latest: Button {
+                text: "Latest";
+                subtle: true;
+                clicked => { ScriptOutputModel.go-latest(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: "Copy output";
+                subtle: true;
+                clicked => { ScriptOutputModel.copy-output(); }
+            }
+            Button {
+                text: "Ask about output";
+                primary: true;
+                enabled: root.can-ask;
+                clicked => { ScriptOutputModel.ask-output(); }
             }
         }
     }

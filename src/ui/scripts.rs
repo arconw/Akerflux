@@ -4,12 +4,12 @@
 use super::{AppWindow, ScriptRow, Shared, ViewState};
 use crate::app::Controller;
 use crate::domain::ThreadId;
-use crate::scripts::{
-    ScopedScript, ScriptScope, ScriptStore, ScriptUpdate, TerminalRunError, filter_scripts,
-};
+use crate::scripts::{ScopedScript, ScriptScope, ScriptStore, ScriptUpdate, filter_scripts};
 use slint::{ComponentHandle, ModelRc, VecModel};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+mod output;
 
 #[derive(Default)]
 pub(super) struct ScriptUi {
@@ -27,25 +27,22 @@ pub(super) struct ScriptUi {
     action_error: Option<String>,
     load_error: Option<String>,
     editor_error: String,
+    output: output::OutputView,
+    runs_revision: u64,
+    last_runs: HashMap<String, (String, String)>,
 }
 
 fn script_key(entry: &ScopedScript) -> String {
-    let folder = entry
-        .scope
-        .folder()
-        .map(|folder| folder.display().to_string())
-        .unwrap_or_default();
-    format!(
-        "{}:{}:{}",
-        entry.scope.label(),
-        folder,
-        entry.script.name.to_lowercase()
-    )
+    entry.key()
 }
 
-fn script_row(entry: &ScopedScript, selected: bool) -> ScriptRow {
+fn script_row(entry: &ScopedScript, selected: bool, runnable: bool, state: &ScriptUi) -> ScriptRow {
+    let key = entry.key();
+    let last = state.last_runs.get(&key);
     ScriptRow {
-        key: script_key(entry).into(),
+        last_run: last.map(|(id, _)| id.as_str()).unwrap_or_default().into(),
+        last_status: last.map(|(_, status)| status.as_str()).unwrap_or_default().into(),
+        key: key.into(),
         name: entry.script.name.clone().into(),
         description: entry.script.description.clone().into(),
         command: entry.script.command.clone().into(),
@@ -57,6 +54,7 @@ fn script_row(entry: &ScopedScript, selected: bool) -> ScriptRow {
             .unwrap_or_default()
             .into(),
         selected,
+        runnable,
     }
 }
 
@@ -95,14 +93,18 @@ fn push_models(ui: &AppWindow, state: &ScriptUi) {
     let manage_rows = state
         .entries
         .iter()
-        .map(|entry| script_row(entry, state.selected.contains(&script_key(entry))))
+        .map(|entry| {
+            let runnable = state.loaded_workspace.as_ref().and_then(Option::as_deref)
+                .is_some_and(|workspace| entry.scope.folder().is_none_or(|folder| folder == workspace));
+            script_row(entry, state.selected.contains(&entry.key()), runnable, state)
+        })
         .collect::<Vec<_>>();
     ui.set_scripts_selected_count(state.selected.len() as i32);
     ui.set_manage_scripts(ModelRc::new(VecModel::from(manage_rows)));
     let query = ui.get_scripts_filter().to_string();
     let run_rows = filter_scripts(&state.runnable, &query)
         .iter()
-        .map(|entry| script_row(entry, false))
+        .map(|entry| script_row(entry, false, true, state))
         .collect::<Vec<_>>();
     ui.set_run_scripts(ModelRc::new(VecModel::from(run_rows)));
     ui.set_scripts_available(!state.runnable.is_empty());
@@ -168,6 +170,16 @@ pub(super) fn refresh(ui: &AppWindow, controller: &Controller, state: &mut Scrip
     reload(ui, controller, state, false);
 }
 
+pub(super) fn sync_runs(ui: &AppWindow, controller: &Controller, state: &mut ScriptUi) {
+    let runs = controller.script_runs();
+    if state.runs_revision != runs.revision() {
+        state.runs_revision = runs.revision();
+        state.last_runs = runs.reports().map(|run| (run.key.clone(), (run.id.clone(), run.status.label()))).collect();
+        push_models(ui, state);
+    }
+    output::sync(ui, controller, &mut state.output);
+}
+
 fn update_runnable(state: &mut ScriptUi, workspace: Option<&Path>) {
     state.runnable = state.entries.iter().filter(|entry| {
         workspace.is_some_and(|workspace| entry.scope.folder().is_none_or(|folder| folder == workspace))
@@ -207,6 +219,7 @@ fn close_editor(ui: &AppWindow, state: &mut ScriptUi) {
 }
 
 pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
+    output::bind(ui, controller, view);
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         ui.on_scripts_manage_clicked(move || {
@@ -256,6 +269,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             ui.set_scripts_editor_name("".into());
             ui.set_scripts_editor_description("".into());
             ui.set_scripts_editor_command("".into());
+            ui.set_scripts_editor_run_in_terminal(true);
             ui.set_scripts_editor_scope(0);
             ui.set_scripts_editor_folder(current.into());
             ui.set_scripts_editor_error("".into());
@@ -297,6 +311,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             ui.set_scripts_editor_name(entry.script.name.clone().into());
             ui.set_scripts_editor_description(entry.script.description.clone().into());
             ui.set_scripts_editor_command(entry.script.command.clone().into());
+            ui.set_scripts_editor_run_in_terminal(entry.script.run_in_terminal);
             let is_folder = entry.scope.folder().is_some();
             ui.set_scripts_editor_scope(if is_folder { 1 } else { 0 });
             let folder = entry
@@ -420,6 +435,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let name = ui.get_scripts_editor_name().to_string();
             let description = ui.get_scripts_editor_description().to_string();
             let command = ui.get_scripts_editor_command().to_string();
+            let run_in_terminal = ui.get_scripts_editor_run_in_terminal();
             let scope = if ui.get_scripts_editor_scope() == 1 {
                 let folder = ui.get_scripts_editor_folder().to_string();
                 if folder.trim().is_empty() {
@@ -452,10 +468,11 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                         new_name: Some(name),
                         description: Some(description),
                         command: Some(command),
+                        run_in_terminal: Some(run_in_terminal),
                         new_scope: Some(scope),
                     },
                 ),
-                None => store.add(&scope, &name, &description, &command),
+                None => store.add(&scope, &name, &description, &command, run_in_terminal),
             };
             match result {
                 Ok(_) => {
@@ -509,7 +526,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let view = view.borrow();
             let rows = filter_scripts(&view.scripts.runnable, text.as_str())
                 .iter()
-                .map(|entry| script_row(entry, false))
+                .map(|entry| script_row(entry, false, true, &view.scripts))
                 .collect::<Vec<_>>();
             ui.set_run_scripts(ModelRc::new(VecModel::from(rows)));
         });
@@ -520,10 +537,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let Some(ui) = weak.upgrade() else { return };
             let (entry, workspace) = {
                 let controller = controller.borrow();
-                let workspace = controller
-                    .selection()
-                    .and_then(|id| controller.thread(id))
-                    .map(|thread| thread.folder().to_owned());
+                let workspace = workspace_for_scripts(&controller);
                 let view = view.borrow();
                 let entry = view.scripts.runnable.iter().find(|entry| {
                     entry.scope.label() == scope.as_str()
@@ -543,40 +557,18 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 close_run(&ui, &mut view.scripts);
                 return;
             };
-            let Some(workspace) = workspace else {
-                let mut view = view.borrow_mut();
-                view.scripts.action_error =
-                    Some(TerminalRunError::NoWorkspace.message().to_owned());
-                close_run(&ui, &mut view.scripts);
-                return;
+            let result = match workspace {
+                Some(workspace) => controller.borrow_mut().run_script(&workspace, &entry),
+                None => Err("Open a chat with a workspace to run a script.".into()),
             };
-            let command = entry.script.command;
-            // The selected script command is sent verbatim; the terminal adds
-            // one newline.
-            let result = view
-                .borrow_mut()
-                .terminal
-                .run_script_command(&ui, &workspace, &command);
             let mut view = view.borrow_mut();
             let state = &mut view.scripts;
-            match result {
-                Ok(()) => {
-                    state.action_error = None;
-                    close_run(&ui, state);
-                    drop(view);
-                    focus_terminal(&ui);
-                }
-                Err(error) => {
-                    state.action_error = Some(error.message().to_owned());
-                    close_run(&ui, state);
-                }
+            if result.is_ok() && ui.get_scripts_manage_open() {
+                ui.set_scripts_manage_open(false);
+                state.selected.clear();
             }
+            state.action_error = result.err();
+            close_run(&ui, state);
         });
     }
-}
-
-pub(super) fn focus_terminal(ui: &AppWindow) {
-    ui.set_right_visible(true);
-    ui.set_right_tab(3);
-    ui.set_terminal_focus_request(ui.get_terminal_focus_request().wrapping_add(1));
 }

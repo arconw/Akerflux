@@ -2032,7 +2032,7 @@ fn host_start_failure_cleans_endpoint_and_lock() {
 }
 
 #[test]
-fn workspace_scripts_cli_lists_scopes_and_uses_the_desktop_terminal() {
+fn workspace_scripts_cli_lists_scopes_and_saves_how_to_run() {
     let scratch = scratch();
     let profile = scratch.path().join("profile");
     let folder = workspace(scratch.path(), "commands");
@@ -2072,6 +2072,7 @@ fn workspace_scripts_cli_lists_scopes_and_uses_the_desktop_terminal() {
     let listed = cli_json(&profile, None, &["scripts", "list", "--folder", folder]);
     let scripts = listed["scripts"].as_array().unwrap();
     assert_eq!(scripts.len(), 2);
+    assert!(scripts.iter().all(|entry| entry["run_in_terminal"] == true));
     assert!(scripts.iter().all(|entry| entry.get("command").is_none()));
     let edited = cli_json(
         &profile,
@@ -2084,9 +2085,11 @@ fn workspace_scripts_cli_lists_scopes_and_uses_the_desktop_terminal() {
             folder,
             "--description",
             "Updated",
+            "--no-run-in-terminal",
         ],
     );
     assert_eq!(edited["script"]["command"], command);
+    assert_eq!(edited["script"]["run_in_terminal"], false);
     let (_, error, _) = cli_failure(
         &profile,
         None,

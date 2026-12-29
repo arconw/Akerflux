@@ -92,11 +92,16 @@ fn script_command(path: &Path) -> Option<String> {
                 "pwsh -File"
             }
         }
-        "exe" | "com" | "bat" | "cmd" if cfg!(windows) => return Some(format!("\"{argument}\"")),
+        "exe" | "com" | "bat" | "cmd" if cfg!(windows) => return Some(format!("\"{}\"", argument.replace('%', "%%"))),
         _ => "",
     };
     if !interpreter.is_empty() {
-        return Some(format!("{interpreter} {}", shell_words::quote(argument)));
+        let argument = if cfg!(windows) {
+            format!("\"{}\"", argument.replace('%', "%%"))
+        } else {
+            shell_words::quote(argument).into_owned()
+        };
+        return Some(format!("{interpreter} {argument}"));
     }
     let file = std::fs::File::open(path).ok()?;
     let mut first = String::new();
@@ -112,7 +117,7 @@ fn script_command(path: &Path) -> Option<String> {
 }
 
 pub(super) fn handles(action: &str) -> bool {
-    matches!(action, "menu" | "open" | "reveal" | "terminal" | "external")
+    matches!(action, "menu" | "open" | "reveal" | "external")
 }
 
 pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &str) {
@@ -134,7 +139,7 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
     let result = target.and_then(|path| match action {
         "open" => desktop_open(&path),
         "reveal" => reveal(&path),
-        "terminal" | "external" => {
+        "external" => {
             let (folder, command) = if path.is_dir() {
                 (path.as_path(), None)
             } else {
@@ -143,25 +148,7 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
                     Some(script_command(&path).ok_or("This file is not executable.")?),
                 )
             };
-            if action == "external" {
-                external_terminal(folder, command.as_deref())
-            } else {
-                let folder = folder
-                    .to_str()
-                    .ok_or("The directory is not a UTF-8 path.")?;
-                let cd = format!("cd -- {}", shell_words::quote(folder));
-                let command = command.map_or_else(|| cd.clone(), |run| format!("{cd} && {run}"));
-                view.terminal
-                    .run_script_command(ui, &workspace, &command)
-                    .map_err(|error| error.to_string())?;
-                let weak = ui.as_weak();
-                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                    if let Some(ui) = weak.upgrade() {
-                        ui.set_right_tab(3);
-                    }
-                });
-                Ok(())
-            }
+            crate::system_terminal::open(folder, command.as_deref())
         }
         _ => Ok(()),
     });
@@ -169,19 +156,17 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
 }
 
 fn spawn(mut command: Command) -> Result<(), String> {
-    let mut child = command
+    let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|error| error.to_string())?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
+    crate::system_terminal::reap(child);
     Ok(())
 }
 
-fn desktop_open(path: &Path) -> Result<(), String> {
+pub(super) fn desktop_open(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     if path.is_file() {
         let path = path.to_path_buf();
@@ -272,64 +257,6 @@ fn reveal(path: &Path) -> Result<(), String> {
             }
         });
         Ok(())
-    }
-}
-
-fn external_terminal(folder: &Path, run: Option<&str>) -> Result<(), String> {
-    let path = folder
-        .to_str()
-        .ok_or("The directory is not a UTF-8 path.")?;
-    #[cfg(target_os = "macos")]
-    {
-        let mut command = Command::new("osascript");
-        let cd = format!("cd -- {}", shell_words::quote(path));
-        let input = run.map_or_else(|| cd.clone(), |run| format!("{cd} && {run}"));
-        command.args([
-            "-e",
-            "on run argv",
-            "-e",
-            "tell application \"Terminal\"",
-            "-e",
-            "activate",
-            "-e",
-            "do script (item 1 of argv)",
-            "-e",
-            "end tell",
-            "-e",
-            "end run",
-            &input,
-        ]);
-        return spawn(command);
-    }
-    #[cfg(windows)]
-    {
-        let mut command = Command::new("wt.exe");
-        command.args(["-d", path]);
-        if let Some(run) = run {
-            command.args(["cmd.exe", "/K", run]);
-        }
-        return spawn(command);
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        let shell = run.map(|run| format!("{run}; status=$?; printf '\\nExit status: %s\\n' \"$status\"; exec \"${{SHELL:-/bin/sh}}\""));
-        for (program, flags, execute) in [
-            ("xdg-terminal-exec", Vec::new(), "--"),
-            ("konsole", vec!["--workdir", path], "-e"),
-            ("gnome-terminal", vec!["--working-directory", path], "--"),
-            ("xterm", Vec::new(), "-e"),
-        ] {
-            if crate::agents::resolve(program).is_none() {
-                continue;
-            }
-            let mut command = Command::new(program);
-            command.current_dir(folder).args(flags);
-            if let Some(shell) = &shell {
-                command.args([execute, "/bin/sh", "-c", shell]);
-            }
-            return spawn(command);
-        }
-        Err("No supported external terminal is available.".into())
     }
 }
 

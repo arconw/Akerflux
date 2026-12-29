@@ -385,10 +385,11 @@ akerflux --json scripts run test --folder /abs/workspace
 
 Folder paths must be canonical absolute directories. Names are unique
 case-insensitively per scope; an ambiguous name across global and folder scope
-needs `--scope`. `scripts.run` sends the stored command verbatim plus a newline
-to the desktop terminal for the canonical workspace. A headless host or build
-without a writable desktop terminal returns `invalid_state`; do not expect or
-start another shell.
+needs `--scope`. `scripts.run` starts the command in the canonical workspace
+through the desktop host. It opens the system terminal by default. Use
+`--no-run-in-terminal` with `scripts add` or `scripts edit` to run a script in
+the background. The run result includes the log path. A headless host returns
+`invalid_state` for script runs.
 
 ## Permission and failure handling
 

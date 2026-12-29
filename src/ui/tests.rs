@@ -158,42 +158,6 @@ fn qt_native_chat_wheel_counts_full_and_fractional_detents() {
 }
 
 #[test]
-fn terminal_tab_is_created_only_for_the_fourth_segment() {
-    use i_slint_backend_testing::ElementHandle;
-
-    ensure_testing_backend();
-    let ui = AppWindow::new().unwrap();
-    ui.set_right_visible(true);
-    ui.window().set_size(slint::LogicalSize::new(1280.0, 800.0));
-    ui.set_right_tab(0);
-    ui.show().unwrap();
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    let terminal = || {
-        ElementHandle::find_by_element_id(&ui, "TerminalPane::terminal-root")
-            .next()
-            .is_some()
-    };
-    assert!(
-        !terminal(),
-        "the agent tab must not instantiate the terminal"
-    );
-    ui.set_right_tab(2);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    assert!(!terminal(), "the File Diff tab must not instantiate the terminal");
-    ui.set_right_tab(3);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    assert!(terminal(), "the terminal tab must instantiate the terminal");
-    ui.set_right_visible(false);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    assert!(!terminal(), "a hidden right pane must drop the terminal");
-    ui.set_right_visible(true);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    ui.set_right_tab(1);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    assert!(!terminal(), "the Git tab must not instantiate the terminal");
-}
-
-#[test]
 fn dictation_inserts_at_the_byte_caret_without_splitting_characters() {
     let insertion = insert_at_selection("abc def", 3, 3, "XYZ ");
     assert_eq!(insertion.text.as_str(), "abcXYZ  def");
@@ -214,41 +178,6 @@ fn dictation_inserts_at_the_byte_caret_without_splitting_characters() {
     let invalid = insert_at_selection("ok", -4, -4, "!");
     assert_eq!(invalid.text.as_str(), "!ok");
     assert_eq!(invalid.cursor, 1);
-}
-
-#[test]
-fn terminal_focus_routes_keys_and_leaves_with_the_tab() {
-    ensure_testing_backend();
-    let ui = AppWindow::new().unwrap();
-    let keys = Rc::new(RefCell::new(Vec::<String>::new()));
-    {
-        let keys = keys.clone();
-        ui.on_terminal_key(move |text, _control, _shift, _alt, _meta| {
-            keys.borrow_mut().push(text.to_string());
-            true
-        });
-    }
-    ui.set_right_visible(true);
-    ui.set_right_tab(3);
-    ui.window()
-        .set_size(slint::LogicalSize::new(1280.0, 800.0));
-    ui.show().unwrap();
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-
-    let press = |text: &str| {
-        ui.window()
-            .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.into() });
-    };
-    press("x");
-    assert_eq!(keys.borrow().as_slice(), ["x"]);
-    ui.set_right_tab(0);
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-    press("y");
-    assert_eq!(
-        keys.borrow().as_slice(),
-        ["x"],
-        "leaving the terminal tab must release keyboard focus"
-    );
 }
 
 #[test]
@@ -1549,18 +1478,13 @@ fn theme_dropdown_lists_every_saved_theme() {
     assert_eq!(names, UiSettings::THEMES);
     let groups = theme.get_groups().iter().collect::<Vec<_>>();
     assert_eq!(groups.len(), names.len());
-    let mut backgrounds = HashSet::new();
     for (index, name) in names.iter().enumerate() {
         let settings = UiSettings { theme: name.clone(), ..Default::default() };
         assert_eq!(settings.theme_index(), index as i32);
         assert_eq!(UiSettings::theme_name(index as i32), name);
         theme.set_index(index as i32);
         assert_eq!(theme.get_dark(), groups[index] == "Dark", "{name}");
-        assert_eq!(theme.get_terminal().ansi.row_count(), 16, "{name}");
-        backgrounds.insert(theme.get_terminal().background.as_argb_encoded());
     }
-    // Daylight, Sage and Lilac share a white terminal.
-    assert_eq!(backgrounds.len(), names.len() - 2);
 
     theme.set_index(0);
     ui.window().set_size(slint::LogicalSize::new(1200.0, 800.0));
@@ -4825,23 +4749,13 @@ fn chats_of_one_folder_keep_the_diff_and_git_state_on_screen() {
     assert!(loaded());
     assert_eq!(revision(second), diff);
 
-    // An unwatched shell or an inactive window makes the next switch read.
-    bridge.view.borrow().watch_outside_changes(&mut controller.borrow_mut(), true);
+    // An inactive window makes the next switch read.
     select(first);
     assert!(!controller.borrow().diff_snapshot(first).unwrap().loading);
-    bridge.view.borrow().watch_outside_changes(&mut controller.borrow_mut(), false);
+    controller.borrow_mut().expect_outside_changes();
     select(second);
     assert_eq!(panel.get_diff_checked(), "updating…");
     settle(&|| revision(second) > diff && loaded() && !panel.get_loading());
-
-    #[cfg(unix)]
-    {
-        bridge.view.borrow_mut().terminal.run_script_command(&ui, &folder, "true").unwrap();
-        bridge.view.borrow().watch_outside_changes(&mut controller.borrow_mut(), true);
-        select(first);
-        assert!(controller.borrow().diff_snapshot(first).unwrap().loading);
-        settle(&|| loaded() && !panel.get_loading());
-    }
 
     select(other);
     assert_eq!(ui.get_diff_files().row_count(), 0, "nothing of the old folder stays");

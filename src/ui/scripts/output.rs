@@ -1,0 +1,266 @@
+use super::{AppWindow, Shared, ViewState};
+use crate::app::Controller;
+use crate::script_runs::{ScriptReport, ScriptRuns};
+use crate::ui::{ScriptOutputModel, diff_actions, draft, set_text_clipboard};
+use slint::ComponentHandle;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+const PAGE_BYTES: u64 = 32 * 1024;
+const DRAFT_BYTES: u64 = 4096;
+const COPY_LIMIT: u64 = draft::MAX_PASTE_BYTES as u64;
+
+#[derive(Default)]
+pub(super) struct OutputView {
+    id: Option<String>,
+    last_started: Option<String>,
+    log_len: u64,
+    shown_start: u64,
+    page_end: Option<u64>,
+    last_read: Option<Instant>,
+}
+
+impl OutputView {
+    fn open(&mut self, ui: &AppWindow, id: &str) {
+        *self = Self { id: Some(id.to_owned()), last_started: self.last_started.take(), ..Self::default() };
+        let model = ui.global::<ScriptOutputModel>();
+        model.set_text("".into());
+        model.set_error("".into());
+    }
+}
+
+pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputView) {
+    let runs = controller.script_runs();
+    if let Some(id) = runs.last_started()
+        && view.last_started.as_deref() != Some(id)
+    {
+        view.last_started = Some(id.to_owned());
+        view.open(ui, id);
+    }
+    let model = ui.global::<ScriptOutputModel>();
+    if let Some(failure) = controller.script_failure() {
+        if model.get_failure_id().as_str() != failure.id {
+            model.set_failure_id(failure.id.as_str().into());
+            model.set_failure(format!("“{}” failed · {}", failure.name, failure.status.label()).into());
+        }
+    } else if !model.get_failure_id().is_empty() {
+        model.set_failure_id("".into());
+        model.set_failure("".into());
+    }
+    let Some((report, log)) = current(runs, view) else {
+        model.set_id("".into());
+        return;
+    };
+    let switched = model.get_id().as_str() != report.id;
+    if switched {
+        model.set_title(report.name.as_str().into());
+        model.set_log_path(log.to_string_lossy().as_ref().into());
+        model.set_id(report.id.as_str().into());
+    }
+    let status = report.status.label();
+    if model.get_status().as_str() != status {
+        model.set_status(status.into());
+    }
+    if model.get_running() != report.status.running() {
+        model.set_running(report.status.running());
+    }
+    let force = view.last_read.is_none();
+    if !force && view.last_read.is_some_and(|last| last.elapsed() < Duration::from_millis(200)) {
+        return;
+    }
+    view.last_read = Some(Instant::now());
+    let result = (|| {
+        let mut file = File::open(log)?;
+        let len = file.metadata()?.len();
+        let latest = view.page_end.is_none();
+        if !force && (!latest || view.log_len == len) {
+            return Ok(());
+        }
+        let end = view.page_end.unwrap_or(len).min(len);
+        let start = end.saturating_sub(PAGE_BYTES);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(end - start).read_to_end(&mut bytes)?;
+        view.log_len = len;
+        view.shown_start = start;
+        model.set_latest(latest);
+        model.set_earlier(start > 0);
+        model.set_text(String::from_utf8_lossy(&bytes).as_ref().into());
+        if force {
+            model.set_scroll_request(model.get_scroll_request().wrapping_add(1));
+        }
+        Ok::<(), io::Error>(())
+    })();
+    if let Err(error) = result {
+        model.set_error(format!("Could not read the output log: {error}").into());
+    }
+}
+
+fn current<'a>(runs: &'a ScriptRuns, view: &OutputView) -> Option<(&'a ScriptReport, PathBuf)> {
+    let report = runs.report(view.id.as_deref()?)?;
+    Some((report, runs.log_path(report)?))
+}
+
+pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
+    let model = ui.global::<ScriptOutputModel>();
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        model.on_open(move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let controller = controller.borrow();
+            if controller.script_runs().report(id.as_str()).is_none() {
+                return;
+            }
+            let mut view = view.borrow_mut();
+            super::close_run(&ui, &mut view.scripts);
+            ui.set_scripts_manage_open(false);
+            view.scripts.output.open(&ui, id.as_str());
+            sync(&ui, &controller, &mut view.scripts.output);
+        });
+    }
+    {
+        let (weak, view) = (ui.as_weak(), view.clone());
+        model.on_close(move || {
+            view.borrow_mut().scripts.output.id = None;
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<ScriptOutputModel>().set_id("".into());
+            }
+        });
+    }
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        model.on_stop(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut view = view.borrow_mut();
+            let Some(id) = view.scripts.output.id.as_deref() else { return };
+            let mut controller = controller.borrow_mut();
+            match controller.stop_script_run(id) {
+                Ok(()) => super::sync_runs(&ui, &controller, &mut view.scripts),
+                Err(error) => ui.global::<ScriptOutputModel>().set_error(error.into()),
+            }
+        });
+    }
+    {
+        let (weak, controller) = (ui.as_weak(), controller.clone());
+        model.on_dismiss_failure(move || {
+            if let Some(ui) = weak.upgrade() {
+                let model = ui.global::<ScriptOutputModel>();
+                controller.borrow_mut().dismiss_script_failure(model.get_failure_id().as_str());
+                model.set_failure_id("".into());
+            }
+        });
+    }
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        model.on_open_log(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let controller = controller.borrow();
+            let view = view.borrow();
+            if let Some((_, log)) = current(controller.script_runs(), &view.scripts.output)
+                && let Err(error) = diff_actions::desktop_open(&log)
+            {
+                ui.global::<ScriptOutputModel>().set_error(error.into());
+            }
+        });
+    }
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        model.on_copy_output(move || {
+            let controller = controller.borrow();
+            let view = view.borrow();
+            let Some((report, log)) = current(controller.script_runs(), &view.scripts.output) else { return };
+            let (weak, id) = (weak.clone(), report.id.clone());
+            std::thread::spawn(move || {
+                let result = File::open(log).and_then(|file| {
+                    let mut bytes = Vec::new();
+                    file.take(COPY_LIMIT + 1).read_to_end(&mut bytes)?;
+                    if bytes.len() as u64 > COPY_LIMIT {
+                        return Err(io::Error::other("Output exceeds 100 MiB. Open the log to copy it in parts."));
+                    }
+                    Ok(bytes)
+                });
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let model = ui.global::<ScriptOutputModel>();
+                    if model.get_id().as_str() != id {
+                        return;
+                    }
+                    match result {
+                        Ok(bytes) => set_text_clipboard(&ui, &String::from_utf8_lossy(&bytes), i_slint_core::platform::Clipboard::DefaultClipboard),
+                        Err(error) => model.set_error(error.to_string().into()),
+                    }
+                });
+            });
+        });
+    }
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        model.on_ask_output(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut view = view.borrow_mut();
+            let Some(chat) = view.current else { return };
+            let controller = controller.borrow();
+            let Some((report, log)) = current(controller.script_runs(), &view.scripts.output) else { return };
+            let result = (|| {
+                let context = context(report);
+                let mut bytes = Vec::new();
+                File::open(&log).map_err(|error| error.to_string())?
+                    .take(DRAFT_BYTES + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+                let quote = if bytes.len() as u64 > DRAFT_BYTES
+                    || bytes.iter().filter(|&&byte| byte == b'\n').count() >= 24
+                {
+                    draft::append_with_file(&ui, &mut view, chat, &format!("{context}\n\nOutput log:\n"), log)?;
+                    String::new()
+                } else {
+                    let output = String::from_utf8_lossy(&bytes);
+                    format!("{context}\n\nOutput:\n{output}\n\n")
+                };
+                Ok::<_, String>(quote)
+            })();
+            let model = ui.global::<ScriptOutputModel>();
+            match result {
+                Ok(quote) => {
+                    view.scripts.output.id = None;
+                    // Moving the caret calls back into draft state.
+                    drop(view);
+                    drop(controller);
+                    model.set_id("".into());
+                    ui.invoke_append_quote(quote.into());
+                }
+                Err(error) => model.set_error(error.into()),
+            }
+        });
+    }
+    for earlier in [true, false] {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        let action = move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut view = view.borrow_mut();
+            let output = &mut view.scripts.output;
+            output.page_end = earlier.then_some(output.shown_start);
+            output.last_read = None;
+            sync(&ui, &controller.borrow(), output);
+        };
+        if earlier {
+            model.on_go_earlier(action);
+        } else {
+            model.on_go_latest(action);
+        }
+    }
+}
+
+fn context(report: &ScriptReport) -> String {
+    let started = report.started.with_timezone(&chrono::Local);
+    let elapsed = report.finished.unwrap_or_else(chrono::Utc::now)
+        .signed_duration_since(report.started).num_milliseconds().max(0);
+    format!(
+        "Script: {}\nCommand:\n{}\nWorkspace: {}\nStarted: {}\nDuration: {:.3} s\nStatus: {}",
+        report.name,
+        report.command,
+        report.workspace.display(),
+        started.to_rfc3339(),
+        elapsed as f64 / 1000.0,
+        report.status.label(),
+    )
+}

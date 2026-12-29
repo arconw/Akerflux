@@ -1612,11 +1612,13 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             let description = take_value(&mut rest, "--description")?.unwrap_or_default();
             let scope = take_value(&mut rest, "--scope")?.unwrap_or_else(|| "global".into());
             let folder = take_value(&mut rest, "--folder")?;
+            let run_in_terminal = script_terminal_flag(&mut rest)?;
             ensure_positional(&rest, 0, "scripts add takes flags only")?;
             let mut params = json!({
                 "name": name,
                 "description": description,
                 "command": command,
+                "run_in_terminal": run_in_terminal.unwrap_or(true),
                 "scope": scope
             });
             if scope == "folder" {
@@ -1635,9 +1637,13 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             let command = take_value(&mut rest, "--command")?;
             let new_scope = take_value(&mut rest, "--new-scope")?;
             let new_folder = take_value(&mut rest, "--new-folder")?;
+            let run_in_terminal = script_terminal_flag(&mut rest)?;
             let name = take_positional(&mut rest, "script name")?;
             ensure_positional(&rest, 0, "scripts edit accepts one script name")?;
             let mut params = json!({ "name": name });
+            if let Some(run_in_terminal) = run_in_terminal {
+                params["run_in_terminal"] = json!(run_in_terminal);
+            }
             match scope {
                 Some(scope) => {
                     params["scope"] = json!(scope);
@@ -1721,6 +1727,15 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
         other => return Err(CliError::Usage(format!("unknown scripts action {other}"))),
     }
     Ok(0)
+}
+
+fn script_terminal_flag(args: &mut Vec<String>) -> Result<Option<bool>, CliError> {
+    match (take_switch(args, "--run-in-terminal"), take_switch(args, "--no-run-in-terminal")) {
+        (true, true) => Err(CliError::Usage("Choose one of --run-in-terminal and --no-run-in-terminal".into())),
+        (true, false) => Ok(Some(true)),
+        (false, true) => Ok(Some(false)),
+        (false, false) => Ok(None),
+    }
 }
 
 fn canonical_cli_folder() -> String {
@@ -2120,7 +2135,10 @@ fn print_value(globals: &Globals, command: &str, value: &Value) {
                 .get("workspace")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            println!("ran {name} in {workspace}");
+            println!("Started {name} in {workspace}");
+            if let Some(log) = value.get("log").and_then(Value::as_str) {
+                println!("Output log: {log}");
+            }
         }
         "terminal.policy" => print_terminal_policy(value),
         "mcp.policy" => {
@@ -2607,6 +2625,7 @@ Commands:
   scripts list [--folder DIR|--global]
   scripts add --name NAME --command CMD [--scope global|folder] [--description TEXT]
   scripts edit NAME [--scope S] [--folder DIR] [--new-name N] [--command CMD]
+  scripts add/edit accept --run-in-terminal or --no-run-in-terminal
   scripts remove NAME [--scope S] [--folder DIR]
   scripts run NAME [--scope S] [--folder DIR] [--workspace DIR]
   skill install [PROJECT] [--force] Install the agent skill in PROJECT/.agents/skills

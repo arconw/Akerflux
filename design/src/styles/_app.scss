@@ -281,7 +281,7 @@
   }
 }
 
-// Right panel: ui/app.slint (420px), tabs Agent / Git or File Diff / Terminal
+// Right panel: ui/app.slint (420px), tabs File Diff / Git / Agent
 .app__right {
   width: 420px;
   flex: none;
@@ -339,22 +339,6 @@
   &--hunk { background: var(--c-hunk-bg); color: var(--c-accent); }
 }
 
-.term {
-  background: var(--c-bg);
-  border: 1px solid var(--c-border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--ansi-7);
-  white-space: pre;
-  overflow: auto;
-  .ok { color: var(--ansi-2); }
-  .blue { color: var(--ansi-4); }
-  .dim { color: var(--ansi-8); }
-  .warn { color: var(--ansi-3); }
-}
 
 .sb-foot { margin-top: auto; padding: 8px; border-top: 1px solid var(--c-border); }
 

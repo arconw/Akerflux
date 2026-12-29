@@ -480,7 +480,7 @@ export component DiffPane inherits Rectangle {
         x: clamp(root.menu-x, 0px, max(0px, root.width - self.width));
         y: clamp(root.menu-y, 0px, max(0px, root.height - self.height));
         width: 215px;
-        height: 8px + (root.menu-directory ? 3 : root.context-runnable ? 4 : 2) * 31px;
+        height: 8px + (root.menu-directory ? 2 : root.context-runnable ? 3 : 2) * 31px;
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.elevated;
@@ -497,12 +497,7 @@ export component DiffPane inherits Rectangle {
                     clicked => { root.menu-action("reveal"); }
                 }
                 if root.menu-directory || root.context-runnable: Button {
-                    text: root.menu-directory ? "Open in Akerflux Terminal" : "Run in Akerflux Terminal";
-                    subtle: true; enabled: root.context-available;
-                    clicked => { root.menu-action("terminal"); }
-                }
-                if root.menu-directory || root.context-runnable: Button {
-                    text: root.menu-directory ? "Open in External Terminal" : "Run in External Terminal";
+                    text: root.menu-directory ? "Open in Terminal" : "Run in Terminal";
                     subtle: true; enabled: root.context-available;
                     clicked => { root.menu-action("external"); }
                 }

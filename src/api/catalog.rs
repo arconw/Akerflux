@@ -1690,6 +1690,7 @@ pub fn operations() -> Vec<OperationSpec> {
                     "name": string(),
                     "description": string(),
                     "command": string(),
+                    "run_in_terminal": boolean(),
                     "scope": string(),
                     "folder": string()
                 }),
@@ -1711,6 +1712,7 @@ pub fn operations() -> Vec<OperationSpec> {
                     "new_name": string(),
                     "description": string(),
                     "command": string(),
+                    "run_in_terminal": boolean(),
                     "new_scope": string(),
                     "new_folder": string()
                 }),
@@ -1742,7 +1744,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "scripts.run",
             "scripts",
-            "Send the selected script command verbatim plus a newline to the desktop terminal for the canonical workspace. A host without a writable desktop terminal returns invalid_state.",
+            "Start the selected script in the canonical workspace. It opens the system terminal by default. Background runs return their log path. A headless host returns invalid_state.",
             params(
                 json!({
                     "name": string(),
@@ -1755,6 +1757,7 @@ pub fn operations() -> Vec<OperationSpec> {
             result(
                 json!({
                     "ran": boolean(),
+                    "log": string(),
                     "script": object(),
                     "workspace": string()
                 }),

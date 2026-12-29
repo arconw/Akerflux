@@ -34,7 +34,7 @@ an optional follow-up.
 | --- | --- |
 | Chats, agent sessions, connectors, queues, persisted messages, permissions, skills, MCP, and scripts | Draft, keyboard and pointer input, clipboard, focus, selection, scroll position, and open panes |
 | Project files, Git status and actions, and diff data | File Diff navigation, folder expansion, and line highlighting |
-| PTY process in the project's working directory, with an output stream | Terminal rendering and input or resize events for an opened PTY |
+| Background script execution and logs in the project workspace | Local system terminal and the script output panel |
 | Submitted messages and attachments | Clipboard previews, long-paste conversion, microphone, transcription provider and credentials |
 
 Use explicit commands and queries keyed by chat or project ID. The client
@@ -62,7 +62,7 @@ Rough estimate for one developer, starting with Linux.
 | Profile migration and end-to-end verification | 0.5–1.5 weeks |
 
 Budget roughly 4–8 weeks for comparable Linux functionality. Estimate Windows
-service lifecycle and terminal support separately. Pay particular attention
+service lifecycle and desktop integration separately. Pay particular attention
 to queue delivery, streaming after reconnect, profile ownership, permission
 prompts, and retries of sends with attachments.
 

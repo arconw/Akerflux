@@ -381,7 +381,7 @@ fn right_tabs_keep_their_ids_in_display_order() {
         }
     };
 
-    let common = [("File Diff", 2), ("Git", 1), ("Agent", 0), ("Terminal", 3)];
+    let common = [("File Diff", 2), ("Git", 1), ("Agent", 0)];
     assert_eq!(window.ui.get_right_tab(), 1);
     assert_tabs(&common);
     window.ui.set_right_tab(2);

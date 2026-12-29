@@ -869,8 +869,9 @@ pub struct Controller {
     revision: u64,
     dirty: bool,
     startup_error: Option<String>,
-    script_terminal_runner:
-        Option<Box<dyn FnMut(&Path, &str) -> Result<(), crate::scripts::TerminalRunError>>>,
+    desktop_scripts: bool,
+    script_runs: crate::script_runs::ScriptRuns,
+    script_failures: std::collections::VecDeque<String>,
     script_revision: u64,
 }
 
@@ -1042,7 +1043,9 @@ impl Controller {
             revision: 1,
             dirty: false,
             startup_error,
-            script_terminal_runner: None,
+            desktop_scripts: false,
+            script_runs: Default::default(),
+            script_failures: Default::default(),
             script_revision: 0,
         }
     }
@@ -1082,28 +1085,53 @@ impl Controller {
         self.touch();
     }
 
-    /// Installs the desktop terminal sink used by script runs. A headless host
-    /// leaves this unset so API runs return `invalid_state` instead of
-    /// starting another shell.
-    pub fn set_script_terminal_runner(
-        &mut self,
-        runner: Option<Box<dyn FnMut(&Path, &str) -> Result<(), crate::scripts::TerminalRunError>>>,
-    ) {
-        self.script_terminal_runner = runner;
+    pub(crate) fn enable_desktop_scripts(&mut self) {
+        self.desktop_scripts = true;
+        if let Some(profile) = self.profile_dir().map(Path::to_owned) {
+            self.script_runs.load(&profile);
+        }
     }
 
-    /// Writes one script command verbatim plus a newline to the desktop
-    /// terminal for `workspace`. Returns `Unavailable` when no desktop terminal
-    /// is installed.
-    pub fn run_script_in_terminal(
+    pub(crate) fn script_runs(&self) -> &crate::script_runs::ScriptRuns {
+        &self.script_runs
+    }
+
+    pub(crate) fn run_script(
         &mut self,
         workspace: &Path,
-        command: &str,
-    ) -> Result<(), crate::scripts::TerminalRunError> {
-        let Some(runner) = self.script_terminal_runner.as_mut() else {
-            return Err(crate::scripts::TerminalRunError::Unavailable);
+        entry: &crate::scripts::ScopedScript,
+    ) -> Result<Option<PathBuf>, String> {
+        if !self.desktop_scripts {
+            return Err("Script runs require the Akerflux desktop app.".into());
+        }
+        let log = if entry.script.run_in_terminal {
+            crate::system_terminal::open(workspace, Some(&entry.script.command))?;
+            None
+        } else {
+            Some(self.script_runs.start(workspace, entry)?)
         };
-        runner(workspace, command)
+        if self.selected_diff_covers(workspace) {
+            self.expect_outside_changes();
+        }
+        Ok(log)
+    }
+
+    pub(crate) fn stop_script_run(&mut self, id: &str) -> Result<(), String> {
+        let folder = self.script_runs.stop(id)
+            .map_err(|error| format!("Could not stop the script: {error}"))?;
+        if folder.is_some_and(|folder| self.selected_diff_covers(&folder)) {
+            self.expect_outside_changes();
+            self.refresh_selected_diff();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn script_failure(&self) -> Option<&crate::script_runs::ScriptReport> {
+        self.script_failures.iter().find_map(|id| self.script_runs.report(id))
+    }
+
+    pub(crate) fn dismiss_script_failure(&mut self, id: &str) {
+        self.script_failures.retain(|existing| existing != id);
     }
 
     /// The profile directory that owns persisted profile files such as the
@@ -1813,6 +1841,18 @@ impl Controller {
     /// polls so input and rendering can run between batches.
     pub fn poll(&mut self) -> bool {
         let mut changed = self.expire_connection_notices(Instant::now());
+        for (id, folder) in self.script_runs.poll() {
+            if self.script_runs.report(&id).is_some_and(|run| run.status.failed()) {
+                self.script_failures.retain(|existing| self.script_runs.report(existing).is_some());
+                self.script_failures.push_back(id);
+            }
+            if self.selected_diff_covers(&folder) {
+                changed |= self.refresh_selected_diff();
+            }
+        }
+        if self.script_runs.running_in().any(|folder| self.selected_diff_covers(folder)) {
+            self.expect_outside_changes();
+        }
         let deadline = Instant::now() + WORKER_EVENT_BUDGET;
         let mut backlog = false;
         for _ in 0..MAX_WORKER_EVENTS_PER_POLL {
@@ -1857,6 +1897,7 @@ impl Controller {
 
     /// Stops every worker and drops outstanding permissions.
     pub fn shutdown(&mut self) {
+        self.script_runs.shutdown();
         self.close_import();
         self.close_all_chat_imports();
         for (_, job) in self.managed_jobs.drain() {

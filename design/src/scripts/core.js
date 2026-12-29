@@ -190,9 +190,6 @@
           `<div class="swatch__meta"><b>${t}</b><code>${value}</code></div></div>`;
       }).join('');
     });
-    document.querySelectorAll('[data-ansi]').forEach((el) => {
-      el.innerHTML = Array.from({ length: 16 }, (_, i) => `<span title="ansi-${i}" style="background:var(--ansi-${i})"></span>`).join('');
-    });
     document.querySelectorAll('[data-agents]').forEach((el) => {
       const style = getComputedStyle(document.documentElement);
       el.innerHTML = ['claude', 'codex', 'opencode', 'antigravity'].map((a) => {

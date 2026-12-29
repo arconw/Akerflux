@@ -94,8 +94,6 @@
 .swatch__meta { padding: 6px 8px; font-size: var(--fs-sm); }
 .swatch__meta b { display: block; font-weight: 600; font-size: var(--fs-md); }
 .swatch__meta code { color: var(--c-faint); }
-.ansi { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.ansi span { height: 28px; border-radius: 4px; border: 1px solid var(--c-border); }
 
 .type-sample { border: 1px solid var(--c-border); border-radius: 10px; padding: 14px 16px; background: var(--c-panel); }
 .type-sample__meta { font-size: var(--fs-sm); color: var(--c-faint); margin-bottom: 6px; }

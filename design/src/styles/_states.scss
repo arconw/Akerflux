@@ -80,7 +80,7 @@
 .is-showing-all [data-preview-folder] button { color: var(--c-warning); }
 .dl.is-linked-line { box-shadow: inset 3px 0 var(--c-accent); background: var(--c-accent-soft); }
 .diff-code-comment { color: var(--c-muted); }
-.diff-code-keyword { color: var(--ansi-5); }
+.diff-code-keyword { color: var(--syntax-keyword); }
 .diff-image { display: none; margin: 0; padding: 8px; }
 .diff-file.is-open .diff-image { display: block; }
 .diff-image__canvas {
@@ -262,7 +262,7 @@
 .commit-detail__meta { font-size: var(--fs-sm); color: var(--c-faint); margin-bottom: 4px; }
 .git-row-stat-line { font-size: var(--fs-sm); }
 
-// Right panel: agent config, terminal prompt.
+// Right panel: agent config.
 .rp-title { font-size: var(--fs-xl); font-weight: 700; margin-bottom: 2px; }
 // Usage limits under the connector's name (ui/usage_limits.slint).
 .usage { display: flex; flex-direction: column; gap: 10px; padding-top: 8px;
@@ -289,8 +289,6 @@
 .cfg__kv dt { color: var(--c-faint); }
 .cfg__kv dd { margin: 0; }
 .cfg__kv code { font-size: var(--fs-sm); color: var(--c-muted); }
-.term.term--prompt { white-space: pre; font-size: var(--fs-md); }
-.term__cursor { display: inline-block; width: 7px; height: 14px; background: var(--c-accent); vertical-align: -2px; margin-left: 2px; }
 
 // Sidebar rows: hover actions replace the running indicator (ui/sidebar.slint).
 .sb-actions { display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); gap: 0; }

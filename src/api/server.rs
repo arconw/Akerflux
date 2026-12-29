@@ -4547,7 +4547,7 @@ impl ApiServer {
                 let description = params.optional_str("description")?.unwrap_or("");
                 let store = ScriptStore::new(self.profile.dir());
                 let entry = store
-                    .add(&scope, &name, description, command)
+                    .add(&scope, &name, description, command, params.optional_bool("run_in_terminal")?.unwrap_or(true))
                     .map_err(script_api_error)?;
                 controller.note_script_change();
                 Ok(json!({ "script": script_json(&entry) }))
@@ -4565,6 +4565,7 @@ impl ApiServer {
                     new_name,
                     description: params.optional_str("description")?.map(ToOwned::to_owned),
                     command: params.optional_str("command")?.map(ToOwned::to_owned),
+                    run_in_terminal: params.optional_bool("run_in_terminal")?,
                     new_scope,
                 };
                 let entry = store
@@ -4603,14 +4604,18 @@ impl ApiServer {
                         "folder scripts only run in their exact folder",
                     ));
                 }
-                controller
-                    .run_script_in_terminal(&workspace, &target.script.command)
-                    .map_err(|error| ApiError::invalid_state(error.message()))?;
-                Ok(json!({
+                let log = controller
+                    .run_script(&workspace, &target)
+                    .map_err(ApiError::invalid_state)?;
+                let mut result = json!({
                     "ran": true,
                     "script": script_json(&target),
                     "workspace": workspace.display().to_string()
-                }))
+                });
+                if let Some(log) = log {
+                    result["log"] = json!(log);
+                }
+                Ok(result)
             }
             _ => Err(ApiError::method_not_found()),
         }
@@ -5069,6 +5074,7 @@ fn resolve_script_binding(
             name: name.to_owned(),
             description: String::new(),
             command: String::new(),
+            run_in_terminal: true,
         },
         scope,
     };
@@ -5208,6 +5214,7 @@ fn script_summary_json(entry: &ScopedScript) -> Value {
     json!({
         "name": entry.script.name,
         "description": entry.script.description,
+        "run_in_terminal": entry.script.run_in_terminal,
         "scope": entry.scope.label(),
         "folder": entry.scope.folder().map(|folder| folder.display().to_string())
     })

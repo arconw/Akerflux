@@ -6,7 +6,7 @@ import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.s
 import { QueueRow } from "chat_queue.slint";
 import { TranscriptRow, TranscriptText, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat_transcript.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
-import { ScriptSquareButton, ScriptRunPopup } from "scripts.slint";
+import { ScriptSquareButton, ScriptRunPopup, ScriptOutputModel, ScriptOutputPanel, ScriptFailureNotice } from "scripts.slint";
 
 export { MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll }
 
@@ -734,6 +734,8 @@ export component ChatPane inherits Rectangle {
             }
         }
 
+        if ScriptOutputModel.failure-id != "": ScriptFailureNotice { }
+
         // Messages
         // The focused row may leave the virtual window before the next key.
         messages := FocusScope {
@@ -958,6 +960,14 @@ export component ChatPane inherits Rectangle {
                     clicked => { root.open-transcript-tail(); }
                 }
                 Tooltip { text: @markdown("Scroll to bottom"); }
+            }
+
+            if ScriptOutputModel.id != "": ScriptOutputPanel {
+                x: 16px;
+                y: 4px;
+                width: parent.width - 32px;
+                height: min(320px, parent.height - 4px);
+                can-ask: root.has-thread;
             }
 
             select-mode-focus := FocusScope {

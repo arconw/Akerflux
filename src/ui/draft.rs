@@ -533,6 +533,27 @@ pub(super) fn refresh_attachments(ui: &AppWindow, view: &ViewState, id: Option<T
     sync_rows(&view.draft_attachments, rows);
 }
 
+pub(super) fn append_with_file(
+    ui: &AppWindow,
+    view: &mut ViewState,
+    id: ThreadId,
+    context: &str,
+    path: PathBuf,
+) -> Result<(), &'static str> {
+    let items = files(vec![path])?;
+    let draft = ui.get_draft_text();
+    let text = if draft.is_empty() {
+        context.to_owned()
+    } else {
+        format!("{draft}\n\n{context}")
+    };
+    let end = text.len() as i32;
+    let (text, _, _) = view.drafts.entry(id).or_default().insert(&text, end, end, items, None)?;
+    ui.set_draft_text(text);
+    refresh_attachments(ui, view, Some(id));
+    Ok(())
+}
+
 pub(super) fn discard(view: &mut ViewState, id: ThreadId) {
     if let Some(draft) = view.drafts.remove(&id) {
         cleanup_pasted_files(view.paste_dir.as_deref(), &draft.file_paths());

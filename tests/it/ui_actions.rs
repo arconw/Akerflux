@@ -661,7 +661,7 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     let dir = scratch();
     let scripts = ScriptStore::new(dir.path());
     scripts
-        .add(&ScriptScope::Global, "build", "Compile the workspace", "echo build")
+        .add(&ScriptScope::Global, "build", "Compile the workspace", "echo build", true)
         .expect("seed script");
     let mut controller = Controller::load(Some(Store::new(dir.path().join("state.json"))), fixture());
     controller.create_thread(AgentId::OpenCode, dir.path());
@@ -692,11 +692,15 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     click_label("Edit build");
     assert!(ui.get_scripts_editor_open());
     assert_eq!(ui.get_scripts_editor_name(), "build");
+    assert!(ui.get_scripts_editor_run_in_terminal());
+    click_id("ScriptEditorDialog::run-in-terminal-check");
+    assert!(!ui.get_scripts_editor_run_in_terminal());
     ui.set_scripts_editor_description("Compile and check".into());
     click_id("ScriptEditorDialog::save-button");
     assert!(!ui.get_scripts_editor_open());
     let saved = scripts.get(&ScriptScope::Global, "build").expect("saved script");
     assert_eq!(saved.script.description, "Compile and check");
+    assert!(!saved.script.run_in_terminal);
 
     click_label("Delete build");
     assert!(ui.get_scripts_confirm_open());
@@ -706,6 +710,7 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     assert!(scripts.get(&ScriptScope::Global, "build").is_err());
 
     ui.invoke_scripts_add_clicked();
+    assert!(ui.get_scripts_editor_run_in_terminal());
     assert_eq!(ui.get_scripts_editor_folder().as_str(), dir.path().to_str().unwrap());
     ui.set_scripts_editor_scope(1);
     ui.set_scripts_editor_name("check".into());
@@ -713,6 +718,72 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     assert!(ElementHandle::find_by_accessible_label(&ui, "Browse…").next().is_none());
     click_id("ScriptEditorDialog::save-button");
     assert!(scripts.get(&ScriptScope::Folder(dir.path().into()), "check").is_ok());
+    bridge.controller.borrow_mut().shutdown();
+}
+
+#[cfg(unix)]
+#[test]
+fn background_scripts_show_output_status_and_prepare_a_draft() {
+    use akerflux::scripts::{ScriptScope, ScriptStore};
+    use akerflux::ui::ScriptOutputModel;
+
+    i_slint_backend_testing::init_no_event_loop();
+    let dir = scratch();
+    let scripts = ScriptStore::new(dir.path());
+    let command = r#"sh -c 'read answer && exit 99; printf "\033[31mquoted \"value\"\033[0m\n"; pwd; exit 7'"#;
+    scripts.add(&ScriptScope::Global, "check", "", command, false).unwrap();
+    scripts.add(&ScriptScope::Global, "large", "", "sh -c 'printf %070000d 0'", false).unwrap();
+    scripts.add(&ScriptScope::Global, "slow", "", "sh -c 'echo ready; sleep 60'", false).unwrap();
+    let mut controller = Controller::load(Some(Store::new(dir.path().join("state.json"))), fixture());
+    let chat = controller.create_thread(AgentId::OpenCode, dir.path());
+    let (ui, bridge) = window(controller);
+    let output = ui.global::<ScriptOutputModel>();
+
+    ui.invoke_scripts_manage_clicked();
+    ui.invoke_scripts_run_script("global".into(), "".into(), "check".into());
+    pump_until(&bridge, &ui, |_| output.get_status() == "Exit code 7" && !output.get_text().is_empty());
+    assert!(!ui.get_scripts_manage_open());
+    assert!(!output.get_running());
+    assert!(output.get_text().contains("quoted \"value\""));
+    assert!(output.get_text().contains(dir.path().to_str().unwrap()));
+    assert!(!output.get_text().contains('\u{1b}'));
+    assert!(output.get_failure().contains("Exit code 7"));
+    let id = output.get_id();
+    output.invoke_close();
+    assert!(output.get_id().is_empty());
+    output.invoke_open(output.get_failure_id());
+    assert_eq!(output.get_id(), id);
+    output.invoke_dismiss_failure();
+    assert!(output.get_failure_id().is_empty());
+    ui.set_draft_text("Why did this fail?".into());
+    output.invoke_ask_output();
+    let draft = ui.get_draft_text();
+    for expected in ["Why did this fail?", "Script: check", "Command:", "Workspace:", "Started:", "Duration:", "Exit code 7", "quoted \"value\""] {
+        assert!(draft.contains(expected), "{expected}: {draft}");
+    }
+    assert!(bridge.controller.borrow().thread(chat).unwrap().messages.iter().all(|message| message.kind != MessageKind::User));
+
+    ui.invoke_scripts_run_script("global".into(), "".into(), "large".into());
+    pump_until(&bridge, &ui, |_| output.get_status() == "Succeeded" && output.get_earlier());
+    assert!(output.get_text().len() <= 32 * 1024);
+    output.invoke_go_earlier();
+    assert!(!output.get_latest());
+    output.invoke_go_latest();
+    output.invoke_ask_output();
+    assert!(ui.get_draft_text().contains("Script: large"));
+    assert_eq!(ui.get_draft_attachments().row_count(), 1);
+    assert!(output.get_id().is_empty());
+
+    ui.invoke_scripts_run_script("global".into(), "".into(), "slow".into());
+    pump_until(&bridge, &ui, |_| output.get_running() && output.get_text().contains("ready"));
+    let id = output.get_id();
+    output.invoke_close();
+    let row = ui.get_run_scripts().iter().find(|row| row.name == "slow").unwrap();
+    assert_eq!(row.last_status, "Running");
+    output.invoke_open(row.last_run);
+    assert_eq!(output.get_id(), id);
+    output.invoke_stop();
+    assert_eq!(output.get_status(), "Stopped");
     bridge.controller.borrow_mut().shutdown();
 }
 
@@ -732,10 +803,10 @@ fn issue_16_run_popup_closes_and_clears_filter_on_chat_or_workspace_change() {
     let scripts = ScriptStore::new(dir.path());
     let scope_a = ScriptScope::Folder(workspace_a.clone());
     scripts
-        .add(&scope_a, "build", "Compile the workspace", "echo build")
+        .add(&scope_a, "build", "Compile the workspace", "echo build", true)
         .expect("seed build script");
     scripts
-        .add(&scope_a, "dev-db", "Start the local database", "echo db")
+        .add(&scope_a, "dev-db", "Start the local database", "echo db", true)
         .expect("seed database script");
 
     let store = Store::new(dir.path().join("state.json"));
