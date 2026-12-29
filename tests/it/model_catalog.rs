@@ -150,8 +150,10 @@ fn a_role_without_models_takes_its_group_and_without_a_group_the_user_decides() 
 
     let refused = setup.af(lead, &["new", "tester", "Tests"]);
     assert_ne!(refused.code, Some(0));
-    let ask = "The role tester has no models, and no group gives it any. Ask the user which ones to use, \
-               with choices from `af models`. Do not choose or save models yourself.";
+    let ask = "The role tester has no models, and no group gives it any. \
+               Ask the user in one line to fill in which models the roles and groups should use. \
+               Include [Set up roles](akerflux-settings:roles). \
+               Do not choose or save models yourself. Continue after the user fills them in.";
     assert!(refused.err.contains(ask), "{}", refused.err);
     assert_eq!(setup.af(lead, &["ls"]).ok(), "");
 

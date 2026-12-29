@@ -21,6 +21,8 @@
     <style>
   .role-link-reply { max-width: 660px; padding: 14px; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-panel); }
   .role-link-reply p { margin: 0; }
+  .role-link-reply details { margin-bottom: 10px; }
+  .role-link-reply summary { cursor: pointer; }
   .role-link-reply a { color: var(--c-accent); text-decoration: underline; cursor: pointer; }
   .role-link-dialog { box-sizing: border-box; width: min(660px, calc(100vw - 30px)); min-height: min(530px, calc(100vh - 30px)); padding: 14px; color: var(--c-text); }
   .role-link-dialog::backdrop { background: var(--c-scrim); }
@@ -32,7 +34,11 @@
   .role-link-row small { display: block; color: var(--c-muted); }
 </style>
 <section class="role-link-reply" aria-label="Agent reply">
-  <p>Please choose the models for this project's roles and groups. <a id="open-project-roles" href="akerflux-settings:roles">Set up roles</a></p>
+  <details>
+    <summary><code>af new tester</code></summary>
+    <div class="tool__out">The role tester has no models, and no group gives it any. Ask the user in one line to fill in which models the roles and groups should use. Include [Set up roles](akerflux-settings:roles). Do not choose or save models yourself. Continue after the user fills them in.</div>
+  </details>
+  <p>Please fill in which models this project's roles and groups should use. <a id="open-project-roles" href="akerflux-settings:roles">Set up roles</a></p>
 </section>
 <dialog class="dialog role-link-dialog" id="project-roles" aria-labelledby="project-roles-title">
   <header class="dialog__head">

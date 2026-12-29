@@ -17,7 +17,9 @@ const REFRESH_PATIENCE: Duration = Duration::from_secs(180);
 const FIRST_TURN: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(400);
 
-pub(super) const NO_MODELS: &str = "Ask the user which ones to use, with choices from `af models`. Do not choose or save models yourself.";
+pub(super) const NO_MODELS: &str = "Ask the user in one line to fill in which models the roles and groups should use. \
+    Include [Set up roles](akerflux-settings:roles). \
+    Do not choose or save models yourself. Continue after the user fills them in.";
 
 /// What `af models` says while a server from before the catalog still runs.
 const OLD_SERVER: &str = "The server still runs an older Akerflux without the model catalog. It has to be \
