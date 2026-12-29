@@ -2290,47 +2290,54 @@ fn wayland_text_copy_replaces_an_image_offer() {
         .renderer_name("software".into())
         .select()
         .unwrap();
+    // The screenshot precedes the input that focuses Akerflux. KWin can
+    // reject a selection with an input serial older than the screenshot.
+    let mut native = arboard::Clipboard::new().unwrap();
+    native
+        .set_image(arboard::ImageData {
+            width: 1,
+            height: 1,
+            bytes: vec![0, 0, 0, 255].into(),
+        })
+        .unwrap();
+    native.get_image().unwrap();
+
     let ui = AppWindow::new().unwrap();
     ui.show().unwrap();
-    let result = Rc::new(RefCell::new(None));
     let weak = ui.as_weak();
-    let output = result.clone();
-    // A cold compositor can still be creating the first window when timers
-    // start. Exercise the native clipboard only once that window exists.
+    let passed = Rc::new(Cell::new(false));
+    let checked = passed.clone();
+    let copied = Cell::new(false);
     let deadline = Instant::now() + Duration::from_secs(5);
     let timer = Timer::default();
-    timer.start(TimerMode::Repeated, Duration::from_millis(10), move || {
+    timer.start(TimerMode::Repeated, Duration::from_millis(20), move || {
         let ui = weak.unwrap();
-        if !ui.window().has_winit_window() {
-            if Instant::now() >= deadline {
-                slint::quit_event_loop().unwrap();
-            }
+        if Instant::now() >= deadline {
+            slint::quit_event_loop().unwrap();
             return;
         }
-        *output.borrow_mut() = Some((|| {
-            let mut native = arboard::Clipboard::new()?;
-            native.set_image(arboard::ImageData {
-                width: 1,
-                height: 1,
-                bytes: vec![0, 0, 0, 255].into(),
-            })?;
-            native.get_image()?;
-            set_text_clipboard(
-                &ui,
-                "copied from Akerflux",
-                i_slint_core::platform::Clipboard::DefaultClipboard,
-            );
-            Ok::<_, arboard::Error>((native.get_text()?, native.get_image().err()))
-        })());
-        slint::quit_event_loop().unwrap();
+        if !ui.window().has_winit_window()
+            || !i_slint_core::window::WindowInner::from_pub(ui.window()).active()
+        {
+            return;
+        }
+        const TEXT: &str = "copied from Akerflux";
+        if !copied.replace(true) {
+            assert!(draft::clipboard_files(&ui).unwrap().is_some());
+            set_text_clipboard(&ui, TEXT, i_slint_core::platform::Clipboard::DefaultClipboard);
+            return;
+        }
+        // Both Slint and the attachment reader must see the new offer.
+        if clipboard_text(&ui) == TEXT
+            && native.get_text().is_ok_and(|text| text == TEXT)
+            && draft::clipboard_files(&ui).unwrap().is_none()
+        {
+            checked.set(true);
+            slint::quit_event_loop().unwrap();
+        }
     });
     slint::run_event_loop().unwrap();
-    let (text, image_error) = result.borrow_mut().take().expect("native window").unwrap();
-    assert_eq!(text, "copied from Akerflux");
-    assert!(matches!(
-        image_error,
-        Some(arboard::Error::ContentNotAvailable)
-    ));
+    assert!(passed.get(), "the pasted offer should be text only");
 }
 
 #[cfg(target_os = "linux")]
@@ -2338,6 +2345,7 @@ fn wayland_text_copy_replaces_an_image_offer() {
 #[ignore = "requires the isolated akerflux-test Wayland compositor"]
 fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
     use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::platform::Clipboard;
     use i_slint_core::window::WindowInner;
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::winit_030::WinitWindowAccessor;
@@ -2380,19 +2388,34 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
         let model = ui.global::<DiagnosticsModel>();
         const PRIVATE: &str = "Synthetic private clipboard: Частный текст.\n";
         if stage.get() == 0 {
-            let mut native = arboard::Clipboard::new().unwrap();
-            native.set_text(PRIVATE).unwrap();
+            set_text_clipboard(&ui, PRIVATE, Clipboard::DefaultClipboard);
             model.invoke_toggle(true);
             assert!(model.get_enabled());
             let panic = std::panic::catch_unwind(|| panic!("Synthetic private panic message"));
             assert!(panic.is_err());
-            assert!(super::diagnostics_ui::test_system_clipboard().unwrap());
-            assert_eq!(native.get_text().unwrap(), PRIVATE);
+            stage.set(1);
+            return;
+        }
+        if stage.get() == 1 {
+            if clipboard_text(&ui) != PRIVATE {
+                return;
+            }
+            model.invoke_test_clipboard();
+            assert!(model.get_testing_clipboard());
+            stage.set(2);
+            return;
+        }
+        if stage.get() == 2 {
+            if model.get_testing_clipboard() {
+                return;
+            }
+            assert!(model.get_status().contains("matched"), "{}", model.get_status());
+            assert_eq!(clipboard_text(&ui), PRIVATE);
             ElementHandle::find_by_element_id(&ui, "ChatPane::input")
                 .next()
                 .unwrap()
                 .mock_single_click(PointerEventButton::Left);
-            stage.set(1);
+            stage.set(3);
             return;
         }
         let shortcut = |letter: &str| {
@@ -2404,19 +2427,22 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
                 ui.window().dispatch_event(WindowEvent::KeyReleased { text });
             }
         };
-        if stage.get() == 1 {
-            // Wayland delivers the updated offer asynchronously to the editor.
-            if clipboard_text(&ui) != PRIVATE {
-                return;
-            }
+        if stage.get() == 3 {
+            shortcut("v");
+            assert_eq!(ui.get_draft_text().as_str(), PRIVATE);
+            shortcut("a");
             shortcut("v");
             assert_eq!(ui.get_draft_text().as_str(), PRIVATE);
             shortcut("a");
             shortcut("c");
             shortcut("x");
             assert!(ui.get_draft_text().is_empty());
-            arboard::Clipboard::new().unwrap().set_text(large.as_str()).unwrap();
-            stage.set(2);
+            stage.set(4);
+            return;
+        }
+        if stage.get() == 4 {
+            set_text_clipboard(&ui, &large, Clipboard::DefaultClipboard);
+            stage.set(5);
             return;
         }
         if clipboard_text(&ui) != large {
@@ -2424,7 +2450,6 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
         }
         shortcut("v");
         assert_eq!(ui.get_draft_attachments().row_count(), 1);
-        arboard::Clipboard::new().unwrap().set_text(PRIVATE).unwrap();
         model.invoke_toggle(false);
         assert!(!model.get_enabled());
         crate::diagnostics::save_report(&log_dir, &destination).unwrap();
@@ -2433,14 +2458,17 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
             "sample=small matched=true",
             "sample=large matched=true",
             "previous_text_restored=true",
-            "operation=copy handler=composer_text phase=readback",
-            "operation=cut handler=composer_text phase=readback",
+            "operation=copy handler=composer_text phase=write_attempt",
+            "operation=cut handler=composer_text phase=write_attempt",
+            "operation=paste handler=composer_text phase=unchanged",
             "operation=paste handler=composer_attachment kind=text",
             "phase=read bytes=307200",
             "panic source=src/ui/tests.rs",
         ] {
             assert!(report.contains(expected), "missing {expected}");
         }
+        assert_eq!(report.matches("handler=composer_text phase=inserted").count(), 1);
+        assert!(!report.contains("handler=composer_text phase=readback"));
         assert!(!report.contains(PRIVATE.trim()));
         assert!(!report.contains("Synthetic private clipboard"));
         assert!(!report.contains("Synthetic private panic message"));

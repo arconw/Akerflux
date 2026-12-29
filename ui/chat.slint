@@ -1261,9 +1261,10 @@ export component ChatPane inherits Rectangle {
                                                 let start = min(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                                 let cursor = root.paste-attachment(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                                 if cursor == -1 {
+                                                    let before = DiagnosticsModel.enabled ? self.text : "";
                                                     self.paste();
                                                     if DiagnosticsModel.enabled {
-                                                        DiagnosticsModel.editor-paste(self.text, start, self.cursor-position-byte-offset);
+                                                        DiagnosticsModel.editor-paste(before, self.text, start, self.cursor-position-byte-offset);
                                                     }
                                                 }
                                                 if cursor >= 0 { root.select-draft(cursor, cursor); }
@@ -1279,21 +1280,14 @@ export component ChatPane inherits Rectangle {
                                                         DiagnosticsModel.editor-write(false, self.text, self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                                     }
                                                     self.copy();
-                                                    if DiagnosticsModel.enabled && self.anchor-position-byte-offset != self.cursor-position-byte-offset {
-                                                        DiagnosticsModel.editor-readback(false);
-                                                    }
                                                     return accept;
                                                 }
                                                 if !event.modifiers.shift {
                                                     if event.text == "x" || event.text == "X" {
-                                                        let had-selection = self.anchor-position-byte-offset != self.cursor-position-byte-offset;
                                                         if DiagnosticsModel.enabled {
                                                             DiagnosticsModel.editor-write(true, self.text, self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                                         }
                                                         self.cut();
-                                                        if DiagnosticsModel.enabled && had-selection {
-                                                            DiagnosticsModel.editor-readback(true);
-                                                        }
                                                         return accept;
                                                     }
                                                     if event.text == "z" || event.text == "Z" {

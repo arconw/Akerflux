@@ -6,7 +6,6 @@ use crate::app::Controller;
 use crate::domain::ThreadId;
 use crate::git_panel::{Action, Change, Commit, Repository, Side, Snapshot};
 use i_slint_core::platform::Clipboard;
-use i_slint_core::window::WindowInner;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -856,10 +855,7 @@ impl GitPanel {
                 return;
             }
             "copy" => {
-                WindowInner::from_pub(ui.window())
-                    .context()
-                    .platform()
-                    .set_clipboard_text(target, Clipboard::DefaultClipboard);
+                super::set_text_clipboard(ui, target, Clipboard::DefaultClipboard);
                 self.notice(&model, "Commit hash copied.", false);
                 return;
             }

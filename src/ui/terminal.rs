@@ -1861,7 +1861,6 @@ impl TerminalUi {
         if let Some(text) = text.filter(|text| !text.is_empty()) {
             super::diagnostics_ui::payload("copy", "terminal", "write_attempt", Some(&text));
             set_clipboard_text(ui, &text, ClipboardKind::Default);
-            super::diagnostics_ui::read_back(ui, "copy", "terminal");
         }
     }
 

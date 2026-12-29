@@ -840,6 +840,5 @@ export global DiagnosticsModel {
     callback test-clipboard();
     in property <bool> testing-clipboard;
     callback editor-write(bool, string, int, int);
-    callback editor-readback(bool);
-    callback editor-paste(string, int, int);
+    callback editor-paste(string, string, int, int);
 }

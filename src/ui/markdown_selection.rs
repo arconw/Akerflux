@@ -358,9 +358,6 @@ impl Selection {
             }
         }
         super::set_text_clipboard(ui, &copied, clipboard);
-        if trace && !copied.is_empty() {
-            super::diagnostics_ui::read_back(ui, "copy", "transcript");
-        }
     }
 
     fn clear(&mut self) -> bool {

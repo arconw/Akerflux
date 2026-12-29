@@ -424,26 +424,11 @@ fn strings(values: Vec<String>) -> ModelRc<SharedString> {
 
 fn set_text_clipboard(ui: &AppWindow, text: &str, clipboard: i_slint_core::platform::Clipboard) {
     use i_slint_core::window::WindowInner;
-    #[cfg(target_os = "linux")]
-    use slint::winit_030::WinitWindowAccessor;
 
     if text.is_empty() {
         return;
     }
-    let window = WindowInner::from_pub(ui.window());
-    #[cfg(target_os = "linux")]
-    if matches!(
-        clipboard,
-        i_slint_core::platform::Clipboard::DefaultClipboard
-    ) && std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && ui.window().has_winit_window()
-        && let Ok(mut native) = arboard::Clipboard::new()
-        && native.set_text(text).is_ok()
-    {
-        // Use the same selection provider that reads file and image offers.
-        return;
-    }
-    window
+    WindowInner::from_pub(ui.window())
         .context()
         .platform()
         .set_clipboard_text(text, clipboard);

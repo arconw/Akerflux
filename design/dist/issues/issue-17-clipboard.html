@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copying and pasting text · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Copying and pasting text</h1></header>
+    <section class="specimen specimen--col" aria-label="Chat · Paste">
+  <h2>Copy text after a screenshot</h2>
+  <p>Copy a screenshot, then select <mark>Build passed</mark> in a reply and press Ctrl+C. Ctrl+V in the chat inserts the selected text. The earlier picture stays out of the draft.</p>
+  <textarea aria-label="Message after pasting" readonly>Build passed</textarea>
+  <p>Slint handles text throughout the app. A long paste still becomes an attachment. Pasting an image or files still adds cards in the chat and in issue descriptions and replies.</p>
+</section>
+<section class="specimen specimen--col" aria-label="General · Diagnostics">
+  <h2>Clipboard diagnostics</h2>
+  <p>Copy and cut record the attempted write. If pasting leaves the text unchanged, the report records that outcome without counting the old selection as inserted text.</p>
+  <button type="button" class="btn">Test system clipboard</button>
+  <p>The test waits for each Slint clipboard update. It restores the previous text only while the clipboard still contains a test sample.</p>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
