@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Files and screenshots in agent replies · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Files and screenshots in agent replies</h1></header>
+    <style>
+  .delivery { max-width:824px; padding:10px 12px; }
+  .delivery-strip { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+  .delivery-card { width:160px; height:98px; display:grid; grid-template-rows:72px 22px; align-items:center; justify-items:center; padding:2px; background:var(--c-panel); color:var(--c-text); border-radius:6px; cursor:pointer; font-size:var(--fs-sm); }
+  .delivery-card:hover { background:var(--c-hover); }
+  .delivery-card svg { width:26px; height:26px; color:var(--c-muted); }
+  .delivery-card img { height:72px; }
+  .delivery-preview { padding:0; width:min(980px, 100vw - 80px); height:min(760px, 100vh - 80px); border:1px solid var(--c-border-strong); border-radius:14px; background:var(--c-bg); color:var(--c-text); }
+  .delivery-preview::backdrop { background:#0009; }
+  .delivery-preview form { display:flex; align-items:center; gap:10px; height:54px; padding:0 12px 0 22px; border-bottom:1px solid var(--c-border); background:var(--c-surface); }
+  .delivery-preview strong { flex:1; font-size:var(--fs-2xl); }
+  .delivery-preview small { display:block; font:var(--fs-sm) var(--font-mono); color:var(--c-muted); }
+  .delivery-preview img { width:100%; height:calc(100% - 54px); padding:16px; object-fit:contain; }
+  .delivery-preview pre { white-space:pre-wrap; padding:18px; }
+</style>
+<p>Click the thumbnail or the link in the reply. Both open the same preview. The current tab stays in place.</p>
+<div class="msg-agent delivery">
+  <div class="delivery-strip">
+    <button class="delivery-card" data-file="icon.png"><img src="../assets/akerflux.png" alt="">icon.png</button>
+    <button class="delivery-card" data-file="notes.txt"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>notes.txt</button>
+    <button class="delivery-card" data-file="report.pdf"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>report.pdf</button>
+  </div>
+  I updated the <a href="#picture" data-file="icon.png">app icon</a> and wrote up the
+  <a href="#notes" data-file="notes.txt">changes</a>. See the <a href="#report" data-file="report.pdf">report</a>
+  for the test results or review the <a href="#diff">icon in File Diff</a>.
+</div>
+<dialog class="delivery-preview">
+  <form method="dialog">
+    <strong><span></span><small></small></strong>
+    <button type="button" class="btn">Open in system app</button>
+    <button class="icon-btn" aria-label="Close"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </form>
+  <img src="../assets/akerflux.png" alt="App icon">
+  <pre></pre>
+  <output></output>
+</dialog>
+<p id="diff">A separate File Diff link opens the right panel. It adds no card. A screenshot linked by its plain workspace path also gets a thumbnail. Repeated links share a card.</p>
+<p>The server supplies a small picture for the thumbnail. A click loads the preview. Only the system app button opens a local copy with another program. Scripts and executables cannot be launched.</p>
+<script>
+  const preview = document.querySelector('.delivery-preview');
+  document.querySelectorAll('[data-file]').forEach(control => control.onclick = event => {
+    event.preventDefault();
+    if (event.shiftKey || !getSelection().isCollapsed) return;
+    const name = control.dataset.file;
+    preview.querySelector('span').textContent = name;
+    preview.querySelector('small').textContent = '/workspace/output/' + name;
+    preview.querySelector('img').hidden = name !== 'icon.png';
+    preview.querySelector('pre').textContent = name === 'notes.txt' ? 'Updated the app icon in the window and tray.'
+      : name === 'report.pdf' ? 'Open this file in a system app to view it.' : '';
+    preview.querySelector('output').textContent = '';
+    preview.showModal();
+  });
+  preview.querySelector('.btn').onclick = () => preview.querySelector('output').textContent = 'The desktop opens a local copy in the default app.';
+  preview.onclick = event => { if (event.target === preview) preview.close(); };
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

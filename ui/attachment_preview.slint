@@ -1,6 +1,6 @@
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme } from "theme.slint";
-import { Divider, IconButton } from "widgets.slint";
+import { Button, Divider, IconButton } from "widgets.slint";
 
 export component AttachmentPreviewDialog inherits Rectangle {
     in property <string> preview-kind;
@@ -8,6 +8,8 @@ export component AttachmentPreviewDialog inherits Rectangle {
     in property <string> preview-detail;
     in property <string> preview-text;
     in property <image> preview-image;
+    in property <bool> can-open;
+    callback open-external;
     callback close;
 
     background: Theme.scrim;
@@ -64,6 +66,14 @@ export component AttachmentPreviewDialog inherits Rectangle {
                         vertical-alignment: center;
                         overflow: elide;
                     }
+                }
+                if root.can-open: Button {
+                    y: (parent.height - self.height) / 2;
+                    text: "Open in system app";
+                    accessible-role: button;
+                    accessible-label: self.text;
+                    accessible-action-default => { self.clicked(); }
+                    clicked => { root.open-external(); }
                 }
                 IconButton {
                     y: (parent.height - self.height) / 2;

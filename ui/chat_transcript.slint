@@ -17,6 +17,7 @@ export global MarkdownSelection {
     callback clear;
     // Attachment marker under a window point, or "" for plain text.
     callback marker-at(Point) -> string;
+    pure callback link-at(Point) -> string;
     // Bumped by Rust whenever the model-level selection changes.
     in-out property <int> revision: 0;
     // row id, row index, segment index, revision
@@ -89,15 +90,17 @@ component SelectionArea inherits TouchArea {
     callback tapped;
     in property <bool> tap-enabled: false;
     in property <bool> text-cursor: true;
-    // Enables marker hit-testing on hover for link-style cursors.
+    in property <bool> markdown-links: false;
     in property <bool> marker-links: false;
     // Message id used when select mode turns a click into a checkbox toggle.
     in property <string> selection-row: "";
     property <bool> dragged: false;
     property <bool> marker-hover: false;
 
-    mouse-cursor: TranscriptSelection.active ? pointer
-        : root.marker-hover || !root.text-cursor ? pointer : text;
+    // Slint reads the cursor before it delivers the move event.
+    mouse-cursor: TranscriptSelection.active || !root.text-cursor || root.marker-hover
+        || (root.markdown-links && self.has-hover && !self.pressed
+            && MarkdownSelection.link-at(self.position()) != "") ? pointer : text;
 
     pure function position() -> Point {
         return {
@@ -523,17 +526,71 @@ component AgentMessage inherits Rectangle {
         border-width: 1px;
         border-color: root.selected ? Theme.accent : Theme.accent.with-alpha(22%);
     }
-    body := MarkdownBody {
+    body := VerticalLayout {
         x: 12px;
         y: root.frame-padding;
         width: parent.width - 24px;
         height: self.preferred-height;
-        item: root.item;
-        index: root.index;
+        spacing: 8px;
+        if root.item.files.length > 0: FlexboxLayout {
+            spacing-horizontal: 8px;
+            spacing-vertical: 8px;
+            cross-axis-alignment: start;
+            for file in root.item.files: Rectangle {
+                width: 160px;
+                height: 98px;
+                border-radius: 6px;
+                background: card.has-hover ? Theme.hover : Theme.panel;
+                if file.thumbnail.width > 0: Image {
+                    y: 2px;
+                    height: 72px;
+                    width: parent.width - 4px;
+                    source: file.thumbnail;
+                    image-fit: contain;
+                    accessible-role: image;
+                    accessible-label: file.name;
+                }
+                if file.thumbnail.width == 0: Icon {
+                    y: 25px;
+                    size: 26px;
+                    source: @image-url("icons/file.svg");
+                    colorize: Theme.muted;
+                }
+                Text {
+                    y: 74px;
+                    height: 22px;
+                    width: parent.width - 12px;
+                    font-size: Theme.font-size-sm;
+                    color: Theme.text;
+                    text: file.name;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                card := TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: "Preview " + file.name;
+                    accessible-action-default => { self.clicked(); }
+                    clicked => {
+                        if TranscriptSelection.active {
+                            TranscriptSelection.toggle(root.item.id);
+                        } else {
+                            MarkdownSelection.open-file-link(file.destination);
+                        }
+                    }
+                }
+            }
+        }
+        message := MarkdownBody {
+            item: root.item;
+            index: root.index;
+        }
     }
     selection-area := SelectionArea {
-        y: 0px;
-        height: frame.height;
+        y: message.y;
+        height: frame.height - self.y;
+        markdown-links: root.item.has-links;
         selection-row: root.item.id;
         focus-row => { root.focus-row(); }
         scroll-selection(delta) => { root.scroll-selection(delta); }

@@ -21,6 +21,7 @@ use std::{
 slint::include_modules!();
 
 mod adapter_updates;
+mod agent_files;
 mod approvals;
 mod attachment_editor;
 mod attachment_preview;
@@ -104,6 +105,7 @@ pub struct ViewState {
     mcp_connections: mcp_connections::View,
     usage_limits: usage_limits::View,
     git: git_panel::GitPanel,
+    agent_files: agent_files::State,
     issues: issues::IssuesUi,
     threads: Rc<VecModel<Thread>>,
     thread_list: thread_list::ThreadList,
@@ -189,6 +191,7 @@ impl ViewState {
             mcp_connections: mcp_connections::View::default(),
             usage_limits: usage_limits::View::default(),
             git: git_panel::GitPanel::default(),
+            agent_files: agent_files::State::default(),
             threads: Rc::new(VecModel::default()),
             thread_list: thread_list::ThreadList::default(),
             transcript: Rc::new(TranscriptModel::new(controller)),
@@ -3002,6 +3005,7 @@ impl AppBridge {
                         issues::sync(&ui, &controller_guard, &mut state.issues);
                         state.sync_diff_browser(&ui);
                     }
+                    agent_files::sync(&ui, &mut state);
                     scripts::sync_runs(&ui, &controller_guard, &mut state.scripts);
                     let pending_tab = state.git.take_pending_tab();
                     drop(state);
@@ -3078,6 +3082,7 @@ impl AppBridge {
             issues::sync(ui, &controller, &mut view.issues);
             view.sync_diff_browser(ui);
         }
+        agent_files::sync(ui, &mut view);
         scripts::sync_runs(ui, &controller, &mut view.scripts);
         let pending_tab = view.git.take_pending_tab();
         drop(view);

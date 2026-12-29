@@ -162,6 +162,11 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
     } else {
         (String::new(), String::new(), String::new(), String::new())
     };
+    let (blocks, links) = if kind == ItemKind::Agent {
+        crate::markdown::parse_with_links(&message.text)
+    } else {
+        Default::default()
+    };
     ChatItem {
         row_index: 0,
         id: message.id.to_string().into(),
@@ -176,11 +181,9 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
         } else {
             slint::StyledText::default()
         },
-        blocks: if message.kind == MessageKind::Agent {
-            markdown_blocks(&message.text)
-        } else {
-            ModelRc::new(VecModel::default())
-        },
+        blocks: render_blocks(blocks),
+        has_links: !links.is_empty(),
+        files: super::agent_files::cards(links),
         screenshots: ModelRc::new(VecModel::from(
             message
                 .images()
@@ -1050,10 +1053,15 @@ fn markdown_block(block: crate::markdown::Block, segment: &mut i32) -> MarkdownB
     }
 }
 
+#[cfg(test)]
 pub(super) fn markdown_blocks(markdown: &str) -> ModelRc<MarkdownBlock> {
+    render_blocks(crate::markdown::parse(markdown))
+}
+
+fn render_blocks(blocks: Vec<crate::markdown::Block>) -> ModelRc<MarkdownBlock> {
     let mut segment = 0;
     ModelRc::new(VecModel::from(
-        crate::markdown::parse(markdown)
+        blocks
             .into_iter()
             .map(|block| markdown_block(block, &mut segment))
             .collect::<Vec<_>>(),
@@ -1068,6 +1076,12 @@ fn reuse_markdown_blocks(item: &mut ChatItem, previous: ChatItem) {
     else {
         return;
     };
+    // A streaming reply keeps its loaded and in-flight thumbnails.
+    if item.files.row_count() > 0 && item.files.iter().map(|file| file.destination)
+        .eq(previous.files.iter().map(|file| file.destination))
+    {
+        item.files = previous.files;
+    }
     // Keep existing delegates alive as a streamed reply adds or extends blocks.
     while blocks.row_count() > item.blocks.row_count() {
         blocks.remove(blocks.row_count() - 1);

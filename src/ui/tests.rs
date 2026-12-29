@@ -581,6 +581,115 @@ fn marker_hover_hit_tests_only_link_spans() {
     assert_eq!(selection.invoke_marker_at(plain_point), "");
 }
 
+#[cfg(unix)]
+#[test]
+fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_backend_testing::testing_backend::TestingWindow;
+    use i_slint_core::cursor::MouseCursorInner;
+    use i_slint_core::items::{BuiltInMouseCursor, PointerEventKind};
+    use i_slint_core::window::WindowInner;
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().canonicalize().unwrap().join(".tmp");
+    std::fs::create_dir(&folder).unwrap();
+    let screenshot = folder.join("issue-29-design.png");
+    image::RgbaImage::new(12, 9).save(&screenshot).unwrap();
+    let path = screenshot.to_str().unwrap();
+    let notes = folder.join("test notes.txt");
+    std::fs::write(&notes, "Review notes").unwrap();
+    let controller = transcript_controller();
+    let thread = controller.borrow_mut().create_thread(AgentId::OpenCode, dir.path());
+    let reply = format!(
+        "See [скриншот]({path}), [notes](<akerflux-file:{}>) or [review](akerflux-diff:{path}).",
+        notes.display(),
+    );
+    controller.borrow_mut().test_seed_transcript(thread, vec![transcript_message(1, MessageKind::Agent, reply)]);
+    controller.borrow_mut().select(thread);
+    let ui = AppWindow::new().unwrap();
+    let bridge = AppBridge::attach(&ui, controller, Rc::new(VecModel::default()));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(1000., 700.));
+    ui.show().unwrap();
+    let until = |condition: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !condition() {
+            bridge.pump(&ui);
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(32));
+            assert!(Instant::now() < deadline, "preview state: {}", ui.get_attachment_preview_text());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let files = ui.get_items().row_data(0).unwrap().files;
+    assert_eq!(files.row_count(), 2);
+    until(&|| files.row_data(0).unwrap().thumbnail.size().width > 0);
+    assert!(!ui.get_attachment_preview_open());
+    let selection = ui.global::<MarkdownSelection>();
+    let text = ElementHandle::find_by_element_type_name(&ui, "MarkdownText").next().unwrap();
+    let origin = text.absolute_position();
+    let point = |dx: f32| slint::LogicalPosition::new(origin.x + dx, origin.y + text.size().height / 2.);
+    assert_eq!(selection.invoke_link_at(point(2.)), "");
+    let start = (0..160).find(|x| selection.invoke_link_at(point(*x as f32)) == path)
+        .expect("hit the Cyrillic label") as f32;
+    let down = point(start + 4.);
+    let up = point(start + 6.);
+    assert_eq!(selection.invoke_link_at(up), path);
+    selection.invoke_pointer(PointerEventKind::Down, down, true);
+    assert_eq!(selection.invoke_pointer(PointerEventKind::Up, up, false), "");
+    selection.invoke_pointer(PointerEventKind::Down, down, false);
+    selection.invoke_pointer(PointerEventKind::Move, point(start + 25.), false);
+    assert_eq!(selection.invoke_pointer(PointerEventKind::Up, up, false), "");
+    selection.invoke_pointer(PointerEventKind::Down, down, false);
+    selection.invoke_pointer(PointerEventKind::Cancel, down, false);
+    assert_eq!(selection.invoke_pointer(PointerEventKind::Up, up, false), "");
+    let adapter = WindowInner::from_pub(ui.window()).window_adapter();
+    let native = adapter.internal(i_slint_core::InternalToken).unwrap();
+    let testing = (native as &dyn std::any::Any).downcast_ref::<TestingWindow>().unwrap();
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: point(2.) });
+    assert_eq!(testing.mouse_cursor(), MouseCursorInner::BuiltIn(BuiltInMouseCursor::Text));
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: down });
+    assert_eq!(testing.mouse_cursor(), MouseCursorInner::BuiltIn(BuiltInMouseCursor::Pointer));
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position: down, button });
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: up });
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position: up, button });
+    assert!(ui.get_attachment_preview_open(), "a small movement stays a click");
+    until(&|| ui.get_attachment_preview_kind() == "image");
+    assert_eq!(ui.get_attachment_preview_image().size().width, 12);
+    assert!(!ui.get_right_visible());
+    ui.invoke_attachment_preview_close();
+
+    for (name, kind) in [("issue-29-design.png", "image"), ("test notes.txt", "text")] {
+        ElementHandle::find_by_accessible_label(&ui, &format!("Preview {name}")).next()
+            .expect("file card").mock_single_click(button);
+        assert!(ui.get_attachment_preview_open());
+        until(&|| ui.get_attachment_preview_can_open());
+        assert_eq!(ui.get_attachment_preview_kind(), kind);
+        assert_eq!(ui.get_attachment_preview_title(), name);
+        if kind == "text" {
+            assert_eq!(ui.get_attachment_preview_text(), "Review notes");
+            // A file can be replaced while the modal is open.
+            std::fs::write(&notes, "#!/bin/sh\n").unwrap();
+            ui.invoke_attachment_preview_external();
+            until(&|| ui.get_attachment_preview_text().contains("cannot be opened"));
+            assert!(!ui.get_attachment_preview_can_open());
+        }
+        ui.invoke_attachment_preview_close();
+        assert!(!ui.get_attachment_preview_can_open());
+    }
+    assert!(selection.invoke_open_file_link(format!("akerflux-diff:{path}").into()));
+    assert_eq!(ui.get_right_tab(), 2);
+    until(&|| ui.global::<GitPanelModel>().get_diff_link_location() == ".tmp/issue-29-design.png");
+    assert!(!ui.get_attachment_preview_open());
+    assert!(!selection.invoke_open_file_link("https://example.com/shot.png".into()));
+    for invalid in ["file://other/work/file.exe", "akerflux-file:relative", "javascript:void(0)"] {
+        assert!(selection.invoke_open_file_link(invalid.into()));
+        assert!(!ui.get_attachment_preview_open());
+    }
+}
+
 #[test]
 fn clicking_a_thumbnail_previews_the_matching_attachment() {
     use crate::domain::{Attachment, AttachmentContent, Screenshot};

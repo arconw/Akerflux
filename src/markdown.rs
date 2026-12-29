@@ -7,6 +7,16 @@
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
+/// Shared by the first prompt of an agent session and the MCP server.
+pub(crate) const FILE_LINK_HINT: &str = "When referring to code in this workspace, use a Markdown link like \
+    [src/main.rs:42](/absolute/workspace/path/src/main.rs:42). Clicking it opens File Diff at that line. \
+    Use the actual absolute file path in this chat's workspace on the server and a one-based line number. \
+    Wrap destinations that contain spaces in angle brackets. \
+    To deliver a screenshot or document, use [Screenshot](akerflux-file:/work/view.png) or [Report](<akerflux-file:/work/test report.pdf>). \
+    The user can click the card or link for a preview and open supported files in a system app. \
+    Plain image paths also preview. For development, [Review](akerflux-diff:/work/view.png) opens File Diff instead. \
+    You can include both links for the same file.";
+
 /// Prefix of a link that shows a local file in the file manager.
 pub(crate) const SHOW_IN_FOLDER: &str = "akerflux-show-in-folder:";
 
@@ -121,6 +131,7 @@ struct Renderer {
     suspended_inline: Option<InlineBlock>,
     quote_depth: usize,
     links: Vec<LinkState>,
+    destinations: Vec<String>,
 }
 
 impl Renderer {
@@ -282,8 +293,11 @@ impl Renderer {
         let destination = escape_destination(&link.destination);
         self.append_inline(&destination);
         self.append_inline(")");
-        if self.links.is_empty() && is_local_media(&link.destination) {
-            self.append_inline(&format!(" · [Show in folder]({SHOW_IN_FOLDER}{destination})"));
+        if self.links.is_empty() {
+            if is_local_media(&link.destination) {
+                self.append_inline(&format!(" · [Show in folder]({SHOW_IN_FOLDER}{destination})"));
+            }
+            self.destinations.push(destination);
         }
     }
 
@@ -473,6 +487,11 @@ impl Renderer {
 }
 
 pub fn parse(markdown: &str) -> Vec<Block> {
+    parse_with_links(markdown).0
+}
+
+/// Destinations use the exact encoding passed to Slint, in message order.
+pub(crate) fn parse_with_links(markdown: &str) -> (Vec<Block>, Vec<String>) {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
@@ -481,7 +500,8 @@ pub fn parse(markdown: &str) -> Vec<Block> {
     for event in Parser::new_ext(markdown, options) {
         renderer.event(event);
     }
-    renderer.finish()
+    let links = std::mem::take(&mut renderer.destinations);
+    (renderer.finish(), links)
 }
 
 fn heading_level(level: HeadingLevel) -> u8 {

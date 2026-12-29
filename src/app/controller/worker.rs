@@ -95,7 +95,7 @@ impl Worker {
             blocks.push(hint_block(&hint));
         }
         if self.mention_file_links && !slash_command {
-            blocks.push(hint_block("When referring to code in this workspace, use a Markdown link like [src/main.rs:42](/absolute/workspace/path/src/main.rs:42). Clicking it opens File Diff at that line. Use the actual absolute file path and one-based line number. Wrap destinations that contain spaces in angle brackets."));
+            blocks.push(hint_block(crate::markdown::FILE_LINK_HINT));
             self.mention_file_links = false;
         }
         // Agents only recognize a slash command when it is the whole prompt, so

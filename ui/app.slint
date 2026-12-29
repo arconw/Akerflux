@@ -16,7 +16,7 @@ export { ServerModel, ServerConnection } from "server.slint";
 export { AdapterUpdatesModel, AdapterUpdateRow } from "adapter_updates.slint";
 export { McpConnectionsModel, McpConnectionRow } from "mcp_connections.slint";
 export { UsageLimitsModel, UsageLimitRow } from "usage_limits.slint";
-export { DiffBrowserRow, ToolContent, ToolLayout } from "theme.slint";
+export { AgentFile, DiffBrowserRow, ToolContent, ToolLayout } from "theme.slint";
 export { DiagnosticsModel } from "theme.slint";
 export { ServerTray } from "tray.slint";
 export { ChatPermissionsModel, ChatCapabilityAction, ChatCapabilityGroup, ChatCapabilityGrant } from "approvals.slint";
@@ -111,6 +111,8 @@ export component AppWindow inherits Window {
     in property <string> attachment-preview-detail;
     in property <string> attachment-preview-text;
     in property <image> attachment-preview-image;
+    in property <bool> attachment-preview-can-open;
+    callback attachment-preview-external;
     property <bool> thread-dialog-open: root.settings-open || root.import-open || root.new-thread-open
         || root.edit-open || root.fork-open
         || root.attachment-preview-open || root.workspace-relocate-open
@@ -877,6 +879,8 @@ export component AppWindow inherits Window {
             preview-detail: root.attachment-preview-detail;
             preview-text: root.attachment-preview-text;
             preview-image: root.attachment-preview-image;
+            can-open: root.attachment-preview-can-open;
+            open-external => { root.attachment-preview-external(); }
             close => { root.attachment-preview-close(); }
         }
         if ProjectSettingsModel.open: ProjectSettingsDialog {

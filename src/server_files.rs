@@ -164,18 +164,23 @@ pub fn read_tail(path: &Path, end: Option<u64>, limit: u64) -> Result<crate::des
 
 /// Part of a file of the window's server, or of this machine.
 pub fn read_part(path: &Path, offset: u64, limit: u64) -> Result<FileBytes, String> {
-    match window_server() {
-        Some(server) => call_as(
-            &*server.calls,
-            Call::ReadFile { path: path.to_owned(), offset, limit },
-        ),
+    read_part_via(window_server().map(|server| &server.calls), path, offset, limit)
+}
+
+pub(crate) fn read_part_via(calls: Option<&Calls>, path: &Path, offset: u64, limit: u64) -> Result<FileBytes, String> {
+    match calls {
+        Some(calls) => call_as(&**calls, Call::ReadFile { path: path.to_owned(), offset, limit }),
         None => read_file(path, offset, limit),
     }
 }
 
 /// A whole file of the window's server, or of this machine, up to `max` bytes.
 pub fn read_all(path: &Path, max: u64) -> Result<Vec<u8>, String> {
-    let Some(server) = window_server() else {
+    read_all_via(window_server().map(|server| &server.calls), path, max)
+}
+
+pub(crate) fn read_all_via(calls: Option<&Calls>, path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    let Some(calls) = calls else {
         let mut bytes = Vec::new();
         std::fs::File::open(path)
             .and_then(|file| file.take(max + 1).read_to_end(&mut bytes))
@@ -187,11 +192,8 @@ pub fn read_all(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     };
     let mut bytes = Vec::new();
     loop {
-        let part: FileBytes = call_as(
-            &*server.calls,
-            Call::ReadFile { path: path.to_owned(), offset: bytes.len() as u64, limit: READ_CHUNK },
-        )?;
-        if part.len > max {
+        let part = read_part_via(Some(calls), path, bytes.len() as u64, READ_CHUNK)?;
+        if part.len > max || (bytes.len() + part.bytes.len()) as u64 > max {
             return Err(format!("{} is larger than {} MB.", path.display(), max / 1024 / 1024));
         }
         let done = part.bytes.is_empty();

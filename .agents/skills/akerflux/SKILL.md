@@ -19,6 +19,18 @@ File Diff and highlights that one-based line. For paths containing spaces, use
 angle brackets around the destination, as in
 `[notes.md:7](</workspace/Project Notes/notes.md:7>)`.
 
+To send a screenshot or document, link to the actual absolute file in the
+chat's workspace on the server. Keep it available for the user to click.
+
+- `[Screenshot](akerflux-file:/work/view.png)` adds a thumbnail above your
+  reply. A plain image path such as `[Screenshot](/work/view.png)` also works.
+- `[Report](<akerflux-file:/work/test report.pdf>)` adds a file card.
+  Clicking the card or link opens the preview. Text can be read there.
+  For supported files, **Open in system app** opens a copy on the user's
+  computer. Scripts and programs cannot be launched.
+- For development, use `[Review](akerflux-diff:/work/view.png)` to open
+  File Diff without a card. You can give both links to the same file.
+
 Use `akerflux --json mcp list` for MCP connections available to this chat.
 Use `akerflux --json mcp show ID` for a detailed description, or
 `akerflux --json mcp search QUERY` when asked to find another connection.

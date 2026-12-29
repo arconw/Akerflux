@@ -74,14 +74,11 @@ impl ServerHandler for AkerfluxMcp {
                 .build(),
         )
         .with_server_info(Implementation::new("akerflux", crate::build_info::VERSION))
-        .with_instructions(
+        .with_instructions(format!(
             "Akerflux tools proxy operations to the active desktop or headless host. \
-             MCP policy controls tool exposure; the host applies caller authority and approvals. \
-             In chat replies, link to workspace code with an absolute path and a one-based line number, \
-             for example [src/main.rs:42](/absolute/workspace/path/src/main.rs:42). \
-             Use angle brackets around destinations containing spaces. \
-             Clicking the link opens File Diff and highlights that line.",
-        )
+             MCP policy controls tool exposure; the host applies caller authority and approvals. {}",
+            crate::markdown::FILE_LINK_HINT,
+        ))
     }
 
     async fn list_tools(

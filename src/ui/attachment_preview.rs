@@ -4,11 +4,13 @@ use crate::domain::{Attachment, AttachmentContent, MessageId, Screenshot};
 use slint::{ComponentHandle, Image};
 use std::path::Path;
 
-const MAX_TEXT_PREVIEW_BYTES: u64 = 4 * 1024 * 1024;
+pub(super) const MAX_TEXT_PREVIEW_BYTES: u64 = 4 * 1024 * 1024;
 
 pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
     let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
     let thumbnail_controller = controller.clone();
+    let close_view = view.clone();
+    let external_view = view.clone();
     ui.on_marker_preview(move |message_id, marker| {
         let Some(ui) = weak.upgrade() else { return };
         open(
@@ -32,7 +34,13 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
     let weak = ui.as_weak();
     ui.on_attachment_preview_close(move || {
         if let Some(ui) = weak.upgrade() {
-            ui.set_attachment_preview_open(false);
+            super::agent_files::close(&ui, &mut close_view.borrow_mut());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_attachment_preview_external(move || {
+        if let Some(ui) = weak.upgrade() {
+            super::agent_files::external(&ui, &mut external_view.borrow_mut());
         }
     });
 }
@@ -62,6 +70,7 @@ fn open(ui: &AppWindow, controller: &Controller, view: &ViewState, message_id: &
 }
 
 fn show(ui: &AppWindow, attachment: &Attachment) {
+    ui.set_attachment_preview_can_open(false);
     match &attachment.content {
         AttachmentContent::Image(image) => {
             ui.set_attachment_preview_kind("image".into());

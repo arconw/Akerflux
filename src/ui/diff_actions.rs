@@ -21,7 +21,7 @@ fn link_action(workspace: &Path, path: &Path, show_in_folder: bool) -> Option<Li
     let found = target(workspace, path).ok()?;
     if show_in_folder || found.dir {
         Some(LinkAction::Reveal(found.path))
-    } else if crate::git_panel::is_media_file(&found.path.to_string_lossy()) {
+    } else if found.script.is_none() && crate::git_panel::is_media_file(&found.path.to_string_lossy()) {
         Some(LinkAction::Open(found.path))
     } else {
         None
@@ -33,9 +33,10 @@ pub(super) fn open_link(
     workspace: &Path,
     path: &Path,
     show_in_folder: bool,
+    open_media: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Option<Result<(), String>> {
     Some(match link_action(workspace, path, show_in_folder)? {
-        LinkAction::Open(path) => open_server_file(&path),
+        LinkAction::Open(path) => open_media(&path),
         LinkAction::Reveal(path) => reveal_server_path(&path),
     })
 }
@@ -230,5 +231,7 @@ mod tests {
             assert_eq!(action(path, false), None, "{}", path.display());
         }
         assert_eq!(action(&outside, true), None);
+        std::fs::write(&sound, "#!/bin/sh\necho bad").unwrap();
+        assert_eq!(action(&sound, false), None);
     }
 }

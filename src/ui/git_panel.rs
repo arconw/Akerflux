@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-type Job<T> = Receiver<Result<T, String>>;
+pub(super) type Job<T> = Receiver<Result<T, String>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Context {
@@ -567,30 +567,26 @@ impl GitPanel {
         model.set_diff_link_location("".into());
     }
 
-    fn open_file_link(&mut self, ui: &AppWindow, destination: &str) -> bool {
-        let show_in_folder = destination.strip_prefix(crate::markdown::SHOW_IN_FOLDER);
-        let Some((path, line)) = parse_file_link(show_in_folder.unwrap_or(destination)) else {
-            return false;
-        };
-        let opened = self.context.as_ref().and_then(|context| {
-            super::diff_actions::open_link(&context.workspace, &path, show_in_folder.is_some())
-        });
-        if opened == Some(Ok(())) {
-            return true;
-        }
+    pub(super) fn open_file_link(
+        &mut self,
+        ui: &AppWindow,
+        path: PathBuf,
+        line: Option<usize>,
+        error: Option<String>,
+    ) {
         let model = ui.global::<GitPanelModel>();
         self.clear_history(&model);
         self.reveal(&model, None);
         model.set_diff_source(true);
         ui.set_right_visible(true);
         ui.set_right_tab(2);
-        if let Some(Err(error)) = opened {
+        if let Some(error) = error {
             model.set_diff_source_status(format!("Could not open the file. {error}").into());
-            return true;
+            return;
         }
         let Some(context) = self.context.as_ref() else {
             model.set_diff_source_status("Select a chat to open its file.".into());
-            return true;
+            return;
         };
         model.set_diff_source_status("Loading file…".into());
         let workspace = context.workspace.clone();
@@ -607,7 +603,6 @@ impl GitPanel {
             Ok(_) => self.file_link = Some(FileLinkRequest { line, job }),
             Err(error) => model.set_diff_source_status(format!("Could not open the file. {error}").into()),
         }
-        true
     }
 
     fn show_file_link(
@@ -1342,28 +1337,6 @@ impl GitPanel {
     }
 }
 
-fn parse_file_link(destination: &str) -> Option<(PathBuf, Option<usize>)> {
-    // Antigravity writes `file:///path#L10` or `#L10-L12`.
-    if destination.starts_with("file:///") {
-        let url = url::Url::parse(destination).ok()?;
-        let line = url.fragment().and_then(|fragment| {
-            fragment.strip_prefix('L')?.split('-').next()?.parse().ok()
-        });
-        return Some((url.to_file_path().ok()?, line.filter(|line| *line > 0)));
-    }
-    let (path, line) = destination
-        .rsplit_once(':')
-        .and_then(|(path, line)| Some((path, Some(line.parse::<usize>().ok()?))))
-        .unwrap_or((destination, None));
-    if path.starts_with("//") || !Path::new(path).is_absolute() || line == Some(0) {
-        return None;
-    }
-    let path = path.replace('#', "%23").replace('?', "%3F");
-    let slash = if path.starts_with('/') { "" } else { "/" };
-    let url = url::Url::parse(&format!("file://{slash}{path}")).ok()?;
-    Some((url.to_file_path().ok()?, line))
-}
-
 fn linked_row(file: &crate::git_diff::DiffFile, line: Option<usize>) -> Option<i32> {
     let Some(line) = line else { return Some(-1) };
     let line = u32::try_from(line).ok()?;
@@ -1389,7 +1362,7 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, view: &Sha
         let view = view.clone();
         ui.global::<MarkdownSelection>().on_open_file_link(move |destination| {
             weak.upgrade().is_some_and(|ui| {
-                view.borrow_mut().git.open_file_link(&ui, &destination)
+                super::agent_files::open(&ui, &mut view.borrow_mut(), &destination)
             })
         });
     }
@@ -1511,7 +1484,7 @@ fn is_not_repository(error: &str) -> bool {
         || error.contains("gitfile does not point to a valid repository")
 }
 
-fn job<T: Send + 'static>(
+pub(super) fn job<T: Send + 'static>(
     name: &str,
     action: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Job<T> {
@@ -1527,10 +1500,10 @@ fn job<T: Send + 'static>(
     rx
 }
 
-fn poll<T>(rx: &Job<T>) -> Option<Result<T, String>> {
+pub(super) fn poll<T>(rx: &Job<T>) -> Option<Result<T, String>> {
     match rx.try_recv() {
         Ok(result) => Some(result),
-        Err(TryRecvError::Disconnected) => Some(Err("The Git worker stopped.".into())),
+        Err(TryRecvError::Disconnected) => Some(Err("The worker stopped.".into())),
         Err(TryRecvError::Empty) => None,
     }
 }

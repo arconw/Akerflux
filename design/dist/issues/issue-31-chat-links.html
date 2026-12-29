@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hover and click in agent replies · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Hover and click in agent replies</h1></header>
+    <style>
+  .link-example { max-width:430px; cursor:text; user-select:text; }
+  .link-example a { cursor:pointer; }
+  .link-example + output { display:block; margin-top:12px; color:var(--c-muted); }
+</style>
+<p>Move over the links, click one or drag across the text to select it.</p>
+<div class="msg-agent link-example">
+  I checked the <a href="#image">screenshot</a> and the
+  <a href="#source">layout of the controls in the attachment preview dialog</a>.
+  See the <a href="#web">documentation</a> for details.
+</div>
+<output aria-live="polite"></output>
+<p>Only the linked text shows a hand, including each part of a wrapped label. A small movement within the same link still counts as a click. Dragging, Shift selection and message selection never open a link.</p>
+<script>
+  const example = document.querySelector('.link-example');
+  const result = example.nextElementSibling;
+  const actions = { '#image': 'Screenshot preview', '#source': 'File Diff', '#web': 'Web browser' };
+  example.onclick = event => {
+    event.preventDefault();
+    if (event.target.hash && getSelection().isCollapsed && !event.shiftKey) result.value = actions[event.target.hash];
+  };
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

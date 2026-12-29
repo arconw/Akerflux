@@ -95,6 +95,15 @@ pub(super) fn attach(ui: &AppWindow) {
                 .unwrap_or(SelectionSpan { from: 0, to: 0 })
         }
     });
+    callbacks.on_link_at({
+        let ui = ui.as_weak();
+        move |point| {
+            ui.upgrade()
+                .and_then(|ui| hovered_link(ui.window(), point))
+                .unwrap_or_default()
+                .into()
+        }
+    });
     callbacks.on_marker_at({
         let ui = ui.as_weak();
         move |point| {
@@ -154,6 +163,7 @@ struct Selection {
     focus: Option<Endpoint>,
     dragging: bool,
     dragged: bool,
+    pressed_link: Option<(LogicalPosition, String)>,
 }
 
 impl Selection {
@@ -166,6 +176,7 @@ impl Selection {
     ) -> PointerOutcome {
         if kind == PointerEventKind::Cancel {
             let changed = self.dragging;
+            self.pressed_link = None;
             self.dragging = false;
             return PointerOutcome { url: None, changed };
         }
@@ -176,11 +187,19 @@ impl Selection {
             };
         }
 
+        if kind == PointerEventKind::Down {
+            self.pressed_link = None;
+            self.dragging = false;
+        }
         let row = (kind != PointerEventKind::Down)
             .then(|| self.anchor.as_ref().map(|anchor| anchor.row))
             .flatten();
-        let Some((mut endpoint, link)) = hit_test(ui, kind == PointerEventKind::Up, point, row)
+        let Some((mut endpoint, link)) = hit_test(ui, kind != PointerEventKind::Move, point, row)
         else {
+            if kind == PointerEventKind::Up {
+                self.dragging = false;
+                self.pressed_link = None;
+            }
             return PointerOutcome {
                 url: None,
                 changed: false,
@@ -203,10 +222,37 @@ impl Selection {
         if kind == PointerEventKind::Down {
             self.dragging = true;
             self.dragged = shift;
+            if !shift {
+                self.pressed_link = link.map(|url| (point, url));
+            }
             if (!shift || self.anchor.is_none()) && self.anchor.as_ref() != Some(&endpoint) {
                 self.anchor = Some(endpoint.clone());
                 changed = true;
             }
+        } else if let Some((down, url)) = &self.pressed_link {
+            // A small tremor can cross a glyph boundary. Use the same drag
+            // threshold as SelectionArea, and require the same link at release.
+            let tolerance = 3.0 * ui.global::<Settings>().get_content_zoom();
+            if (point.x - down.x).abs() <= tolerance && (point.y - down.y).abs() <= tolerance
+                && self.anchor.as_ref().is_some_and(|start| {
+                    start.id == endpoint.id && start.segment == endpoint.segment
+                })
+            {
+                if kind == PointerEventKind::Move {
+                    return PointerOutcome { url: None, changed: false };
+                }
+                if link.as_ref() == Some(url) {
+                    self.pressed_link = None;
+                    self.dragging = false;
+                    if let Some(marker) = marker_at(ui, &endpoint) {
+                        ui.invoke_marker_preview(endpoint.id.into(), marker.into());
+                        return PointerOutcome { url: None, changed: false };
+                    }
+                    return PointerOutcome { url: link, changed: false };
+                }
+            }
+            self.pressed_link = None;
+            self.dragged = true;
         }
         if self.focus.as_ref() != Some(&endpoint) {
             self.focus = Some(endpoint.clone());
@@ -223,8 +269,6 @@ impl Selection {
                     ui.invoke_marker_preview(endpoint.id.clone().into(), marker.into());
                     return PointerOutcome { url: None, changed };
                 }
-                self.copy(ui, Clipboard::SelectionClipboard);
-                return PointerOutcome { url: link, changed };
             }
             self.copy(ui, Clipboard::SelectionClipboard);
         }
@@ -472,6 +516,43 @@ fn row_for(item: &ItemRc, roots: &[(ItemRc, RowInfo)]) -> Option<RowInfo> {
         current = parent;
     }
     None
+}
+
+/// Hover needs only the rendered link, not a reconstruction of every visible
+/// message and its selection segments on every mouse move.
+fn hovered_link(window: &Window, point: LogicalPosition) -> Option<String> {
+    let root = ItemRc::new_root(WindowInner::from_pub(window).component());
+    let point = LogicalPoint::new(point.x, point.y);
+    let mut link = None;
+    root.visit_descendants::<()>(|item| {
+        if item.downcast::<StyledTextItem>().is_some() {
+            let rect = window_rect(item);
+            if rect.contains(point) && visible_rect(item, rect).is_some_and(|r| r.contains(point)) {
+                link = styled_link(window, item, rect, point);
+                if link.is_some() {
+                    return ControlFlow::Break(());
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    });
+    link
+}
+
+fn styled_link(window: &Window, item: &ItemRc, rect: LogicalRect, point: LogicalPoint) -> Option<String> {
+    let styled = item.downcast::<StyledTextItem>()?;
+    let size = item.geometry().size;
+    let scale = ScaleFactor::new(window.scale_factor());
+    let adapter = WindowInner::from_pub(window).window_adapter();
+    let local = local_point(item, rect, point);
+    link_under_cursor(scale, styled.as_pin_ref(), item, size, local * scale, window,
+        adapter.renderer().text_layout_cache())
+}
+
+fn local_point(item: &ItemRc, rect: LogicalRect, point: LogicalPoint) -> LogicalPoint {
+    let size = item.geometry().size;
+    let offset = point - rect.origin;
+    LogicalPoint::new(offset.x * size.width / rect.width(), offset.y * size.height / rect.height())
 }
 
 fn marker_under(ui: &AppWindow, point: LogicalPosition) -> Option<String> {
@@ -732,11 +813,7 @@ fn segment_offset(
     if segment.rect.width() <= 0.0 || segment.rect.height() <= 0.0 {
         return Some((0, None));
     }
-    let offset = point - segment.rect.origin;
-    let local = LogicalPoint::new(
-        offset.x * size.width / segment.rect.width(),
-        offset.y * size.height / segment.rect.height(),
-    );
+    let local = local_point(item, segment.rect, point);
     let scale = ScaleFactor::new(window.scale_factor());
     let adapter = WindowInner::from_pub(window).window_adapter();
     let cache = adapter.renderer().text_layout_cache();
@@ -754,18 +831,8 @@ fn segment_offset(
                 cache,
             )
             .unwrap_or_default();
-            let link = (detect_link && segment.rect.contains(point))
-                .then(|| {
-                    link_under_cursor(
-                        scale,
-                        styled.as_pin_ref(),
-                        item,
-                        size,
-                        physical,
-                        window,
-                        cache,
-                    )
-                })
+            let link = (detect_link && segment.visible.is_some_and(|rect| rect.contains(point)))
+                .then(|| styled_link(window, item, segment.rect, point))
                 .flatten();
             (offset, link)
         }

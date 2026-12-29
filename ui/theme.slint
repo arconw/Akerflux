@@ -48,6 +48,13 @@ export struct ToolLayout {
     zoom: float,
 }
 
+export struct AgentFile {
+    name: string,
+    destination: string,
+    needs-thumbnail: bool,
+    thumbnail: image,
+}
+
 export struct ChatItem {
     // Position in the complete transcript for a virtual viewport slot.
     row-index: int,
@@ -59,6 +66,8 @@ export struct ChatItem {
     // keep this empty.
     user-text: styled-text,
     blocks: [MarkdownBlock],
+    has-links: bool,
+    files: [AgentFile],
     screenshots: [image],
     markers: [string],
     // A single lazy row. Collapsed headers never read the command body.

@@ -7,7 +7,7 @@ use std::path::Path;
 
 const MAX_DIMENSION: u32 = 4096;
 const PREVIEW_SIZE: u32 = 320;
-const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+pub(super) const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 pub(super) struct DraftScreenshot {
     pub image: Screenshot,
@@ -68,7 +68,7 @@ pub(super) fn display(screenshot: &Screenshot) -> Option<Image> {
     decode(screenshot).map(|image| full(&image))
 }
 
-fn full(image: &DynamicImage) -> Image {
+pub(super) fn full(image: &DynamicImage) -> Image {
     let pixels = image.to_rgba8();
     Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
         &pixels,
@@ -103,13 +103,17 @@ pub(super) fn file_display(path: &Path) -> Option<Image> {
     read_image(path).map(|image| full(&image))
 }
 
+pub(super) fn decode_file(bytes: &[u8]) -> Option<DynamicImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    reader.limits(limits());
+    reader.decode().ok()
+}
+
 fn read_image(path: &Path) -> Option<DynamicImage> {
     ImageFormat::from_path(path).ok()?;
     if crate::server_files::is_server_file(path) {
         let bytes = crate::server_files::read_shown(path, MAX_FILE_BYTES).ok()?;
-        let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-        reader.limits(limits());
-        return reader.decode().ok();
+        return decode_file(&bytes);
     }
     let found = std::fs::metadata(path).ok()?;
     if !found.is_file() || found.len() > MAX_FILE_BYTES {
@@ -120,7 +124,7 @@ fn read_image(path: &Path) -> Option<DynamicImage> {
     reader.decode().ok()
 }
 
-fn thumbnail(image: &DynamicImage) -> Image {
+pub(super) fn thumbnail(image: &DynamicImage) -> Image {
     let pixels = if image.width().max(image.height()) > PREVIEW_SIZE {
         image.thumbnail(PREVIEW_SIZE, PREVIEW_SIZE).into_rgba8()
     } else {
