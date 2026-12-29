@@ -396,6 +396,39 @@ fn right_tabs_keep_their_ids_in_display_order() {
 }
 
 #[test]
+fn holding_space_dictates_into_each_issue_editor() {
+    use slint::platform::PointerEventButton;
+
+    let window = Window::new();
+    window.issue("Existing description", None);
+    let model = window.model();
+    model.invoke_open_issue(1);
+    window.bridge.set_voice_test_input(vec![0.2; 48_000], 48_000, 2, "transcript");
+
+    for (label, reply) in [("Issue description", false), ("Issue reply", true)] {
+        let input = window.element(label).unwrap();
+        input.mock_single_click(PointerEventButton::Left);
+        let text = if reply { model.get_answer() } else { model.get_text() };
+        for event in [
+            WindowEvent::KeyPressed { text: " ".into() },
+            WindowEvent::KeyPressRepeated { text: " ".into() },
+            WindowEvent::KeyPressRepeated { text: " ".into() },
+        ] {
+            window.ui.window().dispatch_event(event);
+        }
+        assert_eq!(window.ui.get_voice_state(), "recording", "{label}");
+        assert_eq!(model.get_answer_voice(), reply);
+        assert_eq!(input.accessible_value().as_deref(), Some(text.as_str()));
+        window.ui.window().dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+        window.until("the transcript", || window.ui.get_voice_state() == "idle");
+        let text = if reply { model.get_answer() } else { model.get_text() };
+        assert_eq!(text.matches("transcript").count(), 1, "{label}");
+        assert!(!text.contains("  "), "{label}");
+        assert!(window.ui.get_draft_text().is_empty());
+    }
+}
+
+#[test]
 fn the_user_edits_an_issue_with_files_and_voice_and_answers_below_it() {
     let window = Window::new();
     let model = window.model();

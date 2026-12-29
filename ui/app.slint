@@ -30,7 +30,7 @@ import { DiffPane, DiffLayout, DiffWrapped, DiffWrappedLine } from "diff.slint";
 import { SettingsDialog } from "settings.slint";
 import { ImportDialog } from "import.slint";
 import { NewThreadDialog, ThreadDialog, ForkDialog, ThreadMoveDialog } from "edit.slint";
-export { AttachmentEditorLayout, AttachmentLinkFragment } from "attachment_editor.slint";
+export { AttachmentEditorLayout, AttachmentLinkFragment, VoiceSpace } from "attachment_editor.slint";
 import { AttachmentPreviewDialog } from "attachment_preview.slint";
 import { WorkspaceRelocateDialog } from "workspace_relocate.slint";
 import { IssuesModel, IssuesPane, IssueDialog } from "issues.slint";
@@ -171,6 +171,7 @@ export component AppWindow inherits Window {
     in property <bool> voice-available;
     // "idle" | "recording" | "transcribing" | "error"
     in property <string> voice-state;
+    in property <bool> voice-held;
     in property <int> voice-seconds;
     in property <string> voice-error;
 
@@ -489,6 +490,7 @@ export component AppWindow inherits Window {
                 transcript-loading: root.transcript-loading;
                 voice-available: root.voice-available;
                 voice-state: root.voice-state;
+                voice-held: root.voice-held;
                 voice-seconds: root.voice-seconds;
                 voice-error: root.voice-error;
                 workspace: root.workspace;
@@ -859,6 +861,7 @@ export component AppWindow inherits Window {
             height: 100%;
             voice-available: root.voice-available;
             voice-state: root.voice-state;
+            voice-held: root.voice-held;
             voice-seconds: root.voice-seconds;
             voice-error: root.voice-error;
             file-hover: root.file-drop-target == "issue" && (file-drop.has-drag || root.native-file-hover);

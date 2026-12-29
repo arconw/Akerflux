@@ -2,6 +2,8 @@
 //! transcription. All capture and model work runs off the Slint thread; this
 //! module only moves small status messages.
 
+mod space;
+
 use super::{AppWindow, Shared, ViewState, sync_rows};
 use crate::app::Controller;
 use crate::voice::{
@@ -86,6 +88,7 @@ struct TestVoice {
 
 pub struct VoiceUi {
     state: State,
+    space: space::SpaceDictation,
     seconds: i32,
     last_seconds: i32,
     error: String,
@@ -118,6 +121,7 @@ impl VoiceUi {
         let (events_tx, events_rx) = mpsc::channel();
         Self {
             state: State::Idle,
+            space: space::SpaceDictation::default(),
             seconds: 0,
             last_seconds: -1,
             error: String::new(),
@@ -183,6 +187,7 @@ impl VoiceUi {
     }
 
     fn start(&mut self, settings: &VoiceSettings, roots: VoiceRoots<'_>) {
+        self.space.clear_target();
         self.error.clear();
         self.settings_error.clear();
         let Some(provider) = settings.default_provider() else {
@@ -226,6 +231,9 @@ impl VoiceUi {
     }
 
     fn stop_and_transcribe(&mut self, settings: &VoiceSettings, roots: VoiceRoots<'_>) {
+        if let Some(editor) = &self.space.target {
+            editor.clear_preview();
+        }
         let captured = if let Some(recording) = self.recording.take() {
             if let Some(error) = recording.take_error() {
                 self.error = error;
@@ -296,6 +304,8 @@ impl VoiceUi {
 
     /// Esc cancels without inserting text.
     pub fn cancel(&mut self) {
+        self.space.clear_pending();
+        self.space.clear_target();
         if let Some(job) = self.transcribing.take() {
             job.cancel.store(true, Ordering::SeqCst);
             if let Some(join) = job.join {
@@ -601,6 +611,10 @@ impl VoiceUi {
         if ui.get_voice_available() != self.available {
             ui.set_voice_available(self.available);
         }
+        let held = self.state == State::Recording && self.space.target.is_some();
+        if ui.get_voice_held() != held {
+            ui.set_voice_held(held);
+        }
         if ui.get_voice_state() != self.state.name() {
             ui.set_voice_state(self.state.name().into());
         }
@@ -803,6 +817,7 @@ pub(super) fn bind(ui: &AppWindow, controller: Shared<Controller>, view: &Shared
         });
     }
 
+    space::bind(ui, controller.clone(), view);
     bind_settings(ui, controller, view);
 }
 
@@ -1081,21 +1096,38 @@ fn bind_settings(ui: &AppWindow, controller: Shared<Controller>, view: &Shared<V
     }
 }
 
-/// Advances voice work on the UI poll tick and inserts a finished transcript at
-/// the current caret.
+/// Advances voice work on the UI poll tick and inserts a finished transcript.
 pub(super) fn tick(ui: &AppWindow, controller: &Controller, view: &Shared<ViewState>) -> bool {
     let settings = controller.voice_settings().clone();
     let roots = controller.voice_roots().owned();
-    let (changed, text) = {
+    let (changed, text, target, chat) = {
         let mut state = view.borrow_mut();
-        let changed = state.voice.tick(&settings, roots.borrowed());
-        (changed, state.voice.take_transcript())
+        let chat = state.current;
+        let at_caret = state.voice.space.validate(ui, chat);
+        let cancelled = state.voice.state == State::Recording && !at_caret;
+        if cancelled {
+            state.voice.cancel();
+        }
+        let changed = state.voice.tick(&settings, roots.borrowed()) || cancelled;
+        let text = state.voice.take_transcript();
+        let target = if text.is_some() {
+            state.voice.space.target.take()
+        } else {
+            if state.voice.state == State::Error {
+                state.voice.space.clear_target();
+            }
+            None
+        };
+        (changed, text, target, chat)
     };
     let had_text = text.is_some();
-    if let Some(text) = text
-        && !super::issues::insert_voice(ui, &mut view.borrow_mut().issues, &text)
-    {
-        ui.invoke_insert_voice_text(text.into());
+    if let Some(text) = text {
+        if let Some(target) = target {
+            super::issues::clear_voice(&mut view.borrow_mut().issues);
+            target.insert(ui, chat, &text);
+        } else if !super::issues::insert_voice(ui, &mut view.borrow_mut().issues, &text) {
+            ui.invoke_insert_voice_text(text.into());
+        }
     }
     if changed {
         view.borrow_mut()

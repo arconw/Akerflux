@@ -130,6 +130,7 @@ export component AttachmentStrip inherits Rectangle {
 export component VoiceButton inherits Rectangle {
     // "idle" | "recording" | "transcribing" | "error"
     in property <string> state;
+    in property <bool> held;
     in property <int> seconds;
     in property <string> error;
     callback toggle;
@@ -143,9 +144,9 @@ export component VoiceButton inherits Rectangle {
     pure function hint() -> string {
         return root.state == "error" && root.error != ""
             ? root.error
-            : root.state == "recording" ? "Stop dictation (Esc cancels)"
+            : root.state == "recording" ? (root.held ? "Release Space to transcribe (Esc cancels)" : "Stop dictation (Esc cancels)")
             : root.state == "transcribing" ? "Transcribing..."
-            : "Dictate (Ctrl+Shift+Space)";
+            : "Dictate (hold Space or Ctrl+Shift+Space)";
     }
 
     width: root.state == "recording" ? 58px : 30px;

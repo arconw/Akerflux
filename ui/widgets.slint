@@ -757,6 +757,7 @@ export component TextArea inherits Rectangle {
     in property <int> caret-token;
     in property <int> selection-cursor;
     in property <string> editor-label;
+    in property <bool> voice-reply;
     in property <[DraftAttachment]> attachment-cards;
     callback preview-attachment(int);
     out property <bool> has-focus: area-input.has-focus;
@@ -779,6 +780,8 @@ export component TextArea inherits Rectangle {
 
         area-input := AttachmentEditor {
             editor-label: root.editor-label;
+            voice-input: root.voice-reply;
+            voice-reply: root.voice-reply;
             attachment-cards: root.attachment-cards;
             markdown-attachments: true;
             preview-attachment(index) => { root.preview-attachment(index); }
@@ -801,7 +804,7 @@ export component TextArea inherits Rectangle {
             cursor-position-changed(_) => {
                 root.selection-changed(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
             }
-            key-pressed(event) => {
+            editor-key-pressed(event) => {
                 if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.shift
                     && !event.modifiers.alt && event.text == "v" && root.paste-files() {
                     return accept;
@@ -810,7 +813,7 @@ export component TextArea inherits Rectangle {
             }
         }
     }
-    if root.text == "": Text {
+    if root.text == "" && (!root.voice-reply || area-input.preedit-text == ""): Text {
         x: 9px;
         y: 6px;
         width: parent.width - 18px;

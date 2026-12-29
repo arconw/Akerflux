@@ -110,7 +110,7 @@ fn editor(
 
 // This runs in a Slint binding, where asking the window to instantiate its
 // repeaters again could re-enter the binding that is being evaluated.
-fn find_editor(item: ItemRc, label: &SharedString) -> Option<ItemRc> {
+pub(super) fn find_editor(item: ItemRc, label: &SharedString) -> Option<ItemRc> {
     if item.downcast::<TextInput>().is_some()
         && item.accessible_string_property(AccessibleStringProperty::Label).as_ref() == Some(label)
     {

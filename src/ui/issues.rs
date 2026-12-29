@@ -588,6 +588,19 @@ fn attach(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, items: Vec<draft
     insert_links(ui, state, editor, &links);
 }
 
+pub(super) fn aim_voice(ui: &AppWindow, state: &mut IssuesUi, reply: bool) {
+    if let Some(dialog) = &mut state.dialog {
+        dialog.voice = Some(if reply { Editor::Reply } else { Editor::Description });
+        ui.global::<IssuesModel>().set_answer_voice(reply);
+    }
+}
+
+pub(super) fn clear_voice(state: &mut IssuesUi) {
+    if let Some(dialog) = &mut state.dialog {
+        dialog.voice = None;
+    }
+}
+
 /// Puts a transcript into the field that started dictation.
 pub(super) fn insert_voice(ui: &AppWindow, state: &mut IssuesUi, text: &str) -> bool {
     let Some(editor) = state.dialog.as_mut().and_then(|dialog| dialog.voice.take()) else {
@@ -929,11 +942,8 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         let (weak, _, view) = parts();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            if !matches!(ui.get_voice_state().as_str(), "recording" | "transcribing")
-                && let Some(dialog) = &mut view.borrow_mut().issues.dialog
-            {
-                dialog.voice = Some(editor);
-                ui.global::<IssuesModel>().set_answer_voice(editor == Editor::Reply);
+            if !matches!(ui.get_voice_state().as_str(), "recording" | "transcribing") {
+                aim_voice(&ui, &mut view.borrow_mut().issues, editor == Editor::Reply);
             }
             ui.invoke_voice_toggle();
         }

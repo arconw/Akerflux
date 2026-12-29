@@ -400,6 +400,7 @@ component ReplyRow inherits Rectangle {
 export component IssueDialog inherits Rectangle {
     in property <bool> voice-available;
     in property <string> voice-state;
+    in property <bool> voice-held;
     in property <int> voice-seconds;
     in property <string> voice-error;
     in property <bool> file-hover;
@@ -574,6 +575,7 @@ export component IssueDialog inherits Rectangle {
                                             selection-background-color: Theme.selection-bg;
                                             selection-foreground-color: Theme.selection-fg;
                                             editor-label: "Issue description";
+                                            voice-input: true;
                                             changed has-focus => {
                                                 if self.has-focus { IssuesModel.answer-focused = false; }
                                             }
@@ -595,7 +597,7 @@ export component IssueDialog inherits Rectangle {
                                                 IssuesModel.cursor = self.cursor-position-byte-offset;
                                                 input-scroll.reveal(position.y, position.y + self.line-height);
                                             }
-                                            key-pressed(event) => {
+                                            editor-key-pressed(event) => {
                                                 if event.modifiers.control || event.modifiers.meta {
                                                     if event.modifiers.shift && event.text == " " && root.voice-available {
                                                         IssuesModel.voice-toggle();
@@ -620,7 +622,7 @@ export component IssueDialog inherits Rectangle {
                                             details-scroll.scroll-to-start();
                                         }
                                     }
-                                    if IssuesModel.text == "": Text {
+                                    if IssuesModel.text == "" && input.preedit-text == "": Text {
                                         x: 0;
                                         y: 0;
                                         width: max(40px, input-area.width - 12px);
@@ -656,6 +658,7 @@ export component IssueDialog inherits Rectangle {
                                     }
                                     if root.voice-available: VoiceButton {
                                         state: IssuesModel.answer-voice ? "idle" : root.voice-state;
+                                        held: !IssuesModel.answer-voice && root.voice-held;
                                         seconds: root.voice-seconds;
                                         error: root.voice-error;
                                         toggle => { IssuesModel.voice-toggle(); }
@@ -769,6 +772,7 @@ export component IssueDialog inherits Rectangle {
                                 text <=> IssuesModel.answer;
                                 attachment-cards: IssuesModel.answer-cards;
                                 editor-label: "Issue reply";
+                                voice-reply: true;
                                 preview-attachment(index) => { IssuesModel.preview-answer-card(index); }
                                 placeholder: IssuesModel.waiting ? "Your answer" : "Your reply";
                                 caret-token: IssuesModel.answer-caret-token;
@@ -807,6 +811,7 @@ export component IssueDialog inherits Rectangle {
                                 }
                                 if root.voice-available: VoiceButton {
                                     state: IssuesModel.answer-voice ? root.voice-state : "idle";
+                                    held: IssuesModel.answer-voice && root.voice-held;
                                     seconds: root.voice-seconds;
                                     error: root.voice-error;
                                     toggle => { IssuesModel.answer-voice-toggle(); }

@@ -13,12 +13,33 @@ export global AttachmentEditorLayout {
     callback editor-pointer(string, PointerEvent, Point);
 }
 
+export global VoiceSpace {
+    callback press(string, bool, KeyEvent) -> bool;
+    callback release(string) -> bool;
+}
+
 export component AttachmentEditor inherits TextInput {
     in property <[DraftAttachment]> attachment-cards;
     in property <bool> markdown-attachments;
     in property <bool> atomic-attachments;
     in property <string> editor-label;
+    in property <bool> voice-input;
+    in property <bool> voice-reply;
     callback preview-attachment(int);
+    callback editor-key-pressed(KeyEvent) -> EventResult;
+
+    key-pressed(event) => {
+        if root.voice-input && VoiceSpace.press(root.editor-label, root.voice-reply, event) {
+            return accept;
+        }
+        return root.editor-key-pressed(event);
+    }
+    key-released(event) => {
+        if root.voice-input && event.text == " " && VoiceSpace.release(root.editor-label) {
+            return accept;
+        }
+        return reject;
+    }
 
     private property <[AttachmentLinkFragment]> links:
         root.attachment-cards.length > 0 && root.preedit-text == "" && root.editor-label != ""

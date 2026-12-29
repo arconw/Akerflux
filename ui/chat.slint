@@ -161,6 +161,7 @@ export component ChatPane inherits Rectangle {
     in property <bool> voice-available;
     // "idle" | "recording" | "transcribing" | "error"
     in property <string> voice-state;
+    in property <bool> voice-held;
     in property <int> voice-seconds;
     in property <string> voice-error;
     in property <bool> permission-open;
@@ -1232,6 +1233,7 @@ export component ChatPane inherits Rectangle {
                                         page-height: input-scroll.height;
                                         single-line: false;
                                         enabled: root.has-thread;
+                                        voice-input: true;
                                         editor-label: root.thread.subagent
                                             ? "Message to " + root.thread.title : "Message input";
                                         edited => { root.draft-edited(); }
@@ -1242,7 +1244,7 @@ export component ChatPane inherits Rectangle {
                                                 input-scroll.reveal(position.y, position.y + self.line-height);
                                             }
                                         }
-                                        key-pressed(event) => {
+                                        editor-key-pressed(event) => {
                                             root.normalize-draft-caret();
                                             if (event.text == Key.Backspace || event.text == Key.Delete)
                                                 && self.anchor-position-byte-offset == self.cursor-position-byte-offset {
@@ -1327,7 +1329,7 @@ export component ChatPane inherits Rectangle {
 
                                     }
                                 }
-                                if input.text == "": Text {
+                                if input.text == "" && input.preedit-text == "": Text {
                                     x: 0;
                                     y: 0;
                                     width: max(40px, input-area.width - 10px);
@@ -1349,6 +1351,7 @@ export component ChatPane inherits Rectangle {
                                 voice-action := VoiceButton {
                                     width: parent.width;
                                     state: root.voice-state;
+                                    held: root.voice-held;
                                     seconds: root.voice-seconds;
                                     error: root.voice-error;
                                     toggle => { root.voice-toggle(); }

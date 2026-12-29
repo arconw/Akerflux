@@ -1926,6 +1926,82 @@ fn voice_input_layout_and_shortcut() {
         "cancel keeps the existing draft"
     );
 
+    let press_space = || key_event(&ui, " ".into(), true);
+    let release_space = || key_event(&ui, " ".into(), false);
+    let repeat_space = || {
+        ui.window().dispatch_event(WindowEvent::KeyPressRepeated { text: " ".into() });
+    };
+    let preedit = || {
+        use i_slint_core::{item_tree::ItemRc, items::TextInput};
+        let root = ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+        root.visit_descendants(|item| {
+            if let Some(editor) = item.downcast::<TextInput>()
+                && editor.as_pin_ref().has_focus()
+            {
+                return std::ops::ControlFlow::Break(editor.as_pin_ref().preedit_text());
+            }
+            std::ops::ControlFlow::Continue(())
+        })
+        .expect("focused composer")
+    };
+
+    type_text(&ui, " ");
+    press_space();
+    type_text(&ui, "x");
+    release_space();
+    assert_eq!(ui.get_draft_text(), "dictated text  x");
+    assert_eq!(ui.get_voice_state(), "idle");
+    key_event(&ui, Key::LeftArrow.into(), true);
+    key_event(&ui, Key::LeftArrow.into(), false);
+    press_space();
+    assert_eq!(preedit(), " ");
+    assert_eq!(ui.get_voice_state(), "idle");
+    repeat_space();
+    assert_eq!(preedit(), "  ");
+    assert_eq!(ui.get_voice_state(), "recording");
+    assert!(ui.get_voice_held());
+    for _ in 0..6 {
+        repeat_space();
+    }
+    assert_eq!(preedit(), "  ");
+    assert_eq!(ui.get_draft_text(), "dictated text  x");
+    release_space();
+    assert!(preedit().is_empty());
+    assert_eq!(ui.get_voice_state(), "transcribing");
+    pump_until(&bridge, &ui, |_| ui.get_voice_state() == "idle");
+    assert_eq!(ui.get_draft_text(), "dictated text  dictated textx");
+
+    press_space();
+    repeat_space();
+    assert_eq!(ui.get_voice_state(), "recording");
+    key_event(&ui, Key::Escape.into(), true);
+    key_event(&ui, Key::Escape.into(), false);
+    repeat_space();
+    release_space();
+    assert_eq!(ui.get_voice_state(), "idle");
+    assert!(preedit().is_empty());
+    assert_eq!(ui.get_draft_text(), "dictated text  dictated textx");
+
+    press_space();
+    repeat_space();
+    assert_eq!(ui.get_voice_state(), "recording");
+    ui.window().dispatch_event(WindowEvent::WindowActiveChanged(false));
+    bridge.pump(&ui);
+    assert_eq!(ui.get_voice_state(), "idle");
+    ui.window().dispatch_event(WindowEvent::WindowActiveChanged(true));
+    release_space();
+    assert_eq!(ui.get_draft_text(), "dictated text  dictated textx");
+
+    // Releasing Space during a click-to-toggle recording leaves it running.
+    ui.invoke_voice_toggle();
+    press_space();
+    release_space();
+    assert_eq!(ui.get_voice_state(), "recording");
+    assert!(!ui.get_voice_held());
+    ui.invoke_voice_toggle();
+    assert_eq!(ui.get_voice_state(), "transcribing");
+    pump_until(&bridge, &ui, |_| ui.get_voice_state() == "idle");
+
     // A file reference is stored as typed; a relative path is rejected and
     // keeps the saved one. Neither contacts the Secret Service.
     let key_file = || match &bridge.controller.borrow().voice_settings().providers[0].kind {
