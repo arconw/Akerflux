@@ -297,7 +297,7 @@ impl fmt::Display for CheckError {
         match self {
             Self::Launch(error) => error.fmt(f),
             Self::Acp(error) => error.fmt(f),
-            Self::SignInRequired => f.write_str("Sign-in required."),
+            Self::SignInRequired => f.write_str(SIGN_IN_REQUIRED),
             Self::SignInCancelled => f.write_str("The attempt was cancelled."),
         }
     }
@@ -344,15 +344,21 @@ pub fn check_or_sign_in(
     env: &str,
     sign_in: Option<(&AtomicBool, Duration)>,
 ) -> Result<CheckSummary, String> {
-    let checked = match sign_in {
-        // Chats start their own adapter process, so a new one must find the
-        // saved account too.
-        Some((cancel, timeout)) => launch_from_fields(command, args, env)
-            .map_err(CheckError::Launch)
-            .and_then(|launch| sign_in_with_google(launch, cancel, timeout))
-            .and_then(|()| check_fields(command, args, env, Duration::from_secs(8))),
-        None => check_fields(command, args, env, Duration::from_secs(8)),
-    };
+    let checked = (|| {
+        let launch = launch_from_fields(command, args, env)?;
+        if let Some((cancel, timeout)) = sign_in {
+            sign_in_with_google(launch.clone(), cancel, timeout)?;
+        }
+        // Open a session where initialize alone cannot verify the account.
+        // The probe never sends a prompt.
+        let workspace = tempfile::tempdir().map_err(|error| {
+            CheckError::Acp(acp::Error::Io {
+                context: "could not create a folder for the connection test",
+                message: error.to_string(),
+            })
+        })?;
+        probe(launch, Duration::from_secs(8), Some(workspace.path()))
+    })();
     checked.map(|check| CheckSummary::from(&check)).map_err(|error| error.to_string())
 }
 
@@ -392,10 +398,10 @@ pub fn check_fields(
 /// Runs the same bounded initialize handshake against an already prepared
 /// launch, including non-persisted environment overrides.
 pub fn check_launch(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
-    probe(launch, timeout)
+    probe(launch, timeout, None)
 }
 
-fn probe(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
+fn probe(launch: Launch, timeout: Duration, workspace: Option<&Path>) -> Result<AgentCheck, CheckError> {
     let key = gemini_key(&launch);
     let connection = acp::Connection::spawn(launch).map_err(CheckError::Acp)?;
     let result = (|| {
@@ -411,6 +417,8 @@ fn probe(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
             // Google's adapters answer `initialize` without an account, so ask
             // for something that needs one.
             connection.list_sessions(None, None, timeout)?;
+        } else if let Some(workspace) = workspace {
+            connection.new_session(workspace, timeout)?;
         }
         Ok(AgentCheck {
             protocol_version: response.protocol_version.as_u16(),
@@ -421,13 +429,59 @@ fn probe(launch: Launch, timeout: Duration) -> Result<AgentCheck, CheckError> {
     })();
     let _ = connection.shutdown();
     result.map_err(|error| match error {
-        acp::Error::Rpc { error, .. } if error.code == AUTH_REQUIRED => CheckError::SignInRequired,
+        error if connection_requires_sign_in(&error, &connection) => CheckError::SignInRequired,
         error => CheckError::Acp(error),
     })
 }
 
 /// The ACP error code for a request that needs a signed-in account.
 pub const AUTH_REQUIRED: i32 = -32000;
+pub(crate) const SIGN_IN_REQUIRED: &str = "Sign-in required.";
+
+pub(crate) fn rpc_requires_sign_in(error: &acp::RpcError) -> bool {
+    // The ACP authentication code is also used as a generic JSON-RPC server error.
+    sign_in_diagnostic(&error.message)
+        || error.data.as_ref().is_some_and(|data| {
+            (error.code == AUTH_REQUIRED && data.get("authMethods").is_some())
+                || sign_in_diagnostic(&data.to_string())
+        })
+}
+
+pub(crate) fn connection_requires_sign_in(error: &acp::Error, connection: &acp::Connection) -> bool {
+    match error {
+        acp::Error::Rpc { error, .. } => rpc_requires_sign_in(error),
+        acp::Error::Disconnected { .. } | acp::Error::Io { .. } => exited_signed_out(connection),
+        _ => false,
+    }
+}
+
+/// Check the bounded stderr tail after shutdown has drained it. Only the
+/// classification leaves the transport; stderr can contain credentials.
+pub(crate) fn exited_signed_out(connection: &acp::Connection) -> bool {
+    connection.diagnostics().lines.iter().any(|line| sign_in_diagnostic(line))
+}
+
+pub(crate) fn sign_in_diagnostic(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    [
+        "authentication required",
+        "authentication is required",
+        "auth required",
+        "sign-in required",
+        "sign in required",
+        "login required",
+        "not logged in",
+        "not signed in",
+        "please sign in",
+        "please log in",
+        "sign in again",
+        "run /login",
+        "run `codex login",
+        "run codex login",
+    ]
+    .iter()
+    .any(|phrase| lower.contains(phrase))
+}
 /// Environment variable that holds a Gemini API key.
 pub const GEMINI_KEY: &str = "GEMINI_API_KEY";
 const GEMINI_KEY_METHOD: &str = "gemini-api-key";

@@ -107,6 +107,7 @@ impl Controller {
                     .map(|segment| segment.agent);
                 if let Some(agent) = loaded_agent {
                     self.clear_connection_notice(thread_id, agent);
+                    self.set_connector_sign_in_required(agent, false);
                     if let Some(thread) = self.chat.thread_mut(thread_id)
                         && let Some(turn) = thread.completed_turns.last()
                         && turn.outcome == TurnOutcome::Failed
@@ -537,8 +538,13 @@ impl Controller {
                 }
                 self.apply_current_selection(thread_id, "model", &model_id)
             }
-            WorkerEventKind::Closed { reason } => {
-                self.handle_closed(event.segment, close_reason(&reason))
+            WorkerEventKind::Closed { reason, sign_in_required } => {
+                let reason = if sign_in_required {
+                    agents::SIGN_IN_REQUIRED.into()
+                } else {
+                    close_reason(&reason)
+                };
+                self.handle_closed(event.segment, reason)
             }
             WorkerEventKind::ConfigResult {
                 seq,
@@ -570,7 +576,7 @@ impl Controller {
                             raw.clone()
                         }
                     }
-                    SetupError::Failed(raw) => raw.clone(),
+                    SetupError::SignInRequired(raw) | SetupError::Failed(raw) => raw.clone(),
                 };
                 // The catalog promised a model or effort that the connector
                 // no longer has.
@@ -587,6 +593,15 @@ impl Controller {
                     .get(&thread_id)
                     .filter(|pending| pending.segment == event.segment)
                     .map(|pending| pending.agent);
+                if matches!(error, SetupError::SignInRequired(_))
+                    && let Some(agent) = self
+                        .chat
+                        .thread(thread_id)
+                        .and_then(|thread| thread.segment(event.segment))
+                        .map(|segment| segment.agent)
+                {
+                    self.report_sign_in_required(thread_id, agent);
+                }
                 if let Some(agent) = pending {
                     self.pending_cli.remove(&thread_id);
                     if let Some(thread) = self.chat.thread_mut(thread_id) {
@@ -605,7 +620,7 @@ impl Controller {
                     );
                     return true;
                 }
-                if !matches!(error, SetupError::WorkspaceMissing(_))
+                if matches!(error, SetupError::ReopenFailed(_) | SetupError::Failed(_))
                     && let Some(agent) = self
                         .chat
                         .thread(thread_id)
@@ -912,11 +927,11 @@ impl Controller {
                 format!("{agent} prompt failed: {message}"),
             );
             if let Some(agent_id) = agent_id {
-                self.report_connection_error(
-                    thread_id,
-                    agent_id,
-                    &format!("prompt failed: {message}"),
-                );
+                if message == agents::SIGN_IN_REQUIRED && !cancel_requested {
+                    self.report_sign_in_required(thread_id, agent_id);
+                } else {
+                    self.report_connection_error(thread_id, agent_id, &format!("prompt failed: {message}"));
+                }
             }
         } else if let Some(notice) = notice {
             let kind = if outcome == TurnOutcome::Failed {
@@ -930,6 +945,7 @@ impl Controller {
             && let Some(agent_id) = agent_id
         {
             self.clear_connection_notice(thread_id, agent_id);
+            self.set_connector_sign_in_required(agent_id, false);
         }
 
         let checkpoint = self.peer_dispatch_checkpoint(thread_id);
@@ -1184,11 +1200,11 @@ impl Controller {
                 format!("Disconnected from {agent}: {reason}"),
             );
             if let Some(agent_id) = agent_id {
-                self.report_connection_error(
-                    thread_id,
-                    agent_id,
-                    &format!("disconnected: {reason}"),
-                );
+                if reason == agents::SIGN_IN_REQUIRED {
+                    self.report_sign_in_required(thread_id, agent_id);
+                } else {
+                    self.report_connection_error(thread_id, agent_id, &format!("disconnected: {reason}"));
+                }
             }
         }
         let ticket = self

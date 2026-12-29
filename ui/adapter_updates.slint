@@ -10,15 +10,13 @@ export struct AdapterUpdateRow {
 
 export global AdapterUpdatesModel {
     in property <bool> open;
-    // "available" | "downloading" | "failed"
-    in property <string> phase;
+    in property <bool> busy;
     in property <[AdapterUpdateRow]> rows;
     // Result of the last release check, shown in Settings → Agents.
     in property <string> check-status;
     callback download();
     callback update(string);
     callback later();
-    callback cancel();
     callback agents-opened();
 }
 
@@ -46,15 +44,13 @@ export component AdapterUpdatesDialog inherits Rectangle {
             VerticalLayout {
                 spacing: 3px;
                 Text {
-                    text: "Adapter updates";
+                    text: "Adapter update failed";
                     color: Theme.text;
                     font-weight: 700;
                     font-size: Theme.font-size-lg;
                 }
                 Text {
-                    text: AdapterUpdatesModel.phase == "downloading" ? "Running chats keep the current version."
-                        : AdapterUpdatesModel.phase == "failed" ? "The previous version is still in use."
-                        : "New versions are available.";
+                    text: "The previous version is still in use.";
                     color: Theme.muted;
                     font-size: Theme.font-size-md;
                     wrap: word-wrap;
@@ -100,16 +96,12 @@ export component AdapterUpdatesDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                if AdapterUpdatesModel.phase == "downloading": Button {
-                    text: "Cancel";
-                    clicked => { AdapterUpdatesModel.cancel(); }
-                }
-                if AdapterUpdatesModel.phase != "downloading": Button {
-                    text: AdapterUpdatesModel.phase == "failed" ? "Close" : "Later";
+                Button {
+                    text: "Close";
                     clicked => { AdapterUpdatesModel.later(); }
                 }
-                if AdapterUpdatesModel.phase != "downloading": Button {
-                    text: AdapterUpdatesModel.phase == "failed" ? "Retry" : "Download";
+                Button {
+                    text: "Retry";
                     primary: true;
                     clicked => { AdapterUpdatesModel.download(); }
                 }

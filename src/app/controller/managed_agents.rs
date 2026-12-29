@@ -27,6 +27,23 @@ impl Controller {
                     && setting.args == record.args
             })
         });
+        if let Some(record) = record
+            && let Some(update) = self.update_for_package(agent, record)
+        {
+            let job = self.update_job(update.agent).map(|(_, job)| &job.status);
+            let mut status = job.cloned().unwrap_or_else(|| ManagedStatus::idle(agent));
+            status.agent = agent.as_str().into_owned();
+            status.installed = true;
+            status.selected = selected;
+            status.version = Some(record.version.clone());
+            status.detail = if let Some(job) = job {
+                format!("Updating to {} · {}", update.latest, job.detail)
+            } else {
+                status.state = "waiting".into();
+                format!("Waiting to update to {}.", update.latest)
+            };
+            return status;
+        }
         if let Some(job) = self.managed_jobs.get(&agent) {
             let mut status = job.status.clone();
             status.selected = selected;
@@ -291,6 +308,13 @@ impl Controller {
         if self.is_remote() {
             return self.fwd(Command::CancelManagedInstall { agent });
         }
+        if agent.builtin_template()
+            .and_then(|template| self.managed.get(template.template_key()))
+            .is_some_and(|record| self.update_for_package(agent, record).is_some())
+        {
+            self.cancel_adapter_updates();
+            return Ok(self.managed_status(agent));
+        }
         let Some(job) = self.managed_jobs.get_mut(&agent) else {
             return Err(format!(
                 "no managed installation for {} is running",
@@ -411,6 +435,7 @@ impl Controller {
                                 env: managed_env(&previous, &record).to_owned(),
                                 ..previous
                             });
+                            self.set_connector_sign_in_required(event.agent, outcome.check.outcome == "sign_in_required");
                             job.status.state = "installed".into();
                             job.status.progress = 100;
                             let installed = format!(

@@ -785,6 +785,15 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
             || (view.pending_connection.is_some_and(|(pending, _)| pending == id)
                 && controller.transcript_needs_history(id))
     }));
+    let sign_in = selected.and_then(|id| controller.chat_sign_in_required(id));
+    ui.set_sign_in_title(sign_in.map(|agent| {
+        format!("{} needs a sign-in", controller.agent_settings().name(agent))
+    }).unwrap_or_default().into());
+    ui.set_sign_in_detail(sign_in.map(|agent| {
+        let setting = controller.agent_setting(agent);
+        let command = setting.as_ref().map_or(agent.adapter(), |setting| setting.command.as_str());
+        connectors::sign_in_detail(agent, command, controller.ssh_host())
+    }).unwrap_or_default().into());
     ui.set_connection_notice(
         selected
             .and_then(|id| controller.connection_notice(id))

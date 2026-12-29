@@ -53,15 +53,8 @@ pub(super) fn update_version(controller: &Controller, agent: AgentId) -> String 
 pub(super) fn refresh(ui: &AppWindow, controller: &Controller) {
     let view = controller.adapter_update_view();
     let model = ui.global::<AdapterUpdatesModel>();
-    model.set_open(view.open);
-    model.set_phase(
-        match view.phase {
-            UpdatePhase::Available => "available",
-            UpdatePhase::Downloading => "downloading",
-            UpdatePhase::Failed => "failed",
-        }
-        .into(),
-    );
+    model.set_open(view.open && view.phase == UpdatePhase::Failed);
+    model.set_busy(view.phase == UpdatePhase::Downloading);
     model.set_check_status(check_text(view.check).into());
     let rows = view.rows.iter().map(row).collect::<Vec<_>>();
     let current = model.get_rows();
@@ -101,7 +94,5 @@ pub(super) fn bind(
     });
     let later = run.clone();
     model.on_later(move || later(&Controller::dismiss_adapter_updates));
-    let cancel = run.clone();
-    model.on_cancel(move || cancel(&Controller::cancel_adapter_updates));
     model.on_agents_opened(move || run(&Controller::refresh_adapter_updates));
 }

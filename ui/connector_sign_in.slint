@@ -1,0 +1,66 @@
+import { ScrollColumn } from "vertical_scroll.slint";
+import { Theme } from "theme.slint";
+import { Button } from "widgets.slint";
+
+export component ConnectorSignInDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    callback close;
+
+    background: Theme.scrim;
+    TouchArea { }
+
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.close();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    Rectangle {
+        width: min(520px, parent.width - 30px);
+        height: min(content.preferred-height, parent.height - 30px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        clip: true;
+        TouchArea { }
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            ScrollColumn {
+                preferred-height: self.content-height;
+                Text {
+                    width: parent.width;
+                    text: root.detail;
+                    color: Theme.muted;
+                    font-size: Theme.font-size-md;
+                    wrap: word-wrap;
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "Close";
+                    primary: true;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

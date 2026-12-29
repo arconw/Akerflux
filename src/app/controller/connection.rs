@@ -13,11 +13,32 @@ pub(super) struct ExistingSession {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SetupError {
     WorkspaceMissing(PathBuf),
+    SignInRequired(String),
     ReopenFailed(String),
     Failed(String),
 }
 
 impl SetupError {
+    fn acp(
+        agent: AgentId,
+        connection: &Connection,
+        error: &acp::Error,
+        auth_methods: &[acp::AuthMethod],
+        command: Option<&Path>,
+        reopen: bool,
+    ) -> Self {
+        let _ = connection.shutdown();
+        if agents::connection_requires_sign_in(error, connection) {
+            return Self::SignInRequired(session_sign_in_error(agent, auth_methods, command));
+        }
+        let message = session_setup_error(agent, error, auth_methods, command);
+        if reopen {
+            Self::ReopenFailed(message)
+        } else {
+            Self::Failed(message)
+        }
+    }
+
     fn reopen(message: impl Into<String>) -> Self {
         Self::ReopenFailed(message.into())
     }
@@ -29,7 +50,9 @@ impl std::fmt::Display for SetupError {
             Self::WorkspaceMissing(path) => {
                 write!(formatter, "Workspace folder not found: {}", path.display())
             }
-            Self::ReopenFailed(message) | Self::Failed(message) => formatter.write_str(message),
+            Self::SignInRequired(message) | Self::ReopenFailed(message) | Self::Failed(message) => {
+                formatter.write_str(message)
+            }
         }
     }
 }
@@ -157,8 +180,7 @@ pub(super) fn setup_connection(
     let initialized = match connection.initialize(SETUP_TIMEOUT) {
         Ok(response) => response,
         Err(error) => {
-            let _ = connection.shutdown();
-            return Err(error.to_string().into());
+            return Err(SetupError::acp(agent, &connection, &error, &[], Some(&launch_command), false));
         }
     };
     if !setup_allows_continue(stop, commands, &mut pending) {
@@ -168,8 +190,14 @@ pub(super) fn setup_connection(
     if let Err(error) =
         agents::authenticate_with_key(&connection, key, &initialized.auth_methods, SETUP_TIMEOUT)
     {
-        let _ = connection.shutdown();
-        return Err(error.to_string().into());
+        return Err(SetupError::acp(
+            agent,
+            &connection,
+            &error,
+            &initialized.auth_methods,
+            Some(&launch_command),
+            false,
+        ));
     }
     let steering = acp::wire::initialize_steering(&initialized);
     let mcp_capabilities = &initialized.agent_capabilities.mcp_capabilities;
@@ -207,6 +235,7 @@ pub(super) fn setup_connection(
                 agent,
                 &session_id,
                 workspace,
+                &launch_command,
                 prompt_capabilities,
                 session_capabilities,
                 steering,
@@ -245,13 +274,14 @@ pub(super) fn setup_connection(
     {
         Ok(response) => response,
         Err(error) => {
-            let _ = connection.shutdown();
-            return Err(SetupError::Failed(session_setup_error(
+            return Err(SetupError::acp(
                 agent,
+                &connection,
                 &error,
                 &initialized.auth_methods,
                 Some(&launch_command),
-            )));
+                false,
+            ));
         }
     };
     if !setup_allows_continue(stop, commands, &mut pending) {
@@ -297,13 +327,7 @@ fn resume_existing(
     ) {
         Ok(response) => response,
         Err(error) => {
-            let _ = connection.shutdown();
-            return Err(SetupError::reopen(session_setup_error(
-                agent,
-                &error,
-                auth_methods,
-                Some(command),
-            )));
+            return Err(SetupError::acp(agent, &connection, &error, auth_methods, Some(command), true));
         }
     };
     if !setup_allows_continue(stop, commands, &mut pending) {
@@ -331,6 +355,7 @@ fn load_existing(
     agent: AgentId,
     session_id: &SessionId,
     workspace: &Path,
+    command: &Path,
     prompt_capabilities: acp::wire::PromptCapabilities,
     session_capabilities: acp::wire::SessionCapabilities,
     steering: acp::wire::Steering,
@@ -343,10 +368,7 @@ fn load_existing(
         match connection.start_load_session_with(session_id, workspace, mcp_servers.to_vec()) {
             Ok(id) => id,
             Err(error) => {
-                let _ = connection.shutdown();
-                return Err(SetupError::reopen(format!(
-                    "session/load could not start: {error}"
-                )));
+                return Err(SetupError::acp(agent, &connection, &error, &[], Some(command), true));
             }
         };
     let deadline = Instant::now() + SETUP_TIMEOUT;
@@ -407,16 +429,18 @@ fn load_existing(
                     }
                 },
                 Err(error) => {
-                    let _ = connection.shutdown();
-                    let message = if error.code == -32601 {
-                        format!(
+                    if error.code == -32601 {
+                        let _ = connection.shutdown();
+                        return Err(SetupError::reopen(format!(
                             "{} does not support session/load; update the adapter or start a new chat.",
                             agent.display_name()
-                        )
-                    } else {
-                        format!("session/load failed: {error}")
+                        )));
+                    }
+                    let error = acp::Error::Rpc {
+                        method: "session/load".into(),
+                        error: Box::new(error),
                     };
-                    return Err(SetupError::reopen(message));
+                    return Err(SetupError::acp(agent, &connection, &error, &[], Some(command), true));
                 }
             },
             Ok(Event::Response(_))
@@ -424,6 +448,11 @@ fn load_existing(
             | Ok(Event::ProtocolError(_)) => {}
             Ok(Event::Closed(reason)) => {
                 let _ = connection.shutdown();
+                if agents::exited_signed_out(&connection) {
+                    return Err(SetupError::SignInRequired(session_sign_in_error(
+                        agent, &[], Some(command),
+                    )));
+                }
                 return Err(SetupError::reopen(format!(
                     "session/load disconnected: {}",
                     close_reason(&reason)

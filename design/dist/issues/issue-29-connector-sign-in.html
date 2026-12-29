@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector sign-in and quiet adapter updates · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Connector sign-in and quiet adapter updates</h1></header>
+    <style>
+  .connector-state { max-width: 760px; margin: 16px 0; }
+  .connector-state__hint { color: var(--c-muted); font-size: var(--fs-sm); }
+  .connector-state__warning { color: var(--c-warning); }
+  .connector-update-error { max-width: 520px; }
+</style>
+
+<h2>Settings → Agents</h2>
+<p class="connector-state connector-state__hint">A sign-in failure from a chat or a connector test appears on that connector's card. It stays there until a successful check or chat confirms access, or the connector's launch settings change. Chat failures are still recorded in the chat.</p>
+
+<div class="card connector-state">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-codex)">C</span>
+    <span class="card__title">Codex</span>
+    <span class="badge badge--warn">Sign-in required</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button></div>
+  </div>
+  <div class="card__status connector-state__warning">Sign in on this computer as the system user running the adapter. Run <code>codex login</code>, then test the agent again.</div>
+</div>
+
+<div class="card connector-state">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-antigravity)">A</span>
+    <span class="card__title">Antigravity</span>
+    <span class="badge badge--warn">Sign-in required</span>
+    <div class="card__actions"><button class="btn btn--subtle" type="button">Test</button></div>
+  </div>
+  <div class="card__status connector-state__warning">Sign in on the server buildbox as the system user running the adapter. Run <code>agy acp --login</code> in a terminal there, then test the agent again. Or set GEMINI_API_KEY in this connector's Env.</div>
+</div>
+
+<h2>A chat could not start</h2>
+<p class="connector-state connector-state__hint">When the selected chat fails because its connector needs a sign-in, a dialog explains how to recover. Closing it leaves the instructions on the connector card.</p>
+<div class="dialog connector-update-error">
+  <div class="dialog__head">
+    <div><h3>Codex needs a sign-in</h3><p>Sign in on the server buildbox as the system user running the adapter. Run <code>codex login</code>, then test the agent again.</p></div>
+  </div>
+  <div class="dialog__foot"><button class="btn btn--primary" type="button">Close</button></div>
+</div>
+
+<h2>Updating an adapter</h2>
+<p class="connector-state connector-state__hint">Available versions appear on their cards. Select Update to install in the background. Cards that share a managed adapter show its progress and can cancel the update.</p>
+<div class="card connector-state">
+  <div class="card__head">
+    <span class="avatar" style="--c:var(--agent-claude)">C</span>
+    <span class="card__title">Claude Code</span>
+    <span class="badge badge--ok">Detected</span>
+    <div class="card__actions"><button class="btn" type="button">Cancel</button></div>
+  </div>
+  <div class="card__status">Updating to 0.119.2 · Downloading…</div>
+  <progress value="35" max="100" aria-label="Adapter download progress"></progress>
+</div>
+
+<h2>Update failed</h2>
+<div class="dialog connector-update-error">
+  <div class="dialog__head"><div><h3>Adapter update failed</h3><p>The previous version is still in use.</p></div></div>
+  <div class="dialog__body">
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">Claude Code<code>0.113.0 · connection check failed</code></span></div>
+    </div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Close</button>
+    <button class="btn btn--primary" type="button">Retry</button>
+  </div>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

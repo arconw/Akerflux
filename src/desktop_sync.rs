@@ -133,6 +133,8 @@ pub struct ThreadView {
     pub config: SessionConfigState,
     pub permission: Option<PermissionView>,
     pub notice: Option<String>,
+    #[serde(default)]
+    pub sign_in_required: Option<AgentId>,
     pub cli_pending: bool,
     pub cli_error: Option<String>,
     pub job_note: String,
@@ -190,6 +192,8 @@ pub struct GlobalView {
     pub import: ImportState,
     /// Each connector's status and whether its package works.
     pub managed: Vec<(AgentId, ManagedStatus, bool)>,
+    #[serde(default)]
+    pub connectors_needing_sign_in: Vec<AgentId>,
     /// Adapter updates and the offer to install them.
     #[serde(default)]
     pub updates: UpdatesMirror,
@@ -253,7 +257,7 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
@@ -262,6 +266,8 @@ pub const OLDEST_WINDOW: u32 = 1;
 pub const FOLDERS_PROTOCOL: u32 = 2;
 /// The first protocol whose servers answer [`Call::Models`].
 pub const MODELS_PROTOCOL: u32 = 3;
+/// The first protocol that mirrors connector sign-in status.
+pub const CONNECTOR_SIGN_IN_PROTOCOL: u32 = 4;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -570,6 +576,7 @@ pub enum Command {
     RefreshSelectedDiff,
     SetWorkspace { thread: ThreadId, workspace: PathBuf },
     ResolvePermission { id: PermissionId, choice: Option<usize> },
+    SetConnectorSignInRequired { agent: AgentId, required: bool },
     DismissConnectionNotice { thread: ThreadId },
     ReportConnectError { thread: ThreadId, error: String },
     CreateThread { agent: AgentId, workspace: PathBuf },
@@ -713,7 +720,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (3, "c983e307d0b1e8c5"),
+            (4, "3b2441212d6adc25"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

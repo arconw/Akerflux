@@ -10,6 +10,7 @@ export { ProjectSettingsModel, ProjectItem, SetupRow } from "project_settings.sl
 export { ModelPickerModel } from "model_picker.slint";
 import { McpConnectionDialog, McpConnectionsModel } from "mcp_connections.slint";
 import { AdapterUpdatesDialog, AdapterUpdatesModel } from "adapter_updates.slint";
+import { ConnectorSignInDialog } from "connector_sign_in.slint";
 import { ServerDialog, ServerLostDialog, ServerModel } from "server.slint";
 export { ServerModel, ServerConnection } from "server.slint";
 export { AdapterUpdatesModel, AdapterUpdateRow } from "adapter_updates.slint";
@@ -185,6 +186,8 @@ export component AppWindow inherits Window {
     in property <[string]> permission-options;
     in property <string> startup-notice;
     in property <string> connection-notice;
+    in property <string> sign-in-title;
+    in property <string> sign-in-detail;
     out property <bool> thread-notice-visible: !root.thread-dialog-open;
     callback dismiss-connection-notice;
     // Confirmation before the user sends a prompt directly to a child chat.
@@ -881,6 +884,14 @@ export component AppWindow inherits Window {
         if ModelPickerModel.open: ModelPickerDialog {
             width: 100%;
             height: 100%;
+        }
+
+        if root.sign-in-title != "": ConnectorSignInDialog {
+            width: 100%;
+            height: 100%;
+            title: root.sign-in-title;
+            detail: root.sign-in-detail;
+            close => { root.dismiss-connection-notice(); }
         }
 
         if AdapterUpdatesModel.open: AdapterUpdatesDialog {

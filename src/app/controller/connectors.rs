@@ -63,6 +63,40 @@ impl Controller {
         })
     }
 
+    pub(crate) fn tracks_connector_sign_in(&self) -> bool {
+        !self.is_remote()
+            || self.remote_hello().is_some_and(|hello| {
+                hello.protocol >= crate::desktop_sync::CONNECTOR_SIGN_IN_PROTOCOL
+            })
+    }
+
+    pub fn connector_sign_in_required(&self, agent: AgentId) -> bool {
+        if let Some(global) = self.remote_global() {
+            return global.connectors_needing_sign_in.contains(&agent);
+        }
+        self.connectors_needing_sign_in.contains(&agent)
+    }
+
+    pub fn set_connector_sign_in_required(&mut self, agent: AgentId, required: bool) {
+        if self.is_remote() {
+            if self.tracks_connector_sign_in() {
+                self.fwd_unit(Command::SetConnectorSignInRequired { agent, required });
+            }
+            return;
+        }
+        let changed = if required && !self.agents.is_missing(agent) {
+            self.connectors_needing_sign_in.insert(agent)
+        } else {
+            let removed = self.connectors_needing_sign_in.remove(&agent);
+            let before = self.connection_notices.len();
+            self.connection_notices.retain(|_, notice| !notice.needs_sign_in(agent));
+            removed || self.connection_notices.len() != before
+        };
+        if changed {
+            self.touch();
+        }
+    }
+
     pub fn upsert_agent_setting(&mut self, setting: AgentSetting) {
         if self.is_remote() {
             return self.fwd_unit(Command::UpsertAgentSetting { setting });
@@ -73,6 +107,10 @@ impl Controller {
         {
             return;
         }
+        let agent = AgentId::parse(&setting.id);
+        let launch_changed = agent.and_then(|id| self.agent_setting(id)).is_some_and(|previous| {
+            previous.command != setting.command || previous.args != setting.args || previous.env != setting.env
+        });
         match self
             .agents
             .agents
@@ -82,6 +120,9 @@ impl Controller {
             Some(existing) if *existing == setting => return,
             Some(existing) => *existing = setting,
             None => self.agents.agents.push(setting),
+        }
+        if launch_changed && let Some(agent) = agent {
+            self.set_connector_sign_in_required(agent, false);
         }
         self.sync_launch_settings();
         self.touch();
@@ -118,6 +159,7 @@ impl Controller {
             self.agents.removed_builtins.push(agent);
         }
         self.launch_env.remove(&agent);
+        self.set_connector_sign_in_required(agent, false);
         if self.ui.default_agent == Some(agent) {
             self.ui.default_agent = None;
         }

@@ -320,6 +320,13 @@ impl Link {
 }
 
 impl RemoteLink for Link {
+    fn ssh_host(&self) -> Option<&str> {
+        match &self.route {
+            Route::Local(_) => None,
+            Route::Ssh(target) => Some(&target.host),
+        }
+    }
+
     fn retry_now(&mut self) {
         self.retry_at = Instant::now();
     }

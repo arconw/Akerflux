@@ -650,6 +650,7 @@ enum WorkerEventKind {
     },
     Closed {
         reason: CloseReason,
+        sign_in_required: bool,
     },
     ConfigResult {
         seq: u64,
@@ -837,6 +838,7 @@ pub struct Controller {
     pending_cli: HashMap<ThreadId, PendingCliChange>,
     cli_errors: HashMap<ThreadId, String>,
     connection_notices: HashMap<ThreadId, notices::ConnectionNotice>,
+    connectors_needing_sign_in: HashSet<AgentId>,
     notice_view: notices::NoticeView,
     workspace_problem: Option<WorkspaceProblem>,
     handoff_dir: Option<PathBuf>,
@@ -1029,6 +1031,7 @@ impl Controller {
             pending_cli: HashMap::new(),
             cli_errors: HashMap::new(),
             connection_notices: HashMap::new(),
+            connectors_needing_sign_in: HashSet::new(),
             notice_view: notices::NoticeView::default(),
             workspace_problem: None,
             handoff_dir: None,
@@ -2507,27 +2510,9 @@ fn session_setup_error(
         _ => None,
     };
     if let Some((_, rpc)) = rpc
-        && rpc.code == agents::AUTH_REQUIRED
+        && agents::rpc_requires_sign_in(rpc)
     {
-        let methods = auth_methods
-            .iter()
-            .map(acp::AuthMethod::name)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let methods = if methods.is_empty() {
-            String::new()
-        } else {
-            format!(" Advertised sign-in methods: {methods}.")
-        };
-        let hint = command
-            .and_then(|command| command.to_str())
-            .and_then(|command| managed::login_hint_for_command(agent, command))
-            .unwrap_or_else(|| agent.login_hint().to_owned());
-        return format!(
-            "{} requires sign-in. {}{methods}",
-            agent.display_name(),
-            hint
-        );
+        return session_sign_in_error(agent, auth_methods, command);
     }
     if let Some((method, _)) = rpc
         && rpc_code(error) == Some(-32601)
@@ -2538,6 +2523,32 @@ fn session_setup_error(
         );
     }
     error.to_string()
+}
+
+fn session_sign_in_error(
+    agent: AgentId,
+    auth_methods: &[acp::AuthMethod],
+    command: Option<&Path>,
+) -> String {
+    let methods = auth_methods
+        .iter()
+        .map(acp::AuthMethod::name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let methods = if methods.is_empty() {
+        String::new()
+    } else {
+        format!(" Advertised sign-in methods: {methods}.")
+    };
+    let hint = command
+        .and_then(|command| command.to_str())
+        .and_then(|command| managed::login_hint_for_command(agent, command))
+        .unwrap_or_else(|| agent.login_hint().to_owned());
+    format!(
+        "{} requires sign-in. {}{methods}",
+        agent.display_name(),
+        hint
+    )
 }
 
 fn rpc_code(error: &acp::Error) -> Option<i32> {

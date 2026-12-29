@@ -145,7 +145,7 @@ fn through_ssh() {
     assert_eq!(home.file_name().unwrap(), case.as_str());
     assert!(home.parent().unwrap().to_str().unwrap().starts_with("/tmp/as21."));
     if case == "banner" {
-        return the_update_banner_and_an_individual_update_over_ssh();
+        return an_individual_update_stays_on_the_connector_card_over_ssh();
     }
     let lab = Lab::open(&case);
     eprintln!("checking {case} in {}", lab.dir);
@@ -684,7 +684,7 @@ fn content(lab: &Lab) {
     assert!(ui.get_draft_text().contains("quoted"));
 }
 
-fn the_update_banner_and_an_individual_update_over_ssh() {
+fn an_individual_update_stays_on_the_connector_card_over_ssh() {
     use crate::managed_connections::{publish_claude_update, two_claude_connectors};
     use akerflux::api::ApiServer;
     use akerflux::ui::AdapterUpdatesModel;
@@ -702,7 +702,7 @@ fn the_update_banner_and_an_individual_update_over_ssh() {
         scope.spawn(move || {
             let (mut controller, _, archive) = two_claude_connectors(path);
             publish_claude_update(&mut controller, "9.0.0", &archive);
-            assert!(controller.adapter_update_view().open);
+            assert!(!controller.adapter_update_view().open);
             let mut server = ApiServer::start(&isolated).expect("fixture server");
             ready.send(()).unwrap();
             while stop.try_recv() == Err(mpsc::TryRecvError::Empty) {
@@ -725,13 +725,14 @@ fn the_update_banner_and_an_individual_update_over_ssh() {
         let bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(c)), configs);
         ui.show().unwrap();
         bridge.refresh(&ui);
-        let banner = ui.global::<AdapterUpdatesModel>();
-        until(&ui, &bridge, "update offered", || banner.get_open());
-        assert!(banner.get_rows().row_data(0).unwrap().version.contains("9.0.0"));
-        banner.invoke_later();
-        until(&ui, &bridge, "dismissal", || !banner.get_open());
-        banner.invoke_update("claude-code".into());
-        until(&ui, &bridge, "installed after postponement", || {
+        let updates = ui.global::<AdapterUpdatesModel>();
+        until(&ui, &bridge, "update offered on the card", || {
+            ui.get_agent_configs().iter().any(|row| row.id == "claude-code" && row.update_version == "9.0.0")
+        });
+        assert!(!updates.get_open());
+        updates.invoke_update("claude-code".into());
+        until(&ui, &bridge, "installed from the card", || {
+            assert!(!updates.get_open());
             bridge.controller.borrow().managed_settings().get("claude-code")
                 .is_some_and(|pkg| pkg.version == "9.0.0")
         });

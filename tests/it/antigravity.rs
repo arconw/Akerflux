@@ -183,24 +183,47 @@ fn a_chat_uses_the_connector_key() {
 }
 
 #[test]
-fn a_signed_out_chat_names_both_ways_to_sign_in() {
+fn a_signed_out_chat_opens_a_dialog_and_marks_only_its_connector() {
+    i_slint_backend_testing::init_no_event_loop();
     let adapter = Adapter::new();
     let mut controller = adapter.controller();
     let agent = adapter.connector(&mut controller, "");
-    let thread = controller.create_thread(agent, &adapter.workspace);
-    assert!(controller.send(thread, "Hello"));
-    pump(&mut controller, |controller| {
-        transcript(controller, thread).contains("requires sign-in")
-    });
-    let text = transcript(&controller, thread);
-    assert!(text.contains("Sign in with Google"), "{text}");
-    assert!(text.contains("GEMINI_API_KEY"), "{text}");
-    assert!(text.contains("acp --login"), "{text}");
-    assert!(
-        !adapter.calls().contains("authenticate"),
-        "a chat must never open the browser"
-    );
-    controller.shutdown();
+    let other = adapter.connector(&mut controller, KEY);
+    let ui = AppWindow::new().expect("headless window");
+    let mut config = card(Path::new(FIXTURE), adapter.args("google-auth"));
+    config.id = agent.as_str().as_ref().into();
+    config.enabled = true;
+    let configs = Rc::new(VecModel::from(vec![config]));
+    ui.set_agent_configs(ModelRc::from(configs.clone()));
+    let bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(controller)), configs.clone());
+    ui.set_new_thread_workspace(adapter.workspace.display().to_string().into());
+    ui.set_new_thread_agent_index(0);
+    ui.invoke_new_thread_submit();
+    let thread = bridge.controller.borrow().selection().expect("new chat");
+    let deadline = Instant::now() + TIMEOUT;
+    while ui.get_sign_in_title().is_empty() {
+        assert!(Instant::now() < deadline, "the chat did not show a sign-in dialog");
+        std::thread::sleep(Duration::from_millis(10));
+        bridge.pump(&ui);
+    }
+    let agent_id = agent.as_str();
+    assert!(configs.iter().any(|config| config.id.as_str() == agent_id && config.status == "login-required"));
+
+    assert_eq!(ui.get_sign_in_title(), "Antigravity needs a sign-in");
+    let detail = ui.get_sign_in_detail();
+    assert!(detail.contains("on this computer"), "{detail}");
+    assert!(detail.contains("Sign in with Google"), "{detail}");
+    assert!(detail.contains("GEMINI_API_KEY"), "{detail}");
+    assert!(detail.contains("acp --login"), "{detail}");
+    ui.invoke_dismiss_connection_notice();
+    assert!(ui.get_sign_in_title().is_empty());
+    let controller = bridge.controller.borrow();
+    assert!(controller.connector_sign_in_required(agent));
+    assert!(!controller.connector_sign_in_required(other));
+    assert!(transcript(&controller, thread).contains("requires sign-in"));
+    assert!(!adapter.calls().contains("authenticate"), "a chat never opens the browser");
+    drop(controller);
+    bridge.controller.borrow_mut().shutdown();
 }
 
 #[test]
@@ -339,7 +362,7 @@ fn the_card_signs_in_cancels_and_switches_to_a_key() {
     ui.invoke_agent_sign_in(0);
     assert_eq!(row().status, "signing-in");
     ui.invoke_agent_sign_in(0);
-    assert_eq!(row().status, "ready", "the second press cancels");
+    assert_eq!(row().status, "login-required", "cancelling keeps the known sign-in status");
 
     let args = adapter.args("google-auth");
     ui.invoke_agent_edited(0, "args".into(), args.into());

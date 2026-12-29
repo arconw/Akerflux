@@ -72,6 +72,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         command: setting.command.into(),
         args: setting.args.into(),
         sign_in: sign_in_method(id, &setting.env).into(),
+        sign_in_host: controller.ssh_host().unwrap_or_default().into(),
         env: setting.env.into(),
         enabled,
         steering: setting.steering,
@@ -82,6 +83,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         sync_managed(&mut config, controller, id);
         config.update_version = super::adapter_updates::update_version(controller, id).into();
     }
+    sync_sign_in(&mut config, controller, id);
     Some(config)
 }
 
@@ -184,7 +186,7 @@ fn apply_managed_status(config: &mut AgentConfig, status: &ManagedStatus) {
     config.install_detail = status.detail.clone().into();
     config.install_can_cancel = matches!(
         status.state.as_str(),
-        "downloading" | "verifying" | "installing" | "checking"
+        "downloading" | "verifying" | "installing" | "checking" | "waiting"
     );
 }
 
@@ -228,6 +230,7 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
                 row.update_version =
                     super::adapter_updates::update_version(controller, agent).into();
             }
+            sync_sign_in(&mut row, controller, agent);
             Some(row)
         })
         .collect::<Vec<_>>();
@@ -259,7 +262,7 @@ fn detect_agent(config: &mut AgentConfig, controller: &Controller) {
     let (status, detail) = if !config.command_path.is_empty() {
         (
             "ready",
-            "Adapter detected. Test runs an ACP initialize handshake.",
+            "Adapter detected. Use Test to check the connection.",
         )
     } else if !config.cli_path.is_empty() {
         (
@@ -276,22 +279,31 @@ fn detect_agent(config: &mut AgentConfig, controller: &Controller) {
     config.detail = detail.into();
 }
 
-pub(super) fn login_status(config: &AgentConfig, message: &str) -> (String, String) {
-    let lower = message.to_ascii_lowercase();
-    let login = ["auth", "login", "sign in", "sign-in", "unauthorized"]
-        .iter()
-        .any(|needle| lower.contains(needle));
-    if !login {
-        return ("failed".into(), message.into());
+pub(super) fn sign_in_detail(agent: AgentId, command: &str, host: Option<&str>) -> String {
+    let location = host.map_or_else(|| "this computer".into(), |host| format!("the server {host}"));
+    let hint = if host.is_some() && agent.builtin_template() == Some(AgentId::Antigravity) {
+        let binary = if Path::new(command).is_absolute() { command } else { "agy" };
+        format!(
+            "Run `{} acp --login` in a terminal there, then test the agent again. Or set GEMINI_API_KEY in this connector's Env.",
+            shell_words::quote(binary)
+        )
+    } else {
+        managed::login_hint_for_command(agent, command)
+            .unwrap_or_else(|| login_hint(agent.builtin_template().unwrap_or(agent)).to_owned())
+    };
+    format!("Sign in on {location} as the system user running the adapter. {hint}")
+}
+
+fn sync_sign_in(config: &mut AgentConfig, controller: &Controller, agent: AgentId) {
+    if matches!(config.status.as_str(), "checking" | "signing-in") {
+        return;
     }
-    let hint = agent_from_config(config).map_or_else(
-        || "Sign in with the adapter's own login flow, then test again.".to_owned(),
-        |agent| {
-            managed::login_hint_for_command(agent, config.command.as_str())
-                .unwrap_or_else(|| login_hint(agent).to_owned())
-        },
-    );
-    ("login-required".into(), format!("{message} {hint}"))
+    if controller.connector_sign_in_required(agent) {
+        config.status = "login-required".into();
+        config.detail = sign_in_detail(agent, &config.command, controller.ssh_host()).into();
+    } else if config.status == "login-required" && controller.tracks_connector_sign_in() {
+        detect_agent(config, controller);
+    }
 }
 
 pub(super) fn bind(
@@ -311,6 +323,7 @@ pub(super) fn bind(
         let results = agent_check_result.clone();
         let versions = candidate_versions.clone();
         let catalog = controller.borrow().model_catalog();
+        let controller = controller.clone();
         check_timer.start(
             TimerMode::Repeated,
             Duration::from_millis(100),
@@ -349,8 +362,10 @@ pub(super) fn bind(
                     let Some((row, mut config)) = cfgs.iter().enumerate().find(|(_, config)| agent_from_config(config) == Some(outcome.agent) && matches!(config.status.as_str(), "checking" | "signing-in")) else {
                         continue;
                     };
+                    let mut controller = controller.borrow_mut();
                     match outcome.result {
                         Ok(check) => {
+                            controller.set_connector_sign_in_required(outcome.agent, false);
                             let signed_in = config.status == "signing-in";
                             if signed_in {
                                 catalog.invalidate(outcome.agent);
@@ -382,9 +397,15 @@ pub(super) fn bind(
                             );
                         }
                         Err(error) => {
-                            let (status, detail) = login_status(&config, &error);
-                            config.status = status.into();
-                            config.detail = detail.into();
+                            if error == agents::SIGN_IN_REQUIRED {
+                                controller.set_connector_sign_in_required(outcome.agent, true);
+                                config.status = "login-required".into();
+                                config.detail = sign_in_detail(outcome.agent, &config.command, controller.ssh_host()).into();
+                            } else {
+                                config.status = "failed".into();
+                                config.detail = error.as_str().into();
+                                sync_sign_in(&mut config, &controller, outcome.agent);
+                            }
                             println!("[acp] {}: {error}", config.name);
                         }
                     }
@@ -555,7 +576,7 @@ pub(super) fn bind(
                 *revision
             };
             config.status = "checking".into();
-            config.detail = "Running the ACP initialize handshake...".into();
+            config.detail = "Checking the ACP connection…".into();
             cfgs.set_row_data(i, config.clone());
             let command = config.command.to_string();
             let args = config.args.to_string();
@@ -600,12 +621,17 @@ pub(super) fn bind(
                 *revision
             };
             if config.status == "signing-in" {
-                detect_agent(&mut config, &controller.borrow());
+                let controller = controller.borrow();
+                detect_agent(&mut config, &controller);
+                sync_sign_in(&mut config, &controller, agent);
                 cfgs.set_row_data(i, config);
                 return;
             }
             config.status = "signing-in".into();
-            config.detail = "Continue in your browser.".into();
+            config.detail = controller.borrow().ssh_host().map_or_else(
+                || "Continue in your browser.".into(),
+                |host| format!("Continue in the browser on the server {host}.").into(),
+            );
             cfgs.set_row_data(i, config.clone());
             let cancel = Arc::new(AtomicBool::new(false));
             sign_ins.borrow_mut().insert(agent, cancel.clone());
@@ -655,7 +681,7 @@ pub(super) fn bind(
                 let mut controller = controller.borrow_mut();
                 if matches!(
                     config.install_status.as_str(),
-                    "downloading" | "verifying" | "installing" | "checking"
+                    "downloading" | "verifying" | "installing" | "checking" | "waiting"
                 ) {
                     controller.cancel_managed_install(agent)
                 } else {
@@ -682,8 +708,10 @@ pub(super) fn bind(
             for i in 0..cfgs.row_count() {
                 if let Some(mut a) = cfgs.row_data(i)
                     && a.status != "signing-in"
+                    && let Some(agent) = agent_from_config(&a)
                 {
                     detect_agent(&mut a, &controller);
+                    sync_sign_in(&mut a, &controller, agent);
                     cfgs.set_row_data(i, a);
                 }
             }

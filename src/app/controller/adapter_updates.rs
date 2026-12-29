@@ -138,8 +138,7 @@ impl Default for AdapterUpdates {
 }
 
 impl Controller {
-    /// Turns on release checks and starts the first one. Only the desktop
-    /// window does this; it is the place where an update can be approved.
+    /// Turns on release checks and starts the first one.
     pub fn enable_adapter_updates(&mut self, fetch: FetchJson) {
         self.updates.fetch = Some(fetch);
         self.check_adapter_updates(Duration::ZERO);
@@ -152,8 +151,7 @@ impl Controller {
         self.updates.mirror.insert(url.into(), path.into());
     }
 
-    /// Lets installations look up the newest release without the periodic
-    /// check, which needs a window to offer its result in.
+    /// Lets installations look up the newest release without the periodic check.
     pub fn set_release_source(&mut self, fetch: FetchJson) {
         self.updates.fetch = Some(fetch);
     }
@@ -320,14 +318,10 @@ impl Controller {
                 .map_or(CheckState::Never, |at| CheckState::Checked(at.elapsed()))
         };
         if self.updates.batch.is_empty() {
-            let rows = self.available_updates();
-            let open = rows.iter().any(|row| {
-                self.managed.dismissed.get(row.agent.template_key()) != Some(&row.latest)
-            });
             return AdapterUpdateView {
-                open,
+                open: false,
                 phase: UpdatePhase::Available,
-                rows,
+                rows: self.available_updates(),
                 check,
             };
         }
@@ -343,7 +337,7 @@ impl Controller {
             .iter()
             .any(|row| matches!(row.state, UpdateState::Waiting | UpdateState::Running(_)));
         AdapterUpdateView {
-            open: true,
+            open: !busy,
             phase: if busy {
                 UpdatePhase::Downloading
             } else {
@@ -372,7 +366,7 @@ impl Controller {
         }
     }
 
-    fn update_job(&self, template: AgentId) -> Option<(AgentId, &ManagedJob)> {
+    pub(super) fn update_job(&self, template: AgentId) -> Option<(AgentId, &ManagedJob)> {
         self.managed_jobs
             .iter()
             .find(|(agent, job)| {
@@ -381,12 +375,30 @@ impl Controller {
             .map(|(agent, job)| (*agent, job))
     }
 
+    pub(super) fn update_for_package(
+        &self,
+        agent: AgentId,
+        package: &ManagedInstall,
+    ) -> Option<&AdapterUpdate> {
+        self.agents.get(agent).filter(|setting| runs_package(setting, package))?;
+        let template = agent.builtin_template()?;
+        self.updates.batch.iter().find(|row| {
+            row.agent == template && matches!(row.state, UpdateState::Waiting | UpdateState::Running(_))
+        })
+    }
+
     /// Downloads every available update, or retries the failed ones.
     pub fn download_adapter_updates(&mut self) {
         if self.is_remote() {
             return self.fwd_unit(Command::DownloadAdapterUpdates);
         }
-        self.start_updates(self.available_updates());
+        let mut rows = self.available_updates();
+        if !self.updates.batch.is_empty() {
+            rows.retain(|row| self.updates.batch.iter().any(|previous| {
+                previous.agent == row.agent && matches!(previous.state, UpdateState::Failed(_))
+            }));
+        }
+        self.start_updates(rows);
     }
 
     /// The Update button of one agent card.
@@ -515,6 +527,7 @@ impl Controller {
                 Some("connection check failed".to_owned())
             }
             Ok(outcome) => {
+                let sign_in_required = outcome.check.outcome == "sign_in_required";
                 let new = outcome.install;
                 self.managed.upsert(new.clone());
                 let moved = self
@@ -535,6 +548,9 @@ impl Controller {
                         ..setting
                     });
                 }
+                if sign_in_required && self.agents.get(agent).is_some_and(|setting| runs_package(setting, &new)) {
+                    self.set_connector_sign_in_required(agent, true);
+                }
                 // Earlier job results describe the replaced package.
                 self.managed_jobs.retain(|id, job| {
                     id.builtin_template() != Some(template) || job.join.is_some()
@@ -549,15 +565,10 @@ impl Controller {
         self.start_next_update();
     }
 
-    /// "Later", or "Close" after a failure: stay quiet until a newer release.
+    /// Clears the result after the failure dialog is closed.
     pub fn dismiss_adapter_updates(&mut self) {
         if self.is_remote() {
             return self.fwd_unit(Command::DismissAdapterUpdates);
-        }
-        for row in self.available_updates() {
-            self.managed
-                .dismissed
-                .insert(row.agent.template_key().to_owned(), row.latest);
         }
         self.updates.batch.clear();
         self.updates.queue.clear();

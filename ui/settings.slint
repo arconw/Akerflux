@@ -638,7 +638,8 @@ component AgentCard inherits Rectangle {
         : agent.status == "failed" ? "Connection failed" : "Not installed";
     property <bool> installing: agent.install-status == "downloading"
         || agent.install-status == "verifying" || agent.install-status == "installing"
-        || agent.install-status == "checking";
+        || agent.install-status == "checking"
+        || agent.install-status == "waiting";
     property <string> install-button: root.installing ? "Cancel"
         : agent.managed ? "Reinstall" : "Download & Install";
 
@@ -687,6 +688,7 @@ component AgentCard inherits Rectangle {
             if root.agent.update-version != "" && !root.installing: Button {
                 y: (parent.height - self.height) / 2;
                 primary: true;
+                enabled: !AdapterUpdatesModel.busy;
                 text: "Update";
                 clicked => { AdapterUpdatesModel.update(root.agent.id); }
             }
@@ -724,7 +726,7 @@ component AgentCard inherits Rectangle {
                 path: root.agent.command-path;
                 missing: root.agent.command == "" ? "no command set" : root.agent.command + " not found in PATH or common locations";
             }
-            if root.agent.update-version != "": Text {
+            if root.agent.update-version != "" && !root.installing: Text {
                 text: root.agent.update-version + " is available.";
                 font-size: Theme.font-size-sm;
                 color: Theme.text;
@@ -771,7 +773,9 @@ component AgentCard inherits Rectangle {
                     Text {
                         text: root.agent.sign-in == "api-key"
                             ? "Chats use GEMINI_API_KEY from Env. Remove it to use a Google account."
-                            : "Opens your browser. The adapter keeps the account, Akerflux does not see it.";
+                            : root.agent.sign-in-host != ""
+                                ? "Opens a browser on the server " + root.agent.sign-in-host + "."
+                                : "Opens a browser on this computer.";
                         font-size: Theme.font-size-sm;
                         color: Theme.faint;
                         wrap: word-wrap;

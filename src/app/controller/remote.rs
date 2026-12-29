@@ -233,6 +233,10 @@ pub trait RemoteLink {
     fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>);
     /// Asks for changes when it is time and returns what arrived.
     fn poll(&mut self, open: &[ThreadId]) -> Vec<LinkEvent>;
+    /// The SSH destination when the adapter runs on another machine.
+    fn ssh_host(&self) -> Option<&str> {
+        None
+    }
     /// While the connection is down: try again at the next poll.
     fn retry_now(&mut self) {}
     /// A connection attempt is under way.
@@ -304,6 +308,7 @@ static EMPTY_VIEW: ThreadView = ThreadView {
     },
     permission: None,
     notice: None,
+    sign_in_required: None,
     cli_pending: false,
     cli_error: None,
     job_note: String::new(),
@@ -389,6 +394,10 @@ impl Controller {
     #[must_use]
     pub fn ssh_calls(&self) -> Option<Calls> {
         self.remote.as_ref().filter(|remote| !remote.local).and_then(|remote| remote.calls.clone())
+    }
+
+    pub fn ssh_host(&self) -> Option<&str> {
+        self.remote.as_ref().and_then(|remote| remote.link.ssh_host())
     }
 
     /// Where the machine of the chats finds `program`: this one, or the
@@ -848,6 +857,7 @@ impl Controller {
             config: self.session_config(id),
             permission: self.permission_for(id),
             notice: self.connection_notice(id).map(Into::into),
+            sign_in_required: self.chat_sign_in_required(id),
             cli_pending: self.cli_change_pending(id),
             cli_error: self.cli_change_error(id).map(Into::into),
             job_note: self.job_note(id),
@@ -883,6 +893,7 @@ impl Controller {
                     (agent, status, usable)
                 })
                 .collect(),
+            connectors_needing_sign_in: self.agents.ids().filter(|id| self.connector_sign_in_required(*id)).collect(),
             updates: self.updates_mirror(),
             startup_error: self.startup_error.clone(),
             profile: self.profile_dir().map(Path::to_path_buf).unwrap_or_default(),
@@ -916,6 +927,10 @@ impl Controller {
             Command::ResolvePermission { id, choice } => ok(self
                 .resolve_permission_for(id, choice, "desktop")
                 .map_err(|error| error.to_string())?),
+            Command::SetConnectorSignInRequired { agent, required } => {
+                self.set_connector_sign_in_required(agent, required);
+                ok(())
+            }
             Command::DismissConnectionNotice { thread } => ok(self.dismiss_connection_notice(thread)),
             Command::ReportConnectError { thread, error } => {
                 self.report_connect_error(thread, &error);

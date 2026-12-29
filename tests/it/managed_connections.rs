@@ -1004,13 +1004,18 @@ fn an_approved_update_moves_every_connector_and_keeps_its_environment() {
     publish_claude_update(&mut controller, "9.0.0", &archive);
 
     let view = controller.adapter_update_view();
-    assert!(view.open);
+    assert!(!view.open, "available versions belong on connector cards");
     assert_eq!(view.rows.len(), 1);
     assert!(view.rows[0].major);
     let record = controller.managed_settings().get("claude-code").unwrap();
     assert_eq!(record.version, catalog::CLAUDE_VERSION, "nothing without approval");
 
-    controller.download_adapter_updates();
+    controller.download_adapter_update(team);
+    assert!(updating(&controller));
+    assert!(!controller.adapter_update_view().open);
+    for agent in [AgentId::ClaudeCode, team] {
+        assert!(controller.managed_status(agent).detail.contains("Updating to 9.0.0"));
+    }
     pump_controller(&mut controller, TIMEOUT, |controller| !updating(controller));
 
     assert!(!controller.adapter_update_view().open);
@@ -1053,6 +1058,7 @@ fn a_failed_check_keeps_the_previous_package_and_later_stays_quiet() {
     pump_controller(&mut controller, TIMEOUT, |controller| !updating(controller));
     let view = controller.adapter_update_view();
     assert_eq!(view.phase, UpdatePhase::Failed);
+    assert!(view.open, "the failed update opens the dialog");
     assert_eq!(
         view.rows[0].state,
         UpdateState::Failed("connection check failed".into())
@@ -1067,7 +1073,8 @@ fn a_failed_check_keeps_the_previous_package_and_later_stays_quiet() {
     assert_eq!(view.rows.len(), 1, "the card keeps its Update button");
 
     publish_claude_update(&mut controller, "9.0.1", &broken);
-    assert!(controller.adapter_update_view().open, "a newer release asks again");
+    assert!(!controller.adapter_update_view().open);
+    assert_eq!(controller.available_update(team).unwrap().latest, "9.0.1");
 }
 
 /// An OpenCode package whose launcher answers ACP, or stops at once like an
@@ -1174,10 +1181,10 @@ fn an_update_is_offered_only_for_a_package_in_use() {
     publish_claude_update(&mut controller, "9.0.0", &archive);
     assert!(controller.available_update(AgentId::ClaudeCode).is_none());
     assert!(controller.available_update(team).is_some());
-    assert!(controller.adapter_update_view().open);
+    assert_eq!(controller.adapter_update_view().rows.len(), 1);
 
     own(&mut controller, team);
-    assert!(!controller.adapter_update_view().open);
+    assert!(controller.adapter_update_view().rows.is_empty());
 }
 
 #[cfg(unix)]

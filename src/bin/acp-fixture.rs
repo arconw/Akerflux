@@ -99,6 +99,10 @@ fn main() {
         std::thread::sleep(Duration::from_secs(60));
         return;
     }
+    if mode == "signed-out-exit" {
+        eprintln!("Not logged in. Run codex login. Fixture diagnostic: private-context");
+        std::process::exit(1);
+    }
     if mode == "stderr" {
         let stderr = io::stderr();
         let mut stderr = stderr.lock();

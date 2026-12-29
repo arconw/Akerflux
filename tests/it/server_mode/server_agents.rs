@@ -89,3 +89,47 @@ fn adapter_update_actions_of_a_window_reach_the_server() {
     pump(&mut client, "the update view of the server", |c| !c.adapter_update_view().open);
     assert!(client.remote_lost().is_none());
 }
+
+#[test]
+fn an_ssh_window_names_the_server_when_the_adapter_exits_signed_out() {
+    use akerflux::ui::{AppBridge, AppWindow};
+    use slint::{ModelRc, VecModel};
+    use std::{cell::RefCell, rc::Rc};
+
+    let dir = scratch();
+    let Some(sshd) = Sshd::start(dir.path()) else {
+        eprintln!("skipped: no private sshd");
+        return;
+    };
+    let profile = dir.path().join("profile");
+    let mut state = PersistedState::empty(UiSettings::default());
+    state.agents.agents.push(AgentSetting {
+        id: "codex".into(),
+        enabled: true,
+        command: FIXTURE.into(),
+        args: "--mode signed-out-exit".into(),
+        ..Default::default()
+    });
+    Store::new(profile.join("state.json")).save(&state).unwrap();
+    let _host = Host::start(&profile);
+    let mut client = ssh_window(&sshd, &profile);
+    let thread = client.create_thread(AgentId::Codex, dir.path());
+    client.connect(thread).unwrap();
+    pump(&mut client, "the sign-in failure", |client| {
+        client.chat_sign_in_required(thread) == Some(AgentId::Codex)
+    });
+
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    let configs = Rc::new(VecModel::default());
+    ui.set_agent_configs(ModelRc::from(configs.clone()));
+    let bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(client)), configs.clone());
+    bridge.refresh(&ui);
+    assert_eq!(ui.get_sign_in_title(), "Codex needs a sign-in");
+    assert!(ui.get_sign_in_detail().contains("on the server aftest"));
+    assert!(ui.get_sign_in_detail().contains("codex login"));
+    assert!(!has_text(&bridge.controller.borrow(), thread, "private-context"));
+    assert!(bridge.controller.borrow().connector_sign_in_required(AgentId::Codex));
+    ui.invoke_dismiss_connection_notice();
+    assert!(ui.get_sign_in_title().is_empty());
+}

@@ -1,4 +1,4 @@
-use super::connectors::login_status;
+use super::connectors::sign_in_detail;
 use super::transcript::{
     SegmentOptions, TRANSCRIPT_CACHE_LIMIT, chat_item, markdown_blocks, styled_text, table_columns,
     user_styled_text,
@@ -989,19 +989,16 @@ fn edit_dialog_stays_open_until_a_submitted_target_commits() {
 }
 
 #[test]
-fn auth_failures_are_actionable_and_env_is_not_reported() {
-    let config = AgentConfig {
-        id: "opencode".into(),
-        ..Default::default()
-    };
-    let (status, detail) = login_status(
-        &config,
-        "session/new failed: Authentication required (-32000)",
-    );
-    assert_eq!(status, "login-required");
-    assert!(detail.contains("opencode auth login"), "{detail}");
-    let (status, _) = login_status(&config, "fixture prompt failure");
-    assert_eq!(status, "failed");
+fn sign_in_instructions_name_the_harness_location() {
+    let codex = sign_in_detail(AgentId::Codex, "codex-acp", None);
+    assert!(codex.contains("on this computer"), "{codex}");
+    assert!(codex.contains("codex login"), "{codex}");
+
+    let remote = sign_in_detail(AgentId::Antigravity, "/managed/agy", Some("buildbox"));
+    assert!(remote.contains("on the server buildbox"), "{remote}");
+    assert!(remote.contains("/managed/agy acp --login"), "{remote}");
+    assert!(remote.contains("GEMINI_API_KEY"), "{remote}");
+    assert!(!remote.contains("Sign in with Google"), "{remote}");
 }
 
 #[test]

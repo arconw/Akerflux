@@ -51,7 +51,13 @@ impl VisibleTimer {
 pub(super) struct ConnectionNotice {
     agent: AgentId,
     text: String,
-    timer: VisibleTimer,
+    timer: Option<VisibleTimer>,
+}
+
+impl ConnectionNotice {
+    pub(super) fn needs_sign_in(&self, agent: AgentId) -> bool {
+        self.agent == agent && self.timer.is_none()
+    }
 }
 
 /// What the user can currently see: the selected thread and window focus.
@@ -71,12 +77,30 @@ impl Controller {
             .map(|notice| notice.text.as_str())
     }
 
+    /// The connector whose sign-in failure must be explained in this chat.
+    pub fn chat_sign_in_required(&self, id: ThreadId) -> Option<AgentId> {
+        if let Some(view) = self.remote_view(id) {
+            return view.sign_in_required;
+        }
+        self.connection_notices.get(&id).filter(|notice| notice.timer.is_none()).map(|notice| notice.agent)
+    }
+
+    pub(super) fn report_sign_in_required(&mut self, id: ThreadId, agent: AgentId) {
+        self.set_connector_sign_in_required(agent, true);
+        let text = format!("{} · Sign-in required. See Settings → Agents.", self.agents.name(agent));
+        self.connection_notices.insert(id, ConnectionNotice { agent, text, timer: None });
+    }
+
     /// Closes a thread's notice at once. A repeat of the error shows a new one.
     pub fn dismiss_connection_notice(&mut self, id: ThreadId) -> bool {
         if self.is_remote() {
             return self.fwd_bool(Command::DismissConnectionNotice { thread: id });
         }
-        self.connection_notices.remove(&id).is_some()
+        let removed = self.connection_notices.remove(&id).is_some();
+        if removed {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
     }
 
     /// Records a connector failure for a thread, replacing any earlier notice.
@@ -91,11 +115,14 @@ impl Controller {
         raw: &str,
         now: Instant,
     ) {
+        if self.chat_sign_in_required(id) == Some(agent) {
+            return;
+        }
         let mut timer = VisibleTimer::new(CONNECTION_NOTICE_VISIBLE);
         timer.sync(self.notice_visible(id), now);
         let text = format!("{} · {raw}", self.agents.name(agent));
         self.connection_notices
-            .insert(id, ConnectionNotice { agent, text, timer });
+            .insert(id, ConnectionNotice { agent, text, timer: Some(timer) });
     }
 
     /// Records a failed connect for the thread's own connector.
@@ -128,9 +155,9 @@ impl Controller {
         self.notice_view = NoticeView { thread, focused };
         let view = self.notice_view;
         for (id, notice) in &mut self.connection_notices {
-            notice
-                .timer
-                .sync(view.focused && view.thread == Some(*id), now);
+            if let Some(timer) = &mut notice.timer {
+                timer.sync(view.focused && view.thread == Some(*id), now);
+            }
         }
     }
 
@@ -138,7 +165,7 @@ impl Controller {
     pub fn expire_connection_notices(&mut self, now: Instant) -> bool {
         let before = self.connection_notices.len();
         self.connection_notices
-            .retain(|_, notice| !notice.timer.expired(now));
+            .retain(|_, notice| notice.timer.is_none_or(|timer| !timer.expired(now)));
         self.connection_notices.len() != before
     }
 

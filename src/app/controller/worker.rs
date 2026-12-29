@@ -365,6 +365,7 @@ impl Worker {
                 Ok(response) => Ok(response.stop_reason),
                 Err(_) => Err("invalid session/prompt response".into()),
             },
+            Err(error) if agents::rpc_requires_sign_in(&error) => Err(agents::SIGN_IN_REQUIRED.into()),
             Err(error) => Err(error.to_string()),
         };
         self.send(WorkerEventKind::PromptFinished { ticket, result });
@@ -1068,8 +1069,9 @@ pub(super) fn worker_main(
                     "The connection closed while steering; delivery is uncertain.",
                 );
                 worker.dismiss_permissions();
-                worker.send(WorkerEventKind::Closed { reason });
                 let _ = worker.connection.shutdown();
+                let sign_in_required = agents::exited_signed_out(&worker.connection);
+                worker.send(WorkerEventKind::Closed { reason, sign_in_required });
                 return;
             }
             Err(acp::EventRecvError::Timeout) => {}
@@ -1078,8 +1080,11 @@ pub(super) fn worker_main(
                     "The connection closed while steering; delivery is uncertain.",
                 );
                 worker.dismiss_permissions();
+                let _ = worker.connection.shutdown();
+                let sign_in_required = agents::exited_signed_out(&worker.connection);
                 worker.send(WorkerEventKind::Closed {
                     reason: CloseReason::Eof,
+                    sign_in_required,
                 });
                 return;
             }
