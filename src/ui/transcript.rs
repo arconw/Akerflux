@@ -552,6 +552,10 @@ impl TranscriptModel {
         self.refresh_visible();
     }
 
+    pub(super) fn thread_id(&self) -> Option<ThreadId> {
+        *self.thread.borrow()
+    }
+
     pub(super) fn visible_item(&self, row_index: i32) -> ChatItem {
         let mut item = self.row_data(row_index as usize).unwrap_or_default();
         item.row_index = row_index;

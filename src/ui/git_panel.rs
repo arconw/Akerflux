@@ -1,5 +1,5 @@
 use super::{
-    AppWindow, DiffFile, GitCommitRow, GitFileRow, GitPanelModel, MarkdownSelection, Shared, ViewState,
+    AppWindow, DiffFile, GitCommitRow, GitFileRow, GitPanelModel, Shared, ViewState,
 };
 use crate::desktop_sync::{Call, call_as};
 use crate::app::Controller;
@@ -1357,15 +1357,6 @@ fn expand_diff_file(files: &ModelRc<DiffFile>, path: &str) {
 
 pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
     let model = ui.global::<GitPanelModel>();
-    {
-        let weak = ui.as_weak();
-        let view = view.clone();
-        ui.global::<MarkdownSelection>().on_open_file_link(move |destination| {
-            weak.upgrade().is_some_and(|ui| {
-                super::agent_files::open(&ui, &mut view.borrow_mut(), &destination)
-            })
-        });
-    }
     model.on_has_message(|text| !text.trim().is_empty());
     {
         let (ui, controller, view) = (ui.as_weak(), controller.clone(), view.clone());

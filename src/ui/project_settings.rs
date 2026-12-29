@@ -260,6 +260,12 @@ fn origin(scope: &SettingsScope, local: bool, overridden: bool) -> &'static str 
     }
 }
 
+pub(super) fn open_roles(ui: &AppWindow, project: &Path) {
+    let settings = ui.global::<ProjectSettingsModel>();
+    settings.invoke_open_scope(project.to_string_lossy().as_ref().into());
+    settings.invoke_select_tab(ROLES);
+}
+
 pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
     let scope = Rc::new(RefCell::new(SettingsScope::Global));
     let preset_draft = Rc::new(RefCell::new(None::<PermissionRules>));

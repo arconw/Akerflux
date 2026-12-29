@@ -1,0 +1,56 @@
+<!-- @title: Open project roles from a chat -->
+<style>
+  .role-link-reply { max-width: 660px; padding: 14px; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-panel); }
+  .role-link-reply p { margin: 0; }
+  .role-link-reply a { color: var(--c-accent); text-decoration: underline; cursor: pointer; }
+  .role-link-dialog { box-sizing: border-box; width: min(660px, calc(100vw - 30px)); min-height: min(530px, calc(100vh - 30px)); padding: 14px; color: var(--c-text); }
+  .role-link-dialog::backdrop { background: var(--c-scrim); }
+  .role-link-dialog .dialog__head { justify-content: space-between; padding: 0 0 8px; }
+  .role-link-dialog nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
+  .role-link-rows { display: grid; gap: 8px; }
+  .role-link-rows p { margin: 0; }
+  .role-link-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .role-link-row small { display: block; color: var(--c-muted); }
+</style>
+<section class="role-link-reply" aria-label="Agent reply">
+  <p>Please choose the models for this project's roles and groups. <a id="open-project-roles" href="akerflux-settings:roles">Set up roles</a></p>
+</section>
+<dialog class="dialog role-link-dialog" id="project-roles" aria-labelledby="project-roles-title">
+  <header class="dialog__head">
+    <div><h3 id="project-roles-title">Akerflux settings</h3><p>~/projects/akerflux</p></div>
+    <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close settings">{{icon:close}}</button></form>
+  </header>
+  <nav aria-label="Project settings sections">
+    <span class="btn btn--subtle">Access</span>
+    <span class="btn btn--subtle">MCP</span>
+    <span class="btn btn--subtle">Skills</span>
+    <span class="btn btn--subtle">Aliases</span>
+    <span class="btn" aria-current="page">Roles</span>
+    <span class="btn btn--subtle">Notes</span>
+    <span class="btn btn--subtle">.akerflux</span>
+    <span class="btn btn--subtle">Git</span>
+    <span class="btn btn--subtle">Issues</span>
+  </nav>
+  <div class="role-link-rows">
+    <div class="role-link-row"><p class="hint">Setups and standing rules for new subagents.</p><span class="btn btn--primary">Add role</span></div>
+    <div class="role-link-row">
+      <div><strong>Builder</strong><small>Codex · Implement the change</small></div>
+      <span><span class="btn">Edit</span> <span class="btn">Delete</span></span>
+    </div>
+    <div class="role-link-row">
+      <div><strong>Reviewer</strong><small>Claude Code · Review the changes</small></div>
+      <span><span class="btn">Edit</span> <span class="btn">Delete</span></span>
+    </div>
+    <div class="role-link-row"><p class="hint">Groups: roles that work on an issue together.</p><span class="btn">Add group</span></div>
+    <div class="role-link-row">
+      <div><strong>Delivery</strong><small>Builder, Reviewer</small></div>
+      <span><span class="btn">Edit</span> <span class="btn">Delete</span></span>
+    </div>
+  </div>
+</dialog>
+<script>
+  document.getElementById('open-project-roles').addEventListener('click', event => {
+    event.preventDefault();
+    document.getElementById('project-roles').showModal();
+  });
+</script>

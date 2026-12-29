@@ -1924,6 +1924,23 @@ impl AppBridge {
         mcp_connections::bind(ui, &controller, &view);
         usage_limits::bind(ui, &controller, &view);
         project_settings::bind(ui, &controller);
+        ui.global::<MarkdownSelection>().on_open_file_link({
+            let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+            move |destination| {
+                let Some(ui) = weak.upgrade() else { return true };
+                if destination == crate::markdown::PROJECT_ROLES_LINK {
+                    let thread = view.borrow().transcript.thread_id();
+                    let project = thread.and_then(|id| {
+                        controller.borrow().thread(id).map(|chat| chat.workspace.clone())
+                    });
+                    if let Some(project) = project {
+                        project_settings::open_roles(&ui, &project);
+                    }
+                    return true;
+                }
+                agent_files::open(&ui, &mut view.borrow_mut(), &destination)
+            }
+        });
         thread_drag::attach(ui, &controller, &view);
 
         {

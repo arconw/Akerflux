@@ -691,6 +691,74 @@ fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
 }
 
 #[test]
+fn the_roles_link_opens_the_transcripts_project_from_a_worktree() {
+    use i_slint_backend_testing::{ElementHandle, testing_backend::TestingWindow};
+    use i_slint_core::cursor::MouseCursorInner;
+    use i_slint_core::items::BuiltInMouseCursor;
+    use i_slint_core::window::WindowInner;
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    let worktree = dir.path().join("worktree");
+    std::fs::create_dir(&project).unwrap();
+    std::fs::create_dir(&worktree).unwrap();
+    let store = Store::new(dir.path().join("state.json"));
+    let mut state = crate::store::PersistedState::empty(UiSettings::default());
+    let id = state.ids.thread();
+    let mut chat = crate::domain::Thread::new(id, "Worktree chat", &project, AgentId::OpenCode);
+    chat.worktree = Some(crate::worktrees::ChatWorktree {
+        name: "worktree".into(),
+        project: project.clone(),
+        folder: worktree,
+    });
+    let link = crate::markdown::PROJECT_ROLES_LINK;
+    chat.messages.push(Message::new(
+        state.ids.message(),
+        None,
+        MessageKind::Agent,
+        format!("[Set up roles]({link})"),
+    ));
+    state.threads.push(chat);
+    state.selection = Some(id);
+    store.save(&state).unwrap();
+    let controller = Rc::new(RefCell::new(Controller::load(Some(store), desktop_action_launch())));
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, controller, Rc::new(VecModel::default()));
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(1000., 700.));
+    ui.show().unwrap();
+
+    let settings = ui.global::<ProjectSettingsModel>();
+    assert!(!settings.get_open());
+    let selection = ui.global::<MarkdownSelection>();
+    assert!(selection.invoke_open_file_link("akerflux-settings:roles?project=other".into()));
+    assert!(!settings.get_open());
+
+    let text = ElementHandle::find_by_element_type_name(&ui, "MarkdownText").next().unwrap();
+    let origin = text.absolute_position();
+    let position = (0..text.size().width as i32)
+        .map(|x| slint::LogicalPosition::new(origin.x + x as f32, origin.y + text.size().height / 2.))
+        .find(|position| selection.invoke_link_at(*position) == link)
+        .expect("hit the roles link");
+    let position = slint::LogicalPosition::new(position.x + 4., position.y);
+    let adapter = WindowInner::from_pub(ui.window()).window_adapter();
+    let native = adapter.internal(i_slint_core::InternalToken).unwrap();
+    let testing = (native as &dyn std::any::Any).downcast_ref::<TestingWindow>().unwrap();
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+    assert_eq!(testing.mouse_cursor(), MouseCursorInner::BuiltIn(BuiltInMouseCursor::Pointer));
+
+    let button = PointerEventButton::Left;
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert!(settings.get_open());
+    assert_eq!(settings.get_tab(), super::project_storage::ROLES);
+    assert_eq!(settings.get_path(), project.to_str().unwrap());
+    assert!(settings.get_error().is_empty());
+}
+
+#[test]
 fn clicking_a_thumbnail_previews_the_matching_attachment() {
     use crate::domain::{Attachment, AttachmentContent, Screenshot};
 

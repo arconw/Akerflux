@@ -255,7 +255,7 @@ fn a_background_window_shows_changes_when_focused_again() {
 #[test]
 fn saved_roles_and_removed_aliases_show_at_once() {
     use akerflux::aliases::{Alias, AliasStore, AliasValue, Audience};
-    use akerflux::ui::ProjectSettingsModel;
+    use akerflux::ui::{MarkdownSelection, ProjectSettingsModel};
     let dir = scratch();
     let profile = dir.path().join("profile");
     let project = dir.path().join("project");
@@ -269,13 +269,23 @@ fn saved_roles_and_removed_aliases_show_at_once() {
         let alias = Alias { name: name.into(), value, audience: Audience::Project, owner: None, set_at: 1, project: project.clone() };
         aliases.set(alias, &[]).unwrap();
     }
+    let sshd = Sshd::start(dir.path());
     let host = Host::start(&profile);
-    let client = local_window(&profile);
+    let client = match &sshd {
+        Some(sshd) => window(ssh_route(sshd, &profile)),
+        None => local_window(&profile),
+    };
     let panel = Panel::attach(dir, host, client, &project);
     let m = panel.ui.global::<ProjectSettingsModel>();
-    m.invoke_open_scope(project.to_str().unwrap().into());
-
-    m.invoke_select_tab(4);
+    let open_roles = || {
+        assert!(panel.ui.global::<MarkdownSelection>()
+            .invoke_open_file_link("akerflux-settings:roles".into()));
+        assert!(m.get_open());
+        assert_eq!(m.get_tab(), 4);
+        assert_eq!(m.get_path(), project.to_str().unwrap());
+        assert_eq!(m.get_error(), "");
+    };
+    open_roles();
     m.invoke_edit("".into());
     m.set_name("dev".into());
     m.set_setups(ModelRc::new(VecModel::from(vec![SetupRow { connector: "opencode".into(), ..Default::default() }])));
@@ -289,6 +299,9 @@ fn saved_roles_and_removed_aliases_show_at_once() {
     m.set_content("Review together.".into());
     m.invoke_save();
     assert_eq!(m.get_error(), "");
+    m.set_open(false);
+    open_roles();
+    assert_eq!(m.get_items().row_count(), 1, "the saved role is listed");
     assert_eq!(m.get_role_groups().row_count(), 1, "the saved group is listed");
 
     m.invoke_select_tab(3);
