@@ -890,7 +890,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "models.refresh",
             "models",
-            "Read the models of all enabled connectors again, or of one connector. Returns at once; models.list reports refreshing until each one is done. A failed refresh keeps the last list.",
+            "Read the models of all enabled connectors again, or of one connector. Agents refresh a connector only when the model they want is not in its models.list. Returns at once; models.list reports refreshing until each one is done. A failed refresh keeps the last list.",
             params(json!({ "connector": string() }), &[]),
             result(json!({ "connectors": json!({ "type": "array" }) }), &["connectors"]),
             false,

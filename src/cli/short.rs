@@ -13,8 +13,8 @@ Subagents:
                           Create a subagent, check its setup and send the brief
   af models CONNECTOR [MODEL]
                           List model IDs, and effort IDs for a model
-  af models refresh [CONNECTOR[/PROVIDER]]
-                          Read model lists again, after a sign-in or update
+  af models refresh CONNECTOR[/PROVIDER]
+                          Read a list again, only when the wanted model is not in it
   af ls                   List your subagents
   af limits               Usage limits of the connectors your subagents use
   af send ID TEXT [--urgent|--replace]
@@ -513,7 +513,7 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
         }
         // A model or effort of its own turns the list of the role off.
         Found::Role(name) => {
-            let first = super::models::first_setup(&mut client, &name, group)?;
+            let first = super::models::first_setup(globals, &mut client, &name, group)?;
             // The effort of a role belongs to its model.
             let effort = if model.is_some() { effort } else { effort.or(first.effort) };
             Setup { model: model.or(first.model), effort, worktree, ..first }
@@ -523,7 +523,18 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
         }
         Found::Connector(connector) => Setup { connector, model, effort, role: None, worktree },
     };
-    let mut created = create(&mut client, &title, &setup)?;
+    start(globals, &mut client, &title, &setup, brief)
+}
+
+/// Creates one subagent with this setup and sends it the brief.
+pub(super) fn start(
+    globals: &Globals,
+    client: &mut Client,
+    title: &str,
+    setup: &Setup,
+    brief: Option<String>,
+) -> Result<i32, CliError> {
+    let mut created = create(client, title, setup)?;
     if let Some(brief) = brief {
         let id = created["thread"]["id"].clone();
         let sent = client

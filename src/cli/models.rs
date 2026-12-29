@@ -1,7 +1,7 @@
 //! `af models`: the model catalog, the models of a role, and the fallback of
 //! `af new ROLE` along a role's models in priority order.
 
-use super::short::{Setup, create, last_error, print_created, rejected, rows, show, text};
+use super::short::{Setup, create, last_error, print_created, rejected, rows, show, start, text};
 use super::*;
 use crate::limits::span;
 use chrono::{DateTime, Utc};
@@ -18,6 +18,23 @@ const FIRST_TURN: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(400);
 
 pub(super) const NO_MODELS: &str = "Ask the user which ones to use, with choices from `af models`. Do not choose or save models yourself.";
+
+/// What `af models` says while a server from before the catalog still runs.
+const OLD_SERVER: &str = "The server still runs an older Akerflux without the model catalog. It has to be \
+    restarted to use this build, when nothing is working there: Settings → Servers → Update when idle. \
+    An agent tells the user and does not restart it.";
+
+/// Whether the server runs an older build that does not know the operation.
+fn older_server(failure: &RpcFailure) -> bool {
+    failure.code == crate::api::error::codes::METHOD_NOT_FOUND
+}
+
+/// A call of the model catalog, which an older server does not have.
+fn catalog_call(client: &mut Client, operation: &str, params: Value) -> Result<Value, CliError> {
+    client.call(operation, params).map_err(|failure| {
+        if older_server(&failure) { rejected(OLD_SERVER.into()) } else { CliError::from_rpc(failure) }
+    })
+}
 
 fn ago(at: &Value, now: DateTime<Utc>) -> Option<String> {
     let at = DateTime::parse_from_rfc3339(at.as_str()?).ok()?.to_utc();
@@ -105,7 +122,7 @@ fn model_line(model: &Value) -> String {
 }
 
 fn list_call(client: &mut Client, params: Value) -> Result<Vec<Value>, CliError> {
-    let value = client.call("models.list", params).map_err(CliError::from_rpc)?;
+    let value = catalog_call(client, "models.list", params)?;
     Ok(rows(&value, "connectors").cloned().collect())
 }
 
@@ -197,7 +214,8 @@ pub(super) fn models(globals: &Globals, mut args: Vec<String>) -> Result<i32, Cl
             return;
         }
         if models.is_empty() && filtered {
-            println!("No model matches.");
+            let wanted = provider.as_ref().map_or_else(|| label(listing, &all), |provider| format!("{}/{provider}", label(listing, &all)));
+            println!("No model matches. If it should be there: af models refresh {wanted}");
         }
         for model in models {
             println!("{}", model_line(model));
@@ -254,7 +272,7 @@ fn refresh(globals: &Globals, args: Vec<String>) -> Result<i32, CliError> {
     }
     let mut client = open_client(globals)?;
     let all = list_call(&mut client, json!({}))?;
-    let started = client.call("models.refresh", params.clone()).map_err(CliError::from_rpc)?;
+    let started = catalog_call(&mut client, "models.refresh", params.clone())?;
     let ids = rows(&started, "connectors").map(|row| text(row, "connector")).collect::<Vec<_>>();
     let shown = |listing: &Value| match &provider {
         Some(provider) => format!("{}/{provider}", label(listing, &all)),
@@ -348,7 +366,7 @@ fn no_models(name: &str) -> CliError {
 fn role_models(globals: &Globals, client: &mut Client, name: &str, group: Option<String>) -> Result<i32, CliError> {
     let mut params = setups_params(name, group);
     params["all"] = json!(true);
-    let value = client.call("subagents.setups", params).map_err(CliError::from_rpc)?;
+    let value = catalog_call(client, "subagents.setups", params)?;
     let setups = rows(&value, "setups").collect::<Vec<_>>();
     if setups.is_empty() {
         return Err(no_models(name));
@@ -381,10 +399,61 @@ fn setups_params(name: &str, group: Option<String>) -> Value {
     params
 }
 
+/// The one connector, model and effort of a role on a server from before
+/// model lists, found as `af new` found it then.
+fn old_role(stored: &Value, connectors: &Value, name: &str) -> Result<Setup, CliError> {
+    let Some(role) = rows(stored, "roles").find(|role| role["name"] == name) else {
+        return Err(rejected(format!("No role `{name}`.")));
+    };
+    let is = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_lowercase();
+    // A role says `codex`, which is another ID on another machine.
+    let wanted = is(role, "connector");
+    let find = |test: &dyn Fn(&Value) -> bool| rows(connectors, "connectors").filter(|found| test(found)).collect::<Vec<_>>();
+    let mut found = find(&|found| is(found, "id") == wanted);
+    if found.is_empty() {
+        found = find(&|found| is(found, "template") == wanted || is(found, "name") == wanted);
+    }
+    let [connector] = found.as_slice() else {
+        return Err(rejected(format!(
+            "The role `{name}` wants the connector `{wanted}`, which is not enabled here or not unique."
+        )));
+    };
+    let value = |key: &str| role[key].as_str().map(ToOwned::to_owned);
+    Ok(Setup {
+        connector: text(connector, "id"),
+        model: value("model"),
+        effort: value("effort"),
+        role: Some(name.to_owned()),
+        worktree: None,
+    })
+}
+
+fn old_role_setup(globals: &Globals, client: &mut Client, name: &str) -> Result<Setup, CliError> {
+    let stored = client.call("storage.list", super::project::project_params(globals)).map_err(CliError::from_rpc)?;
+    let connectors = client.call("subagents.connectors", json!({})).map_err(CliError::from_rpc)?;
+    old_role(&stored, &connectors, name)
+}
+
+/// The models of a role in priority order, or `None` from a server that
+/// predates them.
+fn role_setups(client: &mut Client, params: Value) -> Result<Option<Value>, CliError> {
+    match client.call("subagents.setups", params) {
+        Err(failure) if older_server(&failure) => Ok(None),
+        value => value.map(Some).map_err(CliError::from_rpc),
+    }
+}
+
 /// The first model of a role, for `af new ROLE --model M`, which uses its
 /// connector without the list.
-pub(super) fn first_setup(client: &mut Client, name: &str, group: Option<String>) -> Result<Setup, CliError> {
-    let value = client.call("subagents.setups", setups_params(name, group)).map_err(CliError::from_rpc)?;
+pub(super) fn first_setup(
+    globals: &Globals,
+    client: &mut Client,
+    name: &str,
+    group: Option<String>,
+) -> Result<Setup, CliError> {
+    let Some(value) = role_setups(client, setups_params(name, group))? else {
+        return old_role_setup(globals, client, name);
+    };
     let Some(first) = rows(&value, "setups").next() else {
         return Err(no_models(name));
     };
@@ -471,7 +540,11 @@ pub(super) fn new_from_role(
     worktree: Option<String>,
 ) -> Result<i32, CliError> {
     let mut params = setups_params(name, group);
-    let mut value = client.call("subagents.setups", params.clone()).map_err(CliError::from_rpc)?;
+    let Some(mut value) = role_setups(client, params.clone())? else {
+        // A server from before model lists starts the role as it did then.
+        let setup = Setup { worktree, ..old_role_setup(globals, client, name)? };
+        return start(globals, client, title, &setup, brief);
+    };
     let mut setups = rows(&value, "setups").cloned().collect::<Vec<_>>();
     if setups.is_empty() {
         return Err(no_models(name));
@@ -540,6 +613,31 @@ pub(super) fn new_from_role(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_from_before_model_lists_gets_the_role_and_a_restart_note() {
+        let stored = json!({ "roles": [{ "name": "reviewer", "connector": "codex", "model": "gpt-5", "effort": "high", "rules": "" }] });
+        let connectors = json!({ "connectors": [
+            { "id": "codex:51a0d63efd70d4a1", "template": "codex", "name": "Codex work" },
+            { "id": "opencode", "template": "opencode", "name": "OpenCode" }
+        ] });
+        let Ok(setup) = old_role(&stored, &connectors, "reviewer") else { panic!("the role's connector") };
+        assert_eq!(setup.connector, "codex:51a0d63efd70d4a1", "a role names a template");
+        assert_eq!((setup.model.as_deref(), setup.effort.as_deref()), (Some("gpt-5"), Some("high")));
+        assert_eq!(setup.role.as_deref(), Some("reviewer"));
+        let none = json!({ "connectors": [{ "id": "opencode", "template": "opencode", "name": "OpenCode" }] });
+        let Err(CliError::Remote(failure)) = old_role(&stored, &none, "reviewer") else { panic!() };
+        assert!(failure.message.contains("wants the connector `codex`"), "{}", failure.message);
+
+        let unknown = RpcFailure {
+            code: crate::api::error::codes::METHOD_NOT_FOUND,
+            message: "unknown application operation".into(),
+            machine: Some("method_not_found".into()),
+            data: None,
+        };
+        assert!(older_server(&unknown));
+        assert!(!older_server(&RpcFailure { code: crate::api::error::codes::NOT_FOUND, ..unknown }));
+    }
 
     #[test]
     fn listing_lines_say_how_old_the_list_is() {

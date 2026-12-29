@@ -47,6 +47,11 @@ impl Controller {
         old: &str,
     ) -> Result<(), String> {
         if self.is_remote() {
+            // A server from before model lists cannot read a role, and would
+            // drop the models of a group.
+            if matches!(setup, Setup::Role(_)) || matches!(setup, Setup::Group(group) if !group.setups.is_empty()) {
+                self.server_has_models()?;
+            }
             let command = crate::desktop_sync::Command::SaveSetup {
                 project: project.to_owned(),
                 setup: setup.clone(),

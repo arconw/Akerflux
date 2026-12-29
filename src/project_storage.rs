@@ -111,6 +111,7 @@ pub fn setups_line(setups: &[ModelSetup]) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "RoleJson")]
 pub struct Role {
     pub name: String,
     /// The models in priority order: the first available one is used, the
@@ -119,6 +120,32 @@ pub struct Role {
     pub setups: Vec<ModelSetup>,
     pub rules: String,
     pub origin: Origin,
+}
+
+/// A role as JSON, also from servers and windows from before model lists,
+/// which send one `connector`, `model` and `effort` instead of `setups`.
+#[derive(Deserialize)]
+struct RoleJson {
+    name: String,
+    setups: Option<Vec<ModelSetup>>,
+    #[serde(default)]
+    connector: String,
+    model: Option<String>,
+    effort: Option<String>,
+    rules: String,
+    origin: Origin,
+}
+
+impl From<RoleJson> for Role {
+    fn from(json: RoleJson) -> Self {
+        let RoleJson { name, setups, connector, model, effort, rules, origin } = json;
+        let setups = match setups {
+            Some(setups) => setups,
+            None if connector.trim().is_empty() => Vec::new(),
+            None => vec![ModelSetup { connector, model, effort }],
+        };
+        Self { name, setups, rules, origin }
+    }
 }
 
 impl Role {
@@ -960,5 +987,25 @@ impl Contents {
             ));
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_role_from_before_model_lists_keeps_its_model() {
+        let old = serde_json::json!({
+            "name": "reviewer", "connector": "codex", "model": "gpt-5", "effort": "high", "rules": "", "origin": "project"
+        });
+        let role: Role = serde_json::from_value(old).unwrap();
+        let setup = ModelSetup { connector: "codex".into(), model: Some("gpt-5".into()), effort: Some("high".into()) };
+        assert_eq!(role.setups, [setup]);
+        let again: Role = serde_json::from_value(serde_json::to_value(&role).unwrap()).unwrap();
+        assert_eq!(again, role);
+        let group_models = Role { setups: Vec::new(), ..role };
+        let again: Role = serde_json::from_value(serde_json::to_value(&group_models).unwrap()).unwrap();
+        assert!(again.setups.is_empty(), "an empty list stays empty");
     }
 }

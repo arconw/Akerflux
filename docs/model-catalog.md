@@ -49,7 +49,13 @@ it: the old list stays in use while a new one is read.
   server to read it. A connector that needed a sign-in and starts again, for
   example after a sign-in in a terminal, is marked too.
 - `af models refresh CONNECTOR/PROVIDER` reads the whole connector, since one
-  session lists all its providers, and reports that provider.
+  session lists all its providers, and reports that provider. Agents refresh
+  only when the model they want is not listed.
+- A server from before the catalog does not know `models.*` or
+  `subagents.setups`: `af models` says it has to be restarted, and `af new ROLE`
+  starts the role's one connector, model and effort as it did then. A window
+  shows its roles with that one model and asks for the update before it saves
+  a role or the models of a group.
 - A refresh that succeeds replaces the whole list: models and providers that
   are gone leave the catalog. A connector that is removed or disabled leaves it
   too, also from `models.json`.

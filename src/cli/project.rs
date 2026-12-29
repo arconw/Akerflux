@@ -50,6 +50,10 @@ fn setup(item: &Value) -> String {
     let setups = serde_json::from_value::<Vec<ModelSetup>>(item["setups"].clone()).unwrap_or_default();
     match (setups.is_empty(), item["roles"].is_array()) {
         (false, _) => crate::project_storage::setups_line(&setups),
+        // A server from before model lists keeps one connector, model and effort.
+        (true, false) if item["connector"].is_string() => {
+            ["connector", "model", "effort"].iter().filter_map(|key| item[*key].as_str()).collect::<Vec<_>>().join(", ")
+        }
         (true, false) => "models of its group".into(),
         (true, true) => String::new(),
     }
