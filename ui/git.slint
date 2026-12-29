@@ -62,6 +62,8 @@ export global GitPanelModel {
     in-out property <bool> diff-image-browsing;
     in-out property <bool> diff-context-available;
     in-out property <bool> diff-context-runnable;
+    // "Open" gives the desktop app a copy of the server's file.
+    in-out property <bool> diff-context-copy;
     in-out property <string> diff-context-error;
     in-out property <[DiffBrowserRow]> diff-browser-rows;
     in-out property <int> diff-browser-count;

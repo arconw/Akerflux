@@ -1,0 +1,47 @@
+<!-- @title: Open the original of a sent file -->
+<style>
+  .sent-head { max-width:824px; display:flex; align-items:center; gap:10px; height:54px; padding:0 12px 0 22px; border:1px solid var(--c-border); background:var(--c-surface); }
+  .sent-head strong { flex:1; font-size:var(--fs-2xl); }
+  .sent-head small { display:block; font:var(--fs-sm) var(--font-mono); color:var(--c-muted); }
+  .sent-note { max-width:824px; padding:8px 22px; border:1px solid var(--c-border); border-top:0; background:color-mix(in srgb, var(--c-accent) 8%, transparent); }
+</style>
+<p class="lead"><em>Open in system app</em> opens a text document or a picture itself when the server is on this computer, so edits stay in the file. Nothing speaks of a copy there.</p>
+
+<div class="sent-head">
+  <strong>notes.md<small>/workspace/output/notes.md</small></strong>
+  <button type="button" class="btn">Open in system app</button>
+  <button class="icon-btn" aria-label="Close">{{icon:close}}</button>
+</div>
+
+<p>Over SSH:</p>
+<div class="sent-head">
+  <strong>notes.md<small>/workspace/output/notes.md</small></strong>
+  <button type="button" class="btn">Open a copy in system app</button>
+  <button class="icon-btn" aria-label="Close">{{icon:close}}</button>
+</div>
+<div class="sent-note">Copy: edits to it do not reach the server.</div>
+
+<p>A file that opens as a copy on this computer too, such as a PDF:</p>
+<div class="sent-head">
+  <strong>report.pdf<small>/workspace/output/report.pdf</small></strong>
+  <button type="button" class="btn">Open a copy in system app</button>
+  <button class="icon-btn" aria-label="Close">{{icon:close}}</button>
+</div>
+<div class="sent-note">Copy: edits to it do not reach the original file.</div>
+
+<p>Over SSH the other buttons that open a copy say so too. File Diff, right-click a file:</p>
+<p><button type="button" class="btn">Open a Copy</button></p>
+<p>Script output:</p>
+<p><button type="button" class="btn">Open log copy</button></p>
+<p>The copy is named <em>Copy of notes.md</em>, so the editor's title bar says it. Of the original name it keeps letters, digits, spaces and <code>-_.()[]+</code>; anything else becomes <code>_</code>. A link to audio or video has no button, so only the file name says it.</p>
+
+<table>
+  <thead><tr><th>File</th><th>Server on this computer</th><th>Over SSH</th></tr></thead>
+  <tbody>
+    <tr><td>txt, md, log, csv, tsv, json; png, jpg, jpeg, webp, gif</td><td>the file itself</td><td>a copy</td></tr>
+    <tr><td>pdf, docx, xlsx, pptx, odt, ods, odp, rtf, zip, audio, video</td><td>a copy</td><td>a copy</td></tr>
+    <tr><td>code, scripts, programs</td><td>no button</td><td>no button</td></tr>
+  </tbody>
+</table>
+
+<p>The file is checked again when it is handed over. If it has turned into a link, a script or a program, the preview says <em>This file cannot be opened in a system app.</em></p>

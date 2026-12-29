@@ -149,6 +149,7 @@ fn current<'a>(runs: &'a ScriptRuns, view: &OutputView) -> Option<(&'a ScriptRep
 
 pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
     let model = ui.global::<ScriptOutputModel>();
+    model.set_log_copy(crate::server_files::server_is_elsewhere());
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         model.on_open(move |id| {

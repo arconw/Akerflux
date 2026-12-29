@@ -309,6 +309,35 @@ pub fn upload(calls: &Calls, name: &str, bytes: Vec<u8>) -> Result<PathBuf, Stri
     Ok(path)
 }
 
+/// Whether the server is another machine, so that a desktop app gets copies.
+#[must_use]
+pub fn server_is_elsewhere() -> bool {
+    window_server().is_some_and(|server| server.ssh.is_some())
+}
+
+/// The name of a copy for a desktop app, whose title bar then says what it is.
+/// Of the server's name it keeps letters, digits and harmless punctuation.
+#[must_use]
+pub fn copy_name(path: &Path, extension: &str) -> String {
+    let plain = |text: &str, limit: usize| {
+        let mut plain = String::new();
+        for letter in text.chars() {
+            // Combining accents are not letters, but parts of them.
+            let letter = if letter.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&letter)
+                || " -_.()[]+".contains(letter) { letter } else { '_' };
+            if plain.len() + letter.len_utf8() > limit {
+                break;
+            }
+            plain.push(letter);
+        }
+        plain
+    };
+    let stem = plain(&path.file_stem().unwrap_or_default().to_string_lossy(), 120);
+    let extension = plain(extension, 32);
+    let dot = if extension.is_empty() { "" } else { "." };
+    format!("Copy of {stem}{dot}{extension}").trim_end_matches([' ', '.']).to_owned()
+}
+
 /// A file of the server as this machine can open it: the file itself when the
 /// server runs here, else a copy in the cache.
 pub fn local_copy(path: &Path) -> Result<PathBuf, String> {
@@ -322,7 +351,9 @@ pub fn local_copy(path: &Path) -> Result<PathBuf, String> {
         .ok_or("There is no cache folder for a copy of the file.")?;
     let label = server.label.replace(['/', '\\'], "_");
     let relative = path.strip_prefix("/").unwrap_or(path);
-    let copy = cache.join("akerflux").join("server-files").join(label).join(relative);
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    let copy = cache.join("akerflux").join("server-files").join(label).join(relative)
+        .with_file_name(copy_name(path, &extension));
     if let Some(parent) = copy.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
@@ -460,7 +491,20 @@ fn source_excerpt(path: &Path, label: &str, line: usize) -> Result<DiffFile, Str
 
 #[cfg(test)]
 mod tests {
-    use super::list_folders;
+    use super::{copy_name, list_folders};
+    use std::path::Path;
+
+    #[test]
+    fn a_copy_is_named_as_one_and_keeps_nothing_harmful_of_the_name() {
+        let name = |path: &str, extension: &str| copy_name(Path::new(path), extension);
+        assert_eq!(name("/work/My notes (1).MD", "md"), "Copy of My notes (1).md");
+        assert_eq!(name("/work/отчёт v1.2.txt", "txt"), "Copy of отчёт v1.2.txt");
+        assert_eq!(name("/work/a,b\n\"c\"|\u{202e}d.md", "md"), "Copy of a_b__c___d.md");
+        assert_eq!(name("/work/.env", ""), "Copy of .env");
+        assert_eq!(name("/work/name. ", ""), "Copy of name");
+        let long = name(&format!("/work/{}.log", "я".repeat(200)), "log");
+        assert!(long.len() < 200 && long.ends_with("я.log"), "{long}");
+    }
 
     #[test]
     fn a_folder_lists_its_visible_folders_in_order() {

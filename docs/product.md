@@ -14,6 +14,11 @@ Right-click a file or folder to open it in a system app or file manager. Runnabl
 files and folders can be run or opened in the system terminal.
 Chat links to audio and video files in the workspace open in the system player, with
 **Show in folder** next to them. Links to folders open in the file manager.
+In the preview of a file an agent sent, **Open in system app** opens a text document
+(txt, md, log, csv, tsv, json) or picture itself, or a copy over SSH. Other supported
+files open as copies; scripts and programs do not open. A copy is called one: on top
+of the preview, on the button (also File Diff **Open** and **Open log** over SSH) and
+in its file name, `Copy of …`.
 
 ## Features
 

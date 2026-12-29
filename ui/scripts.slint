@@ -737,6 +737,8 @@ export global ScriptOutputModel {
     in property <bool> running;
     in property <string> text;
     in property <string> log-path;
+    // "Open log" gives the desktop app a copy of the server's log.
+    in property <bool> log-copy;
     in property <string> error;
     in property <bool> earlier;
     in property <bool> latest: true;
@@ -876,7 +878,7 @@ export component ScriptOutputPanel inherits Rectangle {
         HorizontalLayout {
             spacing: 5px;
             Button {
-                text: "Open log";
+                text: ScriptOutputModel.log-copy ? "Open log copy" : "Open log";
                 subtle: true;
                 Tooltip { text: @markdown("\{ScriptOutputModel.log-path}"); }
                 clicked => { ScriptOutputModel.open-log(); }

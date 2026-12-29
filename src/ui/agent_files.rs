@@ -1,5 +1,7 @@
 //! Markdown deliveries in agent replies. Only thumbnails load with the transcript.
-//! All paths belong to the server. Only a private copy goes to a desktop app.
+//! All paths belong to the server. A desktop app gets a text document or picture
+//! itself when the server runs on this machine, and else a private copy, which
+//! the preview and the name of the file call one.
 
 use super::git_panel::{Job, job, poll};
 use super::{AgentFile, AppWindow, ViewState, diff_actions, screenshots};
@@ -7,7 +9,7 @@ use crate::domain::ThreadId;
 use crate::{desktop_sync, git_panel, server_files};
 use slint::{Image, Model, ModelRc, VecModel};
 use std::collections::HashSet;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -96,12 +98,44 @@ struct Preview {
     workspace: (ThreadId, PathBuf),
     path: PathBuf,
     job: Option<Job<Content>>,
+    opens: Opens,
+}
+
+/// What the preview's button gives a desktop app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Opens {
+    #[default]
+    Nothing,
+    Original,
+    /// A copy of a file of this machine.
+    LocalCopy,
+    /// A copy of a file of a server elsewhere.
+    ServerCopy,
+}
+
+impl Opens {
+    /// What the preview says on top of a file that opens as a copy.
+    fn note(self) -> &'static str {
+        match self {
+            Self::LocalCopy => "Copy: edits to it do not reach the original file.",
+            Self::ServerCopy => "Copy: edits to it do not reach the server.",
+            Self::Nothing | Self::Original => "",
+        }
+    }
+}
+
+/// A file for a desktop app in a folder of its own, removed with it.
+struct AppCopy {
+    file: PathBuf,
+    _folder: tempfile::TempDir,
 }
 
 enum Content {
-    Picture(image::DynamicImage, bool),
-    Document(String, bool),
-    Copy(tempfile::TempPath),
+    Picture(image::DynamicImage, Opens),
+    Document(String, Opens),
+    Copy(AppCopy),
+    /// A text document or picture of this machine, to open where it is.
+    Original(PathBuf),
 }
 
 #[derive(Default)]
@@ -109,7 +143,7 @@ pub(super) struct State {
     thumbnail: Option<Thumbnail>,
     preview: Option<Preview>,
     // Desktop openers return before the receiving app reads the file.
-    copies: Vec<tempfile::TempPath>,
+    copies: Vec<AppCopy>,
 }
 
 /// False only for browser links. Never pass an unrecognized file or scheme
@@ -125,7 +159,7 @@ pub(super) fn open(ui: &AppWindow, view: &mut ViewState, destination: &str) -> b
         if link.mode != Mode::Diff && link.line.is_none() {
             let opened = diff_actions::open_link(&workspace.1, &link.path, link.mode == Mode::Reveal, |path| {
                 let Content::Copy(copy) = load(&workspace.1, path, true)? else { unreachable!() };
-                diff_actions::desktop_open(&copy)?;
+                diff_actions::desktop_open(&copy.file)?;
                 view.agent_files.copies.push(copy);
                 Ok(())
             });
@@ -144,8 +178,8 @@ pub(super) fn open(ui: &AppWindow, view: &mut ViewState, destination: &str) -> b
     let job = job("agent-preview", move || load(&folder, &requested, false));
     ui.set_attachment_preview_title(path.file_name().unwrap_or_default().to_string_lossy().as_ref().into());
     ui.set_attachment_preview_detail(path.display().to_string().into());
-    show_text(ui, "Loading file…", false);
-    view.agent_files.preview = Some(Preview { workspace, path, job: Some(job) });
+    show_text(ui, "Loading file…", Opens::Nothing);
+    view.agent_files.preview = Some(Preview { workspace, path, job: Some(job), opens: Opens::Nothing });
     ui.set_attachment_preview_open(true);
     true
 }
@@ -165,15 +199,20 @@ pub(super) fn external(ui: &AppWindow, view: &mut ViewState) {
     }
     let folder = preview.workspace.1.clone();
     let path = preview.path.clone();
-    show_text(ui, "Opening file…", false);
+    show_text(ui, "Opening file…", Opens::Nothing);
     preview.job = Some(job("agent-copy", move || load(&folder, &path, true)));
 }
 
-fn show_text(ui: &AppWindow, text: &str, can_open: bool) {
+fn show_text(ui: &AppWindow, text: &str, opens: Opens) {
     ui.set_attachment_preview_image(Image::default());
     ui.set_attachment_preview_kind("text".into());
     ui.set_attachment_preview_text(text.into());
-    ui.set_attachment_preview_can_open(can_open);
+    show_button(ui, opens);
+}
+
+fn show_button(ui: &AppWindow, opens: Opens) {
+    ui.set_attachment_preview_can_open(opens != Opens::Nothing);
+    ui.set_attachment_preview_copy_note(opens.note().into());
 }
 
 pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
@@ -182,22 +221,35 @@ pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
             close(ui, view);
         } else if let Some(result) = preview.job.as_ref().and_then(poll) {
             preview.job = None;
+            // Checked here, right before the app gets the file itself.
+            let result = result.and_then(|content| match content {
+                Content::Original(path) => check_original(&path).map(|()| Content::Original(path)),
+                content => Ok(content),
+            });
             match result {
-                Ok(Content::Picture(image, allowed)) => {
+                Ok(Content::Picture(image, opens)) => {
+                    preview.opens = opens;
                     ui.set_attachment_preview_kind("image".into());
                     ui.set_attachment_preview_text("".into());
                     ui.set_attachment_preview_image(screenshots::full(&image));
-                    ui.set_attachment_preview_can_open(allowed);
+                    show_button(ui, opens);
                 }
-                Ok(Content::Document(text, allowed)) => show_text(ui, &text, allowed),
-                Ok(Content::Copy(copy)) => match diff_actions::desktop_open(&copy) {
+                Ok(Content::Document(text, opens)) => {
+                    preview.opens = opens;
+                    show_text(ui, &text, opens);
+                }
+                Ok(Content::Copy(copy)) => match diff_actions::desktop_open(&copy.file) {
                     Ok(()) => {
                         view.agent_files.copies.push(copy);
                         close(ui, view);
                     }
-                    Err(error) => show_text(ui, &error, true),
+                    Err(error) => show_text(ui, &error, preview.opens),
                 },
-                Err(error) => show_text(ui, &error, false),
+                Ok(Content::Original(path)) => match diff_actions::desktop_open(&opener_path(&path)) {
+                    Ok(()) => close(ui, view),
+                    Err(error) => show_text(ui, &error, preview.opens),
+                },
+                Err(error) => show_text(ui, &error, Opens::Nothing),
             }
         }
     }
@@ -233,10 +285,18 @@ pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
 }
 
 fn load(workspace: &Path, path: &Path, external: bool) -> Result<Content, String> {
-    load_via(desktop_sync::window_calls().as_ref(), workspace, path, external)
+    let here = !server_files::server_is_elsewhere();
+    load_via(desktop_sync::window_calls().as_ref(), workspace, path, external, here)
 }
 
-fn load_via(calls: Option<&desktop_sync::Calls>, workspace: &Path, path: &Path, external: bool) -> Result<Content, String> {
+/// `here`: the server's files are files of this machine.
+fn load_via(
+    calls: Option<&desktop_sync::Calls>,
+    workspace: &Path,
+    path: &Path,
+    external: bool,
+    here: bool,
+) -> Result<Content, String> {
     let found = server_files::locate_via(calls, workspace, path)?;
     if found.dir {
         return Err("The link must point to a file in this chat’s workspace.".into());
@@ -249,24 +309,34 @@ fn load_via(calls: Option<&desktop_sync::Calls>, workspace: &Path, path: &Path, 
     let document = matches!(extension.as_str(),
         "pdf" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "zip");
     let allowed = found.script.is_none() && (text || document || picture || git_panel::is_media_file(&name));
+    let original = here && (text || picture) && (!cfg!(windows) || path.to_str().and_then(windows_path).is_some());
+    let opens = match (allowed, original) {
+        (false, _) => Opens::Nothing,
+        (true, true) => Opens::Original,
+        (true, false) if here => Opens::LocalCopy,
+        (true, false) => Opens::ServerCopy,
+    };
     if external {
-        if !allowed {
-            return Err("This file cannot be opened in a system app.".into());
-        }
-        let bytes = server_files::read_all_via(calls, path, server_files::MAX_COPY)?;
-        return copy_for_app(&extension, &bytes).map(Content::Copy);
+        return match opens {
+            Opens::Nothing => Err(REFUSED.into()),
+            Opens::Original => Ok(Content::Original(path.clone())),
+            Opens::LocalCopy | Opens::ServerCopy => {
+                let bytes = server_files::read_all_via(calls, path, server_files::MAX_COPY)?;
+                copy_for_app(path, &extension, &bytes).map(Content::Copy)
+            }
+        };
     }
     if picture {
         let bytes = server_files::read_all_via(calls, path, screenshots::MAX_FILE_BYTES)?;
         let image = screenshots::decode_file(&bytes).ok_or("Could not preview this image.")?;
-        return Ok(Content::Picture(image, allowed));
+        return Ok(Content::Picture(image, opens));
     }
     if !document && !git_panel::is_media_file(&name) {
         let part = server_files::read_part_via(calls, path, 0, super::attachment_preview::MAX_TEXT_PREVIEW_BYTES)?;
         if part.len == part.bytes.len() as u64 && !part.bytes.contains(&0)
             && let Ok(body) = String::from_utf8(part.bytes)
         {
-            return Ok(Content::Document(body, allowed));
+            return Ok(Content::Document(body, opens));
         }
     }
     let hint = if allowed {
@@ -274,23 +344,77 @@ fn load_via(calls: Option<&desktop_sync::Calls>, workspace: &Path, path: &Path, 
     } else {
         "This file cannot be previewed or opened in a system app."
     };
-    Ok(Content::Document(hint.into(), allowed))
+    Ok(Content::Document(hint.into(), opens))
 }
 
-/// Use only the approved suffix, never a server path, filename or executable
-/// mode. Check the bytes we actually hand off, even if the source changed.
-fn copy_for_app(extension: &str, bytes: &[u8]) -> Result<tempfile::TempPath, String> {
-    let header = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
-    if [b"#!".as_slice(), b"MZ", b"\x7fELF", b"[Desktop Entry]", b"[InternetShortcut]",
+const REFUSED: &str = "This file cannot be opened in a system app.";
+
+/// Whether the content starts like a program or a launcher.
+fn is_program(content: &[u8]) -> bool {
+    let header = content.strip_prefix(b"\xef\xbb\xbf").unwrap_or(content).trim_ascii_start();
+    [b"#!".as_slice(), b"MZ", b"\x7fELF", b"[Desktop Entry]", b"[InternetShortcut]",
         b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
         b"\xca\xfe\xba\xbe"].iter().any(|prefix| header.starts_with(prefix))
-    {
-        return Err("This file cannot be opened in a system app.".into());
+}
+
+/// Use only the approved suffix and a plain form of the name, never a server
+/// path or executable mode. Check the bytes we actually hand off, even if the
+/// source changed.
+fn copy_for_app(source: &Path, extension: &str, bytes: &[u8]) -> Result<AppCopy, String> {
+    if is_program(bytes) {
+        return Err(REFUSED.into());
     }
-    let mut copy = tempfile::Builder::new().prefix("akerflux-").suffix(&format!(".{extension}"))
-        .tempfile().map_err(|error| error.to_string())?;
-    copy.write_all(bytes).map_err(|error| error.to_string())?;
-    Ok(copy.into_temp_path())
+    let mut folder = tempfile::Builder::new();
+    folder.prefix("akerflux-");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        folder.permissions(std::fs::Permissions::from_mode(0o700));
+        options.mode(0o600);
+    }
+    let folder = folder.tempdir().map_err(|error| error.to_string())?;
+    let file = folder.path().join(server_files::copy_name(source, extension));
+    options.open(&file)
+        .and_then(|mut copy| copy.write_all(bytes))
+        .map_err(|error| error.to_string())?;
+    Ok(AppCopy { file, _folder: folder })
+}
+
+/// Checks a file that an app gets as it is. `path` was canonical when its type
+/// was approved, so a link put in its place since then is refused.
+fn check_original(path: &Path) -> Result<(), String> {
+    let same = path.canonicalize().is_ok_and(|now| now == path);
+    if !same || !path.is_file() || server_files::script_command(path).is_some() {
+        return Err(REFUSED.into());
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(64 * 1024).read_to_end(&mut head))
+        .map_err(|error| error.to_string())?;
+    if is_program(&head) {
+        return Err(REFUSED.into());
+    }
+    Ok(())
+}
+
+/// `explorer.exe` cannot take a `\\?\` path and splits its argument at commas.
+/// `None` for a path that it would not read as that file.
+fn windows_path(path: &str) -> Option<&str> {
+    let plain = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let drive = plain.as_bytes().get(1) == Some(&b':');
+    // A name ending in a dot or space means another file without `\\?\`.
+    let exact = plain.split('\\').all(|part| !part.ends_with(['.', ' ']));
+    (drive && exact && !plain.contains(',')).then_some(plain)
+}
+
+/// The path of an original as the desktop opener reads it.
+fn opener_path(path: &Path) -> PathBuf {
+    if cfg!(windows) && let Some(plain) = path.to_str().and_then(windows_path) {
+        return plain.into();
+    }
+    path.to_owned()
 }
 
 #[cfg(test)]
@@ -335,15 +459,35 @@ mod tests {
         std::fs::create_dir(&workspace).unwrap();
         let path = workspace.join("report.txt");
         std::fs::write(&path, "safe text").unwrap();
-        let Content::Document(text, true) = load(&workspace, &path, false).unwrap() else { panic!() };
+        let Content::Document(text, Opens::Original) = load(&workspace, &path, false).unwrap() else { panic!() };
         assert_eq!(text, "safe text");
-        let Content::Copy(copy) = load(&workspace, &path, true).unwrap() else { panic!() };
-        assert_ne!(&*copy, path);
-        assert_eq!(copy.extension().unwrap(), "txt");
-        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "safe text");
-        assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o111, 0);
+        let Content::Original(original) = load(&workspace, &path, true).unwrap() else { panic!() };
+        assert_eq!(original, path.canonicalize().unwrap());
+        check_original(&original).unwrap();
+        let Content::Copy(copy) = load_via(None, &workspace, &path, true, false).unwrap() else { panic!() };
+        assert_ne!(copy.file, path);
+        assert_eq!(copy.file.file_name().unwrap(), "Copy of report.txt");
+        assert_eq!(std::fs::read_to_string(&copy.file).unwrap(), "safe text");
+        assert_eq!(copy.file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        let gone = copy.file.clone();
+        drop(copy);
+        assert!(!gone.parent().unwrap().exists());
+        // What changed after the type was approved is checked again.
+        for body in ["#!/bin/sh\necho bad", "\u{feff} [Desktop Entry]", "MZ"] {
+            std::fs::write(&original, body).unwrap();
+            assert!(check_original(&original).is_err(), "{body}");
+        }
+        std::fs::remove_file(&original).unwrap();
+        assert!(check_original(&original).is_err());
+        let other = workspace.join("other.py");
+        std::fs::write(&other, "print(1)").unwrap();
+        symlink(&other, &original).unwrap();
+        assert!(check_original(&original).is_err());
+        std::fs::remove_file(&original).unwrap();
+        std::fs::write(&original, "safe text").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(load(&workspace, &path, true).is_err());
+        assert!(check_original(&original).is_err());
         let outside = dir.path().join("outside.pdf");
         std::fs::write(&outside, "outside").unwrap();
         let escape = workspace.join("inside.pdf");
@@ -359,7 +503,34 @@ mod tests {
         ] {
             let path = workspace.join(name);
             std::fs::write(&path, body).unwrap();
-            assert!(load(&workspace, &path, true).is_err(), "{name}");
+            for here in [true, false] {
+                let refused = match load_via(None, &workspace, &path, true, here) {
+                    Ok(Content::Original(original)) => check_original(&original).is_err(),
+                    result => result.is_err(),
+                };
+                assert!(refused, "{name}");
+            }
+        }
+        for (name, original) in [("page.md", true), ("table.CSV", true), ("shot.png", true),
+            ("report.pdf", false), ("sheet.xlsx", false), ("sound.wav", false)] {
+            let path = workspace.join(name);
+            std::fs::write(&path, "data").unwrap();
+            let content = load(&workspace, &path, true).unwrap();
+            assert_eq!(matches!(content, Content::Original(_)), original, "{name}");
+            if let Content::Copy(copy) = content {
+                assert_eq!(copy.file.file_name().unwrap().to_str().unwrap(), format!("Copy of {name}"));
+            }
+        }
+        std::fs::write(workspace.join("main.rs"), "fn main() {}").unwrap();
+        assert!(load(&workspace, &workspace.join("main.rs"), true).is_err());
+    }
+
+    #[test]
+    fn the_windows_opener_gets_only_a_path_that_it_reads_as_that_file() {
+        assert_eq!(windows_path(r"\\?\C:\work\my notes.md"), Some(r"C:\work\my notes.md"));
+        for path in [r"\\?\UNC\host\share\notes.md", r"\\?\C:\a,b\notes.md",
+            r"\\?\C:\dir.\notes.md", r"\\?\C:\dir \notes.md"] {
+            assert_eq!(windows_path(path), None, "{path}");
         }
     }
 
@@ -395,13 +566,18 @@ mod tests {
         let server: desktop_sync::Calls = std::sync::Arc::new(Server);
         let dir = tempfile::tempdir().unwrap();
         let workspace = dir.path();
-        let get = |name: &str, external| load_via(Some(&server), workspace, &workspace.join(name), external).unwrap();
+        let get = |name: &str, external| load_via(Some(&server), workspace, &workspace.join(name), external, false).unwrap();
         std::fs::write(workspace.join("notes.txt"), "local text").unwrap();
-        let Content::Document(text, true) = get("notes.txt", false) else { panic!() };
+        let Content::Document(text, Opens::ServerCopy) = get("notes.txt", false) else { panic!() };
         assert_eq!(text, "from server");
-        let Content::Picture(image, true) = get("screen.png", false) else { panic!() };
+        let Content::Picture(image, Opens::ServerCopy) = get("screen.png", false) else { panic!() };
         assert_eq!(image.width(), 17);
         let Content::Copy(copy) = get("copy.pdf", true) else { panic!() };
-        assert_eq!(std::fs::read_to_string(copy).unwrap(), "from server");
+        assert_eq!(std::fs::read_to_string(copy.file).unwrap(), "from server");
+        // Over SSH a text document and a picture stay copies.
+        for name in ["notes.txt", "screen.png"] {
+            let Content::Copy(copy) = get(name, true) else { panic!("{name}") };
+            assert_eq!(copy.file.file_name().unwrap().to_str().unwrap(), format!("Copy of {name}"));
+        }
     }
 }

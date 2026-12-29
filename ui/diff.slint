@@ -439,6 +439,7 @@ export component DiffPane inherits Rectangle {
     in property <bool> image-browsing;
     in property <bool> context-available;
     in property <bool> context-runnable;
+    in property <bool> context-copy;
     in property <string> context-error;
     in property <[DiffBrowserRow]> browser-rows;
     in property <int> browser-count;
@@ -490,7 +491,7 @@ export component DiffPane inherits Rectangle {
             VerticalLayout {
                 padding: 4px;
                 spacing: 2px;
-                if !root.menu-directory: Button { text: "Open"; subtle: true; enabled: root.context-available; clicked => { root.menu-action("open"); } }
+                if !root.menu-directory: Button { text: root.context-copy ? "Open a Copy" : "Open"; subtle: true; enabled: root.context-available; clicked => { root.menu-action("open"); } }
                 Button {
                     text: root.menu-directory ? "Open in File Manager" : "Show in File Manager";
                     subtle: true; enabled: root.context-available;

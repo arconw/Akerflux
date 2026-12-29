@@ -112,6 +112,7 @@ export component AppWindow inherits Window {
     in property <string> attachment-preview-text;
     in property <image> attachment-preview-image;
     in property <bool> attachment-preview-can-open;
+    in property <string> attachment-preview-copy-note;
     callback attachment-preview-external;
     property <bool> thread-dialog-open: root.settings-open || root.import-open || root.new-thread-open
         || root.edit-open || root.fork-open
@@ -638,6 +639,7 @@ export component AppWindow inherits Window {
                             image-browsing: GitPanelModel.diff-image-browsing;
                             context-available: GitPanelModel.diff-context-available;
                             context-runnable: GitPanelModel.diff-context-runnable;
+                            context-copy: GitPanelModel.diff-context-copy;
                             context-error: GitPanelModel.diff-context-error;
                             browser-rows: GitPanelModel.diff-browser-rows;
                             browser-count: GitPanelModel.diff-browser-count;
@@ -880,6 +882,7 @@ export component AppWindow inherits Window {
             preview-text: root.attachment-preview-text;
             preview-image: root.attachment-preview-image;
             can-open: root.attachment-preview-can-open;
+            copy-note: root.attachment-preview-copy-note;
             open-external => { root.attachment-preview-external(); }
             close => { root.attachment-preview-close(); }
         }

@@ -36,7 +36,7 @@
   <output></output>
 </dialog>
 <p id="diff">A separate File Diff link opens the right panel. It adds no card. A screenshot linked by its plain workspace path also gets a thumbnail. Repeated links share a card.</p>
-<p>The server supplies a small picture for the thumbnail. A click loads the preview. Only the system app button opens a local copy with another program. Scripts and executables cannot be launched.</p>
+<p>The server supplies a small picture for the thumbnail. A click loads the preview. Only the system app button hands the file to another program. Scripts and executables cannot be launched.</p>
 <script>
   const preview = document.querySelector('.delivery-preview');
   document.querySelectorAll('[data-file]').forEach(control => control.onclick = event => {
@@ -51,6 +51,6 @@
     preview.querySelector('output').textContent = '';
     preview.showModal();
   });
-  preview.querySelector('.btn').onclick = () => preview.querySelector('output').textContent = 'The desktop opens a local copy in the default app.';
+  preview.querySelector('.btn').onclick = () => preview.querySelector('output').textContent = 'The desktop opens the file in the default app.';
   preview.onclick = event => { if (event.target === preview) preview.close(); };
 </script>

@@ -600,11 +600,14 @@ fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
     let path = screenshot.to_str().unwrap();
     let notes = folder.join("test notes.txt");
     std::fs::write(&notes, "Review notes").unwrap();
+    let report = folder.join("report.pdf");
+    std::fs::write(&report, "%PDF").unwrap();
     let controller = transcript_controller();
     let thread = controller.borrow_mut().create_thread(AgentId::OpenCode, dir.path());
     let reply = format!(
-        "See [скриншот]({path}), [notes](<akerflux-file:{}>) or [review](akerflux-diff:{path}).",
+        "See [скриншот]({path}), [notes](<akerflux-file:{}>), [report](<akerflux-file:{}>) or [review](akerflux-diff:{path}).",
         notes.display(),
+        report.display(),
     );
     controller.borrow_mut().test_seed_transcript(thread, vec![transcript_message(1, MessageKind::Agent, reply)]);
     controller.borrow_mut().select(thread);
@@ -623,7 +626,7 @@ fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
         }
     };
     let files = ui.get_items().row_data(0).unwrap().files;
-    assert_eq!(files.row_count(), 2);
+    assert_eq!(files.row_count(), 3);
     until(&|| files.row_data(0).unwrap().thumbnail.size().width > 0);
     assert!(!ui.get_attachment_preview_open());
     let selection = ui.global::<MarkdownSelection>();
@@ -668,6 +671,9 @@ fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
         until(&|| ui.get_attachment_preview_can_open());
         assert_eq!(ui.get_attachment_preview_kind(), kind);
         assert_eq!(ui.get_attachment_preview_title(), name);
+        // Both open where they are, so nothing speaks of a copy.
+        assert_eq!(ui.get_attachment_preview_copy_note(), "");
+        assert!(ElementHandle::find_by_accessible_label(&ui, "Open in system app").next().is_some());
         if kind == "text" {
             assert_eq!(ui.get_attachment_preview_text(), "Review notes");
             // A file can be replaced while the modal is open.
@@ -679,6 +685,12 @@ fn agent_files_open_from_a_thumbnail_or_the_same_link_and_keep_diff_separate() {
         ui.invoke_attachment_preview_close();
         assert!(!ui.get_attachment_preview_can_open());
     }
+    ElementHandle::find_by_accessible_label(&ui, "Preview report.pdf").next()
+        .expect("file card").mock_single_click(button);
+    until(&|| ui.get_attachment_preview_can_open());
+    assert_eq!(ui.get_attachment_preview_copy_note(), "Copy: edits to it do not reach the original file.");
+    assert!(ElementHandle::find_by_accessible_label(&ui, "Open a copy in system app").next().is_some());
+    ui.invoke_attachment_preview_close();
     assert!(selection.invoke_open_file_link(format!("akerflux-diff:{path}").into()));
     assert_eq!(ui.get_right_tab(), 2);
     until(&|| ui.global::<GitPanelModel>().get_diff_link_location() == ".tmp/issue-29-design.png");

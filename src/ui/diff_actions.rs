@@ -71,6 +71,7 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
     let target = target(view.git.repository_root().unwrap_or(&workspace), path);
     if action == "menu" {
         git.set_diff_context_available(target.is_ok());
+        git.set_diff_context_copy(crate::server_files::server_is_elsewhere());
         git.set_diff_context_runnable(target.as_ref().is_ok_and(|found| found.script.is_some()));
         git.set_diff_context_error("".into());
         return;
