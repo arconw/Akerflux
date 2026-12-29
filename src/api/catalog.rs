@@ -1640,7 +1640,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "main.subscribe",
             "main",
-            "Wake this chat when another chat or the user pushes to origin/main through Akerflux.",
+            "Wake this chat when the local origin/main ref moves. Omit pushes known to come from this chat.",
             empty_params(),
             result(json!({ "subscribed": boolean() }), &["subscribed"]),
             false,
@@ -1649,7 +1649,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "main.unsubscribe",
             "main",
-            "Stop this chat's notices about pushes to its project's origin/main.",
+            "Stop this chat's notices about changes to its project's origin/main.",
             empty_params(),
             result(json!({ "subscribed": boolean() }), &["subscribed"]),
             false,

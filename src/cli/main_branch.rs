@@ -12,9 +12,9 @@ pub(super) fn command(globals: &Globals, args: &[String]) -> Result<i32, CliErro
             let value = call(globals, &format!("main.{action}"), json!({}))?;
             show(globals, &value, |value| {
                 if value["subscribed"] == true {
-                    println!("Subscribed to pushes to origin/main");
+                    println!("Subscribed to changes to origin/main");
                 } else {
-                    println!("Unsubscribed from pushes to origin/main");
+                    println!("Unsubscribed from changes to origin/main");
                 }
             });
             Ok(0)

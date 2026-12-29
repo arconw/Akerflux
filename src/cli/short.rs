@@ -80,7 +80,7 @@ Start an issue in To do when the user asks you to work on it.
 A subagent only reads issues and replies in the ones it was given.
 
 Main branch of the project:
-  af main subscribe       Wake this chat when someone else pushes to origin/main
+  af main subscribe       Wake this chat when the local origin/main ref moves
   af main unsubscribe     Stop these updates
   af main push            Push the current HEAD to origin/main with attribution
 

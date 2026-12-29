@@ -10,7 +10,7 @@ mod permission_presets;
 mod project_settings;
 mod subscriptions;
 
-pub(crate) use subscriptions::{LimitSubscription, LimitSubscriptions, MainSubscription, MainSubscriptions, MeterWindow};
+pub(crate) use subscriptions::{LimitSubscription, LimitSubscriptions, MainAttribution, MainObservation, MainSubscription, MainSubscriptions, MeterWindow};
 
 pub use permission_presets::{PermissionPreset, PermissionPresets, PermissionRule, PermissionRules};
 pub(crate) use permission_presets::{FILE_NAME as PERMISSION_PRESETS_FILE, validate_rules};

@@ -35,15 +35,16 @@ Unsubscribed from Codex usage</div>
 - Codex, weekly limit reset.</div>
 <p>A limit already at the threshold is reported once. The threshold is armed again when usage falls below it or the provider reports a new window. A reset is reported when the quota readings establish it. Updates wait while the chat is busy, and the subscription and pending updates survive a restart.</p>
 
-<h2>Pushes to the project’s main branch</h2>
+<h2>Changes to the project’s main branch</h2>
 <div class="code-block">$ af main subscribe
-Subscribed to pushes to origin/main
+Subscribed to changes to origin/main
 
 $ af main unsubscribe
-Unsubscribed from pushes to origin/main</div>
-<p>Akerflux can identify the pusher when a chat or user runs <code>af main push</code> from the project or a worktree, and when the user fast-forwards <code>origin/main</code> in the Git panel. It reports those pushes to subscribed chats, with the commits in each push. <code>af main push</code> fast-forwards <code>origin/main</code> from the current checkout’s HEAD.</p>
+Unsubscribed from changes to origin/main</div>
+<p>Akerflux watches the local <code>origin/main</code> ref and its reflog. A plain Git push, a fetch, or another Git action can move that ref. Each visible move is reported with the commits it added or removed. A push from another machine becomes visible when a local operation updates <code>origin/main</code>. A single fetch can bring several remote pushes in one move.</p>
 <div class="code-block">[Akerflux] Project main changed:
 - Chat #48 pushed to origin/main.
   2cf84bb5b710 Keep the parser state on reload
+- origin/main moved from 2cf84bb5b710 to 089ad026ce75. Pusher unknown.
   089ad026ce75 Cover the empty file case</div>
-<p>A chat’s own pushes are omitted. Only successful pushes with a known pusher wake subscribers. The subscription and pending updates survive a restart, with updates batched while the chat is busy.</p>
+<p>Akerflux names the pusher when it has an attributed push receipt. A chat’s own known pushes are omitted, and moves with an unknown pusher are reported. The subscription and pending updates survive a restart, with updates batched while the chat is busy.</p>

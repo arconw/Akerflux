@@ -464,7 +464,7 @@ fn a_main_subscription_batches_attributed_pushes_and_omits_its_own() {
     let notices = |setup: &Setup| setup.controller.thread(chat).unwrap().messages.iter()
         .filter(|message| message.host && message.text.starts_with("[Akerflux] Project main changed:\n"))
         .map(|message| message.text.clone()).collect::<Vec<_>>();
-    assert_eq!(setup.af(subscriber, &["main", "subscribe"]).ok(), "Subscribed to pushes to origin/main\n");
+    assert_eq!(setup.af(subscriber, &["main", "subscribe"]).ok(), "Subscribed to changes to origin/main\n");
     setup.controller.stop(chat);
     git(&project, &["commit", "--allow-empty", "-m", "Own push"]);
     setup.af(subscriber, &["main", "push"]).ok();
@@ -485,16 +485,54 @@ fn a_main_subscription_batches_attributed_pushes_and_omits_its_own() {
     let delivered = notices(&setup).pop().unwrap();
     assert_eq!(delivered.matches("pushed to origin/main").count(), 2, "{delivered}");
     for expected in [format!("Chat #{writer} pushed"), "Peer first".into(), "Peer second".into(),
-        "The user pushed".into(), "Window push".into()] {
+        "The user pushed".into(), "Window push".into(), "Pusher unknown.".into(), "Unattributed push".into()] {
         assert!(delivered.contains(&expected), "{delivered}");
     }
-    assert!(!delivered.contains("Own push") && !delivered.contains("Unattributed push"), "{delivered}");
+    assert!(!delivered.contains("Own push"), "{delivered}");
     setup.until("the subscriber to finish", |setup| setup.controller.thread_state(chat) == "idle");
-    assert_eq!(setup.af(subscriber, &["main", "unsubscribe"]).ok(), "Unsubscribed from pushes to origin/main\n");
+    assert_eq!(setup.af(subscriber, &["main", "unsubscribe"]).ok(), "Unsubscribed from changes to origin/main\n");
     git(&project, &["commit", "--allow-empty", "-m", "After unsubscribe"]);
     let push = Call::Git { workspace: project, op: RemoteOp::Execute { action: Action::Push } };
     setup.owner("desktop.call", json!({ "call": push }));
     assert_eq!(notices(&setup), [delivered]);
+}
+
+#[test]
+fn a_main_subscription_recovers_fetch_and_intermediate_ref_moves_after_restart() {
+    use crate::worktrees::{git, repository};
+
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    repository(&project);
+    let remote = setup.root.path().join("remote.git");
+    let external = setup.root.path().join("external");
+    git(&project, &["init", "--quiet", "--bare", remote.to_str().unwrap()]);
+    git(&project, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(&project, &["push", "-u", "origin", "main"]);
+    let before = git(&project, &["rev-parse", "origin/main"]);
+    git(&project, &["clone", "--quiet", "--branch", "main", remote.to_str().unwrap(), external.to_str().unwrap()]);
+    let id = setup.chat(&project);
+    let chat = ThreadId::new(id);
+    setup.af(id, &["main", "subscribe"]).ok();
+    setup.controller.stop(chat);
+    git(&external, &["commit", "--allow-empty", "-m", "From another checkout"]);
+    git(&external, &["push", "origin", "main"]);
+    assert_eq!(git(&project, &["rev-parse", "origin/main"]), before);
+
+    git(&project, &["fetch", "origin"]);
+    let after = git(&project, &["rev-parse", "origin/main"]);
+    git(&project, &["update-ref", "refs/remotes/origin/main", &before]);
+    git(&project, &["update-ref", "refs/remotes/origin/main", &after]);
+    setup.restart();
+    assert!(setup.controller.send(chat, "Resume"));
+    let notices = |setup: &Setup| setup.controller.thread(chat).unwrap().messages.iter()
+        .filter(|message| message.host && message.text.starts_with("[Akerflux] Project main changed:\n"))
+        .map(|message| message.text.clone()).collect::<Vec<_>>();
+    setup.until("the fetched and intermediate moves", |setup| notices(setup).len() == 1);
+    let delivered = notices(&setup).pop().unwrap();
+    assert_eq!(delivered.matches("Pusher unknown.").count(), 3, "{delivered}");
+    assert_eq!(delivered.matches("From another checkout").count(), 3, "{delivered}");
+    assert!(delivered.contains("Removed "), "{delivered}");
 }
 
 #[test]

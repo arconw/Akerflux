@@ -11,7 +11,7 @@ af issue reply 12 --commit HASH "What changed and how it was checked"
 af issue reply 12 --ask "A question to the user"
 ```
 
-`af main subscribe` wakes this chat for attributed pushes to `origin/main` by others. Use `af main push` to attribute your push to your chat and `af main unsubscribe` to stop updates.
+`af main subscribe` wakes this chat when its local `origin/main` moves after a push, a fetch, or another Git action. `af main push` attributes a push to your chat so it can be filtered. Use `af main unsubscribe` to stop updates.
 
 ## Whether to use them
 

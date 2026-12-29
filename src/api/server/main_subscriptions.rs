@@ -17,9 +17,9 @@ pub(super) fn project_call(
         }
         let (project, _) = caller_project(caller, params, controller)?;
         let reason = if operation == "main.subscribe" {
-            "Wake this chat when someone else pushes to its project’s main branch."
+            "Wake this chat when its project’s local origin/main ref moves."
         } else {
-            "Stop main push updates for this chat."
+            "Stop main updates for this chat."
         };
         return Ok(ProjectCall::new(project, format!("project:{}", json!([operation])), reason.into()));
     }
