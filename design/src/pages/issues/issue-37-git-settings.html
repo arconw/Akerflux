@@ -1,17 +1,18 @@
 <!-- @title: Project Git settings -->
 <style>
   .commit-settings { box-sizing: border-box; width: min(660px, 100%); padding: 14px; background: var(--c-panel); }
-  .commit-settings .dialog__head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .commit-settings .dialog__head { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 0 8px; border-bottom: 0; }
   .commit-settings .dialog__head h3 { margin: 0; }
   .commit-settings .dialog__head p { margin: 3px 0 0; }
-  .commit-settings nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--c-border); }
+  .commit-settings nav { display: flex; flex-wrap: wrap; gap: 3px; padding: 8px 0; border-top: 1px solid var(--c-border); }
   .commit-section { display: grid; gap: 8px; }
   .commit-section p { margin: 0; }
+  .commit-section hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--c-border); }
   .commit-section .commit-switch { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .commit-section .commit-switch input { appearance: none; flex: none; width: 32px; height: 18px; border: 1px solid var(--c-border-strong); border-radius: 12px; background: var(--c-surface); cursor: pointer; }
-  .commit-section .commit-switch input::after { content: ""; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--c-muted); }
-  .commit-section .commit-switch input:checked { background: var(--c-accent-soft); border-color: var(--c-accent); }
-  .commit-section .commit-switch input:checked::after { transform: translateX(14px); background: var(--c-accent); }
+  .commit-section .commit-switch input { appearance: none; flex: none; width: 34px; height: 20px; border: 0; border-radius: 10px; background: var(--c-border-strong); cursor: pointer; }
+  .commit-section .commit-switch input::after { content: ""; display: block; width: 14px; height: 14px; margin: 3px; border-radius: 50%; background: white; }
+  .commit-section .commit-switch input:checked { background: var(--c-accent); }
+  .commit-section .commit-switch input:checked::after { transform: translateX(14px); }
   .commit-section label:not(.commit-switch) { display: grid; gap: 4px; }
   .commit-section textarea { width: 100%; min-height: 65px; resize: vertical; }
   .commit-section footer { display: flex; justify-content: flex-end; }
