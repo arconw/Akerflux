@@ -378,7 +378,7 @@ export component AppWindow inherits Window {
     property <length> right-tabs-height: 44px;
     property <length> right-divider-height: 1px;
     property <length> right-body-height: max(0px, content.height - right-tabs-height - right-divider-height);
-    property <bool> settings-open;
+    in-out property <bool> settings-open;
     in-out property <int> settings-page;
 
     public pure function issue-reply-at(x: length, y: length) -> bool {

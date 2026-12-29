@@ -6,6 +6,7 @@ use super::{
 };
 use crate::aliases::{Alias, AliasValue};
 use crate::app::{Controller, SettingsScope};
+use crate::domain::ThreadId;
 use crate::mcp::connections::{ConnectionConfig, ConnectionInput, Connections};
 use crate::store::{
     GitSettings, PermissionPreset, PermissionRule, PermissionRules, ProjectSettings,
@@ -260,10 +261,49 @@ fn origin(scope: &SettingsScope, local: bool, overridden: bool) -> &'static str 
     }
 }
 
-pub(super) fn open_roles(ui: &AppWindow, project: &Path) {
+pub(super) fn open_link(
+    ui: &AppWindow,
+    control: &Shared<Controller>,
+    thread: Option<ThreadId>,
+    target: &str,
+) {
     let settings = ui.global::<ProjectSettingsModel>();
+    if let Some(page) = target.strip_prefix("global/") {
+        // The indices follow the navigation in SettingsDialog.
+        let pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers"];
+        if let Some(index) = pages.iter().position(|name| *name == page) {
+            settings.set_open(false);
+            ui.set_settings_page(index as i32);
+            ui.set_settings_open(true);
+        } else if page == "access-rules" {
+            ui.set_settings_open(false);
+            settings.invoke_open_scope("".into());
+        }
+        return;
+    }
+
+    // The original roles link and other unqualified project links use the same scope.
+    let page = target.strip_prefix("project/").unwrap_or(target);
+    let tab = match page {
+        "access" => 0,
+        "mcp" => 1,
+        "skills" => 2,
+        "aliases" => ALIASES,
+        "roles" => ROLES,
+        "notes" => NOTES,
+        ".akerflux" => SHARED,
+        "git" | "worktrees" => GIT,
+        "issues" => ISSUES,
+        _ => return,
+    };
+    let project = thread.and_then(|id| control.borrow().thread(id).map(|chat| chat.workspace.clone()));
+    let Some(project) = project else { return };
+    ui.set_settings_open(false);
     settings.invoke_open_scope(project.to_string_lossy().as_ref().into());
-    settings.invoke_select_tab(ROLES);
+    settings.invoke_select_tab(tab);
+    if page == "worktrees" {
+        settings.invoke_select_git_section(true);
+    }
 }
 
 pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {

@@ -279,7 +279,7 @@ fn saved_roles_and_removed_aliases_show_at_once() {
     let m = panel.ui.global::<ProjectSettingsModel>();
     let open_roles = || {
         assert!(panel.ui.global::<MarkdownSelection>()
-            .invoke_open_file_link("akerflux-settings:roles".into()));
+            .invoke_open_file_link("akerflux-settings:project/roles".into()));
         assert!(m.get_open());
         assert_eq!(m.get_tab(), 4);
         assert_eq!(m.get_path(), project.to_str().unwrap());
@@ -313,4 +313,9 @@ fn saved_roles_and_removed_aliases_show_at_once() {
     assert_eq!(m.get_items().row_count(), 0);
     let mut reader = local_window(&panel.host.profile);
     pump(&mut reader, "the server's aliases", |c| c.aliases().all().is_empty());
+    assert!(panel.ui.global::<MarkdownSelection>()
+        .invoke_open_file_link("akerflux-settings:global/mcp".into()));
+    assert!(panel.ui.get_settings_open());
+    assert_eq!(panel.ui.get_settings_page(), 5);
+    assert!(!m.get_open());
 }

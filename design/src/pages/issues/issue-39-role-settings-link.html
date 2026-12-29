@@ -1,18 +1,26 @@
-<!-- @title: Open project roles from a chat -->
+<!-- @title: Open settings from a chat -->
 <style>
   .role-link-reply { max-width: 660px; padding: 14px; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-panel); }
   .role-link-reply p { margin: 0; }
+  .role-link-reply + .role-link-reply { margin-top: 8px; }
   .role-link-reply details { margin-bottom: 10px; }
   .role-link-reply summary { cursor: pointer; }
   .role-link-reply a { color: var(--c-accent); text-decoration: underline; cursor: pointer; }
   .role-link-dialog { box-sizing: border-box; width: min(660px, calc(100vw - 30px)); min-height: min(530px, calc(100vh - 30px)); padding: 14px; color: var(--c-text); }
-  .role-link-dialog::backdrop { background: var(--c-scrim); }
+  .role-link-dialog::backdrop, .settings-link-global::backdrop { background: var(--c-scrim); }
   .role-link-dialog .dialog__head { justify-content: space-between; padding: 0 0 8px; }
   .role-link-dialog nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
   .role-link-rows { display: grid; gap: 8px; }
   .role-link-rows p { margin: 0; }
   .role-link-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .role-link-row small { display: block; color: var(--c-muted); }
+  .settings-link-global { width: min(800px, calc(100vw - 60px)); padding: 0; color: var(--c-text); }
+  .settings-link-global[open] { display: flex; min-height: min(500px, calc(100vh - 60px)); }
+  .settings-link-global nav { width: 180px; padding: 10px; background: var(--c-panel); display: grid; align-content: start; gap: 2px; }
+  .settings-link-global nav h3 { margin: 8px 0 8px 8px; }
+  .settings-link-global .dialog__head { justify-content: space-between; }
+  .settings-link-global .dialog__body { width: 100%; gap: 8px; }
+  .settings-link-global .settings-link-content { flex: 1; min-width: 0; }
 </style>
 <section class="role-link-reply" aria-label="Agent reply">
   <details>
@@ -20,6 +28,9 @@
     <div class="tool__out">The role tester has no models, and no group gives it any. Ask the user in one line to fill in which models the roles and groups should use. Include [Set up roles](akerflux-settings:roles). Do not choose or save models yourself. Continue after the user fills them in.</div>
   </details>
   <p>Please fill in which models this project's roles and groups should use. <a id="open-project-roles" href="akerflux-settings:roles">Set up roles</a></p>
+</section>
+<section class="role-link-reply" aria-label="Agent reply">
+  <p>To change the theme, open <a id="open-global-appearance" href="akerflux-settings:global/appearance">Appearance settings</a>.</p>
 </section>
 <dialog class="dialog role-link-dialog" id="project-roles" aria-labelledby="project-roles-title">
   <header class="dialog__head">
@@ -54,9 +65,39 @@
     </div>
   </div>
 </dialog>
+<dialog class="dialog settings-link-global" id="global-appearance" aria-labelledby="global-appearance-title">
+  <nav aria-label="Global settings sections">
+    <h3>Settings</h3>
+    <span class="btn btn--subtle">General</span>
+    <span class="btn" aria-current="page">Appearance</span>
+    <span class="btn btn--subtle">Agents</span>
+    <span class="btn btn--subtle">Skills</span>
+    <span class="btn btn--subtle">Voice input</span>
+    <span class="btn btn--subtle">MCP connections</span>
+    <span class="btn btn--subtle">Access</span>
+    <span class="btn btn--subtle">Servers</span>
+  </nav>
+  <div class="settings-link-content">
+    <header class="dialog__head">
+      <h3 id="global-appearance-title">Appearance</h3>
+      <form method="dialog"><button class="icon-btn" type="submit" aria-label="Close settings">{{icon:close}}</button></form>
+    </header>
+    <div class="dialog__body">
+      <small class="hint">INTERFACE</small>
+      <div class="role-link-row"><span>Theme</span><span class="btn">Midnight</span></div>
+      <div class="role-link-row"><span>Interface scale</span><span class="btn">100 %</span></div>
+      <div class="role-link-row"><div>Provider logos<small>Size in the chat list</small></div><span class="btn">100 %</span></div>
+    </div>
+  </div>
+</dialog>
 <script>
-  document.getElementById('open-project-roles').addEventListener('click', event => {
-    event.preventDefault();
-    document.getElementById('project-roles').showModal();
-  });
+  for (const [link, target] of [
+    ['open-project-roles', 'project-roles'],
+    ['open-global-appearance', 'global-appearance'],
+  ]) {
+    document.getElementById(link).addEventListener('click', event => {
+      event.preventDefault();
+      document.getElementById(target).showModal();
+    });
+  }
 </script>

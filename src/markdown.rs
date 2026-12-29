@@ -16,10 +16,10 @@ pub(crate) const FILE_LINK_HINT: &str = "When referring to code in this workspac
     The user can click the card or link for a preview and open supported files in a system app. \
     Plain image paths also preview. For development, [Review](akerflux-diff:/work/view.png) opens File Diff instead. \
     You can include both links for the same file. \
-    To ask the user to configure roles, groups or their models, use [Set up roles](akerflux-settings:roles). \
-    Clicking it opens this chat's project settings at Roles.";
+    Link to project or global settings with the settings links listed in the Akerflux skill. \
+    For example, [Set up roles](akerflux-settings:project/roles) opens this chat's project settings at Roles.";
 
-pub(crate) const PROJECT_ROLES_LINK: &str = "akerflux-settings:roles";
+pub(crate) const SETTINGS_LINK_PREFIX: &str = "akerflux-settings:";
 
 /// Prefix of a link that shows a local file in the file manager.
 pub(crate) const SHOW_IN_FOLDER: &str = "akerflux-show-in-folder:";

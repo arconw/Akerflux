@@ -713,7 +713,7 @@ fn the_roles_link_opens_the_transcripts_project_from_a_worktree() {
         project: project.clone(),
         folder: worktree,
     });
-    let link = crate::markdown::PROJECT_ROLES_LINK;
+    let link = "akerflux-settings:roles";
     chat.messages.push(Message::new(
         state.ids.message(),
         None,
@@ -756,6 +756,42 @@ fn the_roles_link_opens_the_transcripts_project_from_a_worktree() {
     assert_eq!(settings.get_tab(), super::project_storage::ROLES);
     assert_eq!(settings.get_path(), project.to_str().unwrap());
     assert!(settings.get_error().is_empty());
+}
+
+#[test]
+fn settings_links_open_each_project_and_global_page() {
+    ensure_testing_backend();
+    let project = tempfile::tempdir().unwrap();
+    let controller = transcript_controller();
+    controller.borrow_mut().create_thread(AgentId::OpenCode, project.path());
+    let ui = AppWindow::new().unwrap();
+    let _bridge = AppBridge::attach(&ui, controller, Rc::new(VecModel::default()));
+    let settings = ui.global::<ProjectSettingsModel>();
+    let links = ui.global::<MarkdownSelection>();
+    let project_pages = ["access", "mcp", "skills", "aliases", "roles", "notes", ".akerflux", "git", "issues"];
+    for (index, page) in project_pages.into_iter().enumerate() {
+        assert!(links.invoke_open_file_link(format!("akerflux-settings:project/{page}").into()));
+        assert!(settings.get_open() && settings.get_folder_scope(), "{page}");
+        assert_eq!(settings.get_path(), project.path().to_str().unwrap(), "{page}");
+        assert_eq!(settings.get_tab(), index as i32, "{page}");
+        assert!(!settings.get_worktrees_open(), "{page}");
+        assert!(!ui.get_settings_open(), "{page}");
+    }
+    assert!(links.invoke_open_file_link("akerflux-settings:project/worktrees".into()));
+    assert_eq!(settings.get_tab(), 7);
+    assert!(settings.get_worktrees_open());
+
+    let global_pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers"];
+    for (index, page) in global_pages.into_iter().enumerate() {
+        assert!(links.invoke_open_file_link(format!("akerflux-settings:global/{page}").into()));
+        assert!(ui.get_settings_open(), "{page}");
+        assert_eq!(ui.get_settings_page(), index as i32, "{page}");
+        assert!(!settings.get_open(), "{page}");
+    }
+    assert!(links.invoke_open_file_link("akerflux-settings:global/access-rules".into()));
+    assert!(settings.get_open() && settings.get_global_scope());
+    assert_eq!(settings.get_tab(), 0);
+    assert!(!ui.get_settings_open());
 }
 
 #[test]

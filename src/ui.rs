@@ -1928,14 +1928,9 @@ impl AppBridge {
             let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
             move |destination| {
                 let Some(ui) = weak.upgrade() else { return true };
-                if destination == crate::markdown::PROJECT_ROLES_LINK {
+                if let Some(target) = destination.strip_prefix(crate::markdown::SETTINGS_LINK_PREFIX) {
                     let thread = view.borrow().transcript.thread_id();
-                    let project = thread.and_then(|id| {
-                        controller.borrow().thread(id).map(|chat| chat.workspace.clone())
-                    });
-                    if let Some(project) = project {
-                        project_settings::open_roles(&ui, &project);
-                    }
+                    project_settings::open_link(&ui, &controller, thread, target);
                     return true;
                 }
                 agent_files::open(&ui, &mut view.borrow_mut(), &destination)
