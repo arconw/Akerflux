@@ -68,9 +68,9 @@ pub fn apply_saved(profile: &Path) -> Result<Startup, String> {
     System::here()?.apply_saved(profile)
 }
 
-/// Starts the server of `profile` through its systemd user unit when the unit
-/// starts this build the same way, so `systemctl --user stop` stops it again.
-/// Returns the unit, or `None` when there is no such unit.
+/// Starts the server of `profile` through its systemd user unit when there is
+/// one, so `systemctl --user stop` stops it again. Returns the unit, or `None`
+/// when there is no such unit.
 pub fn start_unit(profile: &Path) -> Option<Result<String, String>> {
     System::here().ok()?.start_unit(profile)
 }
@@ -271,12 +271,11 @@ impl System {
         Ok(self.status(profile))
     }
 
-    /// See [`start_unit`]. A unit of another build or profile is left alone.
+    /// See [`start_unit`]. The unit may come from an install or be written by
+    /// hand, so whatever it runs is the server of this profile.
     pub fn start_unit(&self, profile: &Path) -> Option<Result<String, String>> {
         let name = self.name(profile);
-        let text = std::fs::read_to_string(self.unit_path(&name)).ok()?;
-        let exec = self.exec_line(profile);
-        if !text.lines().any(|line| line == exec) {
+        if !self.unit_path(&name).is_file() {
             return None;
         }
         let unit = format!("{name}.service");
@@ -397,21 +396,22 @@ mod tests {
     }
 
     #[test]
-    fn a_server_starts_through_its_unit_only_when_the_unit_starts_this_build() {
+    fn a_server_starts_through_the_unit_of_its_profile_whatever_the_unit_runs() {
         let dir = tempfile::tempdir().unwrap();
         let system = fake_system(dir.path(), false);
         let profile = dir.path().join("default");
         std::fs::create_dir_all(&profile).unwrap();
         assert!(system.start_unit(&profile).is_none(), "no unit");
-        system.apply_saved(&profile).unwrap();
-        // Off at boot, the unit still starts the server.
-        system.choose(&profile, false).unwrap();
+        // A unit written by hand, as on a machine set up before installs wrote one.
+        let units = dir.path().join("config/systemd/user");
+        std::fs::create_dir_all(&units).unwrap();
+        std::fs::write(units.join("akerflux-server.service"), "[Service]\nExecStart=/bin/sh -c '%h/.local/bin/akerflux host start'\n").unwrap();
         assert_eq!(system.start_unit(&profile), Some(Ok("akerflux-server.service".into())));
         let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
         assert!(calls.lines().any(|line| line == "--user start akerflux-server.service"), "{calls}");
-        let other = System { program: PathBuf::from("/elsewhere/akerflux"), ..fake_system(dir.path(), false) };
-        assert!(other.start_unit(&profile).is_none(), "a unit of another build");
         assert!(system.start_unit(&dir.path().join("other")).is_none(), "the unit of another profile");
+        let silent = System { systemctl: dir.path().join("missing"), ..fake_system(dir.path(), false) };
+        assert!(matches!(silent.start_unit(&profile), Some(Err(_))), "no systemctl: the caller starts it directly");
     }
 
     #[test]

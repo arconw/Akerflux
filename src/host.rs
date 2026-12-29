@@ -167,9 +167,9 @@ pub fn stopped(profile: &Profile) -> bool {
 }
 
 /// Starts the server of `profile` in the background unless one runs, then
-/// waits for its socket. Returns whether it had to be started. A server
-/// installed as a systemd user unit starts through it, so that `systemctl
-/// --user stop` stops it again.
+/// waits for its socket. Returns whether it had to be started. A server with
+/// a systemd user unit starts through it, so that `systemctl --user stop`
+/// stops it again; a desktop window starts its own with the tray icon.
 pub fn ensure_running(profile: &Profile, tray: bool) -> Result<bool, String> {
     if reachable(profile) {
         return Ok(false);
@@ -179,7 +179,8 @@ pub fn ensure_running(profile: &Profile, tray: bool) -> Result<bool, String> {
         .map_err(|error| format!("could not create the profile directory: {error}"))?;
     let log = profile.host_log_path();
     let mut see = log.display().to_string();
-    match crate::server_startup::start_unit(profile.dir()) {
+    let unit = if tray { None } else { crate::server_startup::start_unit(profile.dir()) };
+    match unit {
         Some(Ok(unit)) => see = format!("journalctl --user -u {unit}"),
         unit => {
             if let Some(Err(error)) = unit {

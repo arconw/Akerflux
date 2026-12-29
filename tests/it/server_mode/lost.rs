@@ -173,16 +173,15 @@ fn a_reconnect_leaves_a_stopped_server_alone_and_start_uses_its_unit() {
             profile = quote(&profile)
         ),
     );
-    let tray = akerflux::build_info::BuildInfo::current().kind == "desktop";
+    // Written by hand, as on a machine set up before installs wrote units.
     let unit = akerflux::server_startup::unit_name(&profile);
     let units = config.join("systemd/user");
     std::fs::create_dir_all(&units).unwrap();
-    let mut words = vec![AKERFLUX.to_owned(), "--profile".into(), profile.display().to_string(), "host".into(), "start".into()];
-    if tray {
-        words.push("--tray".into());
-    }
-    let line = words.iter().map(|word| format!("\"{word}\"")).collect::<Vec<_>>().join(" ");
-    std::fs::write(units.join(format!("{unit}.service")), format!("[Service]\nExecStart={line}\n")).unwrap();
+    std::fs::write(
+        units.join(format!("{unit}.service")),
+        "[Service]\nExecStart=/bin/sh -c '%h/.local/bin/akerflux host start'\n",
+    )
+    .unwrap();
     // An SSH that runs the command here, as a non-interactive session would.
     let ssh = dir.path().join("ssh");
     script(

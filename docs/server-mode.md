@@ -111,9 +111,10 @@ flowchart LR
   running and waits for **Start the server**.
 - **Start the server**: on this computer `ensure_running` and reconnect; over
   SSH one reconnect through `host relay --start`. `ensure_running` starts a
-  server installed as a systemd user unit with `systemctl --user start`, when
-  the unit runs this build for this profile, so `systemctl --user stop` keeps
-  working; otherwise it starts `host start` directly.
+  server that has a systemd user unit (`akerflux-server.service` for the
+  default profile, in `~/.config/systemd/user`, whatever it runs) with
+  `systemctl --user start`, so `systemctl --user stop` keeps working;
+  otherwise, and for a desktop window with its tray, `host start` directly.
 - A local window in the dialog writes `window-waiting-<pid>` in the profile.
   The app icon (`akerflux` without arguments) then starts only the server and
   exits; the waiting window reconnects, and no second window opens.
