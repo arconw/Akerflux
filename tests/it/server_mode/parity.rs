@@ -451,7 +451,7 @@ fn signin(lab: &Lab) {
     let request = Call::ConnectorCheck {
         command: format!("{}/fixture",lab.root),
         args: format!("--mode google-auth --saved-login {}/login --marker-file {}/events", lab.dir, lab.dir),
-        env: String::new(), sign_in: true,
+        env: String::new(), sign_in: true, agent: None,
     };
     let reply: Result<akerflux::agents::CheckSummary, String> = call_as(&*calls,request).unwrap();
     assert!(reply.unwrap().protocol_version > 0);

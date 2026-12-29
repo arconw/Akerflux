@@ -13,6 +13,8 @@ Subagents:
                           Create a subagent, check its setup and send the brief
   af models CONNECTOR [MODEL]
                           List model IDs, and effort IDs for a model
+  af models refresh [CONNECTOR[/PROVIDER]]
+                          Read model lists again, after a sign-in or update
   af ls                   List your subagents
   af limits               Usage limits of the connectors your subagents use
   af send ID TEXT [--urgent|--replace]

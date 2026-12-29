@@ -238,35 +238,51 @@ fn wait_for_first(client: &mut Client, params: Value, mut listed: Vec<Value>) ->
     Ok(listed)
 }
 
+/// `af models refresh [CONNECTOR[/PROVIDER]]`. A connector is read as a
+/// whole, so a provider is read with it and only reported alone.
 fn refresh(globals: &Globals, args: Vec<String>) -> Result<i32, CliError> {
-    ensure_positional(&args, 1, "models refresh takes one connector at most")?;
+    ensure_positional(&args, 1, "models refresh takes one connector or CONNECTOR/PROVIDER at most")?;
+    let (connector, provider) = match args.first().map(|word| word.split_once('/')) {
+        None => (None, None),
+        Some(None) => (args.first().cloned(), None),
+        Some(Some((_, ""))) => return Err(CliError::Usage("Name a provider after `/`, or leave out the `/`.".into())),
+        Some(Some((connector, provider))) => (Some(connector.to_owned()), Some(provider.to_owned())),
+    };
     let mut params = json!({});
-    if let Some(connector) = args.first() {
+    if let Some(connector) = &connector {
         params["connector"] = json!(connector);
     }
     let mut client = open_client(globals)?;
     let all = list_call(&mut client, json!({}))?;
     let started = client.call("models.refresh", params.clone()).map_err(CliError::from_rpc)?;
     let ids = rows(&started, "connectors").map(|row| text(row, "connector")).collect::<Vec<_>>();
+    let shown = |listing: &Value| match &provider {
+        Some(provider) => format!("{}/{provider}", label(listing, &all)),
+        None => label(listing, &all),
+    };
     if !globals.json {
         for row in rows(&started, "connectors") {
             let listing = all.iter().find(|listing| listing["connector"] == row["connector"]).unwrap_or(row);
-            println!("{}\trefreshing", label(listing, &all));
+            println!("{}\trefreshing", shown(listing));
         }
+    }
+    let mut narrowed = params.clone();
+    if let Some(provider) = &provider {
+        narrowed["provider"] = json!(provider);
     }
     let mut pending = ids.clone();
     let deadline = Instant::now() + REFRESH_PATIENCE;
     let mut listed = Vec::new();
     while !pending.is_empty() && Instant::now() < deadline {
         std::thread::sleep(POLL);
-        listed = list_call(&mut client, params.clone())?;
+        listed = list_call(&mut client, narrowed.clone())?;
         let now = Utc::now();
         for listing in &listed {
             let id = text(listing, "connector");
             if listing["refreshing"] != true && pending.contains(&id) {
                 pending.retain(|known| *known != id);
                 if !globals.json {
-                    println!("{}\t{}\t{}", label(listing, &all), count(listing), state(listing, now));
+                    println!("{}\t{}\t{}", shown(listing), count(listing), state(listing, now));
                 }
             }
         }
@@ -276,12 +292,24 @@ fn refresh(globals: &Globals, args: Vec<String>) -> Result<i32, CliError> {
             println!("{id}\tstill refreshing. `af models` shows it when it is done.");
         }
     }
+    if let (Some(provider), [listing]) = (&provider, listed.as_slice())
+        && listing["refreshing"] != true
+        && listing["state"] != "failed"
+        && rows(listing, "models").next().is_none()
+    {
+        let whole = list_call(&mut client, params.clone())?;
+        let providers = whole.first().map(provider_counts).unwrap_or_default();
+        let names = providers.iter().map(|(id, ..)| id.as_str()).collect::<Vec<_>>();
+        let choices = if names.is_empty() { "It has no providers.".to_owned() } else { format!("Providers: {}.", names.join(", ")) };
+        return Err(rejected(format!("{} has no provider `{provider}`. {choices}", text(listing, "name"))));
+    }
     let summaries = listed
         .iter()
         .map(|listing| {
             json!({
                 "connector": listing["connector"],
                 "name": listing["name"],
+                "provider": provider,
                 "state": listing["state"],
                 "models": rows(listing, "models").count(),
                 "read_at": listing["read_at"],

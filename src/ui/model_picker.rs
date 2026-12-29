@@ -306,7 +306,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) -> Picker {
         let picker = picker.clone();
         move || {
             picker.update(|state, control| {
-                state.error = control.refresh_models().err();
+                state.error = control.refresh_models(&[]).err();
                 reload(state, control);
             });
         }

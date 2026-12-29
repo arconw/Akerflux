@@ -44,13 +44,23 @@ fn candidate_key(path: &Path) -> Option<PathBuf> {
 
 fn check_on_server(
     calls: &crate::desktop_sync::Calls,
+    agent: AgentId,
     command: String,
     args: String,
     env: String,
     sign_in: bool,
 ) -> Result<agents::CheckSummary, String> {
-    let call = crate::desktop_sync::Call::ConnectorCheck { command, args, env, sign_in };
+    let call = crate::desktop_sync::Call::ConnectorCheck { command, args, env, sign_in, agent: Some(agent) };
     crate::desktop_sync::call_as::<Result<agents::CheckSummary, String>>(&**calls, call)?
+}
+
+/// A window of a server on this machine signs in here, so it asks the server
+/// to read the connector's models again. Over SSH the check already told it.
+fn refresh_on_server(calls: &crate::desktop_sync::Calls, agent: AgentId) {
+    let call = crate::desktop_sync::Call::RefreshModels { connectors: vec![agent] };
+    if let Err(error) = crate::desktop_sync::call_as::<()>(&**calls, call) {
+        eprintln!("[models] {}: {error}", agent.as_str());
+    }
 }
 
 pub(super) fn agent_from_config(config: &AgentConfig) -> Option<AgentId> {
@@ -367,7 +377,8 @@ pub(super) fn bind(
                         Ok(check) => {
                             controller.set_connector_sign_in_required(outcome.agent, false);
                             let signed_in = config.status == "signing-in";
-                            if signed_in {
+                            // A window asked its server from the sign-in thread.
+                            if signed_in && !controller.is_remote() {
                                 catalog.invalidate(outcome.agent);
                             }
                             config.status = "connected".into();
@@ -585,7 +596,7 @@ pub(super) fn bind(
             let calls = controller.borrow().ssh_calls();
             std::thread::spawn(move || {
                 let result = match calls {
-                    Some(calls) => check_on_server(&calls, command, args, env, false),
+                    Some(calls) => check_on_server(&calls, agent, command, args, env, false),
                     None => agents::check_or_sign_in(&command, &args, &env, None),
                 };
                 if let Ok(mut pending) = slot.lock() {
@@ -639,12 +650,16 @@ pub(super) fn bind(
             let args = config.args.to_string();
             let env = config.env.to_string();
             let slot = results.clone();
-            let calls = controller.borrow().ssh_calls();
+            let (calls, local_server) = {
+                let control = controller.borrow();
+                let local_server = control.server_has_models().ok().and(control.server_calls());
+                (control.ssh_calls(), local_server)
+            };
             std::thread::spawn(move || {
                 // Over SSH the browser opens where the server runs; Cancel
                 // here only stops waiting for it.
-                let result = match calls {
-                    Some(calls) => check_on_server(&calls, command, args, env, true),
+                let result = match &calls {
+                    Some(calls) => check_on_server(calls, agent, command, args, env, true),
                     None => agents::check_or_sign_in(&command, &args, &env, Some((&cancel, agents::SIGN_IN_TIMEOUT))),
                 };
                 let result = if cancel.load(Ordering::SeqCst) {
@@ -652,6 +667,12 @@ pub(super) fn bind(
                 } else {
                     result
                 };
+                if result.is_ok()
+                    && calls.is_none()
+                    && let Some(server) = &local_server
+                {
+                    refresh_on_server(server, agent);
+                }
                 if let Ok(mut pending) = slot.lock() {
                     pending.push(AgentCheckOutcome {
                         agent,

@@ -88,6 +88,10 @@ impl Controller {
             self.connectors_needing_sign_in.insert(agent)
         } else {
             let removed = self.connectors_needing_sign_in.remove(&agent);
+            if removed {
+                // Signed in, also outside Akerflux: its models may differ.
+                self.models.invalidate(agent);
+            }
             let before = self.connection_notices.len();
             self.connection_notices.retain(|_, notice| !notice.needs_sign_in(agent));
             removed || self.connection_notices.len() != before

@@ -139,6 +139,8 @@ fn main() {
     let mut config_mode = "ask".to_owned();
     let mut config_verbosity = "normal".to_owned();
     let mut legacy_model = "legacy-a".to_owned();
+    // `--models providers` gives the legacy models `provider/model` IDs.
+    let provider_models = flag(&args, "--models").as_deref() == Some("providers");
     let mut config_settle = 0u64;
     let mut set_mode_requests = 0u64;
     let mut held_config: Vec<(Option<Value>, Value, String)> = Vec::new();
@@ -282,6 +284,12 @@ fn main() {
                 }
                 if mode == "legacy-model" {
                     result["models"] = legacy_models(&legacy_model);
+                    if provider_models {
+                        result["models"]["availableModels"] = json!([
+                            { "modelId": "fixture/pro", "name": "Fixture / Pro" },
+                            { "modelId": "other/flash", "name": "Other Flash" }
+                        ]);
+                    }
                 }
                 if mode == "legacy-authority" {
                     result["modes"] = config_modes();

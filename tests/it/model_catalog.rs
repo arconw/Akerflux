@@ -69,6 +69,14 @@ fn the_catalog_lists_models_and_a_refresh_replaces_the_list_unless_it_fails() {
     assert!(!summary.contains("codex") && summary.contains("opencode"), "{summary}");
     assert!(!saved_catalog(&setup).contains("\"codex\""), "{}", saved_catalog(&setup));
 
+    // A provider is read with its connector and reported alone.
+    connector(&mut setup, "opencode", "--mode legacy-model --models providers", true);
+    let refreshed = setup.af(parent, &["models", "refresh", "opencode/other"]).ok();
+    assert_eq!(refreshed, "opencode/other\trefreshing\nopencode/other\t1 model, 1 provider\tupdated just now\n");
+    let missing = setup.af(parent, &["models", "refresh", "opencode/none"]);
+    assert_ne!(missing.code, Some(0), "{}", missing.out);
+    assert!(missing.err.contains("has no provider `none`. Providers: fixture, other."), "{}", missing.err);
+
     let json = setup.af(parent, &["--json", "models", "opencode", "WORD-THAT-MATCHES-NOTHING"]).ok();
     let json: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(json["connectors"][0]["models"], serde_json::json!([]));

@@ -1677,19 +1677,24 @@ impl Controller {
         Ok(self.models.listing(&connectors))
     }
 
-    /// Reads every model list again, for the refresh button.
-    pub(crate) fn refresh_models(&self) -> Result<(), String> {
+    /// Reads the model lists of `agents` again, every list when empty, as the
+    /// refresh button does.
+    pub(crate) fn refresh_models(&self, agents: &[AgentId]) -> Result<(), String> {
         if let Some(calls) = self.server_calls() {
             self.server_has_models()?;
-            return crate::desktop_sync::call_as(&*calls, crate::desktop_sync::Call::RefreshModels);
+            let call = crate::desktop_sync::Call::RefreshModels { connectors: agents.to_vec() };
+            return crate::desktop_sync::call_as(&*calls, call);
         }
-        let connectors = self.catalog_connectors();
+        let mut connectors = self.catalog_connectors();
         self.models.forget_others(&connectors);
+        if !agents.is_empty() {
+            connectors.retain(|connector| agents.contains(&connector.id));
+        }
         self.models.refresh(connectors);
         Ok(())
     }
 
-    fn server_has_models(&self) -> Result<(), String> {
+    pub(crate) fn server_has_models(&self) -> Result<(), String> {
         let protocol = self.remote_hello().map_or(0, |hello| hello.protocol);
         if protocol < crate::desktop_sync::MODELS_PROTOCOL {
             return Err("The server runs an older Akerflux without a model catalog. Update it in Settings → Servers.".into());

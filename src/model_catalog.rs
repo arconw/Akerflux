@@ -871,4 +871,19 @@ mod tests {
         assert_eq!((codex.state.as_str(), codex.models.len()), ("unread", 0), "its list is not kept either");
         assert_eq!(reopened.listing(&[connector(AgentId::OpenCode)])[0].models.len(), 2);
     }
+
+    #[test]
+    fn an_adapter_update_marks_only_the_connectors_that_run_it() {
+        let catalog = ModelCatalog::open(None);
+        let key = fingerprint(&Ok(Launch::new("agent")));
+        let own_codex = AgentId::parse("codex:51a0d63efd70d4a1").expect("a connector of its own");
+        for agent in [AgentId::Codex, own_codex, AgentId::ClaudeCode] {
+            catalog.finish(agent, key.clone(), Ok(vec![Model::default()]));
+        }
+        catalog.invalidate_template(AgentId::Codex);
+        let inner = catalog.lock();
+        let invalid = |agent: AgentId| inner.entries[&agent].invalid;
+        assert!(invalid(AgentId::Codex) && invalid(own_codex));
+        assert!(!invalid(AgentId::ClaudeCode));
+    }
 }

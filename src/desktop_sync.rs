@@ -363,7 +363,16 @@ pub enum Call {
     /// Where the server finds a program, as the Connections dialog shows it.
     Resolve { program: String },
     /// A connector check on the server, after a sign-in when asked. Slow.
-    ConnectorCheck { command: String, args: String, env: String, sign_in: bool },
+    /// After a sign-in the server reads the model list of `agent` again;
+    /// windows from before the field name none.
+    ConnectorCheck {
+        command: String,
+        args: String,
+        env: String,
+        sign_in: bool,
+        #[serde(default)]
+        agent: Option<AgentId>,
+    },
     /// Adapter executables the server can run, with versions. Slow.
     ConnectorCandidates { adapter: String, extra: Vec<PathBuf>, managed: Option<PathBuf> },
     Scripts { op: crate::scripts::RemoteOp },
@@ -375,8 +384,13 @@ pub enum Call {
     /// The model catalog of the server's connectors, read again where stale
     /// with `refresh`. Since [`MODELS_PROTOCOL`].
     Models { refresh: bool },
-    /// Reads every model list of the server again. Since [`MODELS_PROTOCOL`].
-    RefreshModels,
+    /// Reads the model lists of `connectors` on the server again, every list
+    /// when empty. Since [`MODELS_PROTOCOL`]; servers of that protocol that
+    /// predate `connectors` read every list.
+    RefreshModels {
+        #[serde(default)]
+        connectors: Vec<AgentId>,
+    },
 }
 
 /// What the Chat Permissions dialog shows about one chat.
@@ -713,6 +727,31 @@ mod tests {
         assert_eq!(old.protocol, 0);
     }
 
+    /// The connectors that a sign-in and a refresh name are new fields, so
+    /// windows and servers of protocol 3 from before them still understand
+    /// each other.
+    #[test]
+    fn named_connectors_of_a_refresh_or_sign_in_fit_protocol_three() {
+        #[derive(Deserialize)]
+        #[serde(tag = "call", rename_all = "snake_case")]
+        enum Before {
+            ConnectorCheck { sign_in: bool },
+            RefreshModels,
+        }
+        let agent = Some(AgentId::Codex);
+        let check = Call::ConnectorCheck { command: "c".into(), args: String::new(), env: String::new(), sign_in: true, agent };
+        let check = serde_json::to_value(check).unwrap();
+        assert!(matches!(serde_json::from_value(check).unwrap(), Before::ConnectorCheck { sign_in: true }));
+        let refresh = serde_json::to_value(Call::RefreshModels { connectors: vec![AgentId::Codex] }).unwrap();
+        assert!(matches!(serde_json::from_value(refresh).unwrap(), Before::RefreshModels));
+
+        let check = serde_json::json!({ "call": "connector_check", "command": "c", "args": "", "env": "", "sign_in": true });
+        assert!(matches!(serde_json::from_value(check).unwrap(), Call::ConnectorCheck { agent: None, .. }));
+        let refresh = serde_json::json!({ "call": "refresh_models" });
+        let Call::RefreshModels { connectors } = serde_json::from_value(refresh).unwrap() else { panic!() };
+        assert!(connectors.is_empty());
+    }
+
     #[test]
     fn the_window_protocol_changes_only_on_purpose() {
         let types = wire_types();
@@ -720,7 +759,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (4, "3b2441212d6adc25"),
+            (4, "ee9e8d6399eed218"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

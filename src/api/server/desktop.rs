@@ -138,15 +138,17 @@ impl ApiServer {
                     })();
                     serde_json::to_value(message)
                 }
-                Call::ConnectorCheck { command, args, env, sign_in } => {
+                Call::ConnectorCheck { command, args, env, sign_in, agent } => {
                     let cancel = std::sync::atomic::AtomicBool::new(false);
                     let signing_in = sign_in;
                     let sign_in = sign_in.then_some((&cancel, crate::agents::SIGN_IN_TIMEOUT));
                     let checked = crate::agents::check_or_sign_in(&command, &args, &env, sign_in);
-                    // The call does not name the connector, so every list that
-                    // failed is read again.
                     if signing_in && checked.is_ok() {
-                        catalog.invalidate_failed();
+                        match agent {
+                            Some(agent) => catalog.invalidate(agent),
+                            // An older window does not name the connector.
+                            None => catalog.invalidate_failed(),
+                        }
                     }
                     serde_json::to_value(checked)
                 }

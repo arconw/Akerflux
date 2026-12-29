@@ -269,7 +269,7 @@ Run `af models`; tell the user which connectors are enabled. Ask for task contex
 
 Akerflux keeps a catalog of the models of each enabled connector, read without a prompt and refreshed about once an hour. `af models` lists the connectors and how old each list is. `af models CONNECTOR` prints one line for each model: ID, name, efforts and other options, with `*` for what a new session takes. `af models CONNECTOR MODEL` shows one model, `af models CONNECTOR WORD` searches, and `af models opencode/PROVIDER` narrows a connector with providers. Match loosely named models such as "deepseek 1017" against those IDs. Some models have no effort option, and without `--effort` a session may start at its lowest level.
 
-When the user signed in, updated a connector or says that a model is missing, run `af models refresh [CONNECTOR]`. It prints each connector as it finishes. A failed refresh keeps the last list and says how old it is.
+When the user signed in, updated a connector or says that a model is missing, run `af models refresh [CONNECTOR]`, or `af models refresh CONNECTOR/PROVIDER` for one provider: the whole connector is read and that provider is reported. It prints each connector as it finishes. A failed refresh keeps the last list and says how old it is.
 
 ## Run the workflow
 

@@ -2,7 +2,9 @@
 //! on the server, where the chats and their agents are.
 use super::*;
 use akerflux::agents::CheckSummary;
-use akerflux::desktop_sync::{Call, Candidate, call_as};
+use akerflux::desktop_sync::{Call, Calls, Candidate, call_as};
+use akerflux::model_catalog::Listing;
+use chrono::{DateTime, Utc};
 
 fn ssh_window(sshd: &Sshd, profile: &Path) -> Controller {
     let mut client = window(Route::Ssh(SshTarget {
@@ -31,7 +33,13 @@ fn an_ssh_window_finds_and_checks_connectors_on_the_server() {
     assert_eq!(client.server_resolve(FIXTURE), Some(PathBuf::from(FIXTURE)));
     assert_eq!(client.server_resolve("akerflux-no-such-program"), None);
 
-    let call = Call::ConnectorCheck { command: FIXTURE.into(), args: String::new(), env: String::new(), sign_in: false };
+    let call = Call::ConnectorCheck {
+        command: FIXTURE.into(),
+        args: String::new(),
+        env: String::new(),
+        sign_in: false,
+        agent: None,
+    };
     let check = call_as::<Result<CheckSummary, String>>(&*calls, call).unwrap().unwrap();
     assert!(check.protocol_version > 0);
     let call = Call::ConnectorCheck {
@@ -39,6 +47,7 @@ fn an_ssh_window_finds_and_checks_connectors_on_the_server() {
         args: String::new(),
         env: String::new(),
         sign_in: false,
+        agent: None,
     };
     assert!(call_as::<Result<CheckSummary, String>>(&*calls, call).unwrap().is_err());
 
@@ -132,4 +141,77 @@ fn an_ssh_window_names_the_server_when_the_adapter_exits_signed_out() {
     assert!(bridge.controller.borrow().connector_sign_in_required(AgentId::Codex));
     ui.invoke_dismiss_connection_notice();
     assert!(ui.get_sign_in_title().is_empty());
+}
+
+/// When the server read the models of OpenCode later than `after`. Without
+/// `after` the window asks it to read stale lists; with it the server must
+/// read on its own.
+fn opencode_read(calls: &Calls, after: Option<DateTime<Utc>>) -> DateTime<Utc> {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let listings = call_as::<Vec<Listing>>(&**calls, Call::Models { refresh: after.is_none() }).unwrap();
+        let opencode = listings.iter().find(|listing| listing.connector == AgentId::OpenCode).expect("OpenCode");
+        if let Some(read) = opencode.read_at.filter(|_| !opencode.refreshing)
+            && after.is_none_or(|after| read > after)
+        {
+            assert!(opencode.failure.is_none(), "{:?}", opencode.failure);
+            return read;
+        }
+        assert!(Instant::now() < deadline, "OpenCode was not read again: {opencode:?}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_window_reads_again_only_the_connectors_it_names() {
+    let dir = scratch();
+    let profile = dir.path().join("profile");
+    save_fixture_agent(&profile, "--mode subagent-child".into());
+    let _host = Host::start(&profile);
+    let mut client = window(Route::Local(Profile::new(&profile)));
+    pump(&mut client, "the server greeting", |c| c.remote_hello().is_some());
+    let calls = client.server_calls().expect("a window calls its server");
+    let first = opencode_read(&calls, None);
+
+    call_as::<()>(&*calls, Call::RefreshModels { connectors: vec![AgentId::Codex] }).unwrap();
+    let listings = call_as::<Vec<Listing>>(&*calls, Call::Models { refresh: false }).unwrap();
+    let opencode = listings.iter().find(|listing| listing.connector == AgentId::OpenCode).unwrap();
+    assert!(!opencode.refreshing && opencode.read_at == Some(first), "{opencode:?}");
+
+    call_as::<()>(&*calls, Call::RefreshModels { connectors: vec![AgentId::OpenCode] }).unwrap();
+    let second = opencode_read(&calls, Some(first));
+
+    // A connector that needed a sign-in and no longer does is read again.
+    client.set_connector_sign_in_required(AgentId::OpenCode, true);
+    pump(&mut client, "the sign-in mark", |c| c.connector_sign_in_required(AgentId::OpenCode));
+    client.set_connector_sign_in_required(AgentId::OpenCode, false);
+    opencode_read(&calls, Some(second));
+}
+
+#[test]
+fn a_sign_in_in_an_ssh_window_reads_that_connector_again() {
+    let dir = scratch();
+    let Some(sshd) = Sshd::start(dir.path()) else {
+        eprintln!("skipped: no private sshd");
+        return;
+    };
+    let profile = dir.path().join("profile");
+    save_fixture_agent(&profile, "--mode subagent-child".into());
+    let _host = Host::start(&profile);
+    let client = ssh_window(&sshd, &profile);
+    let calls = client.ssh_calls().unwrap();
+    let first = opencode_read(&calls, None);
+
+    let login = dir.path().join("login");
+    let call = Call::ConnectorCheck {
+        command: FIXTURE.into(),
+        args: format!("--mode google-auth --saved-login {}", login.display()),
+        env: String::new(),
+        sign_in: true,
+        agent: Some(AgentId::OpenCode),
+    };
+    call_as::<Result<CheckSummary, String>>(&*calls, call).unwrap().unwrap();
+    assert!(login.exists(), "the fixture signed in");
+    // The list did not fail, so only the named connector makes it stale.
+    opencode_read(&calls, Some(first));
 }

@@ -38,9 +38,18 @@ it: the old list stays in use while a new one is read.
 ## When a list changes
 
 - A list is stale after an hour, when the command, arguments or Env of its
-  connector changed, after a sign-in, after an install or update of its adapter,
-  and after a start that failed because a model or effort was not offered. The
-  server and the desktop check every 30 seconds and read stale lists.
+  connector changed, after a sign-in, after Akerflux installed or updated its
+  adapter, and after a start that failed because a model or effort was not
+  offered. The server and the desktop check every 30 seconds and read stale
+  lists.
+- An adapter update marks every connector that runs that adapter and no other.
+  An update made outside Akerflux shows at the hourly check.
+- A sign-in marks only its connector, also in a window: over SSH the server
+  signs in and marks it, a window of a server on the same machine asks the
+  server to read it. A connector that needed a sign-in and starts again, for
+  example after a sign-in in a terminal, is marked too.
+- `af models refresh CONNECTOR/PROVIDER` reads the whole connector, since one
+  session lists all its providers, and reports that provider.
 - A refresh that succeeds replaces the whole list: models and providers that
   are gone leave the catalog. A connector that is removed or disabled leaves it
   too, also from `models.json`.
