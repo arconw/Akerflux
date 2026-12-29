@@ -544,6 +544,24 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "limits.subscribe",
+            "limits",
+            "Wake this chat when a connector's quota reaches the percentage used or resets. The host checks the quota without sending a model prompt and reports if it has no measurable limits.",
+            params(json!({ "connector": string(), "threshold": json!({ "type": "integer", "minimum": 1, "maximum": 100 }) }), &["connector", "threshold"]),
+            result(json!({ "subscribed": boolean(), "name": string(), "threshold": int(), "message": string() }), &["subscribed", "name"]),
+            false,
+            false,
+        ),
+        spec(
+            "limits.unsubscribe",
+            "limits",
+            "Stop this chat's threshold and reset updates for the connector.",
+            params(json!({ "connector": string() }), &["connector"]),
+            result(json!({ "subscribed": boolean(), "name": string() }), &["subscribed", "name"]),
+            false,
+            false,
+        ),
+        spec(
             "subagents.setups",
             "subagents",
             "The models of a project role in priority order, or of a group: the role's own, else those of group or of its one group with models. Each says whether it is available: its connector is enabled, the model catalog has its model and effort, and the connector reports no reached limit for it. From from on, entries are checked until the first available one; all checks every entry.",
@@ -1620,6 +1638,33 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "main.subscribe",
+            "main",
+            "Wake this chat when another chat or the user pushes to origin/main through Akerflux.",
+            empty_params(),
+            result(json!({ "subscribed": boolean() }), &["subscribed"]),
+            false,
+            false,
+        ),
+        spec(
+            "main.unsubscribe",
+            "main",
+            "Stop this chat's notices about pushes to its project's origin/main.",
+            empty_params(),
+            result(json!({ "subscribed": boolean() }), &["subscribed"]),
+            false,
+            false,
+        ),
+        spec(
+            "main.push_receipt",
+            "main",
+            "Authorize the project of a local Git push, or record the authenticated caller's successful fast-forward to origin/main when after is supplied.",
+            params(json!({ "workspace": string(), "before": string(), "after": string() }), &["workspace"]),
+            result(json!({ "recorded": boolean() }), &["recorded"]),
+            false,
+            false,
+        ),
+        spec(
             "issues.subscribe",
             "issues",
             "Wake this chat with changes that the user or other chats make to its project issues. Changes are batched while the chat is busy, and the subscription survives a restart.",
@@ -1974,7 +2019,9 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "worktrees.remove" | "worktrees.clean" | "worktrees.protect" | "issues.list"
         | "issues.read" | "issues.create" | "issues.move" | "issues.reply"
         | "issues.executors" | "issues.set_executors" | "issues.set_board" | "issues.configure"
-        | "issues.edit" | "issues.delete" | "issues.subscribe" | "issues.unsubscribe" => &[Project],
+        | "issues.edit" | "issues.delete" | "issues.subscribe" | "issues.unsubscribe"
+        | "limits.subscribe" | "limits.unsubscribe"
+        | "main.subscribe" | "main.unsubscribe" | "main.push_receipt" => &[Project],
         "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show"
         | "mcp.connections.add" | "mcp.connections.edit" | "mcp.connections.remove" => &[Profile],
         "events.subscribe" | "permissions.list" => &[Thread, Profile],
@@ -2132,6 +2179,8 @@ pub fn group_label(group: &str) -> &'static str {
         "permissions" => "Approvals",
         "scripts" => "Scripts",
         "issues" => "Issues",
+        "limits" => "Usage limits",
+        "main" => "Main branch",
         "aliases" => "Shared aliases",
         "storage" => "Project roles and notes",
         "worktrees" => "Worktrees",

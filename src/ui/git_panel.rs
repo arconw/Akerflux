@@ -62,7 +62,7 @@ struct FileLink {
 }
 
 enum Outcome {
-    Action(String),
+    Action(String, Option<crate::main_push::Receipt>),
     Suggested(String),
 }
 
@@ -109,6 +109,7 @@ pub(super) struct GitPanel {
     file_link: Option<FileLinkRequest>,
     pending_tab: Option<i32>,
     workspace_refresh: Option<Context>,
+    push_receipt: Option<(PathBuf, crate::main_push::Receipt)>,
     /// A commit to open in File Diff once the history is there.
     pending_commit: Option<(ThreadId, String)>,
 }
@@ -199,9 +200,12 @@ impl GitPanel {
         {
             let running = self.action.take().unwrap();
             model.set_busy(false);
+            if let Ok(Outcome::Action(_, Some(receipt))) = &result {
+                self.push_receipt = Some((running.context.workspace.clone(), receipt.clone()));
+            }
             if self.context.as_ref() == Some(&running.context) {
                 match result {
-                    Ok(Outcome::Action(notice)) => {
+                    Ok(Outcome::Action(notice, _)) => {
                         if running.clear_message && model.get_message() == running.completed_message
                         {
                             model.set_message("".into());
@@ -401,6 +405,11 @@ impl GitPanel {
     }
 
     pub(super) fn refresh_workspace(&mut self, controller: &mut Controller) -> bool {
+        if let Some((workspace, receipt)) = self.push_receipt.take()
+            && let Err(error) = controller.record_main_push(&workspace, &receipt, None)
+        {
+            eprintln!("[main] Could not record the push: {error}");
+        }
         let Some(context) = self.workspace_refresh.take() else {
             return false;
         };
@@ -1268,7 +1277,7 @@ impl GitPanel {
             })
         } else if let Some(action) = action {
             job("git operation", move || {
-                repo.execute(action).map(Outcome::Action)
+                repo.execute_reporting_push(action).map(|(message, receipt)| Outcome::Action(message, receipt))
             })
         } else {
             self.notice(

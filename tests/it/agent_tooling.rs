@@ -412,6 +412,92 @@ fn a_parent_sees_the_limits_that_the_connectors_of_its_children_report() {
 }
 
 #[test]
+fn a_usage_subscription_checks_quota_without_prompting_and_survives_restart() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let marker = setup.root.path().join("quota.calls");
+    setup.controller.upsert_agent_setting(AgentSetting {
+        id: "codex".into(),
+        enabled: true,
+        command: setup.root.path().join("adapter.sh").display().to_string(),
+        args: format!("--quota now --marker-file '{}' --mode subagent-child", marker.display()),
+        ..Default::default()
+    });
+    let id = setup.chat(&project);
+    let chat = ThreadId::new(id);
+    let output = setup.af(id, &["limits", "subscribe", "opencode", "80"]).ok();
+    assert_eq!(output, "OpenCode does not report usage limits.\n");
+    assert_ne!(setup.af(id, &["limits", "subscribe", "codex", "101"]).code, Some(0));
+    setup.controller.stop(chat);
+    assert_eq!(setup.af(id, &["limits", "subscribe", "codex", "80"]).ok(), "Subscribed to Codex usage at 80% used\n");
+    let notified = |setup: &Setup| setup.controller.thread(chat).unwrap().messages.iter()
+        .filter(|message| message.host && message.text.starts_with("[Akerflux] Connector usage changed:\n"))
+        .map(|message| message.text.clone()).collect::<Vec<_>>();
+    assert!(notified(&setup).is_empty());
+    setup.restart();
+    assert!(setup.controller.send(chat, "Resume"));
+    setup.until("the saved usage update", |setup| notified(setup).len() == 1);
+    assert!(notified(&setup)[0].contains("Codex, Weekly limit reached 100.0% used (threshold 80%)."));
+    let calls = fs::read_to_string(marker).unwrap();
+    assert!(calls.lines().any(|line| line == "quota/status"), "{calls}");
+    assert!(!calls.lines().any(|line| line.starts_with("prompt:") || line == "session/new"), "{calls}");
+    setup.until("the subscriber to finish", |setup| setup.controller.thread_state(chat) == "idle");
+    assert_eq!(setup.af(id, &["limits", "unsubscribe", "codex"]).ok(), "Unsubscribed from Codex usage\n");
+}
+
+#[test]
+fn a_main_subscription_batches_attributed_pushes_and_omits_its_own() {
+    use akerflux::desktop_sync::Call;
+    use akerflux::git_panel::{Action, RemoteOp};
+    use crate::worktrees::{git, repository};
+
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    repository(&project);
+    let remote = setup.root.path().join("remote.git");
+    git(&project, &["init", "--quiet", "--bare", remote.to_str().unwrap()]);
+    git(&project, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(&project, &["push", "-u", "origin", "main"]);
+    let subscriber = setup.chat(&project);
+    let writer = setup.chat(&project);
+    let chat = ThreadId::new(subscriber);
+    let notices = |setup: &Setup| setup.controller.thread(chat).unwrap().messages.iter()
+        .filter(|message| message.host && message.text.starts_with("[Akerflux] Project main changed:\n"))
+        .map(|message| message.text.clone()).collect::<Vec<_>>();
+    assert_eq!(setup.af(subscriber, &["main", "subscribe"]).ok(), "Subscribed to pushes to origin/main\n");
+    setup.controller.stop(chat);
+    git(&project, &["commit", "--allow-empty", "-m", "Own push"]);
+    setup.af(subscriber, &["main", "push"]).ok();
+    git(&project, &["commit", "--allow-empty", "-m", "Peer first"]);
+    git(&project, &["commit", "--allow-empty", "-m", "Peer second"]);
+    setup.af(writer, &["main", "push"]).ok();
+    setup.af(writer, &["main", "push"]).ok();
+    git(&project, &["commit", "--allow-empty", "-m", "Unattributed push"]);
+    git(&project, &["push", "origin", "main"]);
+    git(&project, &["commit", "--allow-empty", "-m", "Window push"]);
+    let push = Call::Git { workspace: project.clone(), op: RemoteOp::Execute { action: Action::Push } };
+    assert_eq!(setup.owner("desktop.call", json!({ "call": push })), "Push completed.");
+    assert!(notices(&setup).is_empty());
+
+    setup.restart();
+    assert!(setup.controller.send(chat, "Resume"));
+    setup.until("the saved main pushes", |setup| notices(setup).len() == 1);
+    let delivered = notices(&setup).pop().unwrap();
+    assert_eq!(delivered.matches("pushed to origin/main").count(), 2, "{delivered}");
+    for expected in [format!("Chat #{writer} pushed"), "Peer first".into(), "Peer second".into(),
+        "The user pushed".into(), "Window push".into()] {
+        assert!(delivered.contains(&expected), "{delivered}");
+    }
+    assert!(!delivered.contains("Own push") && !delivered.contains("Unattributed push"), "{delivered}");
+    setup.until("the subscriber to finish", |setup| setup.controller.thread_state(chat) == "idle");
+    assert_eq!(setup.af(subscriber, &["main", "unsubscribe"]).ok(), "Unsubscribed from pushes to origin/main\n");
+    git(&project, &["commit", "--allow-empty", "-m", "After unsubscribe"]);
+    let push = Call::Git { workspace: project, op: RemoteOp::Execute { action: Action::Push } };
+    setup.owner("desktop.call", json!({ "call": push }));
+    assert_eq!(notices(&setup), [delivered]);
+}
+
+#[test]
 fn a_message_to_a_chat_of_somebody_else_brings_the_reminder() {
     let mut setup = Setup::new();
     let project = setup.project.clone();

@@ -67,7 +67,7 @@ impl Controller {
                         thread.relocated_from = Some(thread.workspace.clone());
                     }
                     thread.set_workspace(workspace)?;
-                    self.drop_issue_subscription_outside_project(id);
+                    self.drop_subscriptions_outside_project(id);
                     self.refresh_diff(id);
                     self.touch();
                 }

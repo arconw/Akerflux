@@ -534,10 +534,16 @@ impl Repository {
     }
 
     pub fn execute(&self, action: Action) -> Result<String, String> {
+        self.execute_reporting_push(action).map(|(message, _)| message)
+    }
+
+    pub(crate) fn execute_reporting_push(&self, action: Action) -> Result<(String, Option<crate::main_push::Receipt>), String> {
         if self.remote.is_some() {
-            return self.remote(RemoteOp::Execute { action }).unwrap_or_else(|| Err(String::new()));
+            return self.remote(RemoteOp::Execute { action }).unwrap_or_else(|| Err(String::new()))
+                .map(|message| (message, None));
         }
         use Action::*;
+        let mut pushed = None;
         let result = match action {
             Stage(change) => {
                 let mut args = vec![OsString::from("add"), "-A".into(), "--".into()];
@@ -597,7 +603,7 @@ impl Repository {
                     self.simple(&["add", "-A", "--", "."])?;
                 }
                 if message.trim().is_empty() {
-                    return Ok("All changes staged. Enter a commit message.".into());
+                    return Ok(("All changes staged. Enter a commit message.".into(), None));
                 }
                 let mut args = vec!["commit", "--file=-"];
                 if amend {
@@ -605,7 +611,7 @@ impl Repository {
                 }
                 self.operate(os(&args), Some(message.as_bytes()))?;
                 if push {
-                    self.push()
+                    pushed = self.push()
                         .map_err(|error| format!("Commit saved locally. Push failed: {error}"))?;
                     "Commit saved and pushed."
                 } else if amend {
@@ -623,12 +629,12 @@ impl Repository {
                 "Pull completed."
             }
             Push => {
-                self.push()?;
+                pushed = self.push()?;
                 "Push completed."
             }
             Sync => {
                 self.simple(&["pull", "--ff-only"])?;
-                self.push()
+                pushed = self.push()
                     .map_err(|error| format!("Pull completed. Push failed: {error}"))?;
                 "Repository synced."
             }
@@ -674,7 +680,7 @@ impl Repository {
                 "Git operation aborted."
             }
         };
-        Ok(result.into())
+        Ok((result.into(), pushed))
     }
 
     fn args(&self, args: &[&str]) -> Vec<OsString> {
@@ -968,7 +974,7 @@ impl Repository {
         self.local_ref(name)
     }
 
-    fn push(&self) -> Result<(), String> {
+    fn push(&self) -> Result<Option<crate::main_push::Receipt>, String> {
         let branch = self
             .maybe_value(&["symbolic-ref", "--quiet", "--short", "HEAD"])
             .ok_or("Check out a branch before pushing.")?;
@@ -983,9 +989,7 @@ impl Repository {
             && dest.starts_with("refs/heads/")
             && remote != "."
         {
-            return self
-                .simple(&["push", "--", remote, &format!("HEAD:{dest}")])
-                .map(|_| ());
+            return self.push_to(remote, dest, false);
         }
         let remote_names = self
             .maybe_value(&["remote"])
@@ -1002,14 +1006,25 @@ impl Repository {
                     .into(),
             );
         };
-        self.simple(&[
-            "push",
-            "--set-upstream",
-            "--",
-            remote,
-            &format!("HEAD:{reference}"),
-        ])
-        .map(|_| ())
+        self.push_to(remote, &reference, true)
+    }
+
+    fn push_to(&self, remote: &str, reference: &str, set_upstream: bool) -> Result<Option<crate::main_push::Receipt>, String> {
+        let tracked = remote == "origin" && reference == crate::main_push::REF;
+        let mut args = vec!["push"];
+        if set_upstream {
+            args.push("--set-upstream");
+        }
+        if tracked {
+            args.push("--porcelain");
+        }
+        let destination = format!("HEAD:{reference}");
+        args.extend(["--", remote, &destination]);
+        let output = self.simple(&args)?;
+        if !tracked {
+            return Ok(None);
+        }
+        Ok(crate::main_push::receipt(&output, None))
     }
 
     fn operation(&self) -> Option<Operation> {

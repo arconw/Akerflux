@@ -300,9 +300,14 @@ impl Controller {
         }
     }
 
-    pub(super) fn drop_issue_subscription_outside_project(&mut self, chat: ThreadId) {
+    pub(super) fn drop_subscriptions_outside_project(&mut self, chat: ThreadId) {
+        let project = self.project_of(chat);
+        self.limit_subscriptions.drop_outside(chat, project.as_deref());
+        if self.main_subscriptions.get(&chat).is_some_and(|entry| Some(&entry.project) != project.as_ref()) {
+            self.main_subscriptions.remove(&chat);
+        }
         if self.issue_subscriptions.get(&chat).is_some_and(|subscription| {
-            self.project_of(chat).as_deref() != Some(&subscription.project)
+            project.as_deref() != Some(&subscription.project)
         }) {
             self.issue_subscriptions.remove(&chat);
         }

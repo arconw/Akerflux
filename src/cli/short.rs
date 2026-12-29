@@ -17,6 +17,9 @@ Subagents:
                           Read a list again, only when the wanted model is not in it
   af ls                   List your subagents
   af limits               Usage limits of the connectors your subagents use
+  af limits subscribe CONNECTOR PERCENT
+                          Wake this chat when usage reaches PERCENT or resets
+  af limits unsubscribe CONNECTOR
   af send ID TEXT [--urgent|--replace]
                           Write to a subagent or another chat
   af edit ID ENTRY TEXT   Correct your message that still waits in a queue
@@ -76,6 +79,11 @@ Issues of the project:
 Start an issue in To do when the user asks you to work on it.
 A subagent only reads issues and replies in the ones it was given.
 
+Main branch of the project:
+  af main subscribe       Wake this chat when someone else pushes to origin/main
+  af main unsubscribe     Stop these updates
+  af main push            Push the current HEAD to origin/main with attribution
+
 Heavy commands, such as builds and test suites, take turns:
   af run COMMAND [ARGUMENT...]
                           Run it when it is its turn (`af run --help`)
@@ -122,12 +130,7 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
             });
             Ok(0)
         }
-        "limits" => {
-            ensure_positional(&args, 0, "limits takes no arguments")?;
-            let value = call(globals, "subagents.limits", json!({}))?;
-            print_value(globals, "subagents.limits", &value);
-            Ok(0)
-        }
+        "limits" => limits(globals, args),
         "send" => send(globals, args),
         "edit" => {
             let thread = parse_u64(&take_positional(&mut args, "chat ID")?, "chat ID")?;
@@ -197,6 +200,36 @@ pub(super) fn chat_line(thread: &Value) -> String {
         line.push_str("\tworks in the background");
     }
     line
+}
+
+fn limits(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
+    if args.is_empty() {
+        let value = call(globals, "subagents.limits", json!({}))?;
+        print_value(globals, "subagents.limits", &value);
+        return Ok(0);
+    }
+    let action = args.remove(0);
+    if !matches!(action.as_str(), "subscribe" | "unsubscribe") {
+        return Err(CliError::Usage("Use `af limits`, `af limits subscribe CONNECTOR PERCENT`, or `af limits unsubscribe CONNECTOR`.".into()));
+    }
+    let connector = take_positional(&mut args, "connector ID")?;
+    let mut params = json!({ "connector": connector });
+    if action == "subscribe" {
+        params["threshold"] = json!(parse_u64(&take_positional(&mut args, "percentage used")?, "percentage used")?);
+    }
+    ensure_positional(&args, 0, "Pass a connector ID and, when subscribing, a percentage used.")?;
+    let value = call(globals, &format!("limits.{action}"), params)?;
+    show(globals, &value, |value| {
+        let name = text(value, "name");
+        if let Some(message) = value["message"].as_str() {
+            println!("{message}");
+        } else if value["subscribed"] == true {
+            println!("Subscribed to {name} usage at {}% used", value["threshold"]);
+        } else {
+            println!("Unsubscribed from {name} usage");
+        }
+    });
+    Ok(0)
 }
 
 /// One block for each connector. Lines hold only what the connector reported.

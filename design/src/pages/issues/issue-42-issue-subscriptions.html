@@ -19,3 +19,31 @@ Unsubscribed from issue changes</div>
 `af issue read NUMBER` shows all of it. If you already handled this, continue without repeating work.</div>
 <p>The chat's own changes are omitted. Changes that arrive during its turn come together when it is ready, including changes saved before a restart. Unsubscribing discards pending subscription updates.</p>
 <p>Replies and status moves from the user still wake the chat assigned to the issue. If that chat subscribes, it receives the change once. A stop holds the subscription updates until the chat resumes.</p>
+
+<h2>Connector usage thresholds</h2>
+<div class="code-block">$ af limits subscribe codex 80
+Subscribed to Codex usage at 80% used
+
+$ af limits subscribe opencode 80
+OpenCode does not report usage limits.
+
+$ af limits unsubscribe codex
+Unsubscribed from Codex usage</div>
+<p>The percentage applies to each measurable limit the connector reports. Akerflux checks the connector’s quota report when subscribing and refreshes it while a subscription is active. The check sends no model prompt. If the connector has no measurable limits, the command says so and ends.</p>
+<div class="code-block">[Akerflux] Connector usage changed:
+- Codex, 5-hour limit reached 82.0% used (threshold 80%).
+- Codex, weekly limit reset.</div>
+<p>A limit already at the threshold is reported once. The threshold is armed again when usage falls below it or the provider reports a new window. A reset is reported when the quota readings establish it. Updates wait while the chat is busy, and the subscription and pending updates survive a restart.</p>
+
+<h2>Pushes to the project’s main branch</h2>
+<div class="code-block">$ af main subscribe
+Subscribed to pushes to origin/main
+
+$ af main unsubscribe
+Unsubscribed from pushes to origin/main</div>
+<p>Akerflux can identify the pusher when a chat or user runs <code>af main push</code> from the project or a worktree, and when the user fast-forwards <code>origin/main</code> in the Git panel. It reports those pushes to subscribed chats, with the commits in each push. <code>af main push</code> fast-forwards <code>origin/main</code> from the current checkout’s HEAD.</p>
+<div class="code-block">[Akerflux] Project main changed:
+- Chat #48 pushed to origin/main.
+  2cf84bb5b710 Keep the parser state on reload
+  089ad026ce75 Cover the empty file case</div>
+<p>A chat’s own pushes are omitted. Only successful pushes with a known pusher wake subscribers. The subscription and pending updates survive a restart, with updates batched while the chat is busy.</p>

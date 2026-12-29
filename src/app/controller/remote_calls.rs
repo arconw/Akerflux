@@ -57,6 +57,15 @@ impl Controller {
             )?),
             Call::ReadFile { path, offset, limit } => json(crate::server_files::read_file(&path, offset, limit)?),
             Call::ReadTail { path, end, limit } => json(crate::server_files::read_tail(&path, end, limit)?),
+            Call::Git { workspace, op: crate::git_panel::RemoteOp::Execute { action } } => {
+                let repository = crate::git_panel::Repository::open(&workspace)?;
+                let (message, receipt) = repository.execute_reporting_push(action)?;
+                if let Some(receipt) = receipt {
+                    self.record_main_push(repository.root(), &receipt, None)
+                        .map_err(|error| format!("{message} Could not record the push: {error}"))?;
+                }
+                json(message)
+            }
             Call::Git { workspace, op } => crate::git_panel::Repository::serve(&workspace, op),
             Call::Scripts { op } => {
                 let profile = self.profile_dir().ok_or("The profile store is not configured for scripts.")?;

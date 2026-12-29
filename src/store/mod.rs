@@ -8,6 +8,9 @@
 mod settings;
 mod permission_presets;
 mod project_settings;
+mod subscriptions;
+
+pub(crate) use subscriptions::{LimitSubscription, LimitSubscriptions, MainSubscription, MainSubscriptions, MeterWindow};
 
 pub use permission_presets::{PermissionPreset, PermissionPresets, PermissionRule, PermissionRules};
 pub(crate) use permission_presets::{FILE_NAME as PERMISSION_PRESETS_FILE, validate_rules};
@@ -72,6 +75,10 @@ pub struct PersistedState {
     pub ui: UiSettings,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) issue_subscriptions: BTreeMap<ThreadId, IssueSubscription>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) limit_subscriptions: LimitSubscriptions,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) main_subscriptions: MainSubscriptions,
 }
 
 impl PersistedState {
@@ -89,6 +96,8 @@ impl PersistedState {
             skills: SkillsSettings::default(),
             ui,
             issue_subscriptions: BTreeMap::new(),
+            limit_subscriptions: BTreeMap::new(),
+            main_subscriptions: BTreeMap::new(),
         }
     }
 
@@ -116,6 +125,8 @@ impl PersistedState {
             skills: SkillsSettings::default(),
             ui,
             issue_subscriptions: BTreeMap::new(),
+            limit_subscriptions: BTreeMap::new(),
+            main_subscriptions: BTreeMap::new(),
         }
     }
 
@@ -364,6 +375,8 @@ impl Store {
             skills,
             ui,
             issue_subscriptions,
+            limit_subscriptions,
+            main_subscriptions,
             ..
         } = state;
         let mut chat = ChatState::from_parts(threads, selection, ids);
@@ -383,6 +396,8 @@ impl Store {
             skills,
             ui,
             issue_subscriptions,
+            limit_subscriptions,
+            main_subscriptions,
         })
     }
 

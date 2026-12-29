@@ -11,6 +11,8 @@ af issue reply 12 --commit HASH "What changed and how it was checked"
 af issue reply 12 --ask "A question to the user"
 ```
 
+`af main subscribe` wakes this chat for attributed pushes to `origin/main` by others. Use `af main push` to attribute your push to your chat and `af main unsubscribe` to stop updates.
+
 ## Whether to use them
 
 - When a chat that is not a subagent gets more than two tasks, keep them as issues without asking. The first `af issue new` turns the tab on.

@@ -115,6 +115,14 @@ impl Controller {
             .filter(|(id, _)| self.chat.thread(**id).is_some())
             .map(|(id, subscription)| (*id, subscription.clone()))
             .collect();
+        state.limit_subscriptions = self.limit_subscriptions.saved.iter()
+            .filter(|(id, _)| self.chat.thread(**id).is_some())
+            .map(|(id, subscriptions)| (*id, subscriptions.clone()))
+            .collect();
+        state.main_subscriptions = self.main_subscriptions.iter()
+            .filter(|(id, _)| self.chat.thread(**id).is_some())
+            .map(|(id, subscription)| (*id, subscription.clone()))
+            .collect();
         for thread in &mut state.threads {
             let Some(pending) = self.pending_cli.get(&thread.id) else {
                 continue;

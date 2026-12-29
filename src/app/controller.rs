@@ -23,6 +23,8 @@ mod adapter_updates;
 mod arrange;
 mod issues;
 mod jobs;
+mod limit_subscriptions;
+mod main_subscriptions;
 mod managed_agents;
 mod notices;
 mod persistence;
@@ -811,6 +813,8 @@ pub struct Controller {
     /// What the user did to issues, until the chats can be woken.
     issue_news: Vec<(ThreadId, String)>,
     issue_subscriptions: BTreeMap<ThreadId, crate::store::IssueSubscription>,
+    limit_subscriptions: limit_subscriptions::Watch,
+    main_subscriptions: crate::store::MainSubscriptions,
     aliases: aliases::SharedAliases,
     alias_hints: alias_hints::AliasHints,
     storage: crate::project_storage::ProjectStorage,
@@ -986,6 +990,8 @@ impl Controller {
             }
         }
         let issue_subscriptions = std::mem::take(&mut state.issue_subscriptions);
+        let limit_subscriptions = limit_subscriptions::Watch::new(std::mem::take(&mut state.limit_subscriptions));
+        let main_subscriptions = std::mem::take(&mut state.main_subscriptions);
         Self {
             chat: state.into_chat(),
             store,
@@ -1011,6 +1017,8 @@ impl Controller {
             show_request: (0, None),
             issue_news: Vec::new(),
             issue_subscriptions,
+            limit_subscriptions,
+            main_subscriptions,
             aliases: aliases::SharedAliases::default(),
             alias_hints: alias_hints::AliasHints::default(),
             storage: Default::default(),
@@ -1784,7 +1792,7 @@ impl Controller {
             return Err("workspace can only change before the first message".into());
         }
         thread.set_workspace(workspace)?;
-        self.drop_issue_subscription_outside_project(id);
+        self.drop_subscriptions_outside_project(id);
         self.refresh_diff(id);
         self.touch();
         Ok(())
@@ -2090,6 +2098,8 @@ impl Controller {
         changed |= self.poll_child_updates();
         changed |= self.poll_interrupted_work();
         changed |= self.deliver_issue_news();
+        changed |= self.poll_limit_subscriptions();
+        changed |= self.deliver_main_updates();
         if changed {
             let _ = self.settle_session_identities();
             self.touch();

@@ -38,6 +38,7 @@ pub mod mcp;
 pub mod model_catalog;
 pub mod project_folders;
 pub mod main_checkout;
+pub(crate) mod main_push;
 pub mod project_storage;
 mod script_runs;
 pub mod server_files;

@@ -105,6 +105,8 @@ mod import_batch_reply;
 mod models;
 mod subagents;
 mod turn_subscriptions;
+mod limit_subscriptions;
+mod main_subscriptions;
 use import_batch_reply::ImportBatchReply;
 
 #[cfg(test)]
@@ -553,6 +555,7 @@ pub struct ApiServer {
     /// The chats whose diffs windows show, as last given to the controller.
     diff_watch: Option<Vec<ThreadId>>,
     turn_subscriptions: BTreeMap<(ThreadId, ThreadId), turn_subscriptions::TurnSubscription>,
+    limit_probes: HashMap<(ThreadId, AgentId), limit_subscriptions::Probe>,
     parent_grants: ParentGrants,
     peers: Vec<Peer>,
     next_peer_id: u64,
@@ -663,6 +666,7 @@ impl ApiServer {
             terminal_revision: 0,
             check_tx,
             check_rx,
+            limit_probes: HashMap::new(),
             programs: jobs::Programs::default(),
             shutdown: false,
             exit_at: None,
@@ -1056,7 +1060,7 @@ impl ApiServer {
                     || matches!(spec.id, "mcp.connections.list" | "mcp.connections.search" | "mcp.connections.show")
                     || matches!(spec.id, "skills.list" | "skills.show")
                     || subagents::parent_operation(spec)
-                    || (matches!(spec.group, "aliases" | "storage" | "worktrees" | "issues") && !outside)
+                    || (matches!(spec.group, "aliases" | "storage" | "worktrees" | "issues" | "limits" | "main") && !outside)
                     || spec.group == "jobs"
             }
             Caller::Agent { grant, .. } => self.grants.get(grant).is_some_and(|grant| {
@@ -1069,7 +1073,7 @@ impl ApiServer {
         };
         let configured = matches!(caller, Caller::Parent { thread, .. }
             if self.chat_rule(controller, *thread, spec.id) == PermissionRule::Allow)
-            && (matches!(spec.group, "workspace" | "projects" | "aliases" | "storage" | "worktrees" | "issues")
+            && (matches!(spec.group, "workspace" | "projects" | "aliases" | "storage" | "worktrees" | "issues" | "limits" | "main")
                 || spec.group == "scripts" && attempt.scope.starts_with("workspace:") || matches!(
                 spec.id, "skills.list" | "skills.show" | "mcp.connections.list"
             ) || self.profile_operation_allowed(caller, spec.id, controller));
@@ -2323,7 +2327,7 @@ impl ApiServer {
     pub fn poll(&mut self, controller: &mut Controller) -> bool {
         self.accept_connections();
         self.drain_completed_checks(controller);
-        let mut changed = false;
+        let mut changed = self.finish_limit_probes(controller);
         let mut index = 0;
         while index < self.peers.len() && !self.shutdown {
             let lines = self.read_peer(index);
@@ -2590,6 +2594,10 @@ impl ApiServer {
                 Ok(connectors) => self.start_limits_reply(index, id, connectors, controller),
                 Err(error) => self.peers[index].queue_error(id, &error),
             }
+            return;
+        }
+        if matches!(method.as_str(), "limits.subscribe" | "limits.unsubscribe") {
+            self.change_limit_subscription(index, id, &caller, &method, params, controller);
             return;
         }
         if method == "subagents.setups" {
@@ -3280,6 +3288,11 @@ impl ApiServer {
             let prepared = Prepared::Project(call.clone());
             self.require_operation_authority(caller, &spec, &params, &prepared, controller)?;
             return issues::dispatch(&spec, &call, caller, &params, controller);
+        }
+        if spec.group == "main" {
+            let call = main_subscriptions::project_call(caller, spec.id, &params, controller)?;
+            self.require_operation_authority(caller, &spec, &params, &Prepared::Project(call), controller)?;
+            return main_subscriptions::dispatch(caller, spec.id, &params, controller);
         }
         if matches!(spec.group, "storage" | "worktrees") {
             let call = storage::prepare(caller, &spec, &params, controller)?;

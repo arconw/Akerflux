@@ -50,6 +50,15 @@ pub struct Limit {
 }
 
 impl Limit {
+    pub(crate) fn percentage_used(&self) -> Option<f64> {
+        self.used_percent.filter(|used| used.is_finite() && *used >= 0.0).or_else(|| {
+            let limit = self.limit.filter(|limit| *limit > 0.0)?;
+            let used = self.used.or_else(|| self.remaining.map(|left| limit - left))?;
+            let percent = 100.0 * used / limit;
+            (percent.is_finite() && percent >= 0.0).then_some(percent)
+        })
+    }
+
     /// What is used and left, in words, such as `62% used`.
     pub(crate) fn amounts(&self) -> Vec<String> {
         let unit = self.unit.as_ref().map(|unit| format!(" {unit}")).unwrap_or_default();
@@ -105,6 +114,12 @@ pub enum Reading {
 }
 
 impl Reading {
+    pub(crate) fn has_measurable_limits(&self) -> bool {
+        matches!(self, Self::Reported { pools, .. } if pools.iter().any(|pool| {
+            pool.limits.iter().any(|limit| limit.percentage_used().is_some())
+        }))
+    }
+
     fn not_reported(message: &str) -> Self {
         Self::NotReported {
             message: message.into(),
@@ -199,14 +214,15 @@ impl Reading {
 
 /// Recent readings, valid only for the launch settings they were made with.
 #[derive(Default)]
-pub struct Cache(Mutex<HashMap<AgentId, (Launch, Instant, Reading)>>);
+pub struct Cache(Mutex<HashMap<AgentId, (Launch, std::path::PathBuf, Instant, Reading)>>);
 
 impl Cache {
     /// Blocks until the connector answers. Call it from a worker thread.
     pub fn read(&self, agent: AgentId, launch: Launch, workspace: &Path) -> Reading {
         let entries = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((known, at, reading)) = entries().get(&agent)
+        if let Some((known, folder, at, reading)) = entries().get(&agent)
             && *known == launch
+            && folder == workspace
             && at.elapsed() < KEEP
         {
             return reading.clone();
@@ -219,7 +235,7 @@ impl Cache {
         let entries = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let reading = read(agent, launch.clone(), workspace);
         if !matches!(reading, Reading::Failed { .. }) {
-            entries().insert(agent, (launch, Instant::now(), reading.clone()));
+            entries().insert(agent, (launch, workspace.to_owned(), Instant::now(), reading.clone()));
         }
         reading
     }

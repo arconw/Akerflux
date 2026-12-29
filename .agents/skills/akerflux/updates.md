@@ -26,6 +26,8 @@ Akerflux pushes an `[Akerflux] Subagent update` to the parent when a child's tur
 
 ## Usage limits
 
+`af limits subscribe CONNECTOR PERCENT` wakes this chat when a connector’s limit reaches that percentage used and when it resets. Stop with `af limits unsubscribe CONNECTOR`. The quota check sends no model prompt and says when limits are unavailable.
+
 `af limits` prints one block for each connector that your children use, with their IDs and the limits as the connector reports them:
 
 ```text
