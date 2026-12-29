@@ -1,6 +1,6 @@
 # Akerflux: roles, groups and notes
 
-Akerflux keeps these for each project in its own profile, not in the project. `af skill show subagents` ends with what this project has now. Children get rules and notes by themselves: do not repeat them in assignments. A child cannot change them.
+Akerflux keeps these for each project in its own profile, not in the project. `af skill show subagents` ends with what this project has now. Children get rules and notes by themselves: do not repeat them in assignments. Only top-level chats can change notes.
 
 ## Roles
 
@@ -27,10 +27,9 @@ A group is roles that work on an issue together, with text about how they do it.
 
 ## Models are the user's choice
 
-- You do not edit the models of a role or group. Never choose models for a role or group yourself, and never add, change or remove any on your own: models cost the user money.
+- Because models cost the user money, edits require approval even with Allow all, unless the user grants that chat standing permission through **Allow for this chat** on the request or **Edit role and group models** in Permissions.
 - When `af new` says that a role has no models, ask the user to fill them in, with the link `[Set up roles](akerflux-settings:roles)`: it opens the roles and groups in the project settings.
-- Change models only when the user asks you to, and save exactly what they named. Akerflux then asks the user to approve the change: the command answers that an approval is pending, so run it again after the approval.
-- `set by the user` in these lists means that the user saved it in the settings. Change its rules or text only when the work needs it, and say so in your reply. Its models stay as the user named them.
+- `set by the user` in these lists means that the user saved it in the settings. Change its rules or text only when the work needs it, and say so in your reply. Use `af role set NAME --keep-models "RULES"` to edit the rules and preserve the model list.
 
 ## Notes
 

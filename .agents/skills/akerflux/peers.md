@@ -16,7 +16,7 @@ A peer is a chat that is not your own subagent. Write to it only with `af send`,
 
 ## A team of your subagents
 
-When several of your children need to talk to each other, run `af subagents team ID ID...` right after you create them and tell each child the IDs of the others: members then use `af send` with each other's IDs. The team gives no access to transcripts.
+With Allow all, send directly with `af send ID TEXT` without setting up a team. With manual approvals, `af subagents team ID ID...` requests permission for the named children to message each other.
 
 ## Following a peer
 

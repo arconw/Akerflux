@@ -24,6 +24,8 @@ An ACP-launched agent receives a scoped terminal grant in the environment. Use t
 
 ## Approvals
 
+With Allow all, Akerflux selects **Allow once** for harness tool permissions when offered. Plans for approval and questions or choices that need a user decision still reach the user.
+
 For any requestable capability, an operation requiring approval returns `permission_request_pending` with a `request_id` and no protected result. Wait for the owner to decide, then retry the same operation.
 
 - A matching approval grant allows that exact capability, target and scope unless a chat rule blocks it. An approved owner-only operation still returns `permission_denied` with a message that the owner must execute it separately.
