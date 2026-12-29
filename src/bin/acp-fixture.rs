@@ -57,6 +57,21 @@ fn main() {
         return;
     }
 
+    // The `models` command lists models like Antigravity's, one line for
+    // each model and effort. `--models short` lists one, `none` nothing.
+    if args.iter().any(|arg| arg == "models") {
+        mark(marker, "models");
+        let listed = flag(&args, "--models");
+        if listed.is_none() {
+            println!("fixture-pro-low\tFixture Pro (Low)");
+            println!("fixture-pro-high\tFixture Pro (High)");
+        }
+        if listed.as_deref() != Some("none") {
+            println!("fixture-flash\tFixture Flash");
+        }
+        return;
+    }
+
     if mode == PROMPT_MARKER_MODE && prompt_release_file.is_none() {
         eprintln!("mode {PROMPT_MARKER_MODE} requires --prompt-release-file PATH");
         return;
@@ -1563,6 +1578,11 @@ fn main() {
                     }
                 }
             }
+            "session/delete" => {
+                let session = message.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("");
+                mark(marker, &format!("session/delete {session}"));
+                respond(&mut writer, id, json!({}));
+            }
             "test/echo" => {
                 let params = message.get("params").cloned().unwrap_or(Value::Null);
                 respond(&mut writer, id, params);
@@ -2636,6 +2656,9 @@ fn initialize(
             }
             if mode == "titles" {
                 session_capabilities.insert("title".into(), json!({}));
+            }
+            if matches!(mode, "config" | "subagent-child") {
+                session_capabilities.insert("delete".into(), json!({}));
             }
             let mut response = json!({
                 "protocolVersion": 1,

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Models of roles and groups in priority order · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Models of roles and groups in priority order</h1></header>
+    <style>
+  .cli { max-width: 820px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .fb-dialog { position: static; display: flex; flex-direction: column; width: min(660px, 100%); margin: 8px 0 16px; color: var(--c-text); }
+  .fb-dialog .dialog__body { gap: 8px; }
+  .fb-dialog .row-list__main small { display: block; overflow-wrap: anywhere; }
+  .fb-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .fb-head .hint { flex: 1; }
+  .fb-head .section-label { margin: 0; padding: 0; }
+  .fb-list { display: grid; gap: 4px; }
+  .fb-row { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 4px 2px 2px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); }
+  .fb-row.is-dragged { border-color: var(--c-accent); box-shadow: 0 6px 18px #00000055; transform: translateY(-3px); }
+  .fb-row__grip { display: grid; place-items: center; width: 22px; height: 26px; color: var(--c-faint); cursor: grab; }
+  .fb-row__grip svg { width: 14px; height: 14px; }
+  .fb-row__n { width: 16px; color: var(--c-faint); font-size: var(--fs-sm); text-align: right; }
+  .fb-row__main { flex: 1; min-width: 0; font-size: var(--fs-md); }
+  .fb-row__main small { margin-left: 6px; color: var(--c-faint); }
+  .fb-row__main small.is-missing { color: var(--c-danger); }
+  .fb-gap { height: 3px; border-radius: 2px; background: var(--c-accent); }
+  .fb-editor { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--c-border); }
+  .fb-editor__buttons { display: flex; justify-content: flex-end; gap: 6px; }
+  .fb-from { margin: 0; color: var(--c-muted); font-size: var(--fs-sm); }
+</style>
+
+<p class="lead">A role holds a list of models in priority order: connector, provider, model and effort. A new subagent takes the first one that is available and has limit left, the next ones are fallbacks. A group has a list too, for its roles that have none. Entries are added with the <a href="issue-24-model-pickers.html">model picker</a> and reordered by dragging.</p>
+
+<h2 class="cli__state">Project settings, Roles: editing a role</h2>
+<section class="dialog fb-dialog" aria-label="Editing the role developer">
+  <div class="dialog__body">
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">developer<small>Profile · codex, gpt-6.2-sol, high → opencode, opencode-go/deepseek-v4, max · Run the full test suite before you report.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+      <div class="row-list__row"><span class="row-list__main">reviewer<small>Profile · models of its group · Report problems, do not fix them.</small></span><button class="btn" type="button">Edit</button><button class="btn" type="button">Delete</button></div>
+    </div>
+    <div class="fb-editor">
+      <input class="input" type="text" value="developer" aria-label="Name">
+      <div class="fb-head"><span class="section-label">Models</span><span class="hint">The first available one is used, the next ones are fallbacks.</span><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+      <div class="fb-list">
+        <div class="fb-row"><span class="fb-row__grip" aria-label="Drag to reorder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">1</span><span class="fb-row__main">Codex · 6.2 Sol · High</span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="fb-row"><span class="fb-row__grip" aria-label="Drag to reorder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">2</span><span class="fb-row__main">Opencode · OpenCode Go · DeepSeek V4 · Max</span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="fb-row"><span class="fb-row__grip" aria-label="Drag to reorder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">3</span><span class="fb-row__main">Antigravity · gemini-3-pro · High<small class="is-missing">not in the catalog any more</small></span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      </div>
+      <textarea class="textarea" rows="3" aria-label="Standing rules">Run the full test suite before you report.</textarea>
+      <div class="fb-editor__buttons"><button class="btn btn--primary" type="button">Save</button><button class="btn" type="button">Cancel</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">The Connector, Model and Effort fields of the role give way to this list. Names come from the catalog, IDs where the catalog does not know the model. An entry that has gone from the catalog stays and is skipped. Add and Edit open the model picker. The list takes up to 10 entries.</p>
+
+<h2 class="cli__state">Dragging an entry</h2>
+<section class="dialog fb-dialog" aria-label="Dragging">
+  <div class="dialog__body">
+    <div class="fb-list">
+      <div class="fb-row is-dragged"><span class="fb-row__grip"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">2</span><span class="fb-row__main">Opencode · OpenCode Go · DeepSeek V4 · Max</span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="fb-gap" aria-hidden="true"></div>
+      <div class="fb-row"><span class="fb-row__grip"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">1</span><span class="fb-row__main">Codex · 6.2 Sol · High</span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">The grip at the left moves an entry. A line shows where it lands. The numbers change on drop.</p>
+
+<h2 class="cli__state">A group's list</h2>
+<section class="dialog fb-dialog" aria-label="Editing the group pair">
+  <div class="dialog__body">
+    <div class="fb-editor">
+      <input class="input" type="text" value="pair" aria-label="Name">
+      <input class="input" type="text" value="developer, reviewer" aria-label="Roles, separated by commas">
+      <div class="fb-head"><span class="section-label">Models</span><span class="hint">For the roles of this group that have no models of their own.</span><button class="btn btn--subtle" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+      <div class="fb-list">
+        <div class="fb-row"><span class="fb-row__grip"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg></span><span class="fb-row__n">1</span><span class="fb-row__main">Claude Code (Private) · Opus 5.6 · Max</span><button class="btn btn--subtle" type="button">Edit</button><button class="icon-btn" type="button" aria-label="Remove model"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      </div>
+      <p class="fb-from">developer has models of its own. reviewer takes these.</p>
+      <textarea class="textarea" rows="3" aria-label="How they work together">The reviewer checks each commit.</textarea>
+      <div class="fb-editor__buttons"><button class="btn btn--primary" type="button">Save</button><button class="btn" type="button">Cancel</button></div>
+    </div>
+  </div>
+</section>
+<p class="cli__note">The list of a role wins. A role without one takes the list of the group that it works in. With no list anywhere, the agent asks the user and does not choose models itself.</p>
+
+<h2 class="cli__state">What the orchestrator sees</h2>
+<div class="code-block cli">$ af models developer
+developer	role	2 models
+1	codex, gpt-6.2-sol, high	usage limit reached, resets in 2h 10m
+2	opencode, opencode-go/deepseek-v4, max	available
+
+$ af new developer "Search in all open files" -f brief.md
+51	running	opencode	opencode-go/deepseek-v4	max	Search in all open files
+Took model 2 of the role developer. Skipped 1, codex, gpt-6.2-sol, high: usage limit reached, resets in 2h 10m.
+
+$ af new reviewer "Review the search" --group pair
+52	running	claude-code	opus	max	Review the search
+Took model 1 of the group pair: reviewer has no models of its own.
+
+$ af new tester "Tests for the search"
+The role tester has no models, and no group gives it any. Ask the user which ones to use, with choices from `af models`. Do not choose or save models yourself.
+
+$ af role set developer --setup "codex, gpt-6.2-sol, high" --setup "opencode, opencode-go/deepseek-v4, max"
+developer	codex, gpt-6.2-sol, high → opencode, opencode-go/deepseek-v4, max	profile
+$ af group set pair developer reviewer --setup "claude-code, opus, max" "The reviewer checks each commit."
+pair	developer, reviewer	claude-code, opus, max	profile</div>
+<p class="cli__note">Before the start, an entry is skipped when its connector is not enabled, its model or effort is not in the catalog, or the connector reports that the limit of this model is reached. A limit of one model does not block the others. When the start or the first answer fails, for example on a limit, the subagent is removed and the next entry gets the same brief. A running subagent never changes its model: when its limit runs out, the orchestrator decides whether to wait or start another one. <code>--model</code> or <code>--effort</code> on <code>af new</code> turn the list off.</p>
+
+<h2 class="cli__state">Files</h2>
+<div class="code-block cli">roles/developer.md
+---
+models:
+  - codex, gpt-6.2-sol, high
+  - opencode, opencode-go/deepseek-v4, max
+---
+Run the full test suite before you report.
+
+groups/pair.md
+---
+roles: developer, reviewer
+models:
+  - claude-code, opus, max
+---
+The reviewer checks each commit.</div>
+<p class="cli__note">A role with one model keeps the old <code>connector</code>, <code>model</code> and <code>effort</code> lines, so earlier versions still read it. A role without models has neither.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

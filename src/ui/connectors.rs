@@ -310,6 +310,7 @@ pub(super) fn bind(
         let checks = agent_checks.clone();
         let results = agent_check_result.clone();
         let versions = candidate_versions.clone();
+        let catalog = controller.borrow().model_catalog();
         check_timer.start(
             TimerMode::Repeated,
             Duration::from_millis(100),
@@ -351,6 +352,9 @@ pub(super) fn bind(
                     match outcome.result {
                         Ok(check) => {
                             let signed_in = config.status == "signing-in";
+                            if signed_in {
+                                catalog.invalidate(outcome.agent);
+                            }
                             config.status = "connected".into();
                             let agent = check.agent.as_deref().unwrap_or("unknown");
                             let methods = &check.auth_methods;

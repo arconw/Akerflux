@@ -253,13 +253,15 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
 pub const OLDEST_WINDOW: u32 = 1;
 /// The first protocol whose servers answer [`Call::Folders`].
 pub const FOLDERS_PROTOCOL: u32 = 2;
+/// The first protocol whose servers answer [`Call::Models`].
+pub const MODELS_PROTOCOL: u32 = 3;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -364,6 +366,11 @@ pub enum Call {
     ApplyChatRules { thread: ThreadId, rules: crate::store::PermissionRules },
     PermissionPresets,
     SavePermissionPresets { presets: crate::store::PermissionPresets },
+    /// The model catalog of the server's connectors, read again where stale
+    /// with `refresh`. Since [`MODELS_PROTOCOL`].
+    Models { refresh: bool },
+    /// Reads every model list of the server again. Since [`MODELS_PROTOCOL`].
+    RefreshModels,
 }
 
 /// What the Chat Permissions dialog shows about one chat.
@@ -706,7 +713,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (2, "fbc9dad141bce9c7"),
+            (3, "c983e307d0b1e8c5"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

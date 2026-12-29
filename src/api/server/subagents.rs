@@ -7,6 +7,8 @@ pub(super) fn parent_operation(spec: &OperationSpec) -> bool {
             spec.id,
             "system.version"
                 | "catalog.list"
+                | "models.list"
+                | "models.refresh"
                 | "events.unsubscribe"
                 | "skills.list"
                 | "skills.show"
@@ -179,6 +181,7 @@ pub(super) fn dispatch(
                 .collect::<Vec<_>>();
             Ok(json!({"connectors": connectors}))
         }
+        "subagents.setups" => super::models::setups(controller, parent, params),
         "subagents.list" => {
             let threads = controller
                 .threads()

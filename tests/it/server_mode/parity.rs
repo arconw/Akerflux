@@ -2,7 +2,7 @@
 //! Run just this ignored test in a fresh process. WindowServer is process-wide.
 use super::*;
 use akerflux::desktop_sync::{self, Call, WindowServer, call_as};
-use akerflux::ui::{AppBridge, AppWindow, GitPanelModel, IssuesModel, ProjectSettingsModel};
+use akerflux::ui::{AppBridge, AppWindow, GitPanelModel, IssuesModel, ProjectSettingsModel, SetupRow};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -334,7 +334,7 @@ fn storage(lab: &Lab) {
     m.invoke_select_tab(4);
     m.invoke_edit("".into());
     m.set_name("dev".into());
-    m.set_connector("opencode".into());
+    m.set_setups(ModelRc::new(VecModel::from(vec![SetupRow { connector: "opencode".into(), ..Default::default() }])));
     m.set_content("Test changes.".into());
     m.invoke_save();
     assert_eq!(m.get_error(), "");

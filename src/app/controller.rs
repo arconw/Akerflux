@@ -779,6 +779,7 @@ pub struct Controller {
     project_settings: Result<crate::store::ProjectSettings, String>,
     launch: LaunchProvider,
     limits: Arc<crate::limits::Cache>,
+    models: Arc<crate::model_catalog::ModelCatalog>,
     launch_settings: Option<Arc<Mutex<AgentSettings>>>,
     launch_env_defaults: Vec<(OsString, OsString)>,
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
@@ -924,6 +925,8 @@ impl Controller {
         let (managed_tx, managed_rx) = mpsc::channel();
         let (processes_tx, processes_rx) = mpsc::channel();
         let ui = state.ui.clone();
+        // Machine files such as the model catalog live beside the state.
+        let models_dir = store.as_ref().and_then(|store| store.path().parent().map(Path::to_path_buf));
         state.restore_legacy_connectors();
         let agents = state.agents.clone();
         let managed = state.managed.clone();
@@ -975,6 +978,7 @@ impl Controller {
             project_settings,
             launch,
             limits: Arc::default(),
+            models: Arc::new(crate::model_catalog::ModelCatalog::open(models_dir.as_deref())),
             launch_settings: None,
             launch_env_defaults: Vec::new(),
             launch_env: HashMap::new(),
@@ -1649,6 +1653,66 @@ impl Controller {
         Arc::clone(&self.limits)
     }
 
+    /// The model catalog of the connectors. Its reads never wait for one.
+    pub(crate) fn model_catalog(&self) -> Arc<crate::model_catalog::ModelCatalog> {
+        Arc::clone(&self.models)
+    }
+
+    /// The enabled connectors that can start a chat, as the catalog reads them.
+    /// The model catalog of every enabled connector. `refresh` reads stale
+    /// lists again in the background. A window asks its server.
+    pub(crate) fn model_listings(&self, refresh: bool) -> Result<Vec<crate::model_catalog::Listing>, String> {
+        if let Some(calls) = self.server_calls() {
+            self.server_has_models()?;
+            return crate::desktop_sync::call_as(&*calls, crate::desktop_sync::Call::Models { refresh });
+        }
+        let connectors = self.catalog_connectors();
+        self.models.forget_others(&connectors);
+        if refresh {
+            self.models.refresh_stale(connectors.clone());
+        }
+        Ok(self.models.listing(&connectors))
+    }
+
+    /// Reads every model list again, for the refresh button.
+    pub(crate) fn refresh_models(&self) -> Result<(), String> {
+        if let Some(calls) = self.server_calls() {
+            self.server_has_models()?;
+            return crate::desktop_sync::call_as(&*calls, crate::desktop_sync::Call::RefreshModels);
+        }
+        let connectors = self.catalog_connectors();
+        self.models.forget_others(&connectors);
+        self.models.refresh(connectors);
+        Ok(())
+    }
+
+    fn server_has_models(&self) -> Result<(), String> {
+        let protocol = self.remote_hello().map_or(0, |hello| hello.protocol);
+        if protocol < crate::desktop_sync::MODELS_PROTOCOL {
+            return Err("The server runs an older Akerflux without a model catalog. Update it in Settings → Servers.".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn catalog_connectors(&self) -> Vec<crate::model_catalog::Connector> {
+        let settings = self.agent_settings();
+        settings
+            .ids()
+            .filter(|id| settings.available_for_new(*id))
+            .map(|id| crate::model_catalog::Connector {
+                id,
+                name: settings.name(id).to_owned(),
+                launch: (self.launch)(id).map_err(|error| error.to_string()),
+            })
+            .collect()
+    }
+
+    /// Turns on the hourly refresh of the model catalog. The server and the
+    /// desktop do this, tests and windows of a server do not.
+    pub fn enable_model_refresh(&mut self) {
+        self.models.enable_auto();
+    }
+
     /// Updates a chat's absolute workspace. Relative paths are rejected because
     /// ACP session creation resolves files against this directory.
     pub fn set_workspace(
@@ -1966,6 +2030,11 @@ impl Controller {
             changed |= self.report_processes_left(&left);
         }
         changed |= self.poll_adapter_updates();
+        if !self.is_remote() && self.models.due() {
+            let connectors = self.catalog_connectors();
+            self.models.forget_others(&connectors);
+            self.models.refresh_stale(connectors);
+        }
         changed |= self.release_idle_workers();
         if !backlog {
             changed |= self.poll_agent_turns();

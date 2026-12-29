@@ -38,6 +38,7 @@ optional `thread`. Inspect the catalog and list entries before editing.
 
 ```sh
 af new codex "Reviewer" --model MODEL --effort high "Review the last commit"
+af models codex             # model IDs with their efforts, from the catalog
 af ls                       # id, state, connector, model, effort, title
 af send 48 "Fix the second point too"
 af send 48 -f brief.md      # or - to read standard input

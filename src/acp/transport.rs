@@ -1191,6 +1191,12 @@ impl Connection {
             .start_request_with_timeout(method, params, timeout)
     }
 
+    /// Sends a raw control request and returns its result as JSON, with the
+    /// unstable fields that typed responses drop.
+    pub fn control_request(&self, method: &str, params: &Value, timeout: Duration) -> Result<Value> {
+        self.transport.control_request(method, params, timeout)
+    }
+
     /// Serializes `params`, sends a control request and decodes its result into
     /// `R`. Used for operations that precede any session update traffic.
     fn control_request_typed<P, R>(&self, method: &str, params: &P, timeout: Duration) -> Result<R>

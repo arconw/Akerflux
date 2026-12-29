@@ -3,7 +3,7 @@
 
 use super::aliases::caller_project;
 use super::*;
-use crate::project_storage::{Group, Origin, Role};
+use crate::project_storage::{Group, ModelSetup, Origin, Role};
 
 /// One call with its project resolved before authorization.
 #[derive(Clone)]
@@ -26,14 +26,35 @@ impl ProjectCall {
     }
 }
 
-fn role(params: &Params) -> Result<Role, ApiError> {
+/// The models in priority order: `setups`, or one from `connector`, `model`
+/// and `effort`.
+fn setups(params: &Params) -> Result<Vec<ModelSetup>, ApiError> {
     let text = |key| Ok::<_, ApiError>(params.optional_str(key)?.map(|text| text.trim().to_owned()));
+    if let Some(connector) = text("connector")? {
+        if params.get("setups").is_some() {
+            return Err(ApiError::invalid_params("pass either connector, model and effort, or setups"));
+        }
+        return Ok(vec![ModelSetup { connector, model: text("model")?, effort: text("effort")? }]);
+    }
+    let listed = params.get("setups").cloned().unwrap_or_else(|| json!([]));
+    let mut setups = serde_json::from_value::<Vec<ModelSetup>>(listed)
+        .map_err(|error| ApiError::invalid_params(format!("setups: {error}")))?;
+    for setup in &mut setups {
+        setup.connector = setup.connector.trim().to_owned();
+        let trimmed = |value: &mut Option<String>| {
+            *value = value.as_deref().map(str::trim).filter(|value| !value.is_empty()).map(ToOwned::to_owned);
+        };
+        trimmed(&mut setup.model);
+        trimmed(&mut setup.effort);
+    }
+    Ok(setups)
+}
+
+fn role(params: &Params) -> Result<Role, ApiError> {
     Ok(Role {
         name: params.required_str("name")?.to_owned(),
-        connector: params.required_str("connector")?.trim().to_owned(),
-        model: text("model")?,
-        effort: text("effort")?,
-        rules: text("rules")?.unwrap_or_default(),
+        setups: setups(params)?,
+        rules: params.optional_str("rules")?.unwrap_or_default().trim().to_owned(),
         origin: Origin::Profile,
     })
 }
@@ -44,9 +65,22 @@ fn group(params: &Params) -> Result<Group, ApiError> {
         name: params.required_str("name")?.to_owned(),
         roles: serde_json::from_value(roles)
             .map_err(|error| ApiError::invalid_params(format!("roles: {error}")))?,
+        setups: setups(params)?,
         text: params.optional_str("text")?.unwrap_or_default().trim().to_owned(),
         origin: Origin::Profile,
     })
+}
+
+/// A role with its first model also as `connector`, `model` and `effort`,
+/// as clients before model lists read it.
+fn role_json(role: &Role) -> Value {
+    let mut value = json!(role);
+    if let Some(first) = role.setups.first() {
+        value["connector"] = json!(first.connector);
+        value["model"] = json!(first.model);
+        value["effort"] = json!(first.effort);
+    }
+    value
 }
 
 /// How a longer text begins, and a hash of all of it for the approval.
@@ -92,9 +126,11 @@ pub(super) fn prepare(
         "storage.set_group" => {
             let group = group(params)?;
             let ((shown, hash), roles) = (shown(&group.text), group.roles.join(", "));
+            let models = crate::project_storage::setups_line(&group.setups);
+            let what = if models.is_empty() { roles.clone() } else { format!("{roles}; {models}") };
             (
-                vec!["group".into(), group.name.clone(), roles.clone(), hash],
-                format!("Set the group “{}” ({roles}): {shown}", group.name),
+                vec!["group".into(), group.name.clone(), what.clone(), hash],
+                format!("Set the group “{}” ({what}): {shown}", group.name),
             )
         }
         "storage.remove_group" => {
@@ -207,7 +243,7 @@ fn contents_json(controller: &Controller, project: &Path) -> Value {
         })
         .collect::<Vec<_>>();
     json!({
-        "roles": contents.roles,
+        "roles": contents.roles.iter().map(role_json).collect::<Vec<_>>(),
         "groups": contents.groups,
         "by_user": contents.by_user,
         "notes": contents.notes,

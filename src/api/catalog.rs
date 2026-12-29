@@ -77,6 +77,19 @@ fn boolean() -> Value {
     json!({ "type": "boolean" })
 }
 
+/// Models in priority order, as roles and groups keep them.
+fn setups() -> Value {
+    json!({
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": { "connector": string(), "model": string(), "effort": string() },
+            "required": ["connector"],
+            "additionalProperties": false
+        }
+    })
+}
+
 fn object() -> Value {
     json!({ "type": "object" })
 }
@@ -522,6 +535,15 @@ pub fn operations() -> Vec<OperationSpec> {
             false,
         ),
         spec(
+            "subagents.setups",
+            "subagents",
+            "The models of a project role in priority order, or of a group: the role's own, else those of group or of its one group with models. Each says whether it is available: its connector is enabled, the model catalog has its model and effort, and the connector reports no reached limit for it. From from on, entries are checked until the first available one; all checks every entry.",
+            params(json!({"role": string(), "group": string(), "from": json!({"type": "integer", "minimum": 0}), "all": boolean()}), &["role"]),
+            result(json!({"setups": {"type": "array"}}), &["setups"]),
+            false,
+            false,
+        ),
+        spec(
             "subagents.create",
             "subagents",
             "Start a child chat with an enabled connector and optional model and reasoning effort IDs. With role it gets the standing rules of that project role. With worktree it works in a new Git worktree of this name.",
@@ -844,6 +866,24 @@ pub fn operations() -> Vec<OperationSpec> {
                 json!({ "target": string(), "agents": json!({ "type": "array" }) }),
                 &["target", "agents"],
             ),
+            false,
+            false,
+        ),
+        spec(
+            "models.list",
+            "models",
+            "List the model catalog: for each enabled connector its models, with provider, efforts and other settings, read without a chat. A list older than one hour, or one read with another command or Env, is refreshed in the background while the old one is returned with refreshing true. With connector, only that connector; provider, search and model narrow its models.",
+            params(json!({ "connector": string(), "provider": string(), "search": string(), "model": string() }), &[]),
+            result(json!({ "connectors": json!({ "type": "array" }) }), &["connectors"]),
+            false,
+            false,
+        ),
+        spec(
+            "models.refresh",
+            "models",
+            "Read the models of all enabled connectors again, or of one connector. Returns at once; models.list reports refreshing until each one is done. A failed refresh keeps the last list.",
+            params(json!({ "connector": string() }), &[]),
+            result(json!({ "connectors": json!({ "type": "array" }) }), &["connectors"]),
             false,
             false,
         ),
@@ -1439,8 +1479,8 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.set_role",
             "storage",
-            "Add or replace a role in the profile: the connector, model, effort and standing rules of a kind of subagent.",
-            params(json!({ "name": string(), "connector": string(), "model": string(), "effort": string(), "rules": string(), "workspace": string() }), &["name", "connector"]),
+            "Add or replace a role in the profile: its models in priority order and the standing rules of a kind of subagent. Pass setups, or connector with an optional model and effort for one model. Without either, the role takes the models of its group.",
+            params(json!({ "name": string(), "connector": string(), "model": string(), "effort": string(), "setups": setups(), "rules": string(), "workspace": string() }), &["name"]),
             result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
@@ -1457,8 +1497,8 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "storage.set_group",
             "storage",
-            "Add or replace a group in the profile: roles that work on an issue together, and text about how they do it. A role can be there twice.",
-            params(json!({ "name": string(), "roles": json!({ "type": "array", "items": string() }), "text": string(), "workspace": string() }), &["name", "roles"]),
+            "Add or replace a group in the profile: roles that work on an issue together, text about how they do it, and models in priority order for its roles that have none. A role can be there twice.",
+            params(json!({ "name": string(), "roles": json!({ "type": "array", "items": string() }), "setups": setups(), "text": string(), "workspace": string() }), &["name", "roles"]),
             result(json!({ "roles": json!({ "type": "array" }), "groups": json!({ "type": "array" }), "by_user": json!({ "type": "array" }), "notes": json!({ "type": "array" }), "docs": json!({ "type": "array" }), "folder": object() }), &["roles", "groups", "by_user", "notes", "docs", "folder"]),
             false,
             false,
@@ -1932,7 +1972,10 @@ pub fn binding_shapes(capability: &str) -> &'static [BindingShape] {
         | "threads.list"
         | "subagents.connectors"
         | "subagents.limits"
+        | "subagents.setups"
         | "subagents.list"
+        | "models.list"
+        | "models.refresh"
         | "sessions.state"
         | "sessions.import"
         | "agents.list"
@@ -2022,6 +2065,9 @@ pub(crate) fn in_scope_auto_allowed(operation: &str) -> bool {
             | "subagents.list"
             | "subagents.connectors"
             | "subagents.limits"
+            | "subagents.setups"
+            | "models.list"
+            | "models.refresh"
             | "subagents.read"
             | "subagents.send"
             | "subagents.edit"
@@ -2048,6 +2094,7 @@ pub fn group_label(group: &str) -> &'static str {
         "workspace" => "Workspace and diff",
         "sessions" => "Session import",
         "agents" => "Agents",
+        "models" => "Model catalog",
         "skills" => "Skills",
         "session" => "Live session options",
         "preferences" => "App preferences",

@@ -45,6 +45,7 @@ mod issues;
 mod markdown_selection;
 mod mcp_connections;
 mod message_select;
+mod model_picker;
 mod row_heights;
 mod screenshots;
 mod search;
@@ -1700,6 +1701,7 @@ fn run_in_process() -> Result<(), slint::PlatformError> {
     controller
         .borrow_mut()
         .enable_adapter_updates(crate::managed::releases::http_fetch());
+    controller.borrow_mut().enable_model_refresh();
     let initial_ui = controller.borrow().ui_settings().clone();
     let max_subagents = controller.borrow().max_subagents();
     apply_ui_settings(&ui, &initial_ui, max_subagents);

@@ -1,5 +1,6 @@
 //! The Roles, Notes and `.akerflux` tabs in the settings of a folder.
 
+use super::model_picker::{rows as setup_rows, set_rows, setup_of, setup_row};
 use super::{ProjectItem, ProjectSettingsModel};
 use crate::app::{Controller, SettingsScope, Setup};
 use crate::project_storage::{Group, Origin, Review, Role, split_roles};
@@ -37,7 +38,11 @@ pub(super) fn rows(
         None => String::new(),
     };
     let groups = contents.groups.iter().map(|group| {
-        let description = format!("{}{}", group.roles.join(", "), first_line(&group.text));
+        let models = match crate::project_storage::setups_line(&group.setups) {
+            line if line.is_empty() => String::new(),
+            line => format!(" · models {line}"),
+        };
+        let description = format!("{}{models}{}", group.roles.join(", "), first_line(&group.text));
         item(&group.name, description, group.origin)
     });
     ui.set_role_groups(slint::ModelRc::new(slint::VecModel::from(groups.collect::<Vec<_>>())));
@@ -99,17 +104,16 @@ pub(super) fn edit(
             ui.set_group_editor(true);
             ui.set_name(id.into());
             ui.set_members(group.roles.join(", ").into());
+            show_setups(ui, control, &group.setups);
+            ui.set_setups_note(group_note(&contents, &group.roles).into());
             ui.set_content(group.text.as_str().into());
         }
         ROLES => {
             let role = contents.role(id);
             ui.set_group_editor(false);
-            let text = |value: Option<&String>| value.map(String::as_str).unwrap_or_default().into();
             ui.set_name(id.into());
-            ui.set_connector(text(role.map(|role| &role.connector)));
-            ui.set_model(text(role.and_then(|role| role.model.as_ref())));
-            ui.set_effort(text(role.and_then(|role| role.effort.as_ref())));
-            ui.set_content(text(role.map(|role| &role.rules)));
+            show_setups(ui, control, role.map(|role| role.setups.as_slice()).unwrap_or_default());
+            ui.set_content(role.map(|role| role.rules.as_str()).unwrap_or_default().into());
         }
         _ => ui.set_content("".into()),
     }
@@ -117,10 +121,56 @@ pub(super) fn edit(
     Ok(())
 }
 
+/// Which roles of a group have models of their own and which take the
+/// group's, such as "developer has models of its own. reviewer takes these."
+fn group_note(contents: &crate::project_storage::Contents, roles: &[String]) -> String {
+    let mut roles = roles.to_vec();
+    roles.dedup();
+    let (own, others): (Vec<_>, Vec<_>) =
+        roles.iter().partition(|role| contents.role(role).is_some_and(|role| !role.setups.is_empty()));
+    let list = |names: &[&String]| names.iter().map(|name| name.as_str()).collect::<Vec<_>>().join(", ");
+    let mut parts = Vec::new();
+    match own.len() {
+        0 => {}
+        1 => parts.push(format!("{} has models of its own.", list(&own))),
+        _ => parts.push(format!("{} have models of their own.", list(&own))),
+    }
+    if !others.is_empty() && !own.is_empty() {
+        parts.push(format!("{} take{} these.", list(&others), if others.len() == 1 { "s" } else { "" }));
+    }
+    parts.join(" ")
+}
+
+/// The rows of the models in the editor, named as the known lists name them.
+/// Nothing is read here: the dialog that adds a model does that.
+fn show_setups(ui: &ProjectSettingsModel, control: &Controller, setups: &[crate::project_storage::ModelSetup]) {
+    let listings = control.model_listings(false).unwrap_or_default();
+    set_rows(ui, setups.iter().map(|setup| setup_row(setup, &listings)).collect());
+}
+
+pub(super) fn remove_setup(ui: &ProjectSettingsModel, index: usize) {
+    let mut rows = setup_rows(ui);
+    if index < rows.len() {
+        rows.remove(index);
+        set_rows(ui, rows);
+    }
+}
+
+pub(super) fn move_setup(ui: &ProjectSettingsModel, from: usize, to: usize) {
+    let mut rows = setup_rows(ui);
+    if from < rows.len() && to < rows.len() {
+        let row = rows.remove(from);
+        rows.insert(to, row);
+        set_rows(ui, rows);
+    }
+}
+
 pub(super) fn add_group(ui: &ProjectSettingsModel) {
     ui.set_edit_id("".into());
     ui.set_name("".into());
     ui.set_members("".into());
+    ui.set_setups_note("".into());
+    set_rows(ui, Vec::new());
     ui.set_content("".into());
     ui.set_group_editor(true);
     ui.set_editor(true);
@@ -154,23 +204,20 @@ pub(super) fn save(
             control.project_storage().approve(&project, &old, &ui.get_review_hash())?;
         }
         ROLES => {
-            let optional = |text: slint::SharedString| {
-                Some(text.trim().to_owned()).filter(|text| !text.is_empty())
-            };
             let name = ui.get_name().trim().to_owned();
+            let setups = setup_rows(ui).iter().map(setup_of).collect::<Vec<_>>();
             let setup = if ui.get_group_editor() {
                 Setup::Group(Group {
                     name,
                     roles: split_roles(&ui.get_members()),
+                    setups,
                     text: ui.get_content().trim().to_owned(),
                     origin: Origin::Profile,
                 })
             } else {
                 Setup::Role(Role {
                     name,
-                    connector: ui.get_connector().trim().to_owned(),
-                    model: optional(ui.get_model()),
-                    effort: optional(ui.get_effort()),
+                    setups,
                     rules: ui.get_content().trim().to_owned(),
                     origin: Origin::Profile,
                 })

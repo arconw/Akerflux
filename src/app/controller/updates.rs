@@ -572,6 +572,13 @@ impl Controller {
                     }
                     SetupError::Failed(raw) => raw.clone(),
                 };
+                // The catalog promised a model or effort that the connector
+                // no longer has.
+                if (message.contains("does not offer") || message.contains("did not confirm"))
+                    && let Some(thread) = self.chat.thread(thread_id)
+                {
+                    self.models.invalidate(thread.agent);
+                }
                 if let Some(worker) = self.workers.get_mut(&event.segment) {
                     worker.state = RuntimeState::Failed;
                 }

@@ -104,7 +104,7 @@ pub(super) fn command(globals: &Globals, name: &str, args: &[String]) -> Result<
     let mut args = args.to_vec();
     match name {
         "new" => new(globals, args),
-        "models" => models(globals, args),
+        "models" => super::models::models(globals, args),
         "ls" => {
             ensure_positional(&args, 0, "ls takes no arguments")?;
             let value = call(globals, "subagents.list", json!({}))?;
@@ -170,7 +170,7 @@ pub(super) fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or("-").to_owned()
 }
 
-fn chat_line(thread: &Value) -> String {
+pub(super) fn chat_line(thread: &Value) -> String {
     let agent = text(thread, "agent");
     let mut line = [
         thread["id"].to_string(),
@@ -379,19 +379,25 @@ fn read(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     Ok(0)
 }
 
-/// What `af new` and `af models` ask of a connector.
-struct Setup {
-    connector: String,
-    model: Option<String>,
-    effort: Option<String>,
+/// What `af new` asks of a connector.
+pub(super) struct Setup {
+    pub(super) connector: String,
+    pub(super) model: Option<String>,
+    pub(super) effort: Option<String>,
     /// The project role that this setup comes from.
-    role: Option<String>,
-    worktree: Option<String>,
+    pub(super) role: Option<String>,
+    pub(super) worktree: Option<String>,
+}
+
+/// What the first word of `af new` names.
+enum Found {
+    Connector(String),
+    Role(String),
 }
 
 /// Finds the connector for a short word. An exact connector always comes
 /// before a role, so a role cannot stand in for a connector.
-fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
+fn find_setup(globals: &Globals, client: &mut Client, word: &str) -> Result<Found, CliError> {
     let listed = client.call("subagents.connectors", json!({})).map_err(CliError::from_rpc)?;
     let connectors = rows(&listed, "connectors").collect::<Vec<_>>();
     let is = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_lowercase();
@@ -405,29 +411,10 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
         found = find(&named);
     }
     if found.is_empty()
-        && let Ok(stored) = client.call("storage.list", json!({}))
-        && let Some(role) = rows(&stored, "roles").find(|role| role["name"] == word)
+        && let Ok(stored) = client.call("storage.list", super::project::project_params(globals))
+        && rows(&stored, "roles").any(|role| role["name"] == word)
     {
-        // A role says `codex`, which is another ID on another machine.
-        let wanted = text(role, "connector").to_lowercase();
-        let named = |found: &Value| is(found, "template") == wanted || is(found, "name") == wanted;
-        let mut found = find(&|found| is(found, "id") == wanted);
-        if found.is_empty() {
-            found = find(&named);
-        }
-        let [connector] = found.as_slice() else {
-            return Err(rejected(format!(
-                "The role `{word}` wants the connector `{wanted}`, which is not enabled here or not unique."
-            )));
-        };
-        let value = |key: &str| role[key].as_str().map(str::to_owned);
-        return Ok(Setup {
-            connector: text(connector, "id"),
-            model: value("model"),
-            effort: value("effort"),
-            role: Some(word.to_owned()),
-            worktree: None,
-        });
+        return Ok(Found::Role(word.to_owned()));
     }
     if found.is_empty() {
         found = find(&|found| {
@@ -435,13 +422,7 @@ fn find_setup(client: &mut Client, word: &str) -> Result<Setup, CliError> {
         });
     }
     if let [connector] = found.as_slice() {
-        return Ok(Setup {
-            connector: text(connector, "id"),
-            model: None,
-            effort: None,
-            role: None,
-            worktree: None,
-        });
+        return Ok(Found::Connector(text(connector, "id")));
     }
     let problem = if found.is_empty() { "No connector or role" } else { "Several connectors" };
     let choices = if found.is_empty() { &connectors } else { &found };
@@ -463,7 +444,7 @@ pub(super) fn rejected(message: String) -> CliError {
 
 /// Creates a subagent and waits until its session took the model and effort.
 /// A failed one is deleted, because it could not do anything.
-fn create(client: &mut Client, title: &str, setup: &Setup) -> Result<Value, CliError> {
+pub(super) fn create(client: &mut Client, title: &str, setup: &Setup) -> Result<Value, CliError> {
     const PATIENCE: Duration = Duration::from_secs(60);
     let mut params = json!({ "agent": setup.connector, "title": title });
     let options = [
@@ -506,7 +487,7 @@ fn create(client: &mut Client, title: &str, setup: &Setup) -> Result<Value, CliE
     }
 }
 
-fn last_error(client: &mut Client, id: &Value) -> Option<String> {
+pub(super) fn last_error(client: &mut Client, id: &Value) -> Option<String> {
     let index = client
         .call("subagents.read", json!({ "thread": id, "list": true, "type": "error" }))
         .ok()?;
@@ -519,18 +500,27 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let model = take_value(&mut args, "--model")?;
     let effort = take_value(&mut args, "--effort")?;
     let worktree = take_value(&mut args, "--worktree")?;
+    let group = take_value(&mut args, "--group")?;
     let word = take_positional(&mut args, "connector")?;
     let title = take_positional(&mut args, "title")?;
     let brief = take_message(args)?;
     let mut client = open_client(globals)?;
-    let mut setup = find_setup(&mut client, &word)?;
-    // The effort of a role belongs to its model.
-    if model.is_some() {
-        setup.effort = None;
-    }
-    setup.model = model.or(setup.model);
-    setup.effort = effort.or(setup.effort);
-    setup.worktree = worktree;
+    let setup = match find_setup(globals, &mut client, &word)? {
+        Found::Role(name) if model.is_none() && effort.is_none() => {
+            return super::models::new_from_role(globals, &mut client, &name, group, &title, brief, worktree);
+        }
+        // A model or effort of its own turns the list of the role off.
+        Found::Role(name) => {
+            let first = super::models::first_setup(&mut client, &name, group)?;
+            // The effort of a role belongs to its model.
+            let effort = if model.is_some() { effort } else { effort.or(first.effort) };
+            Setup { model: model.or(first.model), effort, worktree, ..first }
+        }
+        Found::Connector(_) if group.is_some() => {
+            return Err(CliError::Usage("--group goes with a role: af new ROLE \"TITLE\" --group G".into()));
+        }
+        Found::Connector(connector) => Setup { connector, model, effort, role: None, worktree },
+    };
     let mut created = create(&mut client, &title, &setup)?;
     if let Some(brief) = brief {
         let id = created["thread"]["id"].clone();
@@ -542,58 +532,23 @@ fn new(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
         created["thread"]["state"] = sent["status"].clone();
         created["status"] = sent["status"].clone();
     }
-    show(globals, &created, |value| {
-        println!("{}", chat_line(&value["thread"]));
-        let worktree = &value["thread"]["worktree"];
-        if let Some(name) = worktree["name"].as_str() {
-            println!("worktree {name}\tbranch {name}\t{}", text(worktree, "folder"));
-        }
-        if value["ready"] == false {
-            println!("The connector is still starting. You get an update if it fails.");
-        }
-    });
+    show(globals, &created, |value| print_created(value, None));
     Ok(0)
 }
 
-fn models(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
-    let word = take_positional(&mut args, "connector")?;
-    let model = (!args.is_empty()).then(|| args.remove(0));
-    ensure_positional(&args, 0, "models takes a connector and one model")?;
-    let mut client = open_client(globals)?;
-    let mut setup = find_setup(&mut client, &word)?;
-    setup.effort = None;
-    setup.role = None;
-    setup.model = model;
-    // Only a session knows its models, so a short-lived subagent asks.
-    let created = create(&mut client, "Model list", &setup)?;
-    let id = created["thread"]["id"].clone();
-    let read = client.call("subagents.read", json!({ "thread": id }));
-    let deleted = client.call("subagents.delete", json!({ "thread": id }));
-    let read = read.map_err(CliError::from_rpc)?;
-    let options = read
-        .pointer("/config/options")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|option| matches!(option["category"].as_str(), Some("model" | "thought_level")))
-        .map(|option| {
-            json!({
-                "option": if option["category"] == "model" { "model" } else { "effort" },
-                "current": option["control"]["current"],
-                "ids": rows(&option["control"], "choices").map(|choice| choice["value"].clone()).collect::<Vec<_>>()
-            })
-        })
-        .collect::<Vec<_>>();
-    show(globals, &json!({ "options": options }), |value| {
-        for option in rows(value, "options") {
-            let ids = rows(option, "ids").filter_map(Value::as_str).collect::<Vec<_>>();
-            println!("{}\t{}", text(option, "option"), ids.join(" "));
-        }
-    });
-    if let Err(failure) = deleted {
-        eprintln!("Subagent #{id} could not be deleted: {}", failure.message);
+/// The lines for a new subagent, and how its model was chosen.
+pub(super) fn print_created(value: &Value, how: Option<&str>) {
+    println!("{}", chat_line(&value["thread"]));
+    let worktree = &value["thread"]["worktree"];
+    if let Some(name) = worktree["name"].as_str() {
+        println!("worktree {name}\tbranch {name}\t{}", text(worktree, "folder"));
     }
-    Ok(0)
+    if value["ready"] == false {
+        println!("The connector is still starting. You get an update if it fails.");
+    }
+    if let Some(how) = how {
+        println!("{how}");
+    }
 }
 
 fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {

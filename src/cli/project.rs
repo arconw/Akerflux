@@ -4,6 +4,7 @@
 
 use super::short::{rejected, rows, show, take_message, text};
 use super::*;
+use crate::project_storage::ModelSetup;
 
 /// A chat has a project. For other callers it is the current folder.
 pub(super) fn project_params(globals: &Globals) -> Value {
@@ -33,7 +34,10 @@ fn setup_line(stored: &Value, item: &Value) -> String {
     let name = text(item, "name");
     let by_user = rows(stored, "by_user").any(|known| *known == name.as_str());
     let by_user = if by_user { ", set by the user" } else { "" };
-    let what = if item["roles"].is_array() { members(item) } else { setup(item) };
+    let mut what = if item["roles"].is_array() { members(item) } else { setup(item) };
+    if item["roles"].is_array() && !setup(item).is_empty() {
+        what = format!("{what}\tmodels {}", setup(item));
+    }
     format!("{name}\t{what}\t{}{by_user}", origin(item))
 }
 
@@ -41,9 +45,23 @@ fn members(group: &Value) -> String {
     rows(group, "roles").filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
 }
 
-fn setup(role: &Value) -> String {
-    let parts = ["connector", "model", "effort"].iter().filter_map(|key| role[key].as_str());
-    parts.collect::<Vec<_>>().join(", ")
+/// The models of a role or group in priority order.
+fn setup(item: &Value) -> String {
+    let setups = serde_json::from_value::<Vec<ModelSetup>>(item["setups"].clone()).unwrap_or_default();
+    match (setups.is_empty(), item["roles"].is_array()) {
+        (false, _) => crate::project_storage::setups_line(&setups),
+        (true, false) => "models of its group".into(),
+        (true, true) => String::new(),
+    }
+}
+
+/// Every `--setup "CONNECTOR, MODEL, EFFORT"`, in order.
+fn take_setups(args: &mut Vec<String>) -> Result<Vec<ModelSetup>, CliError> {
+    let mut setups = Vec::new();
+    while let Some(line) = take_value(args, "--setup")? {
+        setups.push(ModelSetup::parse(&line).map_err(CliError::Usage)?);
+    }
+    Ok(setups)
 }
 
 fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
@@ -51,14 +69,31 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let action = if args.is_empty() { "list".into() } else { args.remove(0) };
     match action.as_str() {
         "set" => {
+            let setups = take_setups(&mut args)?;
+            let none = take_switch(&mut args, "--no-models");
+            let mut first = json!({});
             for key in ["model", "effort"] {
                 if let Some(value) = take_value(&mut args, &format!("--{key}"))? {
-                    params[key] = json!(value);
+                    first[key] = json!(value);
                 }
             }
             let name = take_positional(&mut args, "role name")?;
             params["name"] = json!(name);
-            params["connector"] = json!(take_positional(&mut args, "connector")?);
+            let usage = "Use `af role set NAME CONNECTOR [--model M] [--effort E] [RULES]`, \
+                         `af role set NAME --setup \"CONNECTOR, MODEL, EFFORT\"... [RULES]` \
+                         or `af role set NAME --no-models [RULES]`.";
+            if setups.is_empty() && !none {
+                params["connector"] = json!(take_positional(&mut args, "connector")?);
+                if let Some(object) = first.as_object() {
+                    for (key, value) in object {
+                        params[key] = value.clone();
+                    }
+                }
+            } else if first != json!({}) || (none && !setups.is_empty()) {
+                return Err(CliError::Usage(usage.into()));
+            } else {
+                params["setups"] = json!(setups);
+            }
             if let Some(rules) = take_message(args)? {
                 params["rules"] = json!(rules);
             }
@@ -81,7 +116,7 @@ fn role(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
         }
         action => {
             let name = (action != "list").then(|| action.to_owned());
-            ensure_positional(&args, 0, "Use `af role set NAME CONNECTOR [RULES]` to add a role.")?;
+            ensure_positional(&args, 0, "Use `af role set NAME CONNECTOR [RULES]` to add a role. `af role set --help` shows more.")?;
             let value = call(globals, "storage.list", params)?;
             let found = rows(&value, "roles")
                 .filter(|role| name.as_ref().is_none_or(|name| role["name"] == name.as_str()))
@@ -114,16 +149,21 @@ fn group(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     };
     match action.as_str() {
         "set" => {
+            let setups = take_setups(&mut args)?;
             let name = take_positional(&mut args, "group name")?;
             // Names of roles have no spaces, so the text starts where they end.
             let is_role = |arg: &String| crate::project_storage::check_role_name(arg).is_ok();
             let count = args.iter().take_while(|arg| is_role(arg)).count();
             if count == 0 {
-                return Err(CliError::Usage("Use `af group set NAME ROLE... [\"HOW THEY WORK TOGETHER\"]`.".into()));
+                return Err(CliError::Usage(
+                    "Use `af group set NAME ROLE... [--setup \"CONNECTOR, MODEL, EFFORT\"]... [\"HOW THEY WORK TOGETHER\"]`."
+                        .into(),
+                ));
             }
             let roles = args.drain(..count).collect::<Vec<_>>();
             params["name"] = json!(name);
             params["roles"] = json!(roles);
+            params["setups"] = json!(setups);
             if let Some(text) = take_message(args)? {
                 params["text"] = json!(text);
             }
@@ -373,7 +413,9 @@ pub(super) fn overview(globals: &Globals) -> String {
     add("Roles, for `af new ROLE \"TITLE\" \"TASK\"`. A child gets the rules by itself:", roles.collect());
     let groups = rows(&stored, "groups").map(|group| {
         let how = text(group, "text").replace('\n', " ");
-        format!("- `{}`: {}. {how}", text(group, "name"), members(group))
+        let models = setup(group);
+        let models = if models.is_empty() { String::new() } else { format!(". Models: {models}") };
+        format!("- `{}`: {}{models}. {how}", text(group, "name"), members(group))
     });
     add("Groups of roles that work on an issue together:", groups.collect());
     let notes = rows(&stored, "notes").map(|note| format!("- {}", text(note, "text")));

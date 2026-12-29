@@ -318,6 +318,10 @@ impl Controller {
             self.managed_jobs.insert(event.agent, job);
             return false;
         }
+        if matches!(event.kind, ManagedEventKind::Finished { .. }) {
+            // A new adapter may offer other models.
+            self.models.invalidate_template(event.agent);
+        }
         match event.kind {
             ManagedEventKind::Progress {
                 state,

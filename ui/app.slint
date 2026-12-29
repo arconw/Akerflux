@@ -4,8 +4,10 @@ import { Palette } from "std-widgets.slint";
 import { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, ThreadGroup, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, ScriptRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { ChatPermissionsDialog, ChatPermissionsModel } from "approvals.slint";
 import { ProjectSettingsDialog, ProjectSettingsModel } from "project_settings.slint";
+import { ModelPickerDialog, ModelPickerModel } from "model_picker.slint";
 export { ScrollWindow, ScrollInput } from "vertical_scroll.slint";
-export { ProjectSettingsModel, ProjectItem } from "project_settings.slint";
+export { ProjectSettingsModel, ProjectItem, SetupRow } from "project_settings.slint";
+export { ModelPickerModel } from "model_picker.slint";
 import { McpConnectionDialog, McpConnectionsModel } from "mcp_connections.slint";
 import { AdapterUpdatesDialog, AdapterUpdatesModel } from "adapter_updates.slint";
 import { ServerDialog, ServerLostDialog, ServerModel } from "server.slint";
@@ -872,6 +874,11 @@ export component AppWindow inherits Window {
             close => { root.attachment-preview-close(); }
         }
         if ProjectSettingsModel.open: ProjectSettingsDialog {
+            width: 100%;
+            height: 100%;
+        }
+
+        if ModelPickerModel.open: ModelPickerDialog {
             width: 100%;
             height: 100%;
         }

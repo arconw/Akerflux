@@ -47,16 +47,31 @@ The general skill, `af skill show`, has what every chat needs, with or without s
 Akerflux keeps these for each project in its own profile, not in the project.
 `af skill show subagents` ends with what this project has now.
 
-- A role is a connector, model, effort and standing rules, so that an assignment
-  is only the task. `af role set NAME CONNECTOR --model MODEL --effort EFFORT "RULES"`
-  adds or replaces one, `af new NAME "Title" "Assignment"` uses it, `af role`
-  lists them, `af role NAME` shows the rules and `af role rm NAME` removes one.
-  A connector with the same name wins, so give roles names like `developer`.
+- A role is a list of models in priority order and standing rules, so that an
+  assignment is only the task. `af role set NAME --setup "CONNECTOR, MODEL, EFFORT"
+  --setup "..." "RULES"` adds or replaces one (`af role set NAME CONNECTOR --model
+  MODEL --effort EFFORT "RULES"` for a single model), `af new NAME "Title"
+  "Assignment"` uses it, `af role` lists them, `af role NAME` shows the rules and
+  `af role rm NAME` removes one. A connector with the same name wins, so give
+  roles names like `developer`.
+- `af new ROLE` takes the first model of the list whose connector is enabled,
+  which the catalog knows and whose usage limits are not reached. When a start
+  fails, it takes the next one, and it prints which one it took and why it
+  skipped the others. A running child never moves to another model. `af models
+  ROLE` shows the list and what is available now. `--model` or `--effort` on
+  `af new` turns the list off and uses the connector of its first model.
 - A group is roles that work on an issue together, with text about how they do
   it. `af group set pair developer reviewer "The reviewer checks each commit."`
   adds or replaces one, `af group`, `af group NAME` and `af group rm NAME` work as
   for roles. A role can be there twice, for two children. Roles and groups share
   their names. A role or group that something uses cannot be removed.
+- A group can have models too (`--setup` as for roles), for its roles that have
+  none of their own (`af role set NAME --no-models "RULES"`). A role's own list
+  wins. When a role is in several groups with models, `af new ROLE --group NAME`
+  chooses.
+- Never choose models for a role or group yourself, and never save any the user
+  did not name: models cost the user money. When `af new` says that a role has
+  no models, ask the user which ones to use, with choices from `af models`.
 - `set by the user` in these lists means that the user saved it in the settings.
   Ask before you change it, also when "Allow all" is on.
 - A note is one line that every new child gets with its first message, for
@@ -65,8 +80,9 @@ Akerflux keeps these for each project in its own profile, not in the project.
 - Children get rules and notes by themselves. Do not repeat them in assignments.
   A child cannot change them.
 - `.akerflux` in the project can hold the same for everyone who clones it:
-  `roles/NAME.md` (`connector`, `model` and `effort` between two `---` lines, then
-  the rules), `groups/NAME.md` (`roles: developer, reviewer`, then the text),
+  `roles/NAME.md` (`connector`, `model` and `effort` between two `---` lines, or
+  `models:` with one `- CONNECTOR, MODEL, EFFORT` line for each, then the rules),
+  `groups/NAME.md` (`roles: developer, reviewer`, optional `models:`, then the text),
   `notes.md` (one note per line), `docs/*.md` and
   `skills/NAME/SKILL.md`. Create it only when `af shared` says that the user
   allows it. The user reviews each file in the project settings, and again after
@@ -227,8 +243,9 @@ opencode	OpenCode	#53
 - `does not report usage limits` means unknown, not unlimited. Do not guess a
   number. An older Claude Code or Codex adapter may report limits after an update
   in Settings. `failed:` gives the reason and does not affect the children.
-- Akerflux never switches a connector, stops a child or holds a message back
-  because of a limit. You decide: wait for the reset, or give the work to a child
+- Akerflux never switches a running child, stops it or holds a message back
+  because of a limit. Only `af new ROLE` skips models of the role whose limit is
+  reached. Otherwise you decide: wait for the reset, or give the work to a child
   on another connector. Ask the user before you leave the agreed setup.
 
 ## Aliases for subagents
@@ -243,14 +260,16 @@ opencode	OpenCode	#53
 Before creating any child, ask once, in one compact message. Carry forward what the user already said and ask only for what is missing:
 
 1. Roles and structure: how many developers, parallel or sequential work, and which task each role owns.
-2. For each role: connector, provider (only for multi-provider harnesses such as OpenCode; skip for single-provider connectors), exact model, and effort.
+2. For each role: connector, provider (only for multi-provider harnesses such as OpenCode; skip for single-provider connectors), exact model, and effort, and fallbacks in order if the user wants them.
 3. Reviewer: either the parent itself (offer this as an option) or a separate reviewer child with its own connector/provider/model/effort. Developers never review their own work.
 
-Run `af subagents connectors`; tell the user which connectors are enabled. Ask for task context, boundaries, and expected result if missing. Do not create a child until the missing per-role choices are confirmed.
+Run `af models`; tell the user which connectors are enabled. Ask for task context, boundaries, and expected result if missing. Do not create a child until the missing per-role choices are confirmed.
 
 ## Discover exact IDs
 
-Connectors do not list models or effort levels. Run `af models CONNECTOR` for the exact model IDs and `af models CONNECTOR MODEL` for the effort IDs of one model; both ask a short-lived subagent. Match loosely named models such as "deepseek 1017" against those IDs. Some models have no effort option, and without `--effort` a session may start at its lowest level.
+Akerflux keeps a catalog of the models of each enabled connector, read without a prompt and refreshed about once an hour. `af models` lists the connectors and how old each list is. `af models CONNECTOR` prints one line for each model: ID, name, efforts and other options, with `*` for what a new session takes. `af models CONNECTOR MODEL` shows one model, `af models CONNECTOR WORD` searches, and `af models opencode/PROVIDER` narrows a connector with providers. Match loosely named models such as "deepseek 1017" against those IDs. Some models have no effort option, and without `--effort` a session may start at its lowest level.
+
+When the user signed in, updated a connector or says that a model is missing, run `af models refresh [CONNECTOR]`. It prints each connector as it finishes. A failed refresh keeps the last list and says how old it is.
 
 ## Run the workflow
 

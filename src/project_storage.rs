@@ -24,6 +24,8 @@ const MAX_FILE: usize = 64 * 1024;
 const MAX_FILES: usize = 100;
 const MAX_NAME: usize = 32;
 const MAX_MEMBERS: usize = 10;
+/// Entries in the model list of a role or group.
+pub const MAX_SETUPS: usize = 10;
 const MAX_NOTE: usize = 300;
 const MAX_NOTES: usize = 30;
 
@@ -44,13 +46,77 @@ impl Origin {
     }
 }
 
+/// A connector with an optional model and effort, one entry of the list of a
+/// role or group.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelSetup {
+    /// A connector ID, or a name that means the same on every machine.
+    pub connector: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
+impl ModelSetup {
+    /// `connector, model, effort`, as the files and the CLI write it.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match (&self.model, &self.effort) {
+            (None, None) => self.connector.clone(),
+            (Some(model), None) => format!("{}, {model}", self.connector),
+            (model, Some(effort)) => {
+                format!("{}, {}, {effort}", self.connector, model.as_deref().unwrap_or(""))
+            }
+        }
+    }
+
+    /// Reads `connector, model, effort`. Model and effort may be left out
+    /// or empty.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let parts = text.split(',').map(str::trim).collect::<Vec<_>>();
+        if parts.len() > 3 {
+            return Err(format!("`{text}` has more than a connector, a model and an effort"));
+        }
+        let part = |index: usize| {
+            parts.get(index).filter(|part| !part.is_empty()).map(|part| (*part).to_owned())
+        };
+        let setup = Self {
+            connector: part(0).ok_or_else(|| format!("`{text}` names no connector"))?,
+            model: part(1),
+            effort: part(2),
+        };
+        setup.check()?;
+        Ok(setup)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let parts = [("The connector", Some(&self.connector)), ("The model", self.model.as_ref()), ("The effort", self.effort.as_ref())];
+        for (what, value) in parts {
+            if let Some(value) = value {
+                check_line(what, value, 200)?;
+                if value.contains(',') {
+                    return Err(format!("{what} must not contain a comma."));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The models of a list in order, `codex, gpt-5, high → opencode, …`.
+#[must_use]
+pub fn setups_line(setups: &[ModelSetup]) -> String {
+    setups.iter().map(ModelSetup::line).collect::<Vec<_>>().join(" → ")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
     pub name: String,
-    /// A connector ID, or a name that means the same on every machine.
-    pub connector: String,
-    pub model: Option<String>,
-    pub effort: Option<String>,
+    /// The models in priority order: the first available one is used, the
+    /// others are fallbacks. Empty means the models of its group.
+    #[serde(default)]
+    pub setups: Vec<ModelSetup>,
     pub rules: String,
     pub origin: Origin,
 }
@@ -58,8 +124,10 @@ pub struct Role {
 impl Role {
     #[must_use]
     pub fn setup(&self) -> String {
-        let parts = [Some(&self.connector), self.model.as_ref(), self.effort.as_ref()];
-        parts.into_iter().flatten().cloned().collect::<Vec<_>>().join(", ")
+        if self.setups.is_empty() {
+            return "models of its group".into();
+        }
+        setups_line(&self.setups)
     }
 }
 
@@ -69,6 +137,9 @@ pub struct Group {
     pub name: String,
     /// A role can be there twice, for two subagents.
     pub roles: Vec<String>,
+    /// The models for its roles that have none of their own.
+    #[serde(default)]
+    pub setups: Vec<ModelSetup>,
     /// How they work together.
     pub text: String,
     pub origin: Origin,
@@ -174,76 +245,152 @@ fn check_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Splits a file into the `key: value` lines between two `---` and the rest.
-fn front_matter(text: &str) -> Result<(BTreeMap<&str, &str>, &str), String> {
+/// A setting between the two `---` lines: one line, or a list of `- item`
+/// lines under a `key:` line.
+enum Field<'a> {
+    Line(&'a str),
+    List(Vec<&'a str>),
+}
+
+struct Fields<'a>(BTreeMap<&'a str, Field<'a>>);
+
+impl<'a> Fields<'a> {
+    fn unknown(&self, known: &[&str]) -> Option<&&'a str> {
+        self.0.keys().find(|key| !known.contains(key))
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+
+    fn line(&self, key: &str) -> Option<String> {
+        match self.0.get(key)? {
+            Field::Line(value) if !value.is_empty() => Some((*value).to_owned()),
+            _ => None,
+        }
+    }
+
+    fn list(&self, key: &str) -> Vec<&'a str> {
+        match self.0.get(key) {
+            Some(Field::List(items)) => items.clone(),
+            Some(Field::Line(value)) if !value.is_empty() => vec![value],
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn unquote(value: &str) -> &str {
+    let quoted = ['"', '\''].iter().find_map(|quote| value.strip_prefix(*quote).and_then(|value| value.strip_suffix(*quote)));
+    quoted.unwrap_or(value)
+}
+
+/// Splits a file into the settings between two `---` and the rest.
+fn front_matter(text: &str) -> Result<(Fields<'_>, &str), String> {
     let broken = || "it must start with settings between two --- lines".to_owned();
     let rest = text.trim_start().strip_prefix("---").ok_or_else(broken)?;
     let (head, body) = rest.split_once("\n---").ok_or_else(broken)?;
     let mut fields = BTreeMap::new();
+    let mut list: Option<&str> = None;
     for line in head.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if let Some(item) = line.strip_prefix('-').filter(|item| item.is_empty() || item.starts_with(' ')) {
+            let key = list.ok_or_else(|| format!("`{line}` belongs to no list"))?;
+            if let Some(Field::List(items)) = fields.get_mut(key) {
+                items.push(unquote(item.trim()));
+            }
+            continue;
+        }
         let (key, value) =
             line.split_once(':').ok_or_else(|| format!("`{line}` is not a `name: value` line"))?;
-        let value = value.trim();
-        let quoted = ['"', '\''].iter().find_map(|quote| {
-            value.strip_prefix(*quote).and_then(|value| value.strip_suffix(*quote))
-        });
-        fields.insert(key.trim(), quoted.unwrap_or(value));
+        let (key, value) = (key.trim(), value.trim());
+        if value.is_empty() {
+            fields.insert(key, Field::List(Vec::new()));
+            list = Some(key);
+        } else {
+            fields.insert(key, Field::Line(unquote(value)));
+            list = None;
+        }
     }
-    Ok((fields, body.split_once('\n').map_or("", |(_, body)| body).trim()))
+    Ok((Fields(fields), body.split_once('\n').map_or("", |(_, body)| body).trim()))
+}
+
+fn parse_setups(items: &[&str]) -> Result<Vec<ModelSetup>, String> {
+    items.iter().map(|item| ModelSetup::parse(item)).collect()
+}
+
+fn check_setups(setups: &[ModelSetup]) -> Result<(), String> {
+    if setups.len() > MAX_SETUPS {
+        return Err(format!("A list has up to {MAX_SETUPS} models."));
+    }
+    setups.iter().try_for_each(ModelSetup::check)
+}
+
+/// The `models:` list, one `connector, model, effort` line each.
+fn setups_text(setups: &[ModelSetup]) -> String {
+    if setups.is_empty() {
+        return String::new();
+    }
+    let items = setups.iter().map(|setup| format!("  - {}\n", setup.line())).collect::<String>();
+    format!("models:\n{items}")
 }
 
 fn parse_role(name: &str, text: &str, origin: Origin) -> Result<Role, String> {
     check_role_name(name)?;
     let (fields, rules) = front_matter(text)?;
-    if let Some(key) =
-        fields.keys().find(|key| !["connector", "model", "effort"].contains(key))
-    {
+    if let Some(key) = fields.unknown(&["connector", "model", "effort", "models"]) {
         return Err(format!("a role has no setting `{key}`"));
     }
-    let field = |key: &str| fields.get(key).filter(|value| !value.is_empty()).map(|v| (*v).to_owned());
-    let role = Role {
-        name: name.to_owned(),
-        connector: field("connector").ok_or("the setting `connector` is missing")?,
-        model: field("model"),
-        effort: field("effort"),
-        rules: rules.to_owned(),
-        origin,
+    let single = ["connector", "model", "effort"].iter().any(|key| fields.has(key));
+    if single && fields.has("models") {
+        return Err("a role has either `connector`, `model` and `effort`, or a `models` list".into());
+    }
+    let setups = if single {
+        vec![ModelSetup {
+            connector: fields.line("connector").ok_or("the setting `connector` is missing")?,
+            model: fields.line("model"),
+            effort: fields.line("effort"),
+        }]
+    } else {
+        parse_setups(&fields.list("models"))?
     };
+    let role = Role { name: name.to_owned(), setups, rules: rules.to_owned(), origin };
     check_role(&role)?;
     Ok(role)
 }
 
 fn check_role(role: &Role) -> Result<(), String> {
     check_role_name(&role.name)?;
-    for (what, value) in
-        [("The connector", Some(&role.connector)), ("The model", role.model.as_ref()), ("The effort", role.effort.as_ref())]
-    {
-        if let Some(value) = value {
-            check_line(what, value, 200)?;
-        }
-    }
+    check_setups(&role.setups)?;
     check_text(&role.rules)
 }
 
+/// One model keeps the `connector`, `model` and `effort` lines that earlier
+/// versions read.
 fn role_text(role: &Role) -> String {
-    let mut text = format!("---\nconnector: {}\n", role.connector);
-    for (key, value) in [("model", &role.model), ("effort", &role.effort)] {
-        if let Some(value) = value {
-            text.push_str(&format!("{key}: {value}\n"));
+    let head = match role.setups.as_slice() {
+        [setup] => {
+            let mut text = format!("connector: {}\n", setup.connector);
+            for (key, value) in [("model", &setup.model), ("effort", &setup.effort)] {
+                if let Some(value) = value {
+                    text.push_str(&format!("{key}: {value}\n"));
+                }
+            }
+            text
         }
-    }
-    format!("{text}---\n{}\n", role.rules.trim())
+        setups => setups_text(setups),
+    };
+    format!("---\n{head}---\n{}\n", role.rules.trim())
 }
 
 fn parse_group(name: &str, text: &str, origin: Origin) -> Result<Group, String> {
     let (fields, text) = front_matter(text)?;
-    if let Some(key) = fields.keys().find(|key| **key != "roles") {
+    if let Some(key) = fields.unknown(&["roles", "models"]) {
         return Err(format!("a group has no setting `{key}`"));
     }
-    let roles = fields.get("roles").copied().unwrap_or_default();
+    let roles = fields.list("roles").join(", ");
     let group = Group {
         name: name.to_owned(),
-        roles: split_roles(roles),
+        roles: split_roles(&roles),
+        setups: parse_setups(&fields.list("models"))?,
         text: text.to_owned(),
         origin,
     };
@@ -264,11 +411,17 @@ fn check_group(group: &Group) -> Result<(), String> {
         return Err(format!("A group has 1 to {MAX_MEMBERS} roles."));
     }
     group.roles.iter().try_for_each(|role| check_role_name(role))?;
+    check_setups(&group.setups)?;
     check_text(&group.text)
 }
 
 fn group_text(group: &Group) -> String {
-    format!("---\nroles: {}\n---\n{}\n", group.roles.join(", "), group.text.trim())
+    format!(
+        "---\nroles: {}\n{}---\n{}\n",
+        group.roles.join(", "),
+        setups_text(&group.setups),
+        group.text.trim()
+    )
 }
 
 /// One note for each line. Headings and empty lines are for human readers.
@@ -304,12 +457,12 @@ fn parse_shared(file: &str, text: &str) -> Result<Parsed, String> {
         "skills" => {
             let name = name.trim_end_matches("/SKILL.md");
             let (fields, body) = front_matter(text)?;
-            if fields.get("name").is_some_and(|other| *other != name) {
+            if fields.line("name").is_some_and(|other| other != name) {
                 return Err("the folder and the skill have different names".into());
             }
-            let description = fields.get("description").copied().unwrap_or_default();
+            let description = fields.line("description").unwrap_or_default();
             SkillsSettings::default()
-                .add(name, description, body, true)
+                .add(name, &description, body, true)
                 .map(Parsed::Skill)
                 .map_err(|error| error.to_string())
         }
@@ -743,6 +896,42 @@ impl Contents {
         }
         let group = self.group(name)?;
         Some(group.roles.iter().map(|name| (name.as_str(), self.role(name))).collect())
+    }
+
+    /// The models for a new subagent of `name`, a role or a group. A role's own
+    /// list wins. A role without one takes the list of `group`, or of the one
+    /// group with models that it is in. The second value names that group.
+    /// An empty list means that nothing gives the role models.
+    pub fn models_for(&self, name: &str, group: Option<&str>) -> Result<(Vec<ModelSetup>, Option<String>), String> {
+        let Some(role) = self.role(name) else {
+            return match self.group(name) {
+                Some(found) if group.is_none() => Ok((found.setups.clone(), Some(found.name.clone()))),
+                _ => Err(format!("There is no role `{name}`.")),
+            };
+        };
+        if !role.setups.is_empty() {
+            return Ok((role.setups.clone(), None));
+        }
+        if let Some(group) = group {
+            let found = self.group(group).ok_or_else(|| format!("There is no group `{group}`."))?;
+            return Ok((found.setups.clone(), Some(found.name.clone())));
+        }
+        let with_models = self
+            .groups
+            .iter()
+            .filter(|group| !group.setups.is_empty() && group.roles.iter().any(|member| *member == role.name))
+            .collect::<Vec<_>>();
+        match with_models.as_slice() {
+            [] => Ok((Vec::new(), None)),
+            [group] => Ok((group.setups.clone(), Some(group.name.clone()))),
+            groups => {
+                let names = groups.iter().map(|group| group.name.as_str()).collect::<Vec<_>>();
+                Err(format!(
+                    "The role `{name}` has no models of its own and is in several groups with models: {}. Name one with --group.",
+                    names.join(", ")
+                ))
+            }
+        }
     }
 
     /// What a new subagent hears before its first task. `None` when the

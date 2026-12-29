@@ -4,6 +4,7 @@
 
 mod issue;
 mod jobs;
+mod models;
 mod project;
 mod short;
 pub use short::run_af;
@@ -224,6 +225,10 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         && role == "role" && set == "set" && matches!(help.as_str(), "--help" | "-h")
     {
         println!("Usage: af role set NAME CONNECTOR [--model MODEL] [--effort EFFORT] [RULES]");
+        println!("       af role set NAME --setup \"CONNECTOR, MODEL, EFFORT\"... [RULES]");
+        println!("       af role set NAME --no-models [RULES]");
+        println!("Several --setup give models in priority order: the first available one is used.");
+        println!("Without models the role takes those of its group.");
         println!("RULES may also come from -f FILE or - for standard input.");
         return Ok(0);
     }

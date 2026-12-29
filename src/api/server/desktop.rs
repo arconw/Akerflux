@@ -117,6 +117,7 @@ impl ApiServer {
     pub(super) fn start_slow_call(&mut self, index: usize, id: Value, params: Value, controller: &Controller) {
         let (peer, tx, error_id) = (self.peers[index].id, self.check_tx.clone(), id.clone());
         let (limits, launch) = (controller.usage_limits(), controller.agent_launch_provider());
+        let catalog = controller.model_catalog();
         let answer = move || -> Result<Value, String> {
             let call: Call = serde_json::from_value(params.get("call").cloned().unwrap_or(Value::Null))
                 .map_err(|error| error.to_string())?;
@@ -139,8 +140,15 @@ impl ApiServer {
                 }
                 Call::ConnectorCheck { command, args, env, sign_in } => {
                     let cancel = std::sync::atomic::AtomicBool::new(false);
+                    let signing_in = sign_in;
                     let sign_in = sign_in.then_some((&cancel, crate::agents::SIGN_IN_TIMEOUT));
-                    serde_json::to_value(crate::agents::check_or_sign_in(&command, &args, &env, sign_in))
+                    let checked = crate::agents::check_or_sign_in(&command, &args, &env, sign_in);
+                    // The call does not name the connector, so every list that
+                    // failed is read again.
+                    if signing_in && checked.is_ok() {
+                        catalog.invalidate_failed();
+                    }
+                    serde_json::to_value(checked)
                 }
                 Call::ConnectorCandidates { adapter, extra, managed } => serde_json::to_value(
                     crate::desktop_sync::connector_candidates(&adapter, &extra, managed.as_deref()),

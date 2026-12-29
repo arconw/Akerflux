@@ -33,6 +33,7 @@ pub mod limits;
 pub mod managed;
 pub mod markdown;
 pub mod mcp;
+pub mod model_catalog;
 pub mod project_folders;
 pub mod main_checkout;
 pub mod project_storage;

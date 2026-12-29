@@ -101,6 +101,7 @@ impl PeerSendAdmissions {
 mod approvals_ui;
 mod desktop;
 mod import_batch_reply;
+mod models;
 mod subagents;
 mod turn_subscriptions;
 use import_batch_reply::ImportBatchReply;
@@ -2519,6 +2520,15 @@ impl ApiServer {
             }
             return;
         }
+        if method == "subagents.setups" {
+            let from = params.get("from").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
+            match self.dispatch(&caller, &method, params, controller) {
+                Ok(setups) => self.start_setups_reply(index, id, setups, from, all, controller),
+                Err(error) => self.peers[index].queue_error(id, &error),
+            }
+            return;
+        }
         if method == "desktop.call" && caller.is_owner() && crate::desktop_sync::Call::slow_name(&params) {
             self.start_slow_call(index, id, params, controller);
             return;
@@ -2678,6 +2688,33 @@ impl ApiServer {
             self.peers[index].queue_error(
                 error_id,
                 &ApiError::internal(format!("could not start reading the limits: {error}")),
+            );
+        }
+    }
+
+    /// Adds the limits that connectors report to the models of a role, on a
+    /// worker, because a connector has to start for its answer.
+    fn start_setups_reply(
+        &mut self,
+        index: usize,
+        id: Value,
+        mut setups: Value,
+        from: usize,
+        all: bool,
+        controller: &Controller,
+    ) {
+        let (peer, tx) = (self.peers[index].id, self.check_tx.clone());
+        let (limits, launch) = (controller.usage_limits(), controller.agent_launch_provider());
+        let listings = controller.model_catalog().listing(&controller.catalog_connectors());
+        let error_id = id.clone();
+        let spawn = thread::Builder::new().name("akerflux-setups".into()).spawn(move || {
+            models::add_limits(&mut setups, from, all, &limits, &launch, &listings);
+            let _ = tx.send(CompletedCheck { peer, id, result: setups, event: false });
+        });
+        if let Err(error) = spawn {
+            self.peers[index].queue_error(
+                error_id,
+                &ApiError::internal(format!("could not start checking the models: {error}")),
             );
         }
     }
@@ -4005,6 +4042,7 @@ impl ApiServer {
                 }))
             }
             "agents.catalog" => Ok(crate::managed::catalog::current_catalog_json()),
+            "models.list" | "models.refresh" => models::dispatch(controller, spec.id, &params),
             "agents.install" => {
                 let agent = parse_agent(params.required_str("agent")?)?;
                 let status = controller.start_managed_install(agent).map_err(|error| {

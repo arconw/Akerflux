@@ -437,6 +437,31 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
             })
         }
     });
+    let picker = super::model_picker::bind(ui, control);
+    target.on_add_setup({
+        let picker = picker.clone();
+        move || picker.open(None)
+    });
+    target.on_edit_setup({
+        let picker = picker.clone();
+        move |index| picker.open(usize::try_from(index).ok())
+    });
+    target.on_remove_setup({
+        let weak = ui.as_weak();
+        move |index| {
+            let (Some(ui), Ok(index)) = (weak.upgrade(), usize::try_from(index)) else { return };
+            project_storage::remove_setup(&ui.global::<ProjectSettingsModel>(), index);
+        }
+    });
+    target.on_move_setup({
+        let weak = ui.as_weak();
+        move |from, to| {
+            let (Some(ui), Ok(from), Ok(to)) = (weak.upgrade(), usize::try_from(from), usize::try_from(to)) else {
+                return;
+            };
+            project_storage::move_setup(&ui.global::<ProjectSettingsModel>(), from, to);
+        }
+    });
     target.on_add_group({
         let apply = handler();
         move || {

@@ -1,0 +1,86 @@
+<!-- @title: Model picker -->
+<style>
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .picker-demos { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 16px; max-width: 1000px; margin: 8px 0 16px; align-items: start; }
+  .picker { position: static; width: 100%; }
+  .picker .dialog__body { gap: 8px; }
+  .picker__row { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; }
+  .picker__row .label { margin: 0; }
+  .picker__row .dropdown__btn { width: 100%; justify-content: space-between; }
+  .picker__status { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--c-muted); font-size: var(--fs-sm); }
+  .picker__status span { flex: 1; }
+  .picker__status--failed span { color: var(--c-danger); }
+  .picker__menu { margin: -2px 0 0 90px; padding: 4px; border: 1px solid var(--c-border-strong); border-radius: 8px; background: var(--c-elevated); box-shadow: 0 8px 24px #00000066; }
+  .picker__menu .input { width: 100%; margin-bottom: 4px; }
+  .picker__group { padding: 6px 8px 2px; color: var(--c-faint); font-size: var(--fs-sm); }
+  .picker__item { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 6px; font-size: var(--fs-md); }
+  .picker__item small { color: var(--c-faint); font-family: var(--font-mono); }
+  .picker__item.is-active { background: var(--c-selected); color: var(--c-accent); }
+  .picker__hint { margin: 0; color: var(--c-faint); font-size: var(--fs-sm); }
+  .picker__warn { margin: 0; color: var(--c-warning, var(--c-danger)); font-size: var(--fs-sm); }
+</style>
+
+<p class="lead">One dialog adds a model to a role or a group: connector, provider, model and effort, all from the <a href="issue-23-model-catalog.html">model catalog</a>. The roles and the groups open the same dialog. It also refreshes the whole catalog.</p>
+
+<h2 class="cli__state">Add a model</h2>
+<div class="picker-demos">
+  <section class="dialog picker" aria-label="Add a model, Codex">
+    <div class="dialog__head"><div><h3>Add a model</h3><p>For the role developer</p></div></div>
+    <div class="dialog__body">
+      <div class="picker__row"><span class="label">Connector</span><button class="dropdown__btn" type="button"><span>Codex</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Model</span><button class="dropdown__btn" type="button"><span>6.2 Sol</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Effort</span><button class="dropdown__btn" type="button"><span>High</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__status"><span>Models of all connectors · updated 12m ago</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh the models" data-tip="Refresh the models">{{icon:refresh}}</button></div>
+    </div>
+    <div class="dialog__foot"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Add</button></div>
+  </section>
+
+  <section class="dialog picker" aria-label="Add a model, OpenCode">
+    <div class="dialog__head"><div><h3>Add a model</h3><p>For the role developer</p></div></div>
+    <div class="dialog__body">
+      <div class="picker__row"><span class="label">Connector</span><button class="dropdown__btn" type="button"><span>Opencode</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Provider</span><button class="dropdown__btn" type="button"><span>OpenCode</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Model</span><button class="dropdown__btn" type="button"><span>DeepSeek V4.1 Flash Free</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__menu" aria-label="Open model menu">
+        <input class="input" type="text" value="deep" aria-label="Search models">
+        <div class="picker__group">OpenCode</div>
+        <div class="picker__item is-active">DeepSeek V4.1 Flash Free<small>opencode/deepseek-v4.1-flash-free</small></div>
+        <div class="picker__item">DeepSeek V4<small>opencode/deepseek-v4</small></div>
+      </div>
+      <div class="picker__row"><span class="label">Effort</span><button class="dropdown__btn" type="button"><span>Max</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__status"><span>Models of all connectors · updated 3m ago</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh the models" data-tip="Refresh the models">{{icon:refresh}}</button></div>
+    </div>
+    <div class="dialog__foot"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Add</button></div>
+  </section>
+</div>
+<p class="cli__note">The connector menu lists the enabled connectors. Provider shows only for a connector that has providers; its first entry, All providers, shows every model with the provider as a group label. The model menu has a search field that matches names and IDs. Model and Effort start at Default, which leaves the choice to the connector. The efforts are those of the chosen model, so they change with it. Add puts the entry at the end of the list.</p>
+
+<h2 class="cli__state">Refreshing, a failed refresh, no list yet</h2>
+<div class="picker-demos">
+  <section class="dialog picker" aria-label="Refreshing">
+    <div class="dialog__body">
+      <div class="picker__row"><span class="label">Connector</span><button class="dropdown__btn" type="button"><span>Claude Code (Private)</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Model</span><button class="dropdown__btn" type="button"><span>Opus 5.6</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Effort</span><button class="dropdown__btn" type="button"><span>Xhigh</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__status"><span>Refreshing 2 of 4 connectors…</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh the models" disabled>{{icon:refresh}}</button></div>
+    </div>
+  </section>
+  <section class="dialog picker" aria-label="Failed refresh">
+    <div class="dialog__body">
+      <div class="picker__row"><span class="label">Connector</span><button class="dropdown__btn" type="button"><span>Antigravity</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Model</span><button class="dropdown__btn" type="button"><span>Gemini Neon</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Effort</span><button class="dropdown__btn" type="button"><span>High</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__status picker__status--failed"><span>Antigravity: Sign-in required. This list is from 2d 4h ago.</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh the models">{{icon:refresh}}</button></div>
+    </div>
+  </section>
+  <section class="dialog picker" aria-label="No list yet">
+    <div class="dialog__body">
+      <div class="picker__row"><span class="label">Connector</span><button class="dropdown__btn" type="button"><span>My agent</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Model</span><button class="dropdown__btn" type="button" disabled><span>Default</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__row"><span class="label">Effort</span><button class="dropdown__btn" type="button" disabled><span>Default</span>{{icon:chevron-down}}</button></div>
+      <div class="picker__status"><span>My agent has not reported any models.</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Refresh the models">{{icon:refresh}}</button></div>
+    </div>
+  </section>
+</div>
+<p class="cli__note">The refresh button reads every connector again, like <code>af models refresh</code>. While it runs, the menus keep the old list and the button waits. A failed connector keeps its last list, and the line says how old it is. Editing an entry opens the same dialog with its values and Save instead of Add. An entry whose model has gone from the catalog opens with that model kept and the line “This model is not in the catalog any more.”</p>

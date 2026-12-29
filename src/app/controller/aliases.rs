@@ -57,9 +57,11 @@ impl Controller {
             };
             let mut role = Role {
                 name: name.clone(),
-                connector: connector.clone(),
-                model: model.clone(),
-                effort: effort.clone(),
+                setups: vec![crate::project_storage::ModelSetup {
+                    connector: connector.clone(),
+                    model: model.clone(),
+                    effort: effort.clone(),
+                }],
                 rules: String::new(),
                 origin: Origin::Profile,
             };

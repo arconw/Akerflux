@@ -28,6 +28,7 @@ mod issues;
 mod main_checkout;
 mod managed_connections;
 mod mcp_connections;
+mod model_catalog;
 mod peer_send_spec;
 mod permissions_spec;
 mod project_storage;

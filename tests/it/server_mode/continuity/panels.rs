@@ -3,7 +3,7 @@ use super::*;
 use akerflux::scripts::{ScriptScope, ScriptStore};
 use akerflux::ui::{
     AppBridge, AppWindow, ChatPermissionsModel, DraftSelection, IssuesModel,
-    McpConnectionsModel, UsageLimitsModel,
+    McpConnectionsModel, SetupRow, UsageLimitsModel,
 };
 use slint::{ComponentHandle, DataTransfer, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -278,7 +278,7 @@ fn saved_roles_and_removed_aliases_show_at_once() {
     m.invoke_select_tab(4);
     m.invoke_edit("".into());
     m.set_name("dev".into());
-    m.set_connector("opencode".into());
+    m.set_setups(ModelRc::new(VecModel::from(vec![SetupRow { connector: "opencode".into(), ..Default::default() }])));
     m.set_content("Test changes.".into());
     m.invoke_save();
     assert_eq!(m.get_error(), "");

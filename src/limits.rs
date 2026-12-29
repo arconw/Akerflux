@@ -128,6 +128,75 @@ impl Reading {
     }
 }
 
+/// Words that say what kind of limit it is, not whose.
+const GENERIC_WORDS: [&str; 32] = [
+    "limit", "limits", "weekly", "week", "hour", "hours", "five", "daily", "day", "plan", "usage",
+    "models", "model", "remaining", "extra", "credits", "credit", "pool", "total", "all", "and",
+    "the", "for", "per", "session", "monthly", "month", "requests", "tokens", "spend", "cost", "rate",
+];
+
+fn words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| word.len() >= 3 && !word.chars().all(|character| character.is_ascii_digit()))
+        .filter(|word| !GENERIC_WORDS.contains(word))
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+impl Limit {
+    fn reached(&self) -> bool {
+        self.status.as_deref() == Some("exceeded") || self.used_percent.is_some_and(|used| used >= 100.0)
+    }
+}
+
+impl Reading {
+    /// Why `model` cannot start now, when the connector reports a reached
+    /// limit for it. A limit or pool whose name shares a word with some of the
+    /// connector's models, such as "Gemini Models" or "Weekly Opus limit",
+    /// counts only for those; one that shares none counts for every model.
+    /// `model` and each entry of `family` are IDs and names of models. Words
+    /// of `owner`, the connector's name, name no model: "Claude Code" is the
+    /// whole plan of that connector.
+    #[must_use]
+    pub fn reached_for(&self, model: &str, family: &[String], owner: &str, now: DateTime<Utc>) -> Option<String> {
+        let Self::Reported { pools, .. } = self else { return None };
+        let model = words(model);
+        let owner = words(owner);
+        let family = family
+            .iter()
+            .flat_map(|text| words(text))
+            .filter(|word| !owner.contains(word))
+            .collect::<std::collections::HashSet<_>>();
+        let applies = |names: &[Option<&str>]| {
+            let scope = names.iter().flatten().flat_map(|name| words(name)).filter(|word| family.contains(word)).collect::<Vec<_>>();
+            scope.is_empty() || scope.iter().any(|word| model.contains(word))
+        };
+        for pool in pools {
+            let pool_names = [Some(pool.id.as_str()), pool.name.as_deref()];
+            if pool.state.as_deref() == Some("exhausted") && applies(&pool_names) {
+                let reset = pool.limits.iter().filter_map(|limit| limit.resets_in(now)).last();
+                let name = pool.name.as_deref().unwrap_or(&pool.id);
+                return Some(match reset {
+                    Some(reset) => format!("usage limit reached ({name}), {reset}"),
+                    None => format!("usage limit reached ({name})"),
+                });
+            }
+            for limit in pool.limits.iter().filter(|limit| limit.reached()) {
+                let names = [pool_names[0], pool_names[1], Some(limit.id.as_str()), limit.name.as_deref()];
+                if applies(&names) {
+                    let name = limit.name.as_deref().or(pool.name.as_deref()).unwrap_or(&limit.id);
+                    return Some(match limit.resets_in(now) {
+                        Some(reset) => format!("usage limit reached ({name}), {reset}"),
+                        None => format!("usage limit reached ({name})"),
+                    });
+                }
+            }
+        }
+        None
+    }
+}
+
 /// Recent readings, valid only for the launch settings they were made with.
 #[derive(Default)]
 pub struct Cache(Mutex<HashMap<AgentId, (Launch, Instant, Reading)>>);
@@ -355,6 +424,51 @@ mod tests {
 
         assert_eq!(antigravity_pools(&report(json!([]))), Some(Vec::new()));
         assert_eq!(antigravity_pools(&json!({"status": "ERROR"})), None);
+    }
+
+    #[test]
+    fn a_reached_limit_blocks_only_the_models_it_names() {
+        let now = chrono::DateTime::parse_from_rfc3339("2030-01-01T00:00:00Z").expect("date").to_utc();
+        let limit = |id: &str, name: &str, used: f64| Limit {
+            id: id.into(),
+            name: Some(name.into()),
+            used_percent: Some(used),
+            resets_at: Some("2030-01-01T02:10:00Z".into()),
+            ..Limit::default()
+        };
+        let pool = |id: &str, limits: Vec<Limit>| Pool { id: id.into(), name: Some(id.into()), state: None, limits };
+        let family = ["gemini-4-neon Gemini Neon".to_owned(), "claude-opus-5-5 Claude Opus 5.5".to_owned()];
+        let reading = Reading::Reported {
+            read_at: String::new(),
+            pools: vec![pool("Gemini Models", vec![limit("gemini-5h", "Five Hour Limit", 100.0)])],
+        };
+        let reason = reading.reached_for("gemini-4-neon Gemini Neon", &family, "Antigravity", now).expect("reached");
+        assert_eq!(reason, "usage limit reached (Five Hour Limit), resets in 2h 10m");
+        assert_eq!(reading.reached_for("claude-opus-5-5", &family, "Antigravity", now), None, "another group is free");
+
+        let codex = Reading::Reported {
+            read_at: String::new(),
+            pools: vec![pool("codex", vec![limit("weekly", "Weekly limit", 100.0)])],
+        };
+        let family = ["gpt-6.2-sol 6.2 Sol".to_owned()];
+        assert!(codex.reached_for("gpt-6.2-sol", &family, "Codex", now).is_some(), "a limit without a model counts for all");
+
+        let claude = Reading::Reported {
+            read_at: String::new(),
+            pools: vec![pool("plan", vec![limit("five_hour", "5-hour limit", 40.0), limit("weekly_opus", "Weekly Opus limit", 100.0)])],
+        };
+        let family = ["opus Opus 5.6".to_owned(), "claude-sonnet-5-5 Sonnet 5.5".to_owned()];
+        assert!(claude.reached_for("opus Opus 5.6", &family, "Claude Code", now).is_some());
+        assert_eq!(claude.reached_for("claude-sonnet-5-5 Sonnet 5.5", &family, "Claude Code", now), None);
+        let whole = Reading::Reported {
+            read_at: String::new(),
+            pools: vec![pool("Claude Code", vec![limit("weekly", "Weekly limit", 100.0)])],
+        };
+        assert!(
+            whole.reached_for("claude-sonnet-5-5 Sonnet 5.5", &family, "Claude Code", now).is_some(),
+            "the connector's own name covers every model"
+        );
+        assert_eq!(Reading::failed("x").reached_for("opus", &family, "Claude Code", now), None);
     }
 
     /// Checks one installed connector, for example

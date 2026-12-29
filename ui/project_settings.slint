@@ -1,11 +1,16 @@
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme } from "theme.slint";
-import { Button, Divider, Dropdown, Field, IconButton, Switch, TextArea } from "widgets.slint";
+import { Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea } from "widgets.slint";
 import { ChatCapabilityGroup } from "approvals.slint";
 import { IssuesSettings } from "issues.slint";
 
 export struct ProjectItem {
     id: string, name: string, description: string, origin: string, enabled: bool, local: bool,
+}
+
+// One model of a role or group, in priority order.
+export struct SetupRow {
+    connector: string, model: string, effort: string, label: string, missing: bool,
 }
 
 export global ProjectSettingsModel {
@@ -44,9 +49,14 @@ export global ProjectSettingsModel {
     callback add-group;
     // Asks before a role or group goes away, and says where it is used.
     callback ask-remove(string);
-    in-out property <string> connector;
-    in-out property <string> model;
-    in-out property <string> effort;
+    // The models of the role or group in the editor.
+    in-out property <[SetupRow]> setups;
+    // In the group editor: which roles take the group's models.
+    in-out property <string> setups-note;
+    callback add-setup;
+    callback edit-setup(int);
+    callback remove-setup(int);
+    callback move-setup(int, int);
     in-out property <bool> shared-allowed;
     in-out property <string> review-hash;
     in-out property <string> builds-text;
@@ -68,6 +78,117 @@ export global ProjectSettingsModel {
     callback save;
     callback remove(string);
     callback start-agent;
+}
+
+// The models of a role or group: the first available one is used, the next
+// ones are fallbacks. Rows are dragged by their grip to reorder them.
+component SetupList inherits VerticalLayout {
+    property <length> row-height: 30px;
+    property <length> gap: 4px;
+    property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    spacing: root.gap;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Models"; color: Theme.text; font-weight: 600; vertical-alignment: center; }
+        Text {
+            text: ProjectSettingsModel.group-editor
+                ? "For the roles of this group that have no models of their own."
+                : "The first available one is used, the next ones are fallbacks.";
+            color: Theme.muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Button {
+            text: "Add";
+            icon: @image-url("icons/plus.svg");
+            has-icon: true;
+            enabled: ProjectSettingsModel.setups.length < 10;
+            clicked => { ProjectSettingsModel.add-setup(); }
+        }
+    }
+    if ProjectSettingsModel.group-editor && ProjectSettingsModel.setups-note != "": Text {
+        text: ProjectSettingsModel.setups-note;
+        color: Theme.muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+    if ProjectSettingsModel.setups.length == 0: Text {
+        text: ProjectSettingsModel.group-editor
+            ? "No models. Its roles need models of their own."
+            : "No models. The role takes those of its group; without one, agents ask you.";
+        color: Theme.muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+    for row[index] in ProjectSettingsModel.setups: Rectangle {
+        height: root.row-height;
+        border-radius: 6px;
+        background: index == root.drag-from ? Theme.hover : transparent;
+        if root.drag-from >= 0 && index == root.drag-to && root.drag-to != root.drag-from: Rectangle {
+            y: root.drag-to < root.drag-from ? -root.gap / 2 - 1px : parent.height + root.gap / 2 - 1px;
+            height: 2px;
+            background: Theme.accent;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                width: 18px;
+                Icon {
+                    source: @image-url("icons/grip.svg");
+                    size: 12px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    colorize: Theme.faint;
+                }
+                grip := TouchArea {
+                    mouse-cursor: grab;
+                    moved => {
+                        if self.pressed {
+                            root.drag-from = index;
+                            root.drag-to = max(0, min(ProjectSettingsModel.setups.length - 1,
+                                index + round((self.mouse-y - self.pressed-y) / (root.row-height + root.gap))));
+                        }
+                    }
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.up && root.drag-from >= 0 {
+                            if root.drag-to != root.drag-from {
+                                ProjectSettingsModel.move-setup(root.drag-from, root.drag-to);
+                            }
+                            root.drag-from = -1;
+                            root.drag-to = -1;
+                        }
+                    }
+                }
+            }
+            Text { text: (index + 1) + "."; color: Theme.muted; vertical-alignment: center; width: 18px; }
+            Text {
+                text: row.label;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if row.missing: Text {
+                text: "not in the catalog any more";
+                color: Theme.danger;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+            }
+            Button { text: "Edit"; clicked => { ProjectSettingsModel.edit-setup(index); } }
+            IconButton {
+                icon: @image-url("icons/close.svg");
+                size: 26px;
+                icon-size: 14px;
+                tooltip: "Remove";
+                accessible-role: button;
+                accessible-label: "Remove model " + (index + 1);
+                clicked => { ProjectSettingsModel.remove-setup(index); }
+            }
+        }
+    }
 }
 
 export component ProjectSettingsDialog inherits Rectangle {
@@ -385,9 +506,7 @@ export component ProjectSettingsDialog inherits Rectangle {
                             Divider { }
                             if ProjectSettingsModel.tab == 4: Field { text <=> ProjectSettingsModel.name; placeholder: "Name"; }
                             if ProjectSettingsModel.tab == 4 && ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.members; placeholder: "Roles, separated by commas"; }
-                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.connector; placeholder: "Connector"; }
-                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.model; placeholder: "Model (optional)"; }
-                            if ProjectSettingsModel.tab == 4 && !ProjectSettingsModel.group-editor: Field { text <=> ProjectSettingsModel.effort; placeholder: "Effort (optional)"; }
+                            if ProjectSettingsModel.tab == 4: SetupList { }
                             if ProjectSettingsModel.tab == 4: TextArea { text <=> ProjectSettingsModel.content; height: 105px; placeholder: ProjectSettingsModel.group-editor ? "How they work together" : "Standing rules"; }
                             if ProjectSettingsModel.tab == 5: Field { text <=> ProjectSettingsModel.content; placeholder: "One line that every new subagent should know"; }
                             if ProjectSettingsModel.tab == 6: Text { text: ProjectSettingsModel.edit-id; color: Theme.text; font-weight: 600; wrap: word-wrap; }

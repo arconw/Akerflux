@@ -35,6 +35,7 @@ flowchart LR
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
 | `src/issues.rs`, `src/ui/issues.rs`, `ui/issues.slint` | [Issues](issues.md) of a project: files, the tab and its dialog. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
+| `src/model_catalog.rs`, `src/cli/models.rs`, `src/api/server/models.rs` | The [model catalog](model-catalog.md) of the enabled connectors, and the models of a role in priority order for `af new ROLE`. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
 | `src/jobs.rs`, `src/cli/jobs.rs`, `src/cli/jobs/` | [Heavy commands and background jobs](jobs.md): the host hands out turns and wakes chats, `af run` and `af bg` run the commands. |
 | `src/host.rs`, `src/link.rs`, `src/desktop_sync.rs`, `src/app/controller/remote.rs`, `src/api/server/desktop.rs`, `src/ui/tray.rs`, `src/ui/server_window.rs`, `src/server_install.rs` | [Server mode](server-mode.md) (experiment): the server with its tray and keep-awake, windows as replica clients over the socket or SSH, install and update of a server. |

@@ -1,0 +1,182 @@
+import { Theme } from "theme.slint";
+import { Button, Dropdown, IconButton } from "widgets.slint";
+
+// One dialog adds or edits a model of a role or group: connector, provider,
+// model and effort from the model catalog.
+export global ModelPickerModel {
+    in-out property <bool> open;
+    in property <string> subtitle;
+    // Save instead of Add.
+    in property <bool> editing;
+    in property <[string]> connectors;
+    in property <int> connector-index;
+    // Only for a connector with providers; the first entry is All providers.
+    in property <[string]> providers;
+    in property <int> provider-index;
+    // The first entry is Default.
+    in property <[string]> models;
+    in property <[string]> model-groups;
+    in property <int> model-group-count;
+    in property <[string]> model-ids;
+    in property <int> model-index;
+    in property <string> model-label;
+    in property <[string]> efforts;
+    in property <int> effort-index;
+    in property <string> status;
+    in property <bool> status-failed;
+    in property <bool> refreshing;
+    // A kept model that the catalog does not list any more.
+    in property <string> warning;
+    callback choose-connector(int);
+    callback choose-provider(int);
+    callback choose-model(int);
+    callback choose-effort(int);
+    callback refresh();
+    callback poll();
+    callback confirm();
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        width: 82px;
+        color: Theme.muted;
+        font-size: Theme.font-size-md;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+export component ModelPickerDialog inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { clicked => { ModelPickerModel.open = false; } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape { ModelPickerModel.open = false; return accept; }
+            return reject;
+        }
+    }
+    Timer {
+        interval: 1s;
+        running: ModelPickerModel.refreshing;
+        triggered => { ModelPickerModel.poll(); }
+    }
+
+    Rectangle {
+        width: min(460px, parent.width - 30px);
+        height: min(content.preferred-height, parent.height - 30px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        TouchArea { }
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            VerticalLayout {
+                spacing: 3px;
+                Text {
+                    text: ModelPickerModel.editing ? "Edit model" : "Add a model";
+                    color: Theme.text;
+                    font-weight: 700;
+                    font-size: Theme.font-size-lg;
+                }
+                if ModelPickerModel.subtitle != "": Text {
+                    text: ModelPickerModel.subtitle;
+                    color: Theme.muted;
+                    font-size: Theme.font-size-md;
+                }
+            }
+            Row {
+                label: "Connector";
+                Dropdown {
+                    horizontal-stretch: 1;
+                    options: ModelPickerModel.connectors;
+                    index: ModelPickerModel.connector-index;
+                    selected(index) => { ModelPickerModel.choose-connector(index); }
+                }
+            }
+            if ModelPickerModel.providers.length > 0: Row {
+                label: "Provider";
+                Dropdown {
+                    horizontal-stretch: 1;
+                    options: ModelPickerModel.providers;
+                    index: ModelPickerModel.provider-index;
+                    searchable: ModelPickerModel.providers.length > 12;
+                    search-noun: "providers";
+                    selected(index) => { ModelPickerModel.choose-provider(index); }
+                }
+            }
+            Row {
+                label: "Model";
+                Dropdown {
+                    horizontal-stretch: 1;
+                    enabled: ModelPickerModel.models.length > 1;
+                    options: ModelPickerModel.models;
+                    groups: ModelPickerModel.model-groups;
+                    group-count: ModelPickerModel.model-group-count;
+                    index: ModelPickerModel.model-index;
+                    value-label: ModelPickerModel.model-label;
+                    searchable: true;
+                    search-values: ModelPickerModel.model-ids;
+                    search-noun: "models";
+                    selected(index) => { ModelPickerModel.choose-model(index); }
+                }
+            }
+            if ModelPickerModel.warning != "": Text {
+                text: ModelPickerModel.warning;
+                color: Theme.danger;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+            Row {
+                label: "Effort";
+                Dropdown {
+                    horizontal-stretch: 1;
+                    enabled: ModelPickerModel.efforts.length > 1;
+                    options: ModelPickerModel.efforts;
+                    index: ModelPickerModel.effort-index;
+                    selected(index) => { ModelPickerModel.choose-effort(index); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: ModelPickerModel.status;
+                    color: ModelPickerModel.status-failed ? Theme.danger : Theme.muted;
+                    font-size: Theme.font-size-sm;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconButton {
+                    icon: @image-url("icons/refresh.svg");
+                    size: 24px;
+                    icon-size: 14px;
+                    enabled: !ModelPickerModel.refreshing;
+                    tooltip: "Refresh the models";
+                    accessible-role: button;
+                    accessible-label: "Refresh the models";
+                    clicked => { ModelPickerModel.refresh(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                Button { text: "Cancel"; clicked => { ModelPickerModel.open = false; } }
+                Button {
+                    text: ModelPickerModel.editing ? "Save" : "Add";
+                    primary: true;
+                    enabled: ModelPickerModel.connectors.length > 0;
+                    clicked => { ModelPickerModel.confirm(); }
+                }
+            }
+        }
+    }
+}

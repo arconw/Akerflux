@@ -29,6 +29,8 @@ impl Controller {
                 self.change_issues(|store| store.set_category_executors(&project, &category, list, by_user))?,
             ),
             Call::Contents { project } => json(self.project_contents(&project)),
+            Call::Models { refresh } => json(self.model_listings(refresh)?),
+            Call::RefreshModels => json(self.refresh_models()?),
             Call::StorageApprove { project, file, hash } => {
                 self.changed_storage(|storage| storage.approve(&project, &file, &hash))
             }

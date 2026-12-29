@@ -4,8 +4,8 @@ use crate::agent_tooling::Setup;
 use crate::support::scratch;
 use akerflux::api::Profile;
 use akerflux::app::Controller;
-use akerflux::project_storage::{Origin, ProjectStorage, Review, Role};
-use akerflux::ui::{AppBridge, AppWindow, ProjectSettingsModel};
+use akerflux::project_storage::{ModelSetup, Origin, ProjectStorage, Review, Role};
+use akerflux::ui::{AppBridge, AppWindow, ProjectSettingsModel, SetupRow};
 use serde_json::json;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -16,9 +16,7 @@ use std::rc::Rc;
 fn role(name: &str, rules: &str) -> Role {
     Role {
         name: name.into(),
-        connector: "codex".into(),
-        model: Some("gpt-5".into()),
-        effort: None,
+        setups: vec![ModelSetup { connector: "codex".into(), model: Some("gpt-5".into()), effort: None }],
         rules: rules.into(),
         origin: Origin::Profile,
     }
@@ -239,7 +237,7 @@ fn notes_and_roles_are_checked_before_they_are_saved() {
         assert!(storage.remove_role(&project, bad).is_err(), "{bad:?}");
     }
     let mut broken = role("dev", "");
-    broken.connector = "codex\nmodel: other".into();
+    broken.setups[0].connector = "codex\nmodel: other".into();
     assert!(storage.set_role(&project, &broken).is_err());
 }
 
@@ -270,12 +268,17 @@ fn the_user_edits_roles_and_notes_and_reviews_the_folder_in_the_settings() {
     model.invoke_select_tab(4);
     model.invoke_edit("".into());
     model.set_name("dev".into());
-    model.set_connector("codex".into());
+    let setup = |connector: &str, model: &str| SetupRow { connector: connector.into(), model: model.into(), ..Default::default() };
+    model.set_setups(ModelRc::new(VecModel::from(vec![setup("codex", "gpt-5"), setup("opencode", ""), setup("claude-code", "")])));
+    model.invoke_move_setup(1, 0);
+    model.invoke_remove_setup(2);
     model.set_content("Never push.".into());
     model.invoke_save();
     assert_eq!(model.get_error(), "");
-    assert_eq!((row(0).name.as_str(), row(0).description.as_str()), ("dev", "codex · Never push."));
+    assert_eq!((row(0).name.as_str(), row(0).description.as_str()), ("dev", "opencode → codex, gpt-5 · Never push."));
     model.invoke_edit("dev".into());
+    let labels = model.get_setups().iter().map(|row| row.label.to_string()).collect::<Vec<_>>();
+    assert!(labels[0].ends_with(" · Default model") && labels[1].ends_with(" · gpt-5"), "{labels:?}");
     model.set_name("developer".into());
     model.invoke_save();
     assert_eq!(model.get_error(), "");

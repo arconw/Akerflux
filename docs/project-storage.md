@@ -22,16 +22,31 @@ flowchart LR
 
 | | Profile, `~/.akerflux/p/NAME/` | Project, `.akerflux/` |
 | --- | --- | --- |
-| Roles: connector, model, effort, rules | `roles/ROLE.md` | `roles/ROLE.md` |
-| Groups: roles, how they work together | `groups/GROUP.md` | `groups/GROUP.md` |
+| Roles: models in priority order, rules | `roles/ROLE.md` | `roles/ROLE.md` |
+| Groups: roles, models, how they work together | `groups/GROUP.md` | `groups/GROUP.md` |
 | Notes, one line each | `notes.md` | `notes.md` |
 | Docs, given to subagents as paths | | `docs/*.md` |
 | Skills | project settings | `skills/NAME/SKILL.md` |
 | Permission and approvals | `shared.json` | never |
 
-A role file has `connector`, `model` and `effort` between two `---` lines, then
-the rules. A group file has `roles: developer, reviewer` there, then the text.
-Files are read when they are needed, so there is nothing to reload.
+A role file has its models between two `---` lines, then the rules. One model
+is `connector`, `model` and `effort`; several are a list, at most 10:
+
+```text
+---
+models:
+- codex, gpt-6.2-sol, high
+- opencode, deepseek/deepseek-v4, max
+---
+Never push.
+```
+
+A group file has `roles: developer, reviewer` there, an optional `models:` list,
+then the text. A role without models takes those of its group: the one named
+with `af new ROLE --group G`, or the only group with models that has the role.
+With none, the agent must ask the user. `af new ROLE` takes the first model that
+is available ([model catalog](model-catalog.md)). Files are read when they are
+needed, so there is nothing to reload.
 
 Roles and groups share one set of names, and [issues](issues.md) name them as
 executors. A new name of one follows into groups, categories and issues, except

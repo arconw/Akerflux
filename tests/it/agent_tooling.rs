@@ -327,9 +327,6 @@ fn a_rejected_model_names_the_choices_and_leaves_nothing_behind() {
     assert_eq!(unknown.code, Some(2));
     assert!(unknown.err.contains("codex"), "{}", unknown.err);
 
-    let models = setup.af(parent, &["models", "codex", "gpt-5"]).ok();
-    assert!(models.contains("model\tclaude-sonnet claude-haiku gpt-5"), "{models}");
-    assert!(models.contains("effort\tminimal low high"), "{models}");
     assert_eq!(setup.af(parent, &["ls"]).ok(), "");
 }
 

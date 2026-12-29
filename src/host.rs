@@ -29,6 +29,7 @@ impl HostRuntime {
         server.apply_launch_environment(&mut controller);
         controller.set_mcp_servers(crate::mcp::acp_servers(profile));
         controller.enable_adapter_updates(crate::managed::releases::http_fetch());
+        controller.enable_model_refresh();
         controller.refresh_selected_diff();
         // Script runs belong to the server, so they go on without a window.
         controller.enable_desktop_scripts();

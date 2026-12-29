@@ -2,8 +2,10 @@
 
 The Agent tab of the right panel shows how much of its subscription the
 connector of the chat has used. `af limits` (`subagents.limits`) shows a parent
-agent the same for its subagents. Akerflux only reports: it does not switch
-connectors, stop a child or hold a message back.
+agent the same for its subagents. Akerflux does not switch a running chat, stop
+a child or hold a message back. Only `af new ROLE` reads the limits of the
+role's models before a start and skips one whose limit is reached
+([model catalog](model-catalog.md)).
 
 ```mermaid
 flowchart LR
@@ -37,6 +39,9 @@ What the connectors report, checked with real accounts on 2026-12-27:
   so the answer belongs to the account that the chat uses.
 - Akerflux reads no tokens and calls no provider. Account names, plan
   descriptions and links are dropped.
+- A reached limit (`exceeded`, 100% used or an exhausted pool) blocks only the
+  models it names: a limit whose name shares a word with some models of the
+  connector, such as "Weekly Opus limit", counts for those, any other for all.
 - Nothing is asked in the background. The tab reads when it opens or when a chat
   of another connector is selected, and on its refresh button. Google
   [permits](https://antigravity.google/docs/faq) running the unmodified CLI from

@@ -7,10 +7,10 @@ use crate::support::scratch;
 use akerflux::api::Profile;
 use akerflux::app::Controller;
 use akerflux::issues::{Executor, executors_text};
-use akerflux::project_storage::{Group, Origin, ProjectStorage, Review, Role};
-use akerflux::ui::{ExecutorRow, IssuesModel, ProjectSettingsModel};
+use akerflux::project_storage::{Group, ModelSetup, Origin, ProjectStorage, Review, Role};
+use akerflux::ui::{ExecutorRow, IssuesModel, ProjectSettingsModel, SetupRow};
 use serde_json::json;
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::fs;
 use std::path::Path;
 
@@ -24,9 +24,7 @@ fn who(name: &str, when: Option<&str>) -> Executor {
 fn role(name: &str) -> Role {
     Role {
         name: name.into(),
-        connector: "codex".into(),
-        model: Some("gpt-5".into()),
-        effort: None,
+        setups: vec![ModelSetup { connector: "codex".into(), model: Some("gpt-5".into()), effort: None }],
         rules: String::new(),
         origin: Origin::Profile,
     }
@@ -36,6 +34,7 @@ fn group(name: &str, roles: &[&str]) -> Group {
     Group {
         name: name.into(),
         roles: roles.iter().map(|role| (*role).into()).collect(),
+        setups: Vec::new(),
         text: "The reviewer checks each commit.".into(),
         origin: Origin::Profile,
     }
@@ -372,6 +371,8 @@ fn groups_and_executors_by_category_are_edited_in_the_project_settings() {
     assert_eq!(groups().row_data(1).unwrap().description, "dev, dev");
     settings.invoke_edit("pair".into());
     assert_eq!((settings.get_group_editor(), settings.get_members().as_str()), (true, "dev, reviewer"));
+    assert_eq!(settings.get_setups_note(), "dev, reviewer have models of their own.");
+    settings.set_setups(ModelRc::new(VecModel::from(vec![SetupRow { connector: "opencode".into(), ..Default::default() }])));
     settings.set_name("duo".into());
     settings.invoke_save();
     assert_eq!(settings.get_error(), "");
@@ -380,6 +381,8 @@ fn groups_and_executors_by_category_are_edited_in_the_project_settings() {
         executors_text(board.executors_of("Parser").unwrap().1)
     };
     assert_eq!(text(), "duo, or dev if “only docs”");
+    let duo = window.controller.borrow().project_contents(&window.project).group("duo").unwrap().setups.clone();
+    assert_eq!(duo, [ModelSetup { connector: "opencode".into(), model: None, effort: None }], "the group keeps its models");
     let by_user = window.controller.borrow().project_contents(&window.project).by_user;
     assert_eq!(by_user.into_iter().collect::<Vec<_>>(), ["dev", "duo", "twins"]);
 

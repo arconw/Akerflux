@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model catalog · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Model catalog</h1></header>
+    <style>
+  .cli { max-width: 820px; margin: 8px 0 16px; white-space: pre-wrap; }
+  .cli__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .cat-table { max-width: 820px; border-collapse: collapse; font-size: var(--fs-md); color: var(--c-text); }
+  .cat-table th, .cat-table td { padding: 6px 10px; border-bottom: 1px solid var(--c-border); text-align: left; vertical-align: top; }
+  .cat-table th { color: var(--c-muted); font-weight: 600; }
+</style>
+
+<p class="lead">Akerflux keeps a list of the models of every enabled connector: the provider where the connector has one, the efforts of each model and its other choices. The server reads it without a chat and keeps it in the profile. Agents read it with <code>af models</code>, the settings read the same list.</p>
+
+<h2 class="cli__state">How each connector is read</h2>
+<table class="cat-table">
+  <tr><th>Connector</th><th>Source</th><th>Provider</th><th>Leaves behind</th></tr>
+  <tr><td>Codex</td><td>An ACP session that Codex does not keep, then each model once for its efforts</td><td>none</td><td>nothing</td></tr>
+  <tr><td>Claude Code</td><td>An ACP session without a message, each model once: efforts and Fast differ by model</td><td>none</td><td>nothing</td></tr>
+  <tr><td>OpenCode</td><td>An ACP session, each model once (about 600 models in a second), then the session is deleted</td><td>the part of the ID before <code>/</code></td><td>nothing</td></tr>
+  <tr><td>Antigravity</td><td><code>agy models</code>. Its IDs end with the effort, <code>gemini-4-neon-high</code>, and are split into model and effort</td><td>none: Gemini and Claude models come in one list through Google</td><td>nothing. An ACP session would leave a saved conversation each time</td></tr>
+  <tr><td>Others</td><td>Like OpenCode</td><td>the part before <code>/</code>, when every ID has one</td><td>deleted or closed, as the adapter allows</td></tr>
+</table>
+<p class="cli__note">The session runs in one folder of the profile, with the connector's own command and Env, so the list is the one of the account that the chats use. Settings of a single project, such as a project's <code>opencode.json</code>, are not seen.</p>
+
+<h2 class="cli__state">When it is read again</h2>
+<div class="code-block cli">- older than one hour: in the background, and when an agent or the settings ask for it
+- right away when the connector's command, arguments or Env change, after an adapter update and after a sign-in
+- after a subagent did not start because the connector does not offer its model
+- on request: af models refresh [CONNECTOR], or the refresh button in the settings</div>
+<p class="cli__note">A refresh reads the connector's providers, models and efforts together. While it runs, the old list stays in use and is marked “refreshing”. A failed refresh keeps the last list and says how old it is.</p>
+
+<h2 class="cli__state">What an agent types</h2>
+<div class="code-block cli">$ af models
+codex	Codex	9 models	updated 12m ago
+claude-code	Claude Code (Private)	15 models	updated 12m ago
+opencode	Opencode	633 models, 8 providers	refreshing, list from 1h 5m ago
+antigravity	Antigravity	8 models	refresh failed 3m ago: Sign-in required. List from 2d 4h ago
+
+$ af models codex
+codex	Codex	9 models	updated 12m ago
+gpt-6.3-astra	6.3 Astra	effort low medium high* xhigh max ultra persistent	speed off* fast
+gpt-6.2-sol	6.2 Sol	effort low medium high* xhigh max ultra	speed off* fast
+gpt-6-luna	6 Luna	effort low medium* high
+…
+
+$ af models opencode
+opencode	Opencode	633 models, 8 providers	updated 3m ago
+anthropic	19 models
+openrouter	356 models
+opencode	9 models
+…
+Too many to list. Narrow it down: af models opencode/PROVIDER or af models opencode WORD
+
+$ af models opencode deepseek
+opencode/deepseek-v4.1-flash-free	OpenCode / DeepSeek V4.1 Flash Free	effort low high max default*
+openrouter/deepseek/deepseek-v4	OpenRouter / DeepSeek V4	effort none low medium high xhigh max default*
+
+$ af models refresh
+codex	refreshing
+claude-code	refreshing
+opencode	refreshing
+antigravity	refreshing
+codex	9 models	updated now
+antigravity	8 models	updated now
+claude-code	15 models	updated now
+opencode	633 models, 8 providers	updated now
+
+$ af models refresh opencode
+opencode	refreshing
+opencode	633 models, 8 providers	updated now</div>
+<p class="cli__note"><code>*</code> marks what a new session takes. <code>CONNECTOR</code> is an ID, its unique beginning or a name, as in <code>af new</code>. A second word is a model ID or a search in IDs and names. <code>--json</code> gives everything. The first call on a new profile waits for the first reading. <code>af models ROLE</code> shows the models of a role in order (issue 25).</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
