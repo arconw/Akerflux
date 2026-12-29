@@ -3,6 +3,7 @@
 
 pub mod approvals;
 pub mod catalog;
+mod chat_permissions;
 pub mod error;
 pub mod grants;
 mod profile;

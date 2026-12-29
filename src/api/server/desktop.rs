@@ -2,7 +2,7 @@
 //! `desktop.sync` and `desktop.command`. Only the owner may call them.
 
 use super::*;
-use crate::desktop_sync::{Call, ChatPermissionsView, Command, Hello, SyncReply, SyncRequest};
+use crate::desktop_sync::{Call, Command, Hello, SyncReply, SyncRequest};
 
 /// Buffers of a window connection: a sync reply carries transcript chunks and
 /// a send carries pictures.
@@ -199,38 +199,6 @@ impl ApiServer {
             )?),
             call => controller.execute_call(call),
         }
-    }
-
-    /// What the Chat Permissions dialog shows about `thread`.
-    pub(crate) fn chat_permissions_view(&self, controller: &Controller, thread: ThreadId) -> ChatPermissionsView {
-        let mut effective: std::collections::BTreeMap<_, _> = crate::api::catalog::grantable_operations()
-            .iter()
-            .map(|operation| {
-                let rule = self.chat_rule(controller, thread, operation.id);
-                let standing = self.chat_action_standing(controller, thread, operation.id);
-                (operation.id.to_owned(), (rule, standing))
-            })
-            .collect();
-        let allow_models = controller.allows_model_edits(thread);
-        effective.insert(
-            crate::api::approvals::MODEL_EDIT_PERMISSION.to_owned(),
-            (if allow_models { crate::store::PermissionRule::Allow } else { crate::store::PermissionRule::Ask }, allow_models),
-        );
-        let grants = controller.thread(thread).map_or_else(Vec::new, |chat| {
-            let requester = chat.agent.as_str();
-            let requests = self.approvals.requests_for_identity(Some(thread), &requester);
-            let requests = requests.iter().map(|request| request.id.as_str()).collect::<std::collections::HashSet<_>>();
-            self.approvals
-                .grants()
-                .into_iter()
-                .filter(|grant| {
-                    grant.status == crate::api::approvals::ApprovalGrantStatus::Active
-                        && grant.requester == requester
-                        && requests.contains(grant.request_id.as_str())
-                })
-                .collect()
-        });
-        ChatPermissionsView { rules: self.chat_rules(controller, thread), effective, grants }
     }
 
     fn desktop_sync(
