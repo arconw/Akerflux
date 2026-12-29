@@ -4,7 +4,7 @@
 
 <h1>Akerflux</h1>
 
-A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Delegate work across agents, track issues and review Git changes beside the chat.
+A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Delegate work across agents, keep them running on a server, track issues and review Git changes beside the chat.
 
 <p align="center">
   <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
@@ -65,12 +65,43 @@ Open **Settings → Agents → Add connector**. Choose a template and use your e
 Akerflux talks to local adapters over the Agent Client Protocol (ACP). Each connector supplies its own models and controls. Your agent provider handles authentication and usage charges.
 
 - **Delegate across connectors.** Ask a lead agent to split a task among subagents. Open any child chat to inspect its work. Final replies return to the lead.
-- **Track work in [Issues](docs/issues.md).** Assign an issue to a chat, answer a question with text, a file or dictation, and follow the reply back to the conversation and diff.
+- **Track work in [Issues](docs/issues.md).** You and your agents share one task list. Agents file issues, move them between statuses and reply in them. Assign an issue to a chat, answer a question with text, a file or dictation, and follow the reply back to the conversation and diff.
 - **Isolate changes.** Give a subagent its own Git worktree. You can make the main checkout read-only for agents working in other worktrees.
 - **Reuse a workflow.** Save project roles, groups, notes and aliases. Queue builds with `af run` so concurrent agents share a limit on heavy commands.
 - **Continue a conversation.** Import supported CLI sessions, fork from a completed turn or switch agents with the previous conversation as context.
 - **Review changes.** Select lines in **File Diff** and choose **Ask selection** to add the path and line numbers to your prompt. Run saved commands from [Chat scripts](docs/scripts.md).
 - **Customize each project.** Choose skills, MCP connections and access rules. Save recurring commands as [chat scripts](docs/scripts.md).
+
+## Server mode
+
+Agents run in a server, and the window shows it. Close the window and the work goes on. With the server on another machine, you can also switch your computer off and find the chats as they are later. New in 1.2; the Preview 2 builds do not include it.
+
+```mermaid
+flowchart LR
+    subgraph local["One computer"]
+        W1["Window"] <-->|"local socket"| S1["Server in the tray"]
+        S1 <--> A1["Agents and projects"]
+    end
+
+    W2["Window on your computer"] <-->|"SSH"| S2
+    Phone["Phone app (planned)"] <-.->|"home network or VPS"| S2
+
+    subgraph remote["Another machine: laptop, home box or VPS"]
+        S2["Server"] <--> A2["Agents and projects"]
+    end
+```
+
+- **One computer:** nothing to set up. The window and the server talk over a private local socket.
+- **Another machine:** the window connects over SSH, and Akerflux opens no network port. The window sends your actions and receives what changed.
+- **Phone:** a mobile app is planned, for a server on your home network or on a VPS.
+
+```sh
+akerflux server install my-laptop              # copy this build to a machine with the same system
+akerflux server install my-vps --from source   # or build it there (needs Rust)
+akerflux window --ssh my-laptop                # open a window for it
+```
+
+Keep connections under **Settings → Servers**. Terminal commands work remotely too: `akerflux --ssh my-laptop threads list`. Server mode is built and tested on Linux. See [server mode](docs/server-mode.md).
 
 ## Control Akerflux from a terminal
 

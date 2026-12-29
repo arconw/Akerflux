@@ -1,7 +1,6 @@
-# Server mode and tray (experiment, issue 21)
+# Server mode and tray
 
-Status: experiment on `experiment/server`. Nothing goes to `main` before the
-user's review. Background: [server-architecture-migration.md](server-architecture-migration.md).
+Background: [server-architecture-migration.md](server-architecture-migration.md).
 
 ## Why
 
@@ -252,9 +251,9 @@ needs `loginctl enable-linger USER` and the user unit from `--service`.
 | Local paths on a remote server | Folder fields take server paths; attachments go up as bytes |
 | Two windows on one server | Each window keeps its selection and File Diff; the server keeps diff contents while any window shows them |
 
-## State of the experiment
+## What is done
 
-Done on `experiment/server`: server lifecycle and tray, the window as a client
+Server lifecycle and tray, the window as a client
 over the socket or SSH, `desktop.sync`, `desktop.command` and `desktop.call`,
 install, update and release builds, `--ssh` for the CLI, and the parity work
 below. A window reaches the server in three ways:
