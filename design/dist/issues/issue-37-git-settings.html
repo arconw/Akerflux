@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Git settings · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Project Git settings</h1></header>
+    <style>
+  .commit-settings { box-sizing: border-box; width: min(660px, 100%); padding: 14px; background: var(--c-panel); }
+  .commit-settings .dialog__head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .commit-settings .dialog__head h3 { margin: 0; }
+  .commit-settings .dialog__head p { margin: 3px 0 0; }
+  .commit-settings nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--c-border); }
+  .commit-section { display: grid; gap: 8px; }
+  .commit-section p { margin: 0; }
+  .commit-section .commit-switch { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .commit-section .commit-switch input { appearance: none; flex: none; width: 32px; height: 18px; border: 1px solid var(--c-border-strong); border-radius: 12px; background: var(--c-surface); cursor: pointer; }
+  .commit-section .commit-switch input::after { content: ""; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--c-muted); }
+  .commit-section .commit-switch input:checked { background: var(--c-accent-soft); border-color: var(--c-accent); }
+  .commit-section .commit-switch input:checked::after { transform: translateX(14px); background: var(--c-accent); }
+  .commit-section label:not(.commit-switch) { display: grid; gap: 4px; }
+  .commit-section textarea { width: 100%; min-height: 65px; resize: vertical; }
+  .commit-section footer { display: flex; justify-content: flex-end; }
+</style>
+<section class="dialog commit-settings" aria-labelledby="commit-project">
+  <header class="dialog__head">
+    <div><h3 id="commit-project">Akerflux settings</h3><p class="hint">~/projects/akerflux</p></div>
+    <div class="icon-btn" aria-hidden="true"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </header>
+  <nav aria-label="Project settings sections">
+    <span class="btn btn--subtle">Access</span>
+    <span class="btn btn--subtle">MCP</span>
+    <span class="btn btn--subtle">Skills</span>
+    <span class="btn btn--subtle">Aliases</span>
+    <span class="btn btn--subtle">Roles</span>
+    <span class="btn btn--subtle">Notes</span>
+    <span class="btn btn--subtle">.akerflux</span>
+    <span class="btn btn--subtle">Worktrees</span>
+    <span class="btn btn--subtle">Issues</span>
+    <span class="btn" aria-current="page">Git</span>
+  </nav>
+  <form class="commit-section" id="project-git-settings">
+    <p class="hint">Agents commit their work without asking. Agents in this project receive saved changes between turns.</p>
+    <label class="commit-switch">Include a commit body <input name="commitBody" type="checkbox" role="switch"></label>
+    <label class="commit-switch">Include AI attribution (Co-Authored-By) <input name="attribution" type="checkbox" role="switch"></label>
+    <hr>
+    <label>Commit rules <textarea class="input" name="commit" placeholder="Instructions for committing"></textarea></label>
+    <label>Push rules <textarea class="input" name="push" placeholder="Instructions for pushing"></textarea></label>
+    <label>Release rules <textarea class="input" name="release" placeholder="Instructions for releasing"></textarea></label>
+    <footer><button class="btn btn--primary" type="submit">Save</button></footer>
+  </form>
+</section>
+<script>
+  (() => {
+    const form = document.getElementById('project-git-settings');
+    const storageKey = 'akerflux.design.project-git-settings';
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    for (const field of form.elements) {
+      if (field.type === 'checkbox') field.checked = saved[field.name] ?? false;
+      if (field.tagName === 'TEXTAREA') field.value = saved[field.name] ?? '';
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const values = {};
+      for (const field of form.elements) {
+        if (field.type === 'checkbox') values[field.name] = field.checked;
+        if (field.tagName === 'TEXTAREA') values[field.name] = field.value;
+      }
+      localStorage.setItem(storageKey, JSON.stringify(values));
+    });
+  })();
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
