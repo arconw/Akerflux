@@ -522,6 +522,7 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
         "wrap it in `eval`",
         "## Aliases first, and save what you repeat",
         "Parent or subagent, read them before you look for anything",
+        "Each comes once, so do what it says before you go on.",
         "Write to a chat or session that runs in Akerflux only with `af send`",
     ] {
         assert!(general.contains(part), "{part} is missing in {general}");

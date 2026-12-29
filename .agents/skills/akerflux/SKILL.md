@@ -18,6 +18,7 @@ Aliases are the memory that the agents of a project share: names for its long pa
   - A path or a command: an alias.
   - Several steps, or a command with logic: a script where the project keeps its scripts, with an alias to it. Look for one that you can extend first. Name a new file in your reply. If the project has no place for scripts, ask before you start one.
   - A fact that every agent here needs, such as a flaky test or a build setting: offer the user a line for the instructions of the project, such as `AGENTS.md`. Do not edit those unasked. As a subagent, put it into your final reply: your parent can save it for the next ones.
+- **Act on hints.** Akerflux sends a one-line `[Akerflux]` hint about a long command or path: the alias that already holds it, at your first use, or, when you repeat it, a ready `af alias` command, or a script when only values change. Each comes once, so do what it says before you go on.
 - **Keep true.** Run a command before you save it. Leave out what only this task needs and what the project already documents. Correct or remove what turns out to be wrong. Aliases do not expire, so remove yours when they are out of date.
 
 ```sh
