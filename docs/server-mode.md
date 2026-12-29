@@ -63,6 +63,8 @@ flowchart LR
 - Closing the window ends the window process. The server stays in the tray.
   The tray menu opens a window or exits Akerflux: Exit Akerflux (or
   `akerflux host stop --exit`) closes the windows of that server and stops it.
+- SIGTERM (`systemctl --user stop`, a shutdown) and SIGINT stop the server as
+  `akerflux host stop` does: it saves, stops its agents and removes its socket.
 - `akerflux window --ssh HOST` opens a window for a remote server. SSH carries
   the API to `akerflux host relay --start` there, which starts the server when
   needed and joins its socket as the owner. Later connections of the window

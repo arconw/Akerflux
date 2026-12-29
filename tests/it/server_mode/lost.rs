@@ -1,7 +1,8 @@
 //! A window that loses its server: Exit Akerflux closes it, any other loss
 //! keeps it open with the reason, and it reconnects without waiting on a
 //! machine that does not answer. A reconnect never starts a stopped server;
-//! Start the server does, through its systemd unit when it has one.
+//! Start the server does, through its systemd unit when it has one. A server
+//! that gets SIGTERM or SIGINT saves and stops as `host stop` does.
 
 use super::*;
 use std::os::unix::fs::PermissionsExt;
@@ -56,6 +57,34 @@ fn a_killed_server_leaves_its_window_open_until_it_is_back() {
     pump(&mut client, "the server again", |c| c.remote_lost().is_none());
     let id = client.create_thread(AgentId::OpenCode, dir.path());
     assert!(client.rename(id, "after the restart"));
+}
+
+/// `systemctl --user stop` and a shutdown send SIGTERM; Ctrl+C sends SIGINT.
+#[test]
+fn a_server_saves_and_stops_as_host_stop_does_on_sigterm_and_sigint() {
+    for signal in ["-TERM", "-INT"] {
+        let dir = scratch();
+        let profile = dir.path().join("profile");
+        let mut host = Host::start(&profile);
+        let mut client = local_window(&profile);
+        let id = client.create_thread(AgentId::OpenCode, dir.path());
+        assert!(client.rename(id, "kept"));
+        let sent = Command::new("kill").arg(signal).arg(host.child.id().to_string()).status().unwrap();
+        assert!(sent.success());
+        let mut status = None;
+        wait("the server to stop", || {
+            status = host.child.try_wait().unwrap();
+            status.is_some()
+        });
+        let status = status.unwrap();
+        assert_eq!(status.code(), Some(0), "{signal}: the server ended with {status:?}");
+        assert!(!profile.join("host.sock").exists(), "{signal}: the socket goes");
+        pump(&mut client, "the lost server", |c| c.remote_lost().is_some());
+        assert!(!client.remote_exiting(), "a stop, not Exit Akerflux");
+        let chat = Profile::new(&profile).store().load().expect("the saved state").into_chat();
+        let thread = chat.threads.iter().find(|thread| thread.id == id).expect("the chat is saved");
+        assert_eq!(thread.title, "kept", "{signal}");
+    }
 }
 
 #[test]

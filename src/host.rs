@@ -9,7 +9,30 @@ use serde_json::json;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+/// SIGTERM (`systemctl stop`, shutdown) or SIGINT arrived: stop as `host stop` does.
+static STOP_SIGNAL: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_stop_signal(_: libc::c_int) {
+    STOP_SIGNAL.store(true, Ordering::SeqCst);
+}
+
+/// Without this a signal ends the server before it saves and stops its agents.
+fn catch_stop_signals() {
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        // SAFETY: the handler only stores to an atomic, which is
+        // async-signal-safe, and the action is fully initialized.
+        unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = on_stop_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            libc::sigemptyset(&raw mut action.sa_mask);
+            action.sa_flags = libc::SA_RESTART;
+            libc::sigaction(signal, &raw const action, std::ptr::null_mut());
+        }
+    }
+}
 
 /// One server: the API host, the controller it owns, autosave and the
 /// keep-awake inhibitor. The headless loop and the tray both drive `tick`.
@@ -23,6 +46,7 @@ pub struct HostRuntime {
 impl HostRuntime {
     pub fn start(profile: &Profile) -> Result<Self, HostStartError> {
         let server = ApiServer::start(profile)?;
+        catch_stop_signals();
         // This server owns the profile now; an earlier exit is over.
         let _ = std::fs::remove_file(profile.exit_marker_path());
         let mut controller = Controller::production(Some(profile.store()));
@@ -46,6 +70,10 @@ impl HostRuntime {
 
     /// Serves one round. Returns false once a stop was requested.
     pub fn tick(&mut self) -> bool {
+        if STOP_SIGNAL.swap(false, Ordering::SeqCst) {
+            eprintln!("[host] stopping on a signal");
+            self.server.request_shutdown();
+        }
         let worker_changed = self.controller.poll();
         let api_changed = self.server.poll(&mut self.controller);
         if worker_changed || api_changed {
