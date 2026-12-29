@@ -230,6 +230,10 @@ pub(crate) struct Window {
 impl Window {
     pub(crate) fn new() -> Self {
         i_slint_backend_testing::init_no_event_loop();
+        Self::with_backend()
+    }
+
+    fn with_backend() -> Self {
         let root = scratch();
         let project = root.path().canonicalize().unwrap().join("project");
         fs::create_dir(&project).unwrap();
@@ -547,4 +551,178 @@ fn the_project_settings_have_the_switch_the_folder_and_folded_statuses() {
     let by_user = controller.issues().settings(&window.project).set_by_user;
     assert!(by_user.settings && by_user.board);
     assert!(window.project.join("tracker/board.json").is_file());
+}
+
+#[test]
+fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
+    use akerflux::ui::{DraftSelection, Theme};
+    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+    use i_slint_backend_testing::testing_backend::TestingWindow;
+    use i_slint_core::cursor::MouseCursorInner;
+    use i_slint_core::items::BuiltInMouseCursor;
+    use i_slint_core::platform::Clipboard;
+    use i_slint_core::window::WindowInner;
+    use slint::LogicalPosition;
+    use slint::platform::{Key, PointerEventButton};
+    use std::any::Any;
+
+    i_slint_core::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+        renderer_name: Some("software".into()),
+        mock_time: true,
+        threading: false,
+    }))).unwrap();
+    let window = Window::with_backend();
+    let ui = &window.ui;
+    let model = window.model();
+    let picture = window.project.join("red.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255])).save(&picture).unwrap();
+    let notes = window.project.join("notes.txt");
+    fs::write(&notes, "attachment preview text").unwrap();
+    let drop_data = || {
+        let mut data = DataTransfer::default();
+        data.set_file_paths([picture.clone(), notes.clone()]);
+        data
+    };
+    let close_preview = || ui.invoke_attachment_preview_close();
+    let check_preview = |kind: &str, editor: &str, target: &str| {
+        assert!(ui.get_attachment_preview_open(), "{editor} {kind} {target}");
+        assert_eq!(ui.get_attachment_preview_kind(), kind, "{editor} {target}");
+        if kind == "file" {
+            assert_eq!(ui.get_attachment_preview_text(), "attachment preview text");
+        }
+        close_preview();
+    };
+    let clipboard = WindowInner::from_pub(ui.window()).context().platform();
+    let adapter = WindowInner::from_pub(ui.window()).window_adapter();
+    let native = adapter.internal(i_slint_core::InternalToken).unwrap();
+    let testing = (native as &dyn Any).downcast_ref::<TestingWindow>().unwrap();
+    ui.show().unwrap();
+
+    let mut link_colors = Vec::new();
+    let mut check_editor = |label: &str, strip: &str, markers: [String; 2]| {
+        let input = window.element(label).unwrap();
+        let card_area = ElementHandle::find_by_element_id(ui, strip).next().unwrap();
+        let text = input.accessible_value().unwrap().to_string();
+        let links = input.query_descendants().match_id("AttachmentEditor::link-touch").find_all();
+        assert_eq!(links.len(), 2, "{label}");
+        let snapshot = ui.window().take_snapshot().unwrap();
+        let accent = ui.global::<Theme>().get_accent().to_argb_u8();
+        let scale = ui.window().scale_factor();
+        let button = PointerEventButton::Left;
+        let move_pointer = |position| ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        let press = |position| ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        let release = |position| ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        let origin = input.absolute_position();
+        move_pointer(LogicalPosition::new(origin.x + 2.0, origin.y + 4.0));
+        assert_eq!(testing.mouse_cursor(), MouseCursorInner::BuiltIn(BuiltInMouseCursor::Text), "{label}");
+
+        for ((marker, link), kind) in markers.iter().zip(&links).zip(["image", "file"]) {
+            let card = card_area.query_descendants()
+                .match_accessible_label(format!("Preview {marker}")).find_first().unwrap();
+            card.mock_single_click(button);
+            check_preview(kind, label, "card");
+            let origin = link.absolute_position();
+            let size = link.size();
+            assert!(size.width > 0.0 && size.height > 0.0, "{label} {kind} link stays mounted");
+            let left = (origin.x * scale).ceil() as usize;
+            let right = ((origin.x + size.width) * scale).floor() as usize;
+            let top = (origin.y * scale).ceil() as usize;
+            let bottom = ((origin.y + size.height - 2.0) * scale).floor() as usize;
+            let pixels = snapshot.as_slice();
+            let stride = snapshot.width() as usize;
+            let nearest = (top..bottom).flat_map(|y| (left..right).map(move |x| {
+                let pixel = pixels[y * stride + x];
+                u16::from(pixel.r.abs_diff(accent.red))
+                    + u16::from(pixel.g.abs_diff(accent.green))
+                    + u16::from(pixel.b.abs_diff(accent.blue))
+            })).min().unwrap_or(u16::MAX);
+            link_colors.push((label.to_owned(), kind, nearest));
+            let center = LogicalPosition::new(origin.x + size.width * 0.5, origin.y + size.height * 0.5);
+            move_pointer(center);
+            assert_eq!(testing.mouse_cursor(), MouseCursorInner::BuiltIn(BuiltInMouseCursor::Pointer), "{label} {kind}");
+            link.mock_single_click(button);
+            check_preview(kind, label, "link");
+        }
+
+        // Start on a link and drag inside it. Copy yields the selected source text.
+        let file_link = &links[1];
+        let origin = file_link.absolute_position();
+        let size = file_link.size();
+        let y = origin.y + size.height * 0.5;
+        let from = LogicalPosition::new(origin.x + size.width * 0.25, y);
+        let to = LogicalPosition::new(origin.x + size.width * 0.70, y);
+        move_pointer(from);
+        press(from);
+        move_pointer(to);
+        release(to);
+        assert!(!ui.get_attachment_preview_open(), "{label}");
+        let control = |key: &str| {
+            for (text, down) in [(Key::Control.into(), true), (key.into(), true), (key.into(), false), (Key::Control.into(), false)] {
+                ui.window().dispatch_event(if down {
+                    WindowEvent::KeyPressed { text }
+                } else {
+                    WindowEvent::KeyReleased { text }
+                });
+            }
+        };
+        control("c");
+        let copied = clipboard.clipboard_text(Clipboard::DefaultClipboard).unwrap();
+        let file_link = if label == "Message input" {
+            &markers[1]
+        } else {
+            &text[akerflux::issues::file_links(&text)[1].range.clone()]
+        };
+        assert!(!copied.is_empty() && file_link.contains(copied.as_str()), "{label} copied {copied:?}");
+        ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::LeftArrow.into() });
+        ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::LeftArrow.into() });
+        ui.window().dispatch_event(WindowEvent::KeyPressed { text: "#".into() });
+        let changed = input.accessible_value().unwrap();
+        assert_ne!(changed, text, "{label}");
+        assert!(changed.starts_with("Review ") && changed.contains('#'), "{label} {changed:?}");
+        control("z");
+        assert_eq!(input.accessible_value().unwrap(), text, "{label}");
+        let links = input.query_descendants().match_id("AttachmentEditor::link-touch").find_all();
+        assert_eq!(links.len(), 2, "{label} links return after undo");
+
+        // Place the caret in ordinary prose next to the attachments.
+        let origin = input.absolute_position();
+        let before = LogicalPosition::new(origin.x + 1.0, origin.y + 4.0);
+        move_pointer(before);
+        press(before);
+        release(before);
+        ui.window().dispatch_event(WindowEvent::KeyPressed { text: ">".into() });
+        assert!(input.accessible_value().unwrap().starts_with(">Review "), "{label}");
+    };
+
+    ui.set_draft_text("Review".into());
+    let offset = ui.get_draft_text().len() as i32;
+    assert!(ui.invoke_drop_files(drop_data(), DraftSelection { anchor: offset, cursor: offset }) > 0);
+    let chat_cards = ui.get_draft_attachments();
+    assert!(chat_cards.row_data(0).unwrap().is_image);
+    check_editor("Message input", "ChatPane::composer", [
+        chat_cards.row_data(0).unwrap().marker.to_string(),
+        chat_cards.row_data(1).unwrap().marker.to_string(),
+    ]);
+
+    window.issue("Review", None);
+    model.invoke_open_issue(1);
+    assert!(model.invoke_drop_files(drop_data()));
+    let cards = model.get_cards();
+    check_editor("Issue description", "IssueDialog::description", [
+        cards.row_data(0).unwrap().marker.to_string(),
+        cards.row_data(1).unwrap().marker.to_string(),
+    ]);
+
+    model.set_answer("Review".into());
+    model.set_answer_anchor(6);
+    model.set_answer_cursor(6);
+    assert!(model.invoke_drop_answer_files(drop_data()));
+    let cards = model.get_answer_cards();
+    check_editor("Issue reply", "IssueDialog::answer-composer", [
+        cards.row_data(0).unwrap().marker.to_string(),
+        cards.row_data(1).unwrap().marker.to_string(),
+    ]);
+
+    assert!(link_colors.iter().all(|(_, _, nearest)| *nearest < 65),
+        "link glyphs use the accent color: {link_colors:?}");
 }

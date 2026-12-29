@@ -5,6 +5,7 @@ import { AgentColors } from "sidebar.slint";
 import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.slint";
 import { QueueRow } from "chat_queue.slint";
 import { TranscriptRow, TranscriptText, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat_transcript.slint";
+import { AttachmentEditor } from "attachment_editor.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
 import { ScriptSquareButton, ScriptRunPopup, ScriptOutputModel, ScriptOutputPanel, ScriptFailureNotice } from "scripts.slint";
 
@@ -189,8 +190,7 @@ export component ChatPane inherits Rectangle {
     callback attach-files(int, int) -> int;
     callback drop-files(data-transfer, DraftSelection) -> int;
     callback remove-draft-attachment(string, DraftSelection) -> DraftSelection;
-    callback normalize-draft-caret(int, int, bool) -> DraftSelection;
-    callback delete-draft-marker(bool, DraftSelection) -> DraftSelection;
+    callback preview-draft(string);
     callback preview-thumbnail(string, int);
     callback draft-edited;
     callback stop;
@@ -264,12 +264,6 @@ export component ChatPane inherits Rectangle {
         }
     }
     property <bool> has-draft: input.text != "";
-    property <bool> key-cursor: false;
-    key-cursor-timer := Timer {
-        interval: 120ms;
-        running: false;
-        triggered => { root.key-cursor = false; }
-    }
 
     function select-draft(anchor: int, cursor: int) {
         input.focus();
@@ -1173,6 +1167,7 @@ export component ChatPane inherits Rectangle {
 
                     if root.draft-attachments.length > 0: AttachmentStrip {
                         attachments: root.draft-attachments;
+                        preview(index) => { root.preview-draft(root.draft-attachments[index].marker); }
                         remove(index, marker) => {
                             let selection = root.remove-draft-attachment(marker, {
                                 anchor: input.anchor-position-byte-offset,
@@ -1197,8 +1192,10 @@ export component ChatPane inherits Rectangle {
                                     height: 100%;
                                     bar-inset: 0px;
                                     content-height: input.height;
-                                    input := TextInput {
+                                    input := AttachmentEditor {
                                         text <=> root.draft-text;
+                                        attachment-cards: root.draft-attachments;
+                                        preview-attachment(index) => { root.preview-draft(root.draft-attachments[index].marker); }
                                         x: 0;
                                         y: 0;
                                         width: max(40px, input-area.width - 10px);
@@ -1212,41 +1209,15 @@ export component ChatPane inherits Rectangle {
                                         page-height: input-scroll.height;
                                         single-line: false;
                                         enabled: root.has-thread;
-                                        accessible-label: root.thread.subagent
+                                        editor-label: root.thread.subagent
                                             ? "Message to " + root.thread.title : "Message input";
                                         edited => { root.draft-edited(); }
                                         property <length> line-height: (self.font-metrics.ascent
                                             - self.font-metrics.descent) * self.line-height-factor;
                                         cursor-position-changed(position) => {
-                                            let anchor = self.anchor-position-byte-offset;
-                                            let cursor = self.cursor-position-byte-offset;
-                                            let selection = root.normalize-draft-caret(anchor, cursor, root.key-cursor);
-                                            root.key-cursor = false;
-                                            key-cursor-timer.stop();
-                                            if selection.anchor != anchor || selection.cursor != cursor {
-                                                self.set-selection-offsets(selection.anchor, selection.cursor);
-                                            }
                                             input-scroll.reveal(position.y, position.y + self.line-height);
                                         }
                                         key-pressed(event) => {
-                                            root.key-cursor = true;
-                                            key-cursor-timer.restart();
-                                            let pre-anchor = self.anchor-position-byte-offset;
-                                            let pre-cursor = self.cursor-position-byte-offset;
-                                            let normalized = root.normalize-draft-caret(pre-anchor, pre-cursor, true);
-                                            if normalized.anchor != pre-anchor || normalized.cursor != pre-cursor {
-                                                self.set-selection-offsets(normalized.anchor, normalized.cursor);
-                                            }
-                                            if event.text == Key.Backspace || event.text == Key.Delete {
-                                                let selection = root.delete-draft-marker(event.text == Key.Backspace, {
-                                                    anchor: self.anchor-position-byte-offset,
-                                                    cursor: self.cursor-position-byte-offset,
-                                                });
-                                                if selection.cursor >= 0 {
-                                                    self.set-selection-offsets(selection.anchor, selection.cursor);
-                                                    return accept;
-                                                }
-                                            }
                                             if (event.modifiers.control || event.modifiers.meta)
                                                 && event.modifiers.shift && event.text == " " {
                                                 root.voice-shortcut();

@@ -24,6 +24,7 @@ slint::include_modules!();
 
 mod adapter_updates;
 mod approvals;
+mod attachment_editor;
 mod attachment_preview;
 mod chat_permissions;
 mod connectors;
@@ -1659,6 +1660,7 @@ impl AppBridge {
         }
         controller.borrow_mut().enable_desktop_scripts();
         message_select::attach(ui, &view.borrow().message_select);
+        attachment_editor::bind(ui);
         attachment_preview::bind(ui, &controller, &view);
         git_panel::attach(ui, &controller, &view);
         diff_browser::bind(ui, &view);

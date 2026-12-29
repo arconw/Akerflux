@@ -82,11 +82,17 @@ fn show(ui: &AppWindow, attachment: &Attachment) {
                 .unwrap_or(path.as_os_str())
                 .to_string_lossy()
                 .into_owned();
-            ui.set_attachment_preview_kind("file".into());
             ui.set_attachment_preview_title(name.into());
             ui.set_attachment_preview_detail(path.display().to_string().into());
-            ui.set_attachment_preview_text(read_text_file(path).unwrap_or_default().into());
-            ui.set_attachment_preview_image(Image::default());
+            if let Some(image) = screenshots::file_display(path) {
+                ui.set_attachment_preview_kind("image".into());
+                ui.set_attachment_preview_text("".into());
+                ui.set_attachment_preview_image(image);
+            } else {
+                ui.set_attachment_preview_kind("file".into());
+                ui.set_attachment_preview_text(read_text_file(path).unwrap_or_default().into());
+                ui.set_attachment_preview_image(Image::default());
+            }
         }
     }
     ui.set_attachment_preview_open(true);
@@ -100,10 +106,6 @@ pub(super) fn show_picture(ui: &AppWindow, marker: &str, picture: &Screenshot) {
 pub(super) fn show_file(ui: &AppWindow, path: &Path) {
     let content = AttachmentContent::File(path.to_owned());
     show(ui, &Attachment { marker: String::new(), content });
-    if let Some(image) = screenshots::file_display(path) {
-        ui.set_attachment_preview_kind("image".into());
-        ui.set_attachment_preview_image(image);
-    }
 }
 
 fn message(controller: &Controller, message_id: &str) -> Option<crate::domain::Message> {

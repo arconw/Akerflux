@@ -5,8 +5,6 @@ import { Icon, IconButton } from "widgets.slint";
 // Cards of the files and pictures in a draft, scrolled sideways.
 export component AttachmentStrip inherits Rectangle {
     in property <[DraftAttachment]> attachments;
-    // Whether a click on a card opens its preview.
-    in property <bool> can-preview;
     callback remove(int, string);
     callback preview(int);
 
@@ -78,13 +76,6 @@ export component AttachmentStrip inherits Rectangle {
                 border-radius: 6px;
                 clip: true;
                 background: Theme.panel;
-                if root.can-preview: TouchArea {
-                    mouse-cursor: pointer;
-                    accessible-role: button;
-                    accessible-label: "Preview " + item.marker;
-                    accessible-action-default => { self.clicked(); }
-                    clicked => { root.preview(index); }
-                }
                 if item.is-image: Image {
                     width: parent.width;
                     height: parent.height - 17px;
@@ -103,6 +94,13 @@ export component AttachmentStrip inherits Rectangle {
                     color: Theme.text;
                     font-size: Theme.font-size-xs;
                     overflow: elide;
+                }
+                preview-attachment := TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: "Preview " + item.marker;
+                    accessible-action-default => { self.clicked(); }
+                    clicked => { root.preview(index); }
                 }
                 remove-attachment := IconButton {
                     x: parent.width - self.width - 2px;

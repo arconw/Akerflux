@@ -1,6 +1,7 @@
 import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
 import { DraftAttachment, Settings, Theme } from "theme.slint";
 import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Switch, TextArea } from "widgets.slint";
+import { AttachmentEditor } from "attachment_editor.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
 
 // A line of the list: "status" or "issue".
@@ -535,7 +536,6 @@ export component IssueDialog inherits Rectangle {
                                 if IssuesModel.cards.length > 0: AttachmentStrip {
                                     vertical-stretch: 0;
                                     attachments: IssuesModel.cards;
-                                    can-preview: true;
                                     remove(index, _) => { IssuesModel.remove-card(index); }
                                     preview(index) => { IssuesModel.preview-card(index); }
                                 }
@@ -553,7 +553,10 @@ export component IssueDialog inherits Rectangle {
                                         width: 100%;
                                         height: 100%;
                                         content-height: max(self.height, input.height);
-                                        input := TextInput {
+                                        input := AttachmentEditor {
+                                            attachment-cards: IssuesModel.cards;
+                                            markdown-attachments: true;
+                                            preview-attachment(index) => { IssuesModel.preview-card(index); }
                                             property <int> caret-token: IssuesModel.caret-token;
                                             property <length> line-height: (self.font-metrics.ascent
                                                 - self.font-metrics.descent) * self.line-height-factor;
@@ -570,7 +573,7 @@ export component IssueDialog inherits Rectangle {
                                             color: Theme.text;
                                             selection-background-color: Theme.selection-bg;
                                             selection-foreground-color: Theme.selection-fg;
-                                            accessible-label: "Issue description";
+                                            editor-label: "Issue description";
                                             changed has-focus => {
                                                 if self.has-focus { IssuesModel.answer-focused = false; }
                                             }
@@ -743,7 +746,7 @@ export component IssueDialog inherits Rectangle {
                             bg: Theme.warning.with-alpha(12%);
                         }
                     }
-                    Rectangle {
+                    answer-composer := Rectangle {
                         border-radius: 10px;
                         border-width: 1px;
                         border-color: answer-drop.has-drag || answer-editor.has-focus
@@ -755,7 +758,6 @@ export component IssueDialog inherits Rectangle {
                             spacing: 4px;
                             if IssuesModel.answer-cards.length > 0: AttachmentStrip {
                                 attachments: IssuesModel.answer-cards;
-                                can-preview: true;
                                 remove(index, _) => { IssuesModel.remove-answer-card(index); }
                                 preview(index) => { IssuesModel.preview-answer-card(index); }
                             }
@@ -765,6 +767,9 @@ export component IssueDialog inherits Rectangle {
                                 font-family: Theme.font-sans;
                                 font-size: Settings.input-font;
                                 text <=> IssuesModel.answer;
+                                attachment-cards: IssuesModel.answer-cards;
+                                editor-label: "Issue reply";
+                                preview-attachment(index) => { IssuesModel.preview-answer-card(index); }
                                 placeholder: IssuesModel.waiting ? "Your answer" : "Your reply";
                                 caret-token: IssuesModel.answer-caret-token;
                                 selection-cursor: IssuesModel.answer-cursor;

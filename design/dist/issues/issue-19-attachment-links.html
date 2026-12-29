@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attachment previews in inputs · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Attachment previews in inputs</h1></header>
+    <style>
+  .attachment-examples { display: grid; gap: 18px; max-width: 720px; margin: 16px 0; }
+  .attachment-examples .composer { margin: 0; display: grid; gap: 10px; }
+  .attachment-examples h2 { font-size: var(--fs-md); margin: 0 0 6px; }
+  .example-strip { display: flex; align-items: center; gap: 8px; }
+  .example-card { position: relative; border-radius: 6px; background: var(--c-surface); }
+  .example-card > button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .example-card > .example-preview { width: 138px; height: 34px; padding: 0 26px 0 6px; text-align: left; }
+  .example-card > .example-picture { display: grid; width: 88px; height: 64px; padding: 0; text-align: center; font-size: var(--fs-xs); }
+  .example-picture img { width: 100%; height: 47px; object-fit: contain; }
+  .example-card > .example-remove { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 4px; }
+  .example-remove svg { width: 12px; height: 12px; }
+  .example-draft { margin: 0; user-select: text; overflow-wrap: anywhere; }
+  .example-link { color: var(--c-accent); text-decoration: underline; cursor: pointer; }
+  .example-dialog { color: var(--c-text); background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 10px; }
+  .example-dialog img { display: block; width: 320px; max-width: 100%; }
+  .example-dialog img[hidden] { display: none; }
+</style>
+<p>Click a picture thumbnail, a file card, or its link in the draft to open the attachment preview. The links use the same color and underline as sent messages and show a pointer on hover.</p>
+<div class="attachment-examples">
+  <section>
+    <h2>Chat</h2>
+    <div class="composer" data-example>
+      <p class="example-draft" contenteditable="true" aria-label="Message draft">Review <span class="example-link" data-preview="picture">[image 1]</span> and <span class="example-link" data-preview="file">[file 2: notes.txt]</span> before sending.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Issue description</h2>
+    <div class="composer" data-example>
+      <p class="example-draft" contenteditable="true" aria-label="Issue description draft">Compare <span class="example-link" data-preview="picture">![Screenshot](files/Screenshot.png)</span> with <span class="example-link" data-preview="file">[notes.txt](notes.txt)</span>.</p>
+    </div>
+  </section>
+  <section>
+    <h2>Issue reply</h2>
+    <div class="composer" data-example>
+      <p class="example-draft" contenteditable="true" aria-label="Issue reply draft">I checked <span class="example-link" data-preview="picture">![Screenshot](files/Screenshot.png)</span> and updated <span class="example-link" data-preview="file">[notes.txt](files/notes.txt)</span>.</p>
+    </div>
+  </section>
+</div>
+<p>Dragging or Shift-clicking selects text, including part of a link. Arrow keys move the caret through a link so its text can be edited. Copy uses the draft text, including link syntax.</p>
+<template id="example-strip">
+  <div class="example-strip" aria-label="Attachments">
+    <div class="example-card">
+      <button class="example-preview example-picture" type="button" aria-label="Preview screenshot" data-preview="picture"><img src="../assets/akerflux.png" alt="">Screenshot</button>
+      <button class="example-remove" type="button" aria-label="Remove screenshot" data-remove="picture"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="example-card">
+      <button class="example-preview" type="button" data-preview="file">notes.txt</button>
+      <button class="example-remove" type="button" aria-label="Remove notes.txt" data-remove="file"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+</template>
+<dialog class="example-dialog">
+  <form method="dialog"><button class="btn" aria-label="Close preview"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <h2>Attachment preview</h2>
+  <img src="../assets/akerflux.png" alt="Example screenshot">
+  <pre>Review notes for the screenshot.</pre>
+</dialog>
+<script>
+  const attachmentDialog = document.querySelector('.example-dialog');
+  for (const example of document.querySelectorAll('[data-example]')) {
+    example.prepend(document.querySelector('#example-strip').content.cloneNode(true));
+    example.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove]');
+      if (remove) {
+        remove.parentElement.remove();
+        example.querySelector('.example-link[data-preview="' + remove.dataset.remove + '"]')?.remove();
+        return;
+      }
+      const link = event.target.closest('[data-preview]');
+      if (!link || event.shiftKey || !getSelection().isCollapsed) return;
+      const isPicture = link.dataset.preview === 'picture';
+      attachmentDialog.querySelector('h2').textContent = isPicture ? 'Image attachment' : 'notes.txt';
+      attachmentDialog.querySelector('img').hidden = !isPicture;
+      attachmentDialog.querySelector('pre').hidden = isPicture;
+      attachmentDialog.showModal();
+    });
+  }
+</script>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

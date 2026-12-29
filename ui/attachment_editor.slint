@@ -1,0 +1,104 @@
+import { DraftAttachment, Theme } from "theme.slint";
+
+export struct AttachmentLinkFragment {
+    card: int,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+export global AttachmentEditorLayout {
+    pure callback fragments(string, string, [DraftAttachment], bool, length, length, string, length, float) -> [AttachmentLinkFragment];
+    callback editor-pointer(string, PointerEvent, Point);
+}
+
+export component AttachmentEditor inherits TextInput {
+    in property <[DraftAttachment]> attachment-cards;
+    in property <bool> markdown-attachments;
+    in property <string> editor-label;
+    callback preview-attachment(int);
+
+    private property <[AttachmentLinkFragment]> links:
+        root.attachment-cards.length > 0 && root.preedit-text == "" && root.editor-label != ""
+        ? AttachmentEditorLayout.fragments(root.editor-label, root.text, root.attachment-cards,
+            root.markdown-attachments, root.width, root.height,
+            root.font-family, root.font-size, root.line-height-factor)
+        : [];
+
+    accessible-label: root.editor-label;
+
+    for link in root.links: Rectangle {
+        x: link.x;
+        y: link.y;
+        width: link.width;
+        height: link.height;
+        clip: true;
+
+        // Paint just the link glyphs using the same wrapping and shaping as the editor.
+        // During selection the editor draws its own selection foreground.
+        if !root.has-selection: TextInput {
+            x: -link.x;
+            y: -link.y;
+            width: root.width;
+            height: root.height;
+            text: root.text;
+            accessible-role: none;
+            color: Theme.accent;
+            enabled: false;
+            single-line: root.single-line;
+            font-family: root.font-family;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            font-italic: root.font-italic;
+            line-height-factor: root.line-height-factor;
+            wrap: root.wrap;
+            letter-spacing: root.letter-spacing;
+        }
+        Rectangle {
+            y: max(0px, parent.height - 2px);
+            width: parent.width;
+            height: 1px;
+            background: Theme.accent;
+        }
+
+        link-touch := TouchArea {
+            mouse-cursor: self.pressed && self.dragged ? text : pointer;
+            enabled: root.enabled;
+            property <bool> activate;
+            property <bool> dragged;
+
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    self.activate = event.button == PointerEventButton.left
+                        && !event.modifiers.shift && !event.modifiers.control
+                        && !event.modifiers.alt && !event.modifiers.meta;
+                    self.dragged = false;
+                } else if event.kind == PointerEventKind.move && self.pressed {
+                    let dx = self.mouse-x - self.pressed-x;
+                    let dy = self.mouse-y - self.pressed-y;
+                    if abs(dx) > 3px || abs(dy) > 3px { self.dragged = true; }
+                }
+
+                if event.kind != PointerEventKind.move || self.pressed {
+                    AttachmentEditorLayout.editor-pointer(root.editor-label, event, {
+                        x: link.x + self.mouse-x,
+                        y: link.y + self.mouse-y,
+                    });
+                }
+
+                if event.kind == PointerEventKind.up {
+                    if event.button == PointerEventButton.left && self.activate && !self.dragged
+                        && self.mouse-x >= 0px && self.mouse-x < self.width
+                        && self.mouse-y >= 0px && self.mouse-y < self.height
+                        && !root.has-selection {
+                        root.preview-attachment(link.card);
+                    }
+                    self.activate = false;
+                } else if event.kind == PointerEventKind.cancel {
+                    self.activate = false;
+                }
+            }
+        }
+    }
+}

@@ -226,8 +226,8 @@ impl Draft {
         items: Vec<NewAttachment>,
         supports_images: Option<bool>,
     ) -> Result<(SharedString, i32, Vec<PathBuf>), &'static str> {
-        let (anchor, cursor) = self.normalize_selection(text, anchor, cursor, cursor);
-        let (start, end) = (anchor.min(cursor) as usize, anchor.max(cursor) as usize);
+        let start = byte_offset(text, anchor.min(cursor));
+        let end = byte_offset(text, anchor.max(cursor));
         let keeps = |item: &Attachment| item.is_in(&text[..start]) || item.is_in(&text[end..]);
         let existing = self.attachments.iter().filter(|(item, _)| keeps(item));
         if existing.clone().count() + items.len() > MAX_ATTACHMENTS {
@@ -291,10 +291,14 @@ impl Draft {
                     self.unique_marker(&label, text)
                 }
             };
+            let preview = match &item.content {
+                AttachmentContent::File(path) => screenshots::file_preview(path),
+                _ => item.preview,
+            };
             let row = DraftAttachment {
                 marker: marker.as_str().into(),
-                preview: item.preview.clone().unwrap_or_default(),
-                is_image: item.preview.is_some(),
+                is_image: preview.is_some(),
+                preview: preview.unwrap_or_default(),
             };
             edited.push_str(&marker);
             edited.push(' ');
@@ -350,84 +354,6 @@ impl Draft {
         (edited.into(), selection, removed_files)
     }
 
-    pub fn normalize_selection(
-        &self,
-        text: &str,
-        anchor: i32,
-        cursor: i32,
-        previous_cursor: i32,
-    ) -> (i32, i32) {
-        let anchor = byte_offset(text, anchor) as i32;
-        let cursor = byte_offset(text, cursor) as i32;
-        let previous = byte_offset(text, previous_cursor) as i32;
-        let spans = self.marker_spans(text);
-        if anchor == cursor {
-            let mut offset = cursor;
-            for (start, end, _) in &spans {
-                if (*start as i32) < offset && offset < (*end as i32) {
-                    offset = if previous < offset {
-                        *end as i32
-                    } else if previous > offset {
-                        *start as i32
-                    } else if offset - *start as i32 <= *end as i32 - offset {
-                        *start as i32
-                    } else {
-                        *end as i32
-                    };
-                    break;
-                }
-            }
-            return (offset, offset);
-        }
-        let forward = anchor <= cursor;
-        let (mut low, mut high) = if forward {
-            (anchor, cursor)
-        } else {
-            (cursor, anchor)
-        };
-        for (start, end, _) in spans {
-            if start < low as usize && (low as usize) < end {
-                low = start as i32;
-            }
-            if start < high as usize && (high as usize) < end {
-                high = end as i32;
-            }
-        }
-        if forward { (low, high) } else { (high, low) }
-    }
-
-    pub fn marker_at(&self, text: &str, offset: i32) -> Option<String> {
-        let offset = byte_offset(text, offset);
-        self.marker_spans(text)
-            .into_iter()
-            .find(|(start, end, _)| *start < offset && offset < *end)
-            .map(|(_, _, marker)| marker)
-    }
-
-    pub fn delete_adjacent_marker(
-        &mut self,
-        text: &str,
-        selection: DraftSelection,
-        backspace: bool,
-    ) -> Option<(SharedString, DraftSelection, Vec<PathBuf>)> {
-        if selection.anchor != selection.cursor {
-            return None;
-        }
-        let offset = byte_offset(text, selection.cursor);
-        let marker = self
-            .marker_spans(text)
-            .into_iter()
-            .find(|(start, end, _)| {
-                if backspace {
-                    *end == offset
-                } else {
-                    *start == offset
-                }
-            })
-            .map(|(_, _, marker)| marker)?;
-        Some(self.remove(text, &marker, selection))
-    }
-
     pub fn prune(&mut self, text: &str) -> Vec<PathBuf> {
         let mut removed_files = Vec::new();
         self.attachments.retain(|(item, _)| {
@@ -438,20 +364,6 @@ impl Draft {
             keep
         });
         removed_files
-    }
-
-    fn marker_spans(&self, text: &str) -> Vec<(usize, usize, String)> {
-        let mut spans = Vec::new();
-        for (item, _) in &self.attachments {
-            if item.marker.is_empty() {
-                continue;
-            }
-            for (start, _) in text.match_indices(&item.marker) {
-                spans.push((start, start + item.marker.len(), item.marker.clone()));
-            }
-        }
-        spans.sort_by_key(|(start, _, _)| *start);
-        spans
     }
 
     fn marker_used(&self, marker: &str, text: &str) -> bool {
@@ -691,90 +603,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
         let (weak, view) = (ui.as_weak(), view.clone());
         ui.on_draft_edited(move || {
             let Some(ui) = weak.upgrade() else { return };
-            let mut view = view.borrow_mut();
-            let Some(id) = view.current else {
-                return;
-            };
-            let paste_dir = view.paste_dir.clone();
-            let text = ui.get_draft_text();
-            if let Some(draft) = view.drafts.get_mut(&id) {
-                let removed = draft.prune(text.as_str());
-                cleanup_pasted_files(paste_dir.as_deref(), &removed);
-            }
-            refresh_attachments(&ui, &view, Some(id));
-        });
-    }
-
-    {
-        let (weak, view) = (ui.as_weak(), view.clone());
-        ui.on_normalize_draft_caret({
-            let (weak, view) = (weak.clone(), view.clone());
-            let previous = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
-            let previous_text = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
-            move |anchor, cursor, from_key| {
-                let Some(ui) = weak.upgrade() else {
-                    return DraftSelection { anchor, cursor };
-                };
-                let view = view.borrow();
-                let Some(id) = view.current else {
-                    return DraftSelection { anchor, cursor };
-                };
-                let Some(draft) = view.drafts.get(&id) else {
-                    return DraftSelection { anchor, cursor };
-                };
-                let text = ui.get_draft_text();
-                let last = previous.get();
-                let same_text = previous_text.borrow().as_str() == text.as_str();
-                *previous_text.borrow_mut() = text.to_string();
-                let clicked_marker = (!from_key && same_text)
-                    .then(|| draft.marker_at(text.as_str(), cursor))
-                    .flatten();
-                let (anchor, cursor) =
-                    draft.normalize_selection(text.as_str(), anchor, cursor, last.1);
-                previous.set((anchor, cursor));
-                if let Some(marker) = clicked_marker {
-                    ui.invoke_marker_preview("".into(), marker.as_str().into());
-                }
-                DraftSelection { anchor, cursor }
-            }
-        });
-    }
-
-    {
-        let (weak, view) = (ui.as_weak(), view.clone());
-        ui.on_delete_draft_marker(move |backspace, selection| {
-            let Some(ui) = weak.upgrade() else {
-                return DraftSelection {
-                    anchor: -1,
-                    cursor: -1,
-                };
-            };
-            let mut view = view.borrow_mut();
-            let Some(id) = view.current else {
-                return DraftSelection {
-                    anchor: -1,
-                    cursor: -1,
-                };
-            };
-            let paste_dir = view.paste_dir.clone();
-            let Some(draft) = view.drafts.get_mut(&id) else {
-                return DraftSelection {
-                    anchor: -1,
-                    cursor: -1,
-                };
-            };
-            let Some((text, selection, removed)) =
-                draft.delete_adjacent_marker(ui.get_draft_text().as_str(), selection, backspace)
-            else {
-                return DraftSelection {
-                    anchor: -1,
-                    cursor: -1,
-                };
-            };
-            cleanup_pasted_files(paste_dir.as_deref(), &removed);
-            ui.set_draft_text(text);
-            refresh_attachments(&ui, &view, Some(id));
-            selection
+            let view = view.borrow();
+            // The marker can come back through the editor's undo stack.
+            refresh_attachments(&ui, &view, view.current);
         });
     }
 
@@ -819,7 +650,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                     .borrow()
                     .drafts
                     .get(&id)
-                    .is_some_and(|draft| !draft.payload().is_empty());
+                    .is_some_and(|draft| draft.attachments.iter().any(|(item, _)| item.is_in(&text)));
                 if text.trim().is_empty() && !has_attachments {
                     return false;
                 }
@@ -845,7 +676,10 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 Ok(true) => {
                     ui.set_startup_notice("".into());
                     let mut view = view.borrow_mut();
-                    view.drafts.remove(&id);
+                    if let Some(mut draft) = view.drafts.remove(&id) {
+                        let removed = draft.prune(&text);
+                        cleanup_pasted_files(view.paste_dir.as_deref(), &removed);
+                    }
                     refresh_attachments(&ui, &view, Some(id));
                 }
                 Ok(false) => return false,
@@ -920,7 +754,6 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::AppBridge;
 
     fn scratch() -> tempfile::TempDir {
         let root =
@@ -1021,106 +854,5 @@ mod tests {
             )
             .expect("insert text attachment");
         assert_eq!(text, "see [Long context] [Long context 2] ");
-    }
-
-    #[test]
-    fn caret_and_selection_normalization_skip_whole_markers() {
-        let (draft, text, markers) = draft_with_texts(&["alpha", "beta"]);
-        let start = text.find(markers[0].as_str()).expect("first marker") as i32;
-        let end = start + markers[0].len() as i32;
-
-        assert_eq!(
-            draft.normalize_selection(&text, start + 1, start + 1, start - 1),
-            (end, end),
-            "moving right out of a marker lands after it"
-        );
-        assert_eq!(
-            draft.normalize_selection(&text, end - 1, end - 1, end + 1),
-            (start, start),
-            "moving left out of a marker lands before it"
-        );
-        assert_eq!(
-            draft.normalize_selection(&text, start + 1, end - 1, end - 1),
-            (start, end),
-            "partial selections expand to the whole marker"
-        );
-        assert_eq!(
-            draft.normalize_selection(&text, end - 1, start + 1, start + 1),
-            (end, start),
-            "reverse selections keep their direction"
-        );
-    }
-
-    #[test]
-    fn clicking_a_draft_marker_opens_its_preview() {
-        let _ = i_slint_core::platform::set_platform(Box::new(
-            i_slint_backend_testing::TestingBackend::new(
-                i_slint_backend_testing::TestingBackendOptions {
-                    mock_time: true,
-                    threading: false,
-                    renderer_name: Some("software".into()),
-                },
-            ),
-        ));
-        let launch: crate::app::LaunchProvider =
-            std::sync::Arc::new(|_| Err(crate::agents::LaunchError::Disabled));
-        let mut controller = Controller::load(None, launch);
-        let thread = controller.create_thread(crate::agents::AgentId::OpenCode, ".");
-        controller.select(thread);
-        let ui = AppWindow::new().expect("window");
-        let bridge = AppBridge::attach(
-            &ui,
-            std::rc::Rc::new(std::cell::RefCell::new(controller)),
-            std::rc::Rc::new(slint::VecModel::default()),
-        );
-        let (text, _, _) = bridge
-            .view
-            .borrow_mut()
-            .drafts
-            .entry(thread)
-            .or_default()
-            .insert(
-                "",
-                0,
-                0,
-                vec![NewAttachment::text("hello body".into())],
-                None,
-            )
-            .expect("insert attachment");
-        ui.set_draft_text(text.clone());
-        refresh_attachments(&ui, &bridge.view.borrow(), Some(thread));
-        let start = text.find('[').expect("marker") as i32;
-        ui.invoke_normalize_draft_caret(0, 0, false);
-        ui.invoke_normalize_draft_caret(start + 1, start + 1, false);
-        assert!(ui.get_attachment_preview_open());
-        assert_eq!(ui.get_attachment_preview_kind(), "text");
-        assert_eq!(ui.get_attachment_preview_text(), "hello body");
-    }
-
-    #[test]
-    fn backspace_next_to_a_marker_removes_it_and_its_file() {
-        let dir = scratch();
-        let path = write_pasted_text(dir.path(), "pasted body").expect("write pasted text");
-        let mut draft = Draft::default();
-        let (text, _, _) = draft
-            .insert("", 0, 0, vec![NewAttachment::file(path.clone())], None)
-            .expect("insert file attachment");
-        let marker = draft.payload()[0].marker.clone();
-        let cursor = text.find(marker.as_str()).expect("marker") as i32 + marker.len() as i32;
-        let (edited, selection, removed) = draft
-            .delete_adjacent_marker(
-                &text,
-                DraftSelection {
-                    anchor: cursor,
-                    cursor,
-                },
-                true,
-            )
-            .expect("marker deletion");
-        assert_eq!(edited, "");
-        assert_eq!(selection.cursor, 0);
-        assert!(removed.contains(&path));
-        cleanup_pasted_files(Some(dir.path()), &removed);
-        assert!(!path.exists());
     }
 }
