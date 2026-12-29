@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) const VERSION: &str = env!("AKERFLUX_BUILD_VERSION");
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildInfo {
     pub version: String,
@@ -17,7 +19,7 @@ impl BuildInfo {
     #[must_use]
     pub fn current() -> Self {
         Self {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: VERSION.into(),
             commit: env!("AKERFLUX_BUILD_COMMIT").into(),
             time: env!("AKERFLUX_BUILD_TIME").parse().unwrap_or(0),
             target: env!("AKERFLUX_BUILD_TARGET").into(),

@@ -173,14 +173,11 @@ flowchart LR
 - On a VPS without a desktop: `git clone … && ./install.sh --server` builds the
   server-only binary from source and writes the record, so `akerflux server
   update` later pulls and builds the same ref.
-- Release files (`packaging/build-release.sh`, `.github/workflows/release-builds.yml`,
-  nothing published): for one machine, the desktop file, one executable that is
-  the window and the server; for a remote machine,
-  `akerflux-server-TARGET.tar.gz` with no window, audio or font libraries.
-  The existing deb, rpm and AppImage already carry that single executable, so
-  they install both; their build must keep the `desktop` feature (the default).
-  They carry no server-only twin, so a server-only server installed by copy
-  is updated from them with `--from release` or `--from source`.
+- [Local releases](release.md) include a Linux x86-64 server-only archive
+  (`akerflux-server-x86_64-unknown-linux-gnu.tar.gz`). The DEB, RPM and AppImage
+  each install the desktop executable, which can also serve windows. To update
+  a server-only installation from one of those packages, use `--from release`
+  or `--from source`.
 
 ## Versions: a new window needs no new server
 

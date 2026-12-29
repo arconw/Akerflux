@@ -206,7 +206,7 @@ fn write_session(mut log: DiskLog, receiver: mpsc::Receiver<Message>, backend: &
     let _ = log.write(timestamp_ms(), "diagnostics enabled");
     let build = format!(
         "build version={} commit={} os={} arch={} backend={}",
-        env!("CARGO_PKG_VERSION"),
+        crate::build_info::VERSION,
         env!("AKERFLUX_BUILD_COMMIT"),
         std::env::consts::OS,
         std::env::consts::ARCH,

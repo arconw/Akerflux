@@ -3513,7 +3513,7 @@ impl ApiServer {
         }
         match spec.id {
             "system.version" => Ok(json!({
-                "app_version": env!("CARGO_PKG_VERSION"),
+                "app_version": crate::build_info::VERSION,
                 "build": crate::build_info::BuildInfo::current(),
                 "api_version": catalog::API_VERSION,
                 "protocol": catalog::PROTOCOL,

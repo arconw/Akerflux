@@ -238,7 +238,7 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
         .iter()
         .any(|argument| argument == "--version" || argument == "-V")
     {
-        println!("akerflux {}", env!("CARGO_PKG_VERSION"));
+        println!("akerflux {}", crate::build_info::VERSION);
         return Ok(0);
     }
     match rest[0].as_str() {

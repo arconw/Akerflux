@@ -73,7 +73,7 @@ impl ServerHandler for AkerfluxMcp {
                 .enable_resources()
                 .build(),
         )
-        .with_server_info(Implementation::new("akerflux", env!("CARGO_PKG_VERSION")))
+        .with_server_info(Implementation::new("akerflux", crate::build_info::VERSION))
         .with_instructions(
             "Akerflux tools proxy operations to the active desktop or headless host. \
              MCP policy controls tool exposure; the host applies caller authority and approvals. \

@@ -1,5 +1,5 @@
 fn main() {
-    build_commit();
+    build_identity();
     #[cfg(feature = "desktop")]
     {
         configure_qt_wheel();
@@ -13,7 +13,7 @@ fn main() {
     }
 }
 
-fn build_commit() {
+fn build_identity() {
     fn git(args: &[&str]) -> Option<String> {
         let output = std::process::Command::new("git").args(args).output().ok()?;
         output
@@ -33,6 +33,27 @@ fn build_commit() {
             println!("cargo:rerun-if-changed={path}");
         }
     }
+    // Release packages are built before their tag exists. Source installs
+    // from a tagged checkout use that same version.
+    println!("cargo:rerun-if-env-changed=AKERFLUX_RELEASE_VERSION");
+    for path in ["refs/tags", "packed-refs"] {
+        if let Some(path) = git(&["rev-parse", "--git-path", path])
+            && std::path::Path::new(&path).exists()
+        {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    let tags = git(&["tag", "--points-at", "HEAD", "--sort=-version:refname"]).unwrap_or_default();
+    let version = std::env::var("AKERFLUX_RELEASE_VERSION").unwrap_or_else(|_| {
+        tags.lines()
+            .filter_map(|tag| tag.strip_prefix('v'))
+            .find(|version| {
+                version.split('.').count() == 3 && version.split('.').all(|part| part.parse::<u64>().is_ok())
+            })
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .to_owned()
+    });
+    println!("cargo:rustc-env=AKERFLUX_BUILD_VERSION={version}");
     let commit = std::env::var("AKERFLUX_BUILD_COMMIT")
         .ok()
         .or_else(|| git(&["rev-parse", "--verify", "HEAD"]))

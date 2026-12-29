@@ -23,24 +23,25 @@ A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built
 <div align="center">
 
 <p align="center">
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux_0.1.0-2_amd64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-2.x86_64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 preview ZIP" width="188"></a>
-  <a href="https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/akerflux-0.1.0-x86_64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/latest/download/akerflux-linux-x64.deb"><img src="docs/images/download-ubuntu.svg" alt="Download Ubuntu 24.04+ x64 DEB" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/latest/download/akerflux-linux-x64.rpm"><img src="docs/images/download-fedora.svg" alt="Download Fedora x64 RPM" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/latest/download/akerflux-windows-x64.zip"><img src="docs/images/download-windows.svg" alt="Download Windows x64 ZIP" width="188"></a>
+  <a href="https://github.com/arconw/akerflux/releases/latest/download/akerflux-linux-x64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
 </p>
 
-[Website](https://arconw.github.io/akerflux/) · [Release notes](https://github.com/arconw/akerflux/releases/tag/v0.1.0-preview.2) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/download/v0.1.0-preview.2/SHA256SUMS)
+[Website](https://arconw.github.io/akerflux/) · [All releases](https://github.com/arconw/akerflux/releases) · [Latest release notes](https://github.com/arconw/akerflux/releases/latest) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/latest/download/SHA256SUMS)
 
 </div>
 
 | Platform | Installation |
 | --- | --- |
-| Ubuntu 24.04+ x64 | `sudo apt install ./akerflux_0.1.0-2_amd64.deb` |
-| Fedora x64 | `sudo dnf install ./akerflux-0.1.0-2.x86_64.rpm` |
-| Linux x64 AppImage (glibc 2.39+) | Run `chmod +x akerflux-0.1.0-x86_64.AppImage`, then `./akerflux-0.1.0-x86_64.AppImage`. Without FUSE, add `--appimage-extract-and-run`. |
-| Windows x64 preview | Extract the archive and run `akerflux.exe`. |
+| Ubuntu 24.04+ x64 | `sudo apt install ./akerflux-linux-x64.deb` |
+| Fedora x64 | `sudo dnf install ./akerflux-linux-x64.rpm` |
+| Linux x64 AppImage (glibc 2.39+) | Run `chmod +x akerflux-linux-x64.AppImage`, then `./akerflux-linux-x64.AppImage`. Without FUSE, add `--appimage-extract-and-run`. |
+| Windows x64 | Extract the archive and run `akerflux.exe`. |
+| Linux x64 server (glibc 2.31+) | Run `akerflux server install HOST --from release`. |
 
-These preview builds are unsigned. The Windows preview is for individual agent chats. The local host API and cross-agent orchestration require Linux or macOS. Prebuilt packages support API dictation and omit local Whisper.
+These builds are unsigned. The Windows build supports individual agent chats. The local host API and cross-agent orchestration require Linux or macOS. Prebuilt desktop packages support API dictation. Local Whisper is available in source builds.
 
 <details>
 <summary>Build from source on Linux or macOS</summary>

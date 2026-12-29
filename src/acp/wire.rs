@@ -65,7 +65,7 @@ pub struct LegacyCurrentModelUpdate {
 /// Implementation details sent to adapters during `initialize`.
 #[must_use]
 pub fn client_info() -> Implementation {
-    Implementation::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")).title("Akerflux")
+    Implementation::new(env!("CARGO_PKG_NAME"), crate::build_info::VERSION).title("Akerflux")
 }
 
 /// Optional client capabilities that this client actually implements.
