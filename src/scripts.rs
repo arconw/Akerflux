@@ -36,7 +36,7 @@ struct ScriptFile {
     scripts: Vec<Script>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScriptScope {
     Global,
     Folder(PathBuf),
@@ -60,7 +60,7 @@ impl ScriptScope {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScopedScript {
     pub script: Script,
     pub scope: ScriptScope,
@@ -82,7 +82,7 @@ impl ScopedScript {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScriptUpdate {
     pub new_name: Option<String>,
     pub description: Option<String>,
@@ -91,7 +91,7 @@ pub struct ScriptUpdate {
     pub new_scope: Option<ScriptScope>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScriptError {
     Io {
         path: PathBuf,
@@ -167,6 +167,17 @@ impl std::error::Error for ScriptError {}
 #[derive(Clone, Debug)]
 pub struct ScriptStore {
     profile: PathBuf,
+    /// Set in a window: the scripts are the server's.
+    remote: Option<crate::desktop_sync::RemoteCalls>,
+}
+
+/// A change to the scripts that a window asks its server for.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum RemoteOp {
+    Add { scope: ScriptScope, name: String, description: String, command: String, run_in_terminal: bool },
+    Edit { scope: ScriptScope, name: String, update: ScriptUpdate },
+    Remove { scope: ScriptScope, name: String },
 }
 
 impl ScriptStore {
@@ -174,6 +185,33 @@ impl ScriptStore {
     pub fn new(profile: impl Into<PathBuf>) -> Self {
         Self {
             profile: profile.into(),
+            remote: None,
+        }
+    }
+
+    /// The scripts of a window's server.
+    #[must_use]
+    pub fn remote(calls: crate::desktop_sync::Calls) -> Self {
+        Self { profile: PathBuf::new(), remote: Some(crate::desktop_sync::RemoteCalls(calls)) }
+    }
+
+    fn forward(&self, op: RemoteOp) -> Option<Result<ScopedScript, ScriptError>> {
+        let remote = self.remote.as_ref()?;
+        let answer = crate::desktop_sync::call_as::<Result<ScopedScript, ScriptError>>(
+            &*remote.0,
+            crate::desktop_sync::Call::Scripts { op },
+        );
+        Some(answer.unwrap_or_else(|error| Err(ScriptError::InvalidInput(error))))
+    }
+
+    /// Runs a window's change on the server.
+    pub(crate) fn serve(&self, op: RemoteOp) -> Result<ScopedScript, ScriptError> {
+        match op {
+            RemoteOp::Add { scope, name, description, command, run_in_terminal } => {
+                self.add(&scope, &name, &description, &command, run_in_terminal)
+            }
+            RemoteOp::Edit { scope, name, update } => self.edit(&scope, &name, update),
+            RemoteOp::Remove { scope, name } => self.remove(&scope, &name),
         }
     }
 
@@ -365,6 +403,16 @@ impl ScriptStore {
         command: &str,
         run_in_terminal: bool,
     ) -> Result<ScopedScript, ScriptError> {
+        let op = || RemoteOp::Add {
+            scope: scope.clone(),
+            name: name.to_owned(),
+            description: description.to_owned(),
+            command: command.to_owned(),
+            run_in_terminal,
+        };
+        if let Some(result) = self.remote.as_ref().and_then(|_| self.forward(op())) {
+            return result;
+        }
         let scope = canonical_scope(scope)?;
         let name = validate_name(name)?;
         validate_command(command)?;
@@ -389,6 +437,10 @@ impl ScriptStore {
         name: &str,
         update: ScriptUpdate,
     ) -> Result<ScopedScript, ScriptError> {
+        if self.remote.is_some() {
+            let op = RemoteOp::Edit { scope: scope.clone(), name: name.to_owned(), update };
+            return self.forward(op).unwrap_or_else(|| Err(ScriptError::InvalidInput(String::new())));
+        }
         let source_scope = canonical_scope(scope)?;
         let lookup = normalize_lookup_name(name)?;
         let mut source = self.read_scope(&source_scope)?;
@@ -462,6 +514,9 @@ impl ScriptStore {
     }
 
     pub fn remove(&self, scope: &ScriptScope, name: &str) -> Result<ScopedScript, ScriptError> {
+        if let Some(result) = self.forward(RemoteOp::Remove { scope: scope.clone(), name: name.to_owned() }) {
+            return result;
+        }
         let scope = canonical_scope(scope)?;
         let lookup = normalize_lookup_name(name)?;
         let mut scripts = self.read_scope(&scope)?;

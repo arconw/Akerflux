@@ -116,7 +116,7 @@ pub(super) fn sync(ui: &AppWindow, control: &Controller, view: &mut View) {
             global.set_rows(ModelRc::default());
             global.set_agent_rows(ModelRc::default());
             global.set_pending(false);
-            if control.profile_dir().is_some() {
+            if control.profile_dir().is_some() || control.is_remote() {
                 global.set_error(error.into());
             }
         }

@@ -5,6 +5,7 @@ fn main() {
     if name.is_some_and(|name| name.file_name().is_some_and(|name| name == "af")) {
         std::process::exit(akerflux::cli::run_af(args));
     }
+    #[cfg(feature = "desktop")]
     if args.is_empty() {
         if let Err(error) = akerflux::ui::run() {
             eprintln!("akerflux: {error}");

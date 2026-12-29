@@ -19,11 +19,8 @@ use std::{
 struct AgentCheckOutcome {
     agent: AgentId,
     revision: u64,
-    result: Result<agents::AgentCheck, agents::CheckError>,
+    result: Result<agents::CheckSummary, String>,
 }
-
-/// How long the user has to finish signing in in the browser.
-const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 type SignIns = Rc<RefCell<HashMap<AgentId, Arc<AtomicBool>>>>;
 
@@ -37,10 +34,23 @@ struct CandidateVersion {
     agent: AgentId,
     path: String,
     version: String,
+    /// A candidate that a server found, which the list does not have yet.
+    managed: bool,
 }
 
 fn candidate_key(path: &Path) -> Option<PathBuf> {
     std::fs::canonicalize(path).ok()
+}
+
+fn check_on_server(
+    calls: &crate::desktop_sync::Calls,
+    command: String,
+    args: String,
+    env: String,
+    sign_in: bool,
+) -> Result<agents::CheckSummary, String> {
+    let call = crate::desktop_sync::Call::ConnectorCheck { command, args, env, sign_in };
+    crate::desktop_sync::call_as::<Result<agents::CheckSummary, String>>(&**calls, call)?
 }
 
 pub(super) fn agent_from_config(config: &AgentConfig) -> Option<AgentId> {
@@ -67,7 +77,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         steering: setting.steering,
         ..modes
     };
-    detect_agent(&mut config);
+    detect_agent(&mut config, controller);
     if config.can_install {
         sync_managed(&mut config, controller, id);
         config.update_version = super::adapter_updates::update_version(controller, id).into();
@@ -202,7 +212,7 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
                     row.command = setting.command.as_str().into();
                     row.args = setting.args.as_str().into();
                     row.env = setting.env.as_str().into();
-                    detect_agent(&mut row);
+                    detect_agent(&mut row, controller);
                 }
                 row.name = controller.agent_settings().name(agent).into();
                 row.name_entry = setting.name.as_str().into();
@@ -233,12 +243,16 @@ pub(super) fn sync_configs(ui: &AppWindow, cfgs: &VecModel<AgentConfig>, control
 }
 
 /// Resolves the CLI and ACP command paths and derives actionable status text.
-fn detect_agent(config: &mut AgentConfig) {
-    config.cli_path = agents::resolve(&config.cli)
+/// Finds the agent and its adapter where the chats run: here, or on the
+/// server of an SSH window.
+fn detect_agent(config: &mut AgentConfig, controller: &Controller) {
+    config.cli_path = controller
+        .server_resolve(&config.cli)
         .map(|path| path.display().to_string())
         .unwrap_or_default()
         .into();
-    config.command_path = agents::resolve(&config.command)
+    config.command_path = controller
+        .server_resolve(&config.command)
         .map(|path| path.display().to_string())
         .unwrap_or_default()
         .into();
@@ -311,16 +325,15 @@ pub(super) fn bind(
                         continue;
                     };
                     let mut candidates = config.command_candidates.iter().collect::<Vec<_>>();
-                    let Some(candidate) = candidates
-                        .iter_mut()
-                        .find(|candidate| candidate.path == outcome.path)
-                    else {
-                        continue;
-                    };
-                    if candidate.version.as_str() == outcome.version {
-                        continue;
+                    match candidates.iter_mut().find(|candidate| candidate.path == outcome.path) {
+                        Some(candidate) if candidate.version.as_str() == outcome.version => continue,
+                        Some(candidate) => candidate.version = outcome.version.into(),
+                        None => candidates.push(CommandCandidate {
+                            path: outcome.path.into(),
+                            version: outcome.version.into(),
+                            managed: outcome.managed,
+                        }),
                     }
-                    candidate.version = outcome.version.into();
                     config.command_candidates = ModelRc::new(VecModel::from(candidates));
                     cfgs.set_row_data(row, config);
                 }
@@ -339,16 +352,8 @@ pub(super) fn bind(
                         Ok(check) => {
                             let signed_in = config.status == "signing-in";
                             config.status = "connected".into();
-                            let agent = check
-                                .agent_info
-                                .as_ref()
-                                .map(|info| info.name.as_str())
-                                .unwrap_or("unknown");
-                            let methods = check
-                                .auth_methods
-                                .iter()
-                                .map(crate::acp::AuthMethod::name)
-                                .collect::<Vec<_>>();
+                            let agent = check.agent.as_deref().unwrap_or("unknown");
+                            let methods = &check.auth_methods;
                             config.detail = if signed_in {
                                 "Signed in. Chats can use this connector.".into()
                             } else if methods.is_empty() {
@@ -368,12 +373,12 @@ pub(super) fn bind(
                                 "[acp] {}: protocol v{}, adapter {agent}, loadSession={}, {} auth method(s)",
                                 config.name,
                                 check.protocol_version,
-                                check.capabilities.load_session,
+                                check.load_session,
                                 check.auth_methods.len()
                             );
                         }
                         Err(error) => {
-                            let (status, detail) = login_status(&config, &error.to_string());
+                            let (status, detail) = login_status(&config, &error);
                             config.status = status.into();
                             config.detail = detail.into();
                             println!("[acp] {}: {error}", config.name);
@@ -421,7 +426,7 @@ pub(super) fn bind(
             if !matches!(field.as_str(), "name" | "steering" | "default-mode") {
                 *checks.borrow_mut().entry(agent).or_insert(0) += 1;
                 cancel_sign_in(&sign_ins, agent);
-                detect_agent(&mut a);
+                detect_agent(&mut a, &controller);
                 cfgs.set_row_data(i, a);
             } else if field == "steering" {
                 cfgs.set_row_data(i, a);
@@ -468,6 +473,27 @@ pub(super) fn bind(
                 .map(Path::to_path_buf)
                 .into_iter()
                 .collect::<Vec<_>>();
+            // An SSH window lists what the server can run.
+            let calls = controller.borrow().ssh_calls();
+            if let Some(calls) = calls {
+                config.command_candidates = ModelRc::new(VecModel::default());
+                cfgs.set_row_data(i, config);
+                let (slot, adapter) = (results.clone(), agent.adapter().to_owned());
+                std::thread::spawn(move || {
+                    let call = crate::desktop_sync::Call::ConnectorCandidates { adapter, extra, managed };
+                    let found = crate::desktop_sync::call_as::<Vec<crate::desktop_sync::Candidate>>(&*calls, call)
+                        .unwrap_or_default();
+                    if let Ok(mut pending) = slot.lock() {
+                        pending.extend(found.into_iter().map(|candidate| CandidateVersion {
+                            agent,
+                            path: candidate.path.display().to_string(),
+                            version: candidate.version.unwrap_or_default(),
+                            managed: candidate.managed,
+                        }));
+                    }
+                });
+                return;
+            }
             let paths = agents::candidates_with(agent.adapter(), &extra);
             let managed_key = managed.as_deref().and_then(candidate_key);
             let candidates = paths
@@ -497,6 +523,7 @@ pub(super) fn bind(
                             agent,
                             path: candidate.path.to_string(),
                             version,
+                            managed: candidate.managed,
                         });
                     }
                 });
@@ -508,6 +535,7 @@ pub(super) fn bind(
         let cfgs = agent_configs.clone();
         let checks = agent_checks.clone();
         let results = agent_check_result.clone();
+        let controller = controller.clone();
         ui.on_agent_test(move |i| {
             let i = i as usize;
             let Some(mut config) = cfgs.row_data(i) else {
@@ -529,8 +557,12 @@ pub(super) fn bind(
             let args = config.args.to_string();
             let env = config.env.to_string();
             let slot = results.clone();
+            let calls = controller.borrow().ssh_calls();
             std::thread::spawn(move || {
-                let result = agents::check_fields(&command, &args, &env, Duration::from_secs(8));
+                let result = match calls {
+                    Some(calls) => check_on_server(&calls, command, args, env, false),
+                    None => agents::check_or_sign_in(&command, &args, &env, None),
+                };
                 if let Ok(mut pending) = slot.lock() {
                     pending.push(AgentCheckOutcome {
                         agent,
@@ -547,6 +579,7 @@ pub(super) fn bind(
         let checks = agent_checks.clone();
         let results = agent_check_result.clone();
         let sign_ins = sign_ins.clone();
+        let controller = controller.clone();
         ui.on_agent_sign_in(move |i| {
             let i = i as usize;
             let Some(mut config) = cfgs.row_data(i) else {
@@ -563,7 +596,7 @@ pub(super) fn bind(
                 *revision
             };
             if config.status == "signing-in" {
-                detect_agent(&mut config);
+                detect_agent(&mut config, &controller.borrow());
                 cfgs.set_row_data(i, config);
                 return;
             }
@@ -576,17 +609,19 @@ pub(super) fn bind(
             let args = config.args.to_string();
             let env = config.env.to_string();
             let slot = results.clone();
+            let calls = controller.borrow().ssh_calls();
             std::thread::spawn(move || {
-                // Chats start their own adapter process, so a new one must
-                // find the saved account too.
-                let result = agents::launch_from_fields(&command, &args, &env)
-                    .map_err(agents::CheckError::Launch)
-                    .and_then(|launch| {
-                        agents::sign_in_with_google(launch, &cancel, SIGN_IN_TIMEOUT)
-                    })
-                    .and_then(|()| {
-                        agents::check_fields(&command, &args, &env, Duration::from_secs(8))
-                    });
+                // Over SSH the browser opens where the server runs; Cancel
+                // here only stops waiting for it.
+                let result = match calls {
+                    Some(calls) => check_on_server(&calls, command, args, env, true),
+                    None => agents::check_or_sign_in(&command, &args, &env, Some((&cancel, agents::SIGN_IN_TIMEOUT))),
+                };
+                let result = if cancel.load(Ordering::SeqCst) {
+                    Err(agents::CheckError::SignInCancelled.to_string())
+                } else {
+                    result
+                };
                 if let Ok(mut pending) = slot.lock() {
                     pending.push(AgentCheckOutcome {
                         agent,
@@ -636,12 +671,15 @@ pub(super) fn bind(
 
     {
         let cfgs = agent_configs.clone();
+        let controller = controller.clone();
         ui.on_agents_rescan(move || {
+            let controller = controller.borrow();
+            controller.forget_resolved();
             for i in 0..cfgs.row_count() {
                 if let Some(mut a) = cfgs.row_data(i)
                     && a.status != "signing-in"
                 {
-                    detect_agent(&mut a);
+                    detect_agent(&mut a, &controller);
                     cfgs.set_row_data(i, a);
                 }
             }

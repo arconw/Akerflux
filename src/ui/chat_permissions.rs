@@ -19,13 +19,84 @@ mod desktop {
     use crate::api::approvals::{ApprovalGrant, ApprovalGrantStatus};
     use crate::api::catalog::{self, OperationSpec};
     use crate::domain::ThreadId;
-    use crate::store::{
-        PERMISSION_PRESETS_FILE, PermissionPreset, PermissionPresets, PermissionRule,
-        PermissionRules,
-    };
+    use crate::desktop_sync::{Call, ChatPermissionsView, call_as};
+    use crate::store::{PermissionPreset, PermissionPresets, PermissionRule, PermissionRules};
     use crate::ui::{ChatCapabilityAction, ChatCapabilityGrant, ChatCapabilityGroup, NativePicker};
     use slint::{Model, ModelRc, VecModel};
     use std::{cell::RefCell, collections::HashSet, path::Path, rc::Rc};
+
+    /// What the dialog shows: from the API server of this process, or from
+    /// the window's server.
+    /// The shared presets: in the profile of the window's own API server, as
+    /// on main, or on the server of a window.
+    fn load_presets(server: Option<&ApiServer>, control: &Controller) -> Result<PermissionPresets, String> {
+        match server {
+            Some(server) => PermissionPresets::load(&presets_file(server)),
+            None => control.permission_presets(),
+        }
+    }
+
+    fn save_presets(server: Option<&ApiServer>, control: &Controller, presets: &PermissionPresets) -> Result<(), String> {
+        match server {
+            Some(server) => presets.save(&presets_file(server)),
+            None => control.save_permission_presets(presets),
+        }
+    }
+
+    fn presets_file(server: &ApiServer) -> std::path::PathBuf {
+        server.profile().configuration_dir().join(crate::store::PERMISSION_PRESETS_FILE)
+    }
+
+    fn view(server: Option<&ApiServer>, control: &Controller, id: ThreadId) -> Result<ChatPermissionsView, String> {
+        let Some(server) = server else {
+            let calls = control.server_calls().ok_or("Chat permissions need a server.")?;
+            return call_as(&*calls, Call::ChatPermissions { thread: id });
+        };
+        let effective = catalog::grantable_operations()
+            .iter()
+            .map(|operation| {
+                let rule = server.chat_rule(control, id, operation.id);
+                let standing = server.chat_action_standing(control, id, operation.id);
+                (operation.id.to_owned(), (rule, standing))
+            })
+            .collect();
+        Ok(ChatPermissionsView {
+            rules: server.chat_rules(control, id),
+            effective,
+            grants: grants_for_chat(server, control, id),
+        })
+    }
+
+    fn set_rule(
+        server: Option<&mut ApiServer>,
+        control: &mut Controller,
+        id: ThreadId,
+        operation: &str,
+        rule: PermissionRule,
+    ) -> Result<(), String> {
+        match server {
+            Some(server) => server.set_chat_rule(control, id, operation, rule),
+            None => {
+                let calls = control.server_calls().ok_or("Chat permissions need a server.")?;
+                call_as(&*calls, Call::SetChatRule { thread: id, operation: operation.to_owned(), rule })
+            }
+        }
+    }
+
+    fn apply_rules(
+        server: Option<&mut ApiServer>,
+        control: &mut Controller,
+        id: ThreadId,
+        rules: &PermissionRules,
+    ) -> Result<(), String> {
+        match server {
+            Some(server) => server.apply_chat_rules(control, id, rules),
+            None => {
+                let calls = control.server_calls().ok_or("Chat permissions need a server.")?;
+                call_as(&*calls, Call::ApplyChatRules { thread: id, rules: rules.clone() })
+            }
+        }
+    }
 
     fn grants_for_chat(
         server: &ApiServer,
@@ -65,12 +136,19 @@ mod desktop {
 
     fn refresh(
         ui: &AppWindow,
-        server: &ApiServer,
+        server: Option<&ApiServer>,
         control: &Controller,
         id: ThreadId,
         draft: Option<&PermissionRules>,
     ) {
         let model = ui.global::<ChatPermissionsModel>();
+        let shown = match view(server, control, id) {
+            Ok(shown) => shown,
+            Err(error) => {
+                model.set_error(error.into());
+                ChatPermissionsView::default()
+            }
+        };
         let Some(thread) = control
             .thread(id)
             .filter(|_| control.selection() == Some(id))
@@ -85,8 +163,8 @@ mod desktop {
             .map(|group| group.id)
             .collect::<HashSet<_>>();
         let operations = catalog::grantable_operations();
-        let local_rules = server.chat_rules(control, id);
-        let grants = grants_for_chat(server, control, id);
+        let local_rules = shown.rules.clone();
+        let grants = shown.grants.clone();
         let mut group_ids = Vec::new();
         for operation in &operations {
             let group_id = group(operation);
@@ -102,16 +180,14 @@ mod desktop {
                     .filter(|operation| group(operation) == group_id)
                     .map(|operation| {
                         let rule = draft.unwrap_or(&local_rules).get(operation.id).copied().unwrap_or_default();
-                        let effective = if draft.is_some() { rule } else { server.chat_rule(control, id, operation.id) };
+                        let (inherited, standing) =
+                            shown.effective.get(operation.id).copied().unwrap_or_default();
+                        let effective = if draft.is_some() { rule } else { inherited };
                         let state = match effective {
                             PermissionRule::Block => "Blocked",
                             PermissionRule::Ask => "Ask",
                             PermissionRule::Allow => "Allowed",
-                            PermissionRule::Default
-                                if server.chat_action_standing(control, id, operation.id) =>
-                            {
-                                "Allowed"
-                            }
+                            PermissionRule::Default if standing => "Allowed",
                             PermissionRule::Default => "Ask",
                         };
                         ChatCapabilityAction {
@@ -225,7 +301,7 @@ mod desktop {
         fn action(
             &mut self,
             ui: &AppWindow,
-            server: &mut ApiServer,
+            mut server: Option<&mut ApiServer>,
             control: &mut Controller,
             id: ThreadId,
             action: &str,
@@ -238,10 +314,6 @@ mod desktop {
                 model.set_confirming_delete(false);
                 return Ok(());
             }
-            let path = server
-                .profile()
-                .configuration_dir()
-                .join(PERMISSION_PRESETS_FILE);
             let library = self
                 .library
                 .as_ref()
@@ -252,7 +324,7 @@ mod desktop {
             let message = match action {
                 "apply" => {
                     let (_, preset) = selected.ok_or("Choose a preset first.")?;
-                    server.apply_chat_rules(control, id, &preset.rules)?;
+                    apply_rules(server.as_deref_mut(), control, id, &preset.rules)?;
                     format!("{} applied.", preset.name)
                 }
                 "edit" => {
@@ -271,7 +343,7 @@ mod desktop {
                         .ok_or("Confirm which preset to delete.")?;
                     let mut updated = library.clone();
                     updated.presets.remove(index);
-                    updated.save(&path)?;
+                    save_presets(server.as_deref(), control, &updated)?;
                     let message = format!("{} deleted.", preset.name);
                     self.library = Some(updated);
                     model.set_preset_index(-1);
@@ -292,7 +364,7 @@ mod desktop {
                     } else {
                         updated.presets.push(preset);
                     }
-                    updated.save(&path)?;
+                    save_presets(server.as_deref(), control, &updated)?;
                     self.library = Some(updated);
                     self.draft = None;
                     model.set_editing_preset(false);
@@ -303,7 +375,7 @@ mod desktop {
                     let Some(picked) = picked else { return Ok(()) };
                     let mut updated = library.clone();
                     let (added, skipped) = updated.import(picked)?;
-                    updated.save(&path)?;
+                    save_presets(server.as_deref(), control, &updated)?;
                     self.library = Some(updated);
                     format!("Imported {added}. Skipped {skipped} with names already in use.")
                 }
@@ -326,7 +398,8 @@ mod desktop {
         api: &Shared<Option<ApiServer>>,
     ) {
         let model = ui.global::<ChatPermissionsModel>();
-        model.set_available(api.borrow().is_some());
+        // A window that is a client of a server asks that server.
+        model.set_available(api.borrow().is_some() || controller.borrow().is_remote());
         let editor = Rc::new(RefCell::new(PresetEditor::default()));
         let scope = || {
             (
@@ -343,21 +416,15 @@ mod desktop {
                     return;
                 };
                 let (control, api) = (controller.borrow(), api.borrow());
-                let (Some(id), Some(server)) = (control.selection(), api.as_ref()) else {
+                let Some(id) = control.selection() else {
                     return;
                 };
                 let model = ui.global::<ChatPermissionsModel>();
-                let path = server
-                    .profile()
-                    .configuration_dir()
-                    .join(PERMISSION_PRESETS_FILE);
                 let mut editor = editor.borrow_mut();
                 editor.draft = None;
-                editor.library = match PermissionPresets::load(&path) {
-                    Ok(library) => {
-                        model.set_error("".into());
-                        Some(library)
-                    }
+                model.set_error("".into());
+                editor.library = match load_presets(api.as_ref(), &control) {
+                    Ok(library) => Some(library),
                     Err(error) => {
                         model.set_error(error.into());
                         None
@@ -369,7 +436,7 @@ mod desktop {
                 model.set_preset_index(-1);
                 model.set_message("".into());
                 editor.sync_options(&ui);
-                refresh(&ui, server, &control, id, None);
+                refresh(&ui, api.as_ref(), &control, id, None);
                 model.set_open(true);
             });
         }
@@ -380,7 +447,7 @@ mod desktop {
                     return;
                 };
                 let (control, host) = (controller.borrow(), api.borrow());
-                let (Some(id), Some(server)) = (selected_chat(&ui, &control), host.as_ref()) else {
+                let Some(id) = selected_chat(&ui, &control) else {
                     return;
                 };
                 let mut editor = editor.borrow_mut();
@@ -391,17 +458,11 @@ mod desktop {
                 model.set_confirming_delete(false);
                 model.set_error("".into());
                 if index == library.presets.len() as i32 {
-                    editor.edit(
-                        &ui,
-                        None,
-                        PermissionPreset {
-                            name: String::new(),
-                            rules: server.chat_rules(&control, id),
-                        },
-                    );
+                    let rules = view(host.as_ref(), &control, id).map(|shown| shown.rules).unwrap_or_default();
+                    editor.edit(&ui, None, PermissionPreset { name: String::new(), rules });
                     refresh(
                         &ui,
-                        server,
+                        host.as_ref(),
                         &control,
                         id,
                         editor.draft.as_ref().map(|(_, rules)| rules),
@@ -419,6 +480,8 @@ mod desktop {
                 };
                 let picking = matches!(action.as_str(), "import" | "export");
                 let file = if picking {
+                    // The picker shows this machine's files, so a window over
+                    // SSH starts in the home folder.
                     let initial = api
                         .borrow()
                         .as_ref()
@@ -439,13 +502,13 @@ mod desktop {
                     return;
                 }
                 let (mut control, mut host) = (controller.borrow_mut(), api.borrow_mut());
-                let (Some(id), Some(server)) = (selected_chat(&ui, &control), host.as_mut()) else {
+                let Some(id) = selected_chat(&ui, &control) else {
                     return;
                 };
                 let mut editor = editor.borrow_mut();
                 let result = editor.action(
                     &ui,
-                    server,
+                    host.as_mut(),
                     &mut control,
                     id,
                     action.as_str(),
@@ -455,7 +518,7 @@ mod desktop {
                     .set_error(result.err().unwrap_or_default().into());
                 refresh(
                     &ui,
-                    server,
+                    host.as_ref(),
                     &control,
                     id,
                     editor.draft.as_ref().map(|(_, rules)| rules),
@@ -489,7 +552,7 @@ mod desktop {
                     return;
                 };
                 let (mut control, mut host) = (controller.borrow_mut(), api.borrow_mut());
-                let (Some(id), Some(server)) = (selected_chat(&ui, &control), host.as_mut()) else {
+                let Some(id) = selected_chat(&ui, &control) else {
                     return;
                 };
                 let mut editor = editor.borrow_mut();
@@ -500,15 +563,13 @@ mod desktop {
                         rules.insert(action.to_string(), rule);
                     }
                 } else {
-                    let error = server
-                        .set_chat_rule(&mut control, id, action.as_str(), rule)
-                        .err();
+                    let error = set_rule(host.as_mut(), &mut control, id, action.as_str(), rule).err();
                     ui.global::<ChatPermissionsModel>()
                         .set_error(error.unwrap_or_default().into());
                 }
                 refresh(
                     &ui,
-                    server,
+                    host.as_ref(),
                     &control,
                     id,
                     editor.draft.as_ref().map(|(_, rules)| rules),
@@ -522,21 +583,26 @@ mod desktop {
                     return;
                 };
                 let (mut control, mut host) = (controller.borrow_mut(), api.borrow_mut());
-                let (Some(id), Some(server)) = (selected_chat(&ui, &control), host.as_mut()) else {
+                let Some(id) = selected_chat(&ui, &control) else {
                     return;
                 };
-                if !grants_for_chat(server, &control, id)
-                    .iter()
-                    .any(|entry| entry.id == grant.as_str())
-                {
+                let known = view(host.as_ref(), &control, id)
+                    .is_ok_and(|shown| shown.grants.iter().any(|entry| entry.id == grant.as_str()));
+                if !known {
                     return;
                 }
-                let error = server
-                    .desktop_approval_revoke(grant.as_str(), &mut control)
-                    .err();
+                let error = match host.as_mut() {
+                    Some(server) => server
+                        .desktop_approval_revoke(grant.as_str(), &mut control)
+                        .err()
+                        .map(|error| error.message),
+                    None => control
+                        .forward_server_action(crate::desktop_sync::Command::ApprovalRevoke { id: grant.to_string() })
+                        .err(),
+                };
                 ui.global::<ChatPermissionsModel>()
-                    .set_error(error.map_or_else(String::new, |error| error.message).into());
-                refresh(&ui, server, &control, id, None);
+                    .set_error(error.unwrap_or_default().into());
+                refresh(&ui, host.as_ref(), &control, id, None);
             });
         }
     }

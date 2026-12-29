@@ -1,13 +1,16 @@
 fn main() {
     build_commit();
-    configure_qt_wheel();
-    slint_build::compile_with_config(
-        "ui/app.slint",
-        slint_build::CompilerConfiguration::new()
-            .with_style("material".into())
-            .with_debug_info(cfg!(debug_assertions)),
-    )
-    .unwrap();
+    #[cfg(feature = "desktop")]
+    {
+        configure_qt_wheel();
+        slint_build::compile_with_config(
+            "ui/app.slint",
+            slint_build::CompilerConfiguration::new()
+                .with_style("material".into())
+                .with_debug_info(cfg!(debug_assertions)),
+        )
+        .unwrap();
+    }
 }
 
 fn build_commit() {
@@ -38,8 +41,19 @@ fn build_commit() {
         })
         .unwrap_or_else(|| "unavailable".into());
     println!("cargo:rustc-env=AKERFLUX_BUILD_COMMIT={commit}");
+    // The commit time orders two builds, so a window never downgrades a server.
+    println!("cargo:rerun-if-env-changed=AKERFLUX_BUILD_TIME");
+    let time = std::env::var("AKERFLUX_BUILD_TIME")
+        .ok()
+        .or_else(|| git(&["show", "-s", "--format=%ct", "HEAD"]))
+        .filter(|time| time.parse::<u64>().is_ok())
+        .unwrap_or_else(|| "0".into());
+    println!("cargo:rustc-env=AKERFLUX_BUILD_TIME={time}");
+    let target = std::env::var("TARGET").unwrap_or_default();
+    println!("cargo:rustc-env=AKERFLUX_BUILD_TARGET={target}");
 }
 
+#[cfg(feature = "desktop")]
 fn configure_qt_wheel() {
     println!("cargo:rustc-check-cfg=cfg(akerflux_qt_wheel)");
     if std::env::var("DEP_I_SLINT_BACKEND_QT_SUPPORTS_NATIVE_STYLE").as_deref() != Ok("1") {

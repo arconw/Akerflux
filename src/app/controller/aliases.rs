@@ -8,7 +8,7 @@ use crate::store::ProjectSettings;
 /// The aliases and the chats they were last linked for.
 #[derive(Default)]
 pub(super) struct SharedAliases {
-    store: AliasStore,
+    pub(super) store: AliasStore,
     /// Folder of the `af` command, for the PATH of the adapters.
     command: Option<PathBuf>,
     revision: Option<u64>,
@@ -117,7 +117,10 @@ impl Controller {
     pub fn set_alias(&mut self, alias: Alias) -> Result<(), String> {
         let chats = self.chat_places();
         self.aliases.store.refresh(&chats)?;
-        self.aliases.store.set(alias, &chats)
+        self.aliases.store.set(alias, &chats)?;
+        // Aliases travel to windows with the settings, sent after a touch.
+        self.touch();
+        Ok(())
     }
 
     /// Removes the chosen aliases of a project and returns how many there were.
@@ -126,12 +129,25 @@ impl Controller {
         project: &Path,
         chosen: impl Fn(&Alias) -> bool,
     ) -> Result<usize, String> {
+        if self.is_remote() {
+            let names = self.aliases.store.in_project(project).into_iter()
+                .filter(|alias| chosen(alias)).map(|alias| alias.name.clone()).collect();
+            let command = crate::desktop_sync::Command::RemoveAliases { project: project.to_owned(), names };
+            return self.fwd(command);
+        }
         let chats = self.chat_places();
-        self.aliases.store.remove(project, chosen, &chats)
+        let removed = self.aliases.store.remove(project, chosen, &chats)?;
+        if removed > 0 {
+            self.touch();
+        }
+        Ok(removed)
     }
 
     /// Follows chats that were added, deleted or moved since the last call.
     pub fn refresh_aliases(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(crate::desktop_sync::Command::RefreshAliases);
+        }
         let chats = self.chat_places();
         if let Err(error) = self.aliases.store.refresh(&chats) {
             eprintln!("[aliases] {error}");

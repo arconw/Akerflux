@@ -5,6 +5,7 @@
 //! transcript history or the window-wide startup, store and action errors.
 
 use super::*;
+use crate::desktop_sync::Command;
 
 /// Visible time before a connection notice hides itself.
 pub const CONNECTION_NOTICE_VISIBLE: Duration = Duration::from_secs(12);
@@ -64,6 +65,7 @@ impl Controller {
     /// The live connection error of a thread, with the connector name first.
     #[must_use]
     pub fn connection_notice(&self, id: ThreadId) -> Option<&str> {
+        if let Some(view) = self.remote_view(id) { return view.notice.as_deref(); }
         self.connection_notices
             .get(&id)
             .map(|notice| notice.text.as_str())
@@ -71,6 +73,9 @@ impl Controller {
 
     /// Closes a thread's notice at once. A repeat of the error shows a new one.
     pub fn dismiss_connection_notice(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::DismissConnectionNotice { thread: id });
+        }
         self.connection_notices.remove(&id).is_some()
     }
 
@@ -95,6 +100,9 @@ impl Controller {
 
     /// Records a failed connect for the thread's own connector.
     pub fn report_connect_error(&mut self, id: ThreadId, error: &str) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::ReportConnectError { thread: id, error: error.into() });
+        }
         if let Some(agent) = self.chat.thread(id).map(|thread| thread.agent) {
             self.report_connection_error(id, agent, error);
         }
@@ -114,6 +122,9 @@ impl Controller {
     /// Tells the controller what the user can see. Timers run only while the
     /// thread is selected and the window is focused.
     pub fn set_notice_view(&mut self, thread: Option<ThreadId>, focused: bool, now: Instant) {
+        if self.is_remote() {
+            let _ = (thread, focused, now); return;
+        }
         self.notice_view = NoticeView { thread, focused };
         let view = self.notice_view;
         for (id, notice) in &mut self.connection_notices {

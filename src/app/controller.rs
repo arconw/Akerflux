@@ -27,6 +27,8 @@ mod persistence;
 mod project_settings;
 pub(crate) use project_settings::SettingsScope;
 mod prompt;
+mod remote;
+mod remote_calls;
 mod session_config;
 mod storage;
 mod threads;
@@ -61,6 +63,7 @@ use crate::acp::{
     SessionNotification, SessionUpdate, StopReason,
 };
 use crate::agents::{self, AgentId, LaunchError};
+use crate::desktop_sync::Command;
 use crate::api::approvals::{
     AdapterPermissionBinding, AdapterPermissionChoice, AdapterPermissionDecision, ApprovalError,
     ApprovalGrant, ApprovalRequest, NATIVE_PERMISSION_CAPABILITY,
@@ -114,7 +117,7 @@ const SETTLED_TURN_TAIL_GRACE: Duration = Duration::from_secs(1);
 pub type LaunchProvider = Arc<dyn Fn(AgentId) -> Result<Launch, LaunchError> + Send + Sync>;
 
 /// A stable identity for one outstanding permission request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct PermissionId(u64);
 
 impl PermissionId {
@@ -125,7 +128,7 @@ impl PermissionId {
 }
 
 /// The data the owning chat needs to display a permission request.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PermissionView {
     pub id: PermissionId,
     pub thread: ThreadId,
@@ -189,7 +192,7 @@ impl std::fmt::Display for SendRejection {
 }
 
 /// One selectable value in an adapter-advertised session config option.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConfigChoice {
     pub value: String,
     pub label: String,
@@ -197,7 +200,7 @@ pub struct ConfigChoice {
 }
 
 /// The current control shape of a session config option.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ConfigControl {
     Select {
         current: String,
@@ -209,7 +212,7 @@ pub enum ConfigControl {
 }
 
 /// A normalized `configOptions` entry, including its stable adapter IDs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConfigOption {
     pub id: String,
     pub label: String,
@@ -223,14 +226,14 @@ pub struct ConfigOption {
 }
 
 /// Reported context usage. Absent until the adapter sends `usage_update`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ContextUsage {
     pub used: u64,
     pub size: u64,
 }
 
 /// All live configuration state for one chat, preserved while switching chats.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SessionConfigState {
     pub options: Vec<ConfigOption>,
     pub usage: Option<ContextUsage>,
@@ -249,10 +252,11 @@ pub(crate) use idle::{Process, processes};
 pub(crate) use jobs::wait_text;
 pub(crate) use threads::READ_ACTIONS;
 pub use import_batch::{ImportBatchOutcome, ImportRowMark};
+pub use remote::{CommandReply, LinkEvent, MirrorCache, RemoteLink};
 pub(crate) use import_batch::ImportConnection;
 
 /// One session reported by an adapter for the sidebar import flow.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ImportSession {
     pub agent: AgentId,
     pub session_id: String,
@@ -284,7 +288,7 @@ impl ImportSession {
 
 /// The import picker's observable state. Listing and pagination run off the UI
 /// thread; the controller only exposes the latest generation's results.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ImportState {
     pub agent: Option<AgentId>,
     pub listing_id: Option<String>,
@@ -322,7 +326,7 @@ impl ImportState {
 }
 
 /// The latest workspace diff and whether a newer request is in flight.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DiffSnapshot {
     pub branch: String,
     pub files: Vec<crate::git_diff::DiffFile>,
@@ -333,7 +337,7 @@ pub struct DiffSnapshot {
     /// expansion state while an explicit refresh is loading.
     pub revision: u64,
     /// Only the file names are loaded.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary_only: bool,
     /// When the shown state was read. `None` until a read is applied.
     #[serde(skip)]
@@ -372,7 +376,7 @@ struct DiffEvent {
 }
 
 /// A user choice submitted through [`Controller::configure`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ConfigSelection {
     Value(String),
     Boolean(bool),
@@ -680,7 +684,7 @@ pub enum ReconnectOutcome {
 }
 
 /// What the user can relocate after a workspace folder disappeared.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WorkspaceTarget {
     Thread(ThreadId),
     Import { index: usize, agent_created: bool },
@@ -688,7 +692,7 @@ pub enum WorkspaceTarget {
 
 /// A missing workspace that the user can replace before the next attempt. A
 /// bound session keeps its cached transcript; only the working directory moves.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorkspaceProblem {
     pub target: WorkspaceTarget,
     pub path: PathBuf,
@@ -780,6 +784,13 @@ pub struct Controller {
     launch_env: HashMap<AgentId, Vec<(OsString, OsString)>>,
     issues: crate::issues::IssueStore,
     issues_revision: u64,
+    /// Changes of the project storage that windows asked for.
+    storage_revision: u64,
+    /// Interface settings that the API changed last, by number, so windows
+    /// take those and keep their own layout otherwise.
+    ui_api: (u64, Vec<String>),
+    /// The chat that the API asked windows to show last, by number.
+    show_request: (u64, Option<ThreadId>),
     /// What the user did to issues, until the chats can be woken.
     issue_news: Vec<(ThreadId, String)>,
     aliases: aliases::SharedAliases,
@@ -858,6 +869,8 @@ pub struct Controller {
     /// Something Akerflux does not track may have changed files since the read.
     diff_outside_changes: bool,
     diff_view: diff_view::DiffView,
+    /// More chats whose diff contents windows of this server show.
+    diff_extra: Vec<ThreadId>,
     diff_requests: HashMap<PathBuf, DiffRequest>,
     transcript_revisions: HashMap<ThreadId, TranscriptRevisions>,
     transcript_revision_seq: u64,
@@ -873,6 +886,8 @@ pub struct Controller {
     script_runs: crate::script_runs::ScriptRuns,
     script_failures: std::collections::VecDeque<String>,
     script_revision: u64,
+    /// Set in a window: the server owns the state, this is its replica.
+    remote: Option<Box<remote::Remote>>,
 }
 
 impl Controller {
@@ -965,6 +980,9 @@ impl Controller {
             launch_env: HashMap::new(),
             issues: Default::default(),
             issues_revision: 0,
+            storage_revision: 0,
+            ui_api: (0, Vec::new()),
+            show_request: (0, None),
             issue_news: Vec::new(),
             aliases: aliases::SharedAliases::default(),
             storage: Default::default(),
@@ -1032,6 +1050,7 @@ impl Controller {
             open_diff: None,
             diff_outside_changes: false,
             diff_view: diff_view::DiffView::Full,
+            diff_extra: Vec::new(),
             diff_requests: HashMap::new(),
             transcript_revisions: HashMap::new(),
             transcript_revision_seq: 1,
@@ -1047,6 +1066,7 @@ impl Controller {
             script_runs: Default::default(),
             script_failures: Default::default(),
             script_revision: 0,
+            remote: None,
         }
     }
 
@@ -1101,6 +1121,14 @@ impl Controller {
         workspace: &Path,
         entry: &crate::scripts::ScopedScript,
     ) -> Result<Option<PathBuf>, String> {
+        if self.is_remote() {
+            if entry.script.run_in_terminal {
+                return self.run_remote_terminal_script(workspace, entry);
+            }
+            return self
+                .forward(Command::RunScript { workspace: workspace.to_owned(), entry: entry.clone() })
+                .unwrap_or(Ok(None));
+        }
         if !self.desktop_scripts {
             return Err("Script runs require the Akerflux desktop app.".into());
         }
@@ -1117,6 +1145,9 @@ impl Controller {
     }
 
     pub(crate) fn stop_script_run(&mut self, id: &str) -> Result<(), String> {
+        if self.is_remote() {
+            return self.forward::<()>(Command::StopScriptRun { id: id.to_owned() }).unwrap_or(Ok(()));
+        }
         let folder = self.script_runs.stop(id)
             .map_err(|error| format!("Could not stop the script: {error}"))?;
         if folder.is_some_and(|folder| self.selected_diff_covers(&folder)) {
@@ -1131,6 +1162,9 @@ impl Controller {
     }
 
     pub(crate) fn dismiss_script_failure(&mut self, id: &str) {
+        if self.is_remote() {
+            let _ = self.forward_unit(Command::DismissScriptFailure { id: id.to_owned() });
+        }
         self.script_failures.retain(|existing| existing != id);
     }
 
@@ -1284,6 +1318,7 @@ impl Controller {
 
     #[must_use]
     pub fn startup_error(&self) -> Option<&str> {
+        if let Some(global) = self.remote_global() { return global.startup_error.as_deref(); }
         self.startup_error.as_deref()
     }
 
@@ -1314,13 +1349,24 @@ impl Controller {
     }
 
     /// Replaces the persisted interface state. Returns whether anything changed.
+    /// A window keeps the change and sends it to its server soon after.
     pub fn set_ui_settings(&mut self, settings: UiSettings) -> bool {
         if self.ui == settings {
             return false;
         }
         self.ui = settings;
+        if let Some(remote) = self.remote.as_mut() {
+            remote.ui_dirty = true;
+        }
         self.touch();
         true
+    }
+
+    /// Notes the interface settings that the API changed, so that open
+    /// windows take them.
+    pub(crate) fn note_ui_from_api(&mut self, keys: Vec<String>) {
+        self.ui_api = (self.ui_api.0.wrapping_add(1), keys);
+        self.touch();
     }
 
     #[must_use]
@@ -1339,7 +1385,11 @@ impl Controller {
         if self.voice == settings {
             return false;
         }
-        self.voice = settings;
+        self.voice = settings.clone();
+        // A window on this machine shares the voice settings of its server.
+        if self.remote.as_ref().is_some_and(|remote| remote.local) {
+            self.fwd_unit(crate::desktop_sync::Command::SetVoiceSettings { settings });
+        }
         self.touch();
         true
     }
@@ -1361,6 +1411,9 @@ impl Controller {
     /// Changes the subagent limit for subsequent creates. The persisted policy
     /// is updated immediately; existing children are kept.
     pub fn set_max_subagents(&mut self, limit: usize) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::SetMaxSubagents { limit });
+        }
         PolicySettings::validate_max_subagents(limit)?;
         if self.policy.max_subagents == limit {
             return Ok(());
@@ -1383,6 +1436,9 @@ impl Controller {
         body: &str,
         enabled: bool,
     ) -> Result<Skill, SkillError> {
+        if self.is_remote() {
+            return self.fwd(Command::SkillAdd { name: name.into(), description: description.into(), body: body.into(), enabled }).map_err(SkillError::Invalid);
+        }
         let skill = self.skills.add(name, description, body, enabled)?;
         self.touch();
         Ok(skill)
@@ -1395,6 +1451,9 @@ impl Controller {
         description: Option<&str>,
         body: Option<&str>,
     ) -> Result<Skill, SkillError> {
+        if self.is_remote() {
+            return self.fwd(Command::SkillEdit { name: name.into(), new_name: new_name.map(Into::into), description: description.map(Into::into), body: body.map(Into::into) }).map_err(SkillError::Invalid);
+        }
         let skill = self
             .skills
             .edit(name, new_name, description, body)?;
@@ -1403,12 +1462,18 @@ impl Controller {
     }
 
     pub fn skill_set_enabled(&mut self, name: &str, enabled: bool) -> Result<Skill, SkillError> {
+        if self.is_remote() {
+            return self.fwd(Command::SkillSetEnabled { name: name.into(), enabled }).map_err(SkillError::Invalid);
+        }
         let skill = self.skills.set_enabled(name, enabled)?;
         self.touch();
         Ok(skill)
     }
 
     pub fn skill_remove(&mut self, name: &str) -> Result<Skill, SkillError> {
+        if self.is_remote() {
+            return self.fwd(Command::SkillRemove { name: name.into() }).map_err(SkillError::Invalid);
+        }
         let skill = self.skills.remove(name)?;
         self.touch();
         Ok(skill)
@@ -1418,6 +1483,7 @@ impl Controller {
     /// switches which state is shown; the per-chat selections are retained.
     #[must_use]
     pub fn session_config(&self, id: ThreadId) -> SessionConfigState {
+        if let Some(view) = self.remote_view(id) { return view.config.clone(); }
         self.configs.get(&id).cloned().unwrap_or_default()
     }
 
@@ -1429,6 +1495,7 @@ impl Controller {
     }
 
     pub(crate) fn chat_activity(&self, id: ThreadId) -> &'static str {
+        if let Some(text) = self.remote_text(id, |view| &view.activity) { return text; }
         if self.compactions.contains_key(&id) {
             return "Compacting context…";
         }
@@ -1452,6 +1519,7 @@ impl Controller {
     }
 
     pub(crate) fn transcript_needs_history(&self, id: ThreadId) -> bool {
+        if let Some(view) = self.remote_view(id) { return view.needs_history; }
         self.chat.thread(id).is_some_and(|thread| {
             thread.messages.is_empty() && thread.current_segment().is_some_and(|segment| {
                 segment.session_id.is_some() && !segment.history_known
@@ -1460,6 +1528,7 @@ impl Controller {
     }
 
     pub(crate) fn transcript_loading(&self, id: ThreadId) -> bool {
+        if let Some(view) = self.remote_view(id) { return view.transcript_loading || self.remote_transcript_pending(id); }
         self.transcript_needs_history(id) && self.chat.thread(id)
             .and_then(Thread::current_segment)
             .and_then(|segment| self.workers.get(&segment.id))
@@ -1469,6 +1538,9 @@ impl Controller {
     /// Runs the explicitly advertised compact command through the ACP prompt
     /// boundary. No slash command is assumed when the adapter did not list one.
     pub fn compact(&mut self, id: ThreadId) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::Compact { thread: id });
+        }
         if let Some(error) = self.compact_error(id) {
             return Err(error.to_owned());
         }
@@ -1511,6 +1583,7 @@ impl Controller {
     }
 
     pub(crate) fn compact_error(&self, id: ThreadId) -> Option<&'static str> {
+        if let Some(view) = self.remote_view(id) { return view.compact_error.as_deref().map(remote::intern); }
         let Some(thread) = self.chat.thread(id) else {
             return Some("Thread no longer exists.");
         };
@@ -1558,6 +1631,9 @@ impl Controller {
     /// Refreshes the selected thread after startup or an external selection
     /// change.
     pub fn refresh_selected_diff(&mut self) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::RefreshSelectedDiff);
+        }
         let Some(id) = self.chat.selection else {
             return false;
         };
@@ -1580,6 +1656,9 @@ impl Controller {
         id: ThreadId,
         workspace: impl Into<PathBuf>,
     ) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::SetWorkspace { thread: id, workspace: workspace.into() });
+        }
         let workspace = workspace.into();
         if !workspace.is_absolute() {
             return Err("workspace must be an absolute path".into());
@@ -1613,6 +1692,7 @@ impl Controller {
     }
 
     pub fn permission_for(&self, thread: ThreadId) -> Option<PermissionView> {
+        if let Some(view) = self.remote_view(thread) { return view.permission.clone(); }
         self.permissions
             .iter()
             .find(|pending| pending.view.thread == thread)
@@ -1620,6 +1700,7 @@ impl Controller {
     }
 
     pub(crate) fn has_live_adapter_permission(&self, request_id: &str) -> bool {
+        if let Some(remote) = self.remote.as_ref() { return remote.live_request(request_id); }
         self.permissions
             .iter()
             .any(|pending| pending.request_id.as_deref() == Some(request_id))
@@ -1640,6 +1721,9 @@ impl Controller {
         choice: Option<usize>,
         user: &str,
     ) -> Result<(), ApprovalError> {
+        if self.is_remote() {
+            let _ = user; return self.fwd(Command::ResolvePermission { id, choice }).map_err(ApprovalError::Invalid);
+        }
         let Some(index) = self
             .permissions
             .iter()
@@ -1840,6 +1924,9 @@ impl Controller {
     /// Applies worker events in order, leaving large bursts for subsequent
     /// polls so input and rendering can run between batches.
     pub fn poll(&mut self) -> bool {
+        if self.is_remote() {
+            return self.pump_remote();
+        }
         let mut changed = self.expire_connection_notices(Instant::now());
         for (id, folder) in self.script_runs.poll() {
             if self.script_runs.report(&id).is_some_and(|run| run.status.failed()) {
@@ -1897,6 +1984,9 @@ impl Controller {
 
     /// Stops every worker and drops outstanding permissions.
     pub fn shutdown(&mut self) {
+        if self.is_remote() {
+            return;
+        }
         self.script_runs.shutdown();
         self.close_import();
         self.close_all_chat_imports();
@@ -2256,6 +2346,9 @@ impl Controller {
     }
 
     pub(crate) fn advertised_skills(&self, thread: ThreadId) -> &[String] {
+        if let Some(view) = self.remote_view(thread) {
+            return &view.advertised_skills;
+        }
         self.thread(thread).and_then(|thread| thread.active_segment)
             .and_then(|segment| self.commands.get(&(thread, segment)))
             .map_or(&[], |commands| commands.skills.as_slice())

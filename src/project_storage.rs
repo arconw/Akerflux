@@ -27,7 +27,7 @@ const MAX_MEMBERS: usize = 10;
 const MAX_NOTE: usize = 300;
 const MAX_NOTES: usize = 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
     Profile,
@@ -44,7 +44,7 @@ impl Origin {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
     pub name: String,
     /// A connector ID, or a name that means the same on every machine.
@@ -64,7 +64,7 @@ impl Role {
 }
 
 /// Roles that work on something together.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Group {
     pub name: String,
     /// A role can be there twice, for two subagents.
@@ -74,13 +74,13 @@ pub struct Group {
     pub origin: Origin,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     pub text: String,
     pub origin: Origin,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Review {
     InUse,
@@ -90,7 +90,7 @@ pub enum Review {
 }
 
 /// One file of the `.akerflux` folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedFile {
     /// The path below `.akerflux`.
     pub file: String,
@@ -102,7 +102,7 @@ pub struct SharedFile {
 }
 
 /// What a project has at the moment.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Contents {
     pub roles: Vec<Role>,
     pub groups: Vec<Group>,
@@ -390,11 +390,62 @@ fn own<T>(
 #[derive(Default)]
 pub struct ProjectStorage {
     folders: Option<ProjectFolders>,
+    /// Set in a window: the projects are the server's.
+    remote: Option<Remote>,
 }
+
+/// How a window reads the projects of its server. What it read stays for a
+/// moment, because the interface asks for the same project many times.
+struct Remote {
+    calls: crate::desktop_sync::Calls,
+    read: std::sync::Mutex<std::collections::HashMap<PathBuf, (std::time::Instant, Contents)>>,
+}
+
+const REMOTE_READ_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl ProjectStorage {
     pub fn open(root: &Path) -> Result<Self, String> {
-        Ok(Self { folders: Some(ProjectFolders::open(root)?) })
+        Ok(Self { folders: Some(ProjectFolders::open(root)?), remote: None })
+    }
+
+    /// The projects of a window's server.
+    #[must_use]
+    pub fn remote(calls: crate::desktop_sync::Calls) -> Self {
+        Self { folders: None, remote: Some(Remote { calls, read: Default::default() }) }
+    }
+
+    /// Sends a change to the server and forgets what was read before.
+    fn forward<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> crate::desktop_sync::Call) -> Option<Result<T, String>> {
+        let remote = self.remote.as_ref()?;
+        remote.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        Some(crate::desktop_sync::call_as(&*remote.calls, call()))
+    }
+
+    /// Forgets what a window read, after the server's projects changed.
+    pub fn forget_reads(&self) {
+        if let Some(remote) = &self.remote {
+            remote.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        }
+    }
+
+    fn read_remote(remote: &Remote, project: &Path) -> Contents {
+        let mut read = remote.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((at, contents)) = read.get(project)
+            && at.elapsed() < REMOTE_READ_FOR
+        {
+            return contents.clone();
+        }
+        let call = crate::desktop_sync::Call::Contents { project: project.to_owned() };
+        match crate::desktop_sync::call_as::<Contents>(&*remote.calls, call) {
+            Ok(contents) => {
+                read.insert(project.to_owned(), (std::time::Instant::now(), contents.clone()));
+                contents
+            }
+            Err(error) => {
+                eprintln!("[storage] {error}");
+                Contents::default()
+            }
+        }
     }
 
     fn folder(&mut self, project: &Path) -> Result<PathBuf, String> {
@@ -417,6 +468,9 @@ impl ProjectStorage {
 
     #[must_use]
     pub fn read(&self, project: &Path) -> Contents {
+        if let Some(remote) = &self.remote {
+            return Self::read_remote(remote, project);
+        }
         let mut contents = Contents::default();
         let Some(folder) = self.folders.as_ref().and_then(|folders| folders.find(project)) else {
             return contents;
@@ -571,6 +625,10 @@ impl ProjectStorage {
     }
 
     pub fn add_note(&mut self, project: &Path, note: &str) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::StorageAddNote { project: project.to_owned(), note: note.to_owned() }) {
+            return result;
+        }
         let note = note.trim().to_owned();
         check_line("A note", &note, MAX_NOTE)?;
         if note.starts_with('#') || note.starts_with("- ") {
@@ -586,6 +644,11 @@ impl ProjectStorage {
 
     /// Removes the note that starts with `beginning` and returns it.
     pub fn remove_note(&mut self, project: &Path, beginning: &str) -> Result<String, String> {
+        use crate::desktop_sync::Call;
+        let call = || Call::StorageRemoveNote { project: project.to_owned(), beginning: beginning.to_owned() };
+        if let Some(result) = self.forward(call) {
+            return result;
+        }
         let beginning = beginning.trim();
         let mut removed = String::new();
         self.change_notes(project, |notes| {
@@ -607,16 +670,29 @@ impl ProjectStorage {
 
     /// Lets the project have a `.akerflux` folder, or stops using it.
     pub fn allow(&mut self, project: &Path, allowed: bool) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::StorageAllow { project: project.to_owned(), allowed }) {
+            return result;
+        }
         self.change_approvals(project, |approvals| approvals.allowed = allowed)
     }
 
     /// Keeps the answer of the user about the main checkout.
     pub fn set_main_writable(&mut self, project: &Path, writable: bool) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::StorageSetMainWritable { project: project.to_owned(), writable }) {
+            return result;
+        }
         self.change_approvals(project, |approvals| approvals.main_writable = Some(writable))
     }
 
     /// Approves the text with this hash, which is the one the user has read.
     pub fn approve(&mut self, project: &Path, file: &str, hash: &str) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        let call = || Call::StorageApprove { project: project.to_owned(), file: file.to_owned(), hash: hash.to_owned() };
+        if let Some(result) = self.forward(call) {
+            return result;
+        }
         let contents = self.read(project);
         if !contents.allowed {
             return Err(format!("The {FOLDER} folder of this project is not allowed."));

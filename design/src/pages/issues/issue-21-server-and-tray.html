@@ -1,0 +1,300 @@
+<!-- @title: Server and tray -->
+<style>
+  .srv { max-width: 560px; margin-bottom: 8px; }
+  .srv__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .srv__note { max-width: 64ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .srv__fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .srv__fields .input:first-child { grid-column: 1 / -1; }
+  .srv__steps { font-family: var(--font-mono); font-size: 11px; color: var(--c-muted); line-height: 1.6; }
+  .srv__title { padding: 6px 10px; border: 1px solid var(--c-border); border-radius: 8px 8px 0 0; background: var(--c-surface); font-size: var(--fs-md); color: var(--c-text); max-width: 360px; }
+  .srv__tray { width: 230px; }
+  .srv__head { display: flex; align-items: flex-end; justify-content: space-between; }
+  .srv__hint { color: var(--c-faint); font-size: var(--fs-sm); margin: 2px 0 6px; }
+  .srv__actions { display: flex; gap: 4px; align-items: center; }
+  .srv__empty { color: var(--c-muted); font-size: var(--fs-md); padding: 12px 0; }
+  .srv__form { padding: 10px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-panel); }
+  .srv__buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+  .srv__path { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .srv__path .input { flex: 1; }
+  .srv__folders { border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-bg); margin-bottom: 8px; overflow: hidden; }
+  .srv__folder { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; color: var(--c-text); font-size: var(--fs-md); }
+  .srv__folder:hover { background: var(--c-hover); }
+  .srv__folder span { flex: 1; }
+  .srv__folder svg { width: 14px; height: 14px; color: var(--c-muted); }
+  .srv__folder svg:last-child { width: 12px; height: 12px; color: var(--c-faint); }
+  .srv__message { padding: 12px 14px; color: var(--c-muted); font-size: var(--fs-md); }
+  .srv__message--error { color: var(--c-danger); }
+  .srv__note svg { width: 14px; height: 14px; vertical-align: -2px; }
+  .srv--lost { max-width: 640px; }
+  .srv--lost .dialog__body { min-height: 180px; display: flex; flex-direction: column; gap: 10px; }
+  .srv__found { padding: 10px 12px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); color: var(--c-text); font-size: var(--fs-md); }
+  .srv__found code { display: block; margin-top: 4px; color: var(--c-muted); font-size: 11px; }
+  .srv__found .srv__warn { display: block; margin-top: 4px; color: var(--c-warning); font-size: var(--fs-sm); }
+  .srv__logs { display: flex; gap: 10px; align-items: center; margin-top: auto; }
+  .srv__logs code { color: var(--c-faint); font-size: 11px; }
+</style>
+
+<p class="srv__note">Akerflux becomes a server and windows. The server keeps agents, chats, queues, issues and runs. A window shows them. On one computer the first window starts the local server, and they talk over the profile socket. Closing the window leaves the server in the tray. A window can also show a server on another computer over SSH. Nothing listens on the network.</p>
+
+<h2 class="srv__state">Window title</h2>
+<p class="srv__note">A window of a server over SSH names it in the title. The local window keeps the plain title.</p>
+<div class="srv__title">Akerflux — laptop</div>
+
+<h2 class="srv__state">Settings → Servers, local window</h2>
+<p class="srv__note">A page of its own, last in the Settings list as <strong>Servers</strong> with the server icon {{icon:server}}. General keeps subagents, profile storage and diagnostics. <strong>This window</strong> is the server this window shows. <strong>Connections</strong> are exactly the servers the user added with <strong>+</strong>: nothing enters the list by itself, and a connection stays whether it connects or not. <strong>Connect</strong> opens that server in a new window and leaves this one open. Closing this window stops nothing: the local server stays in the tray. The list belongs to this computer and is the same in all its windows.</p>
+<div class="srv">
+  <div class="section-label">This window</div>
+  <div class="s-row">
+    <div><div class="s-row__label">This window</div><div class="s-row__hint">This computer · <code>~/.akerflux</code> · build 0.1.0 · 5e54ea4c1d</div></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts with the desktop session, with the tray icon.</div></div>
+    <div class="s-row__control"><div class="segmented"><button type="button" class="is-active" aria-current="true">With the system</button><button type="button">On demand</button></div></div>
+  </div>
+  <div class="srv__head"><div class="section-label">Connections</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection">{{icon:plus}}</button></div>
+  <div class="srv__hint">Servers over SSH. Connect opens one in a new window; this one stays. Akerflux must be installed there.</div>
+  <div class="s-row">
+    <div><div class="s-row__label">devbox</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+    <div class="s-row__control srv__actions"><button class="btn" type="button">Connect</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Edit">{{icon:pencil}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove">{{icon:trash}}</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">laptop</div><div class="s-row__hint">Profile ~/work</div></div>
+    <div class="s-row__control srv__actions"><button class="btn" type="button">Connect</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Edit">{{icon:pencil}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove">{{icon:trash}}</button></div>
+  </div>
+</div>
+
+<h2 class="srv__state">Connections: empty, adding, editing</h2>
+<p class="srv__note">The list starts empty. <strong>+</strong> opens the form above the list; <strong>Edit</strong> opens it in place of its row. Only the host is needed. <strong>Add</strong> and <strong>Save</strong> keep the connection without trying it; <strong>Remove</strong> takes it out of the list at once. While the form is open, <strong>+</strong>, Edit and Remove wait.</p>
+<div class="srv">
+  <div class="srv__head"><div class="section-label">Connections</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection">{{icon:plus}}</button></div>
+  <div class="srv__empty">No connections yet. Add one with +.</div>
+</div>
+<div class="srv">
+  <div class="srv__head"><div class="section-label">Connections</div><button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection" disabled>{{icon:plus}}</button></div>
+  <div class="srv__form">
+    <div class="srv__fields">
+      <input class="input input--mono" value="devbox">
+      <input class="input input--mono" placeholder="Akerflux there (optional)">
+      <input class="input input--mono" placeholder="Profile there (optional)">
+    </div>
+    <div class="srv__buttons"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Add</button></div>
+  </div>
+</div>
+
+<h2 class="srv__state">A connection that does not connect</h2>
+<p class="srv__note">The new window ends with the reason, and the window that pressed <strong>Connect</strong> shows it. The connection stays in the list.</p>
+<div class="srv"><div class="msg-notice">Could not connect to laptop: could not reach the server laptop: ssh: connect to host laptop port 22: No route to host</div></div>
+
+<h2 class="srv__state">Settings → Servers, window of a remote server</h2>
+<p class="srv__note"><strong>Open this computer</strong> opens the local window (and starts the local server when it is not running). <strong>Check for update</strong> opens the update dialog below. The connections are the same list as in the local window.</p>
+<div class="srv">
+  <div class="section-label">This window</div>
+  <div class="s-row">
+    <div><div class="s-row__label">This window</div><div class="s-row__hint">laptop over SSH · build 0.1.0 · 1f2e3d4c5b · 2 chats working</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Check for update</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">This computer</div><div class="s-row__hint">The local server and its window</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Open this computer</button></div>
+  </div>
+</div>
+
+<h2 class="srv__state">Choosing a folder in a window over SSH</h2>
+<p class="srv__note">A system dialog can only show this computer's folders, so a window over SSH browses the server's own in this dialog: from <strong>Browse…</strong> in New chat, the folder in the chat header, <strong>Choose folder</strong> in Import, and <strong>Choose…</strong> for a workspace that moved. One click opens a folder; the arrow goes up, the house to the server's home. The path field takes a typed path on Enter, and <code>~</code> is the server's home. <strong>Choose this folder</strong> takes the folder shown, or a typed one that exists there. Hidden folders are left out; type their path. A local window keeps the system dialog.</p>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>Choose a folder on devbox</h3><p>The server's folders; the chat works there.</p></div><button class="icon-btn" type="button" aria-label="Close">{{icon:close}}</button></div>
+  <div class="dialog__body">
+    <div class="srv__path"><button class="icon-btn icon-btn--sm" type="button" aria-label="Up">{{icon:chevron-up}}</button><button class="icon-btn icon-btn--sm" type="button" aria-label="Home folder">{{icon:home}}</button><input class="input input--mono" value="/home/you/dev/projects"></div>
+    <div class="srv__folders">
+      <div class="srv__folder">{{icon:folder}}<span>akerflux</span>{{icon:chevron-right}}</div>
+      <div class="srv__folder">{{icon:folder}}<span>notes</span>{{icon:chevron-right}}</div>
+      <div class="srv__folder">{{icon:folder}}<span>website</span>{{icon:chevron-right}}</div>
+    </div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Cancel</button>
+    <button class="btn btn--primary" type="button">Choose this folder</button>
+  </div>
+</div>
+<p class="srv__note">Other states of the list:</p>
+<div class="srv">
+  <div class="srv__folders"><div class="srv__message">Reading the folder…</div></div>
+  <div class="srv__folders"><div class="srv__message">No folders inside. Choose this folder or go up.</div></div>
+  <div class="srv__folders"><div class="srv__message srv__message--error">/home/you/dev/old: No such file or directory (os error 2)</div></div>
+  <div class="srv__folders"><div class="srv__message srv__message--error">The server on devbox runs an older Akerflux that cannot list its folders. Type the folder above, or update the server in Settings → Servers.</div></div>
+</div>
+<p class="srv__note">A folder that is gone, such as a moved workspace, opens the dialog at the nearest folder above it. In a window over SSH, New chat starts from the folder of the selected chat, else of the latest chat, else from none; never from this computer's current folder.</p>
+
+<h2 class="srv__state">Settings → Servers: when the server starts</h2>
+<p class="srv__note">A row under <strong>This window</strong> on the Servers page, for the server the window shows: this computer's in a local window, the remote one in a window over SSH. <strong>With the system</strong> is the default. The hint is the server's real state, read when Settings opens. Switching changes only how the server starts next time: the running server and its agents go on. A server-only build starts when its machine starts, as the systemd user unit <code>akerflux-server.service</code> with lingering. A desktop build starts with the desktop session, so the tray icon is there.</p>
+<div class="srv">
+  <div class="section-label">This window</div>
+  <div class="s-row">
+    <div><div class="s-row__label">This window</div><div class="s-row__hint">devbox over SSH · build 0.1.0 · ee3fa8a7c2 · 1 chat working</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Check for update</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts when the machine starts (akerflux-server.service).</div></div>
+    <div class="s-row__control"><div class="segmented"><button type="button" class="is-active" aria-current="true">With the system</button><button type="button">On demand</button></div></div>
+  </div>
+</div>
+<p class="srv__note">Other states of the hint:</p>
+<div class="srv">
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts with the desktop session, with the tray icon.</div></div>
+    <div class="s-row__control"><div class="segmented"><button type="button" class="is-active" aria-current="true">With the system</button><button type="button">On demand</button></div></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts when a window connects.</div></div>
+    <div class="s-row__control"><div class="segmented"><button type="button">With the system</button><button type="button" class="is-active" aria-current="true">On demand</button></div></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts at login; <code>loginctl enable-linger</code> starts it at boot.</div></div>
+    <div class="s-row__control"><div class="segmented"><button type="button" class="is-active" aria-current="true">With the system</button><button type="button">On demand</button></div></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start</div><div class="s-row__hint">Starts when a window connects; the systemd user manager does not answer.</div></div>
+  </div>
+</div>
+<p class="srv__note">On a machine without a window: <code>akerflux server startup</code> prints the state, <code>--system</code> or <code>--on-demand</code> changes it; from another machine <code>akerflux server startup HOST --on-demand</code>. <code>server install</code> and <code>install.sh</code> set up start with the system unless the server's profile keeps an earlier choice; <code>server install --on-demand</code> opts out. Updates keep the choice.</p>
+
+<h2 class="srv__state">Connection lost</h2>
+<p class="srv__note"><strong>Exit Akerflux</strong> in the tray, or <code>akerflux host stop --exit</code>, closes the windows of the server at once; a window that missed it closes when it finds the server gone. Any other loss keeps the window open: a killed or crashed server, <code>akerflux host stop</code>, a laptop or VPS that went off, a broken network. For the first 3 seconds only the short notice shows and the window reconnects by itself. Then the dialog below covers the window until the server is back. The window keeps trying every 3 seconds in the background and never freezes while a machine does not answer.</p>
+<div class="srv"><div class="msg-notice">The connection to laptop is lost: the server closed the connection. Reconnecting…</div></div>
+<p class="srv__note">The dialog says what happened and what the window found out. On this computer it checks the profile socket and reads the server log and the journal of its service. Over SSH it checks that the machine answers at its address, then in one SSH session reads the machine, the Akerflux build, the server status, the server log and its journal. It writes all of that to a file on this computer, beside the window's settings, with tokens, passwords and keys taken out, so a person or an agent can work out what happened. <strong>Copy logs</strong> copies the file, and its path shows next to it. The button exists only in this dialog. When the other machine does not answer, the file still holds what this computer knows, and the dialog says the server's logs could not be fetched.</p>
+<p class="srv__note"><strong>Start the server</strong> on this computer starts it as the app icon does, then reconnects. Over SSH it connects again, and the relay starts the server there when the machine answers. A failed attempt shows the new reason and checks again. <strong>Close window</strong> leaves the server as it is.</p>
+<div class="dialog srv srv--lost">
+  <div class="dialog__head"><div><h3>The Akerflux server stopped</h3><p>This window cannot work without its server on this computer.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__found">No Akerflux server runs for this profile on this computer: it stopped or ended.<code>Error: no server runs on this computer: Connection refused (os error 111)</code></div>
+    <div class="srv__logs"><button class="btn" type="button">Copy logs</button><code>/home/you/.akerflux/local/connection-local.log</code></div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Close window</button>
+    <button class="btn btn--primary" type="button">Start the server</button>
+  </div>
+</div>
+<p class="srv__note">Over SSH, a machine that does not answer:</p>
+<div class="dialog srv srv--lost">
+  <div class="dialog__head"><div><h3>Lost the connection to laptop</h3><p>laptop may be off, asleep or off the network, or its Akerflux server stopped. This window cannot work without it.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__found">laptop does not answer at 192.168.1.20:22: the machine may be off, asleep or off the network.<code>Error: ssh laptop: ssh: connect to host 192.168.1.20 port 22: Connection timed out</code><span class="srv__warn">The server's logs could not be fetched: laptop does not answer.</span></div>
+    <div class="srv__logs"><button class="btn" type="button">Copy logs</button><code>/home/you/.akerflux/local/connection-laptop.log</code></div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Close window</button>
+    <button class="btn btn--primary" type="button">Start the server</button>
+  </div>
+</div>
+<p class="srv__note">While it looks and while it starts or connects:</p>
+<div class="dialog srv srv--lost">
+  <div class="dialog__head"><div><h3>Lost the connection to devbox</h3><p>devbox may be off, asleep or off the network, or its Akerflux server stopped. This window cannot work without it.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__found">Checking devbox…<code>Error: the server closed the connection</code></div>
+    <div class="srv__logs"><button class="btn" type="button" disabled>Copy logs</button><code>Collecting logs…</code></div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Close window</button>
+    <button class="btn btn--primary" type="button" disabled>Connecting…</button>
+  </div>
+</div>
+<p class="srv__note">Other findings: "The server on devbox runs; the window lost its connection to it and tries again.", "Akerflux is installed on devbox, but its server is not running there.", "devbox answers over SSH, but Akerflux was not found there.", "devbox answers, but SSH failed: Permission denied (publickey)." A window whose first connection fails opens with this dialog instead of ending.</p>
+<p class="srv__note">The app icon while a window of this computer waits in this dialog starts only the server; that window reconnects, and no second window opens.</p>
+
+<h2 class="srv__state">Server is older than the window</h2>
+<p class="srv__note">The window decides by protocol, not by build. The server reports its protocol version and the oldest window it serves; the window knows the oldest server it works with. This dialog opens by itself only when the server is too old for the window. A server that works with the window but runs an older build gets the quiet row below, and this dialog only from <strong>Check for update</strong>. An update restarts the server: running turns stop and continue from their queue after the restart. The count comes from the server. <strong>When idle</strong> waits while this window stays open, then updates.</p>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>Update the server on laptop?</h3><p>The server runs an older Akerflux than this window.</p></div></div>
+  <div class="dialog__body">
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">Server<code>0.1.0 · 1f2e3d4c5b · 2026-12-20</code></span></div>
+      <div class="row-list__row"><span class="row-list__main">This window<code>0.1.0 · 5e54ea4c1d · 2026-12-28</code></span></div>
+    </div>
+    <div class="hint">2 chats or commands are working there. Updating restarts the server and stops them.</div>
+    <div class="hint">The update goes the way the server was installed (copy, release or source). The old build stays if the new one does not start.</div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Not now</button>
+    <button class="btn" type="button">When idle</button>
+    <button class="btn btn--primary" type="button">Update now</button>
+  </div>
+</div>
+
+<h2 class="srv__state">Settings: a newer build for a server that works with the window</h2>
+<p class="srv__note">A quiet row under <strong>This window</strong>, no dialog. It covers server fixes that keep the protocol. <strong>Update when idle</strong> waits until nothing works there, then updates the way the server was installed; a local server restarts with this build. After a click the row says when it will happen.</p>
+<div class="srv">
+  <div class="section-label">This window</div>
+  <div class="s-row">
+    <div><div class="s-row__label">This window</div><div class="s-row__hint">devbox over SSH · build 0.1.0 · 1f2e3d4c5b · 2 working</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Check for update</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Newer build</div><div class="s-row__hint">0.1.0 · 5e54ea4c1d · the server works with this window meanwhile</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Update when idle</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Newer build</div><div class="s-row__hint">0.1.0 · 5e54ea4c1d · installs when nothing is working there</div></div>
+  </div>
+</div>
+<p class="srv__note">A new window needs no new server: install Akerflux, close the window and open it again; the server and its agents go on. <code>af</code>, the CLI and MCP of the new file work with the server that still runs, and it keeps running after its file is replaced. A command in a terminal says when the server runs an older build; nothing restarts it.</p>
+
+<h2 class="srv__state">Updating</h2>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>Updating the server on laptop</h3><p>The window reconnects when the server is back.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__steps">updating by source<br>building main with features server from https://github.com/…<br>the new build starts: akerflux 0.1.0<br>restarting the server</div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button" disabled>Close</button></div>
+</div>
+
+<h2 class="srv__state">The update failed</h2>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>The update failed</h3><p>The old build runs again on laptop.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__steps">the new build does not start there, the old one stays: error while loading shared libraries: libfontconfig.so.1</div>
+  </div>
+  <div class="dialog__foot"><button class="btn" type="button">Close</button></div>
+</div>
+
+<h2 class="srv__state">Server is newer than the window</h2>
+<p class="srv__note">Only when the server no longer serves this window's protocol. A newer server that still serves it shows nothing. A newer server is never downgraded. The window still connects.</p>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>This window is too old for the server</h3><p>Update Akerflux on this computer. Nothing changes on laptop.</p></div></div>
+  <div class="dialog__body">
+    <div class="row-list">
+      <div class="row-list__row"><span class="row-list__main">Server<code>0.1.0 · 9a8b7c6d5e · 2026-12-29</code></span></div>
+      <div class="row-list__row"><span class="row-list__main">This window<code>0.1.0 · 5e54ea4c1d · 2026-12-28</code></span></div>
+    </div>
+  </div>
+  <div class="dialog__foot"><button class="btn btn--primary" type="button">OK</button></div>
+</div>
+
+<h2 class="srv__state">Local server is older than the window</h2>
+<p class="srv__note">Only when the local server is too old for the window. After a reinstall that keeps the protocol, the server in the tray goes on with its build and Settings shows the quiet row.</p>
+<div class="dialog srv">
+  <div class="dialog__head"><div><h3>Restart the local server?</h3><p>It runs an older build than this window.</p></div></div>
+  <div class="dialog__body"><div class="hint">Nothing is working there now.</div></div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Not now</button>
+    <button class="btn btn--primary" type="button">Restart</button>
+  </div>
+</div>
+
+<h2 class="srv__state">Scripts on a server over SSH</h2>
+<p class="srv__note">The script list comes from the server. A script with <strong>Run in terminal</strong> opens the system terminal of this computer, connected to the server, in the chat's workspace. Other scripts run on the server and keep running when the window closes; their status and failures show in the window.</p>
+<div class="srv"><div class="code-block">$ ssh -t laptop 'cd /home/you/projects/app &amp;&amp; npm test; exec "${SHELL:-/bin/sh}" -l'</div></div>
+
+<h2 class="srv__state">Two windows of one server</h2>
+<p class="srv__note">Each window keeps its own selected chat and its own File Diff. A new chat, rename or message in one window shows in the other at once, but the other window stays on its chat. <code>akerflux threads select</code> and an agent's request to show a chat move every window once.</p>
+
+<h2 class="srv__state">A server over SSH</h2>
+<p class="srv__note">Everything that reads or runs on the machine of the chats asks the server: New Chat checks the workspace folder there; Git, File Diff, issues, scripts and their output read the server's files; files from this computer go up when sent. In Settings → Agents, <strong>Rescan</strong>, the command suggestions, <strong>Test</strong> and the usage limits run on the server. <strong>Sign in</strong> opens the browser on the server's machine, so a server without a desktop needs the agent's own sign-in there. A server file that this computer opens is a copy; <strong>Reveal</strong> opens a terminal in the server's folder.</p>
+
+<h2 class="srv__state">Tray menu of the local server</h2>
+<p class="srv__note">A click on the icon opens the window. <strong>Exit Akerflux</strong> closes the windows of the local server and stops it after it saved: the server and its windows are one Akerflux. Windows of remote servers stay.</p>
+<div class="menu menu--static srv__tray" style="margin:0">
+  <button class="menu-item" type="button"><strong>Open Akerflux</strong></button>
+  <button class="menu-item" type="button" disabled><small>2 chats or commands are working</small></button>
+  <div class="menu-sep"></div>
+  <button class="menu-item" type="button"><strong>Exit Akerflux</strong></button>
+</div>

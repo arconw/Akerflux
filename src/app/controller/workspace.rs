@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop_sync::Command;
 
 pub(super) fn workspace_missing_message(workspace: &Path) -> String {
     format!("Workspace folder not found: {}", workspace.display())
@@ -25,6 +26,9 @@ impl Controller {
 
     /// Leaves the cached chat in place without a workspace change.
     pub fn dismiss_workspace_problem(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::DismissWorkspaceProblem);
+        }
         if self.workspace_problem.take().is_some() {
             self.touch();
         }
@@ -34,6 +38,9 @@ impl Controller {
     /// import. Moving a bound session's cwd is the one explicit exception to the
     /// rule that a workspace is fixed after its first session.
     pub fn relocate_workspace(&mut self, workspace: impl Into<PathBuf>) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::RelocateWorkspace { workspace: workspace.into() });
+        }
         let workspace = workspace.into();
         if !workspace.is_absolute() {
             return Err("Choose an absolute workspace folder.".into());

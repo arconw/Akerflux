@@ -1,5 +1,6 @@
 use super::adapter_updates::ReleaseLookup;
 use super::*;
+use crate::desktop_sync::Command;
 
 impl Controller {
     #[must_use]
@@ -15,6 +16,7 @@ impl Controller {
 
     #[must_use]
     pub fn managed_status(&self, agent: AgentId) -> ManagedStatus {
+        if let Some(global) = self.remote_global() { return global.managed_status(agent); }
         let record = agent
             .builtin_template()
             .and_then(|template| self.managed.get(template.template_key()));
@@ -73,6 +75,9 @@ impl Controller {
 
     /// Installs or reuses the template package and selects it for this connector.
     pub fn start_managed_install(&mut self, agent: AgentId) -> Result<ManagedStatus, String> {
+        if self.is_remote() {
+            return self.fwd(Command::StartManagedInstall { agent });
+        }
         if self.agents.is_missing(agent) {
             return Err(LaunchError::MissingConnector.to_string());
         }
@@ -283,6 +288,9 @@ impl Controller {
 
     /// Requests cancellation of one running managed installation.
     pub fn cancel_managed_install(&mut self, agent: AgentId) -> Result<ManagedStatus, String> {
+        if self.is_remote() {
+            return self.fwd(Command::CancelManagedInstall { agent });
+        }
         let Some(job) = self.managed_jobs.get_mut(&agent) else {
             return Err(format!(
                 "no managed installation for {} is running",

@@ -2090,12 +2090,19 @@ fn workspace_scripts_cli_lists_scopes_and_saves_how_to_run() {
     );
     assert_eq!(edited["script"]["command"], command);
     assert_eq!(edited["script"]["run_in_terminal"], false);
-    let (_, error, _) = cli_failure(
+    // Scripts belong to the server: a background run starts without a window.
+    let ran = cli_json(
         &profile,
         None,
         &["scripts", "run", "folder-check", "--folder", folder],
     );
-    assert_eq!(error["error"]["code"], "invalid_state", "{error}");
+    assert_eq!(ran["ran"], true, "{ran}");
+    let log = PathBuf::from(ran["log"].as_str().expect("run log"));
+    let deadline = Instant::now() + TIMEOUT;
+    while !std::fs::read_to_string(&log).unwrap_or_default().contains("second") {
+        assert!(Instant::now() < deadline, "the script output never arrived");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let removed = cli_json(
         &profile,
         None,

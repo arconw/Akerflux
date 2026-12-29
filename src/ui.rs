@@ -1,6 +1,4 @@
 use crate::agents::AgentId;
-#[cfg(unix)]
-use crate::api::HostStartError;
 use crate::api::{ApiServer, Profile};
 use crate::app::{
     ConfigControl, ConfigSelection, Controller, DiffSnapshot, DropSpot, ImportRowMark, PermissionId,
@@ -37,6 +35,7 @@ mod diff_browser;
 mod diff_actions;
 mod diff_layout;
 mod diff_syntax;
+mod folder_browser;
 mod project_settings;
 mod project_storage;
 mod worktrees;
@@ -50,9 +49,13 @@ mod row_heights;
 mod screenshots;
 mod search;
 mod scripts;
+#[cfg(unix)]
+mod server_window;
 pub(crate) mod shortcuts;
 mod skills;
 mod thread_drag;
+#[cfg(unix)]
+pub mod tray;
 mod thread_list;
 mod transcript;
 mod transcript_scroll;
@@ -1022,12 +1025,38 @@ fn new_thread_agent(controller: &Controller, configs: &VecModel<AgentConfig>) ->
 }
 
 fn new_thread_workspace(controller: &Controller) -> std::path::PathBuf {
-    controller
-        .selection()
-        .and_then(|id| controller.thread(id))
-        .map(|thread| thread.workspace.clone())
-        .or_else(|| std::env::current_dir().ok())
-        .unwrap_or_else(|| std::path::PathBuf::from("/"))
+    let selected = controller.selection().and_then(|id| controller.thread(id));
+    if let Some(thread) = selected {
+        return thread.workspace.clone();
+    }
+    // This computer's folders mean nothing to a server elsewhere: start from
+    // its latest chat, or from no folder.
+    if crate::desktop_sync::window_server().is_some_and(|server| server.ssh.is_some()) {
+        return controller
+            .threads()
+            .iter()
+            .max_by_key(|thread| thread.updated_at)
+            .map(|thread| thread.workspace.clone())
+            .unwrap_or_default();
+    }
+    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("/"))
+}
+
+/// Points a chat whose workspace disappeared at `path`.
+fn relocate_workspace_to(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>, path: &str) {
+    let result = controller.borrow_mut().relocate_workspace(path.to_owned());
+    match result {
+        Ok(()) => {
+            ui.set_startup_notice("".into());
+            if controller.borrow().import_state().agent.is_none() {
+                let mut view = view.borrow_mut();
+                view.import_open = false;
+                view.import_agent = None;
+            }
+        }
+        Err(error) => ui.set_startup_notice(error.into()),
+    }
+    refresh(ui, &controller.borrow(), &mut view.borrow_mut());
 }
 
 fn restart_import(ui: &AppWindow, controller: &mut Controller, agent: AgentId) {
@@ -1400,8 +1429,217 @@ fn queue_entry(
         .find(|id| id.to_string() == shown.id.as_str())
 }
 
-/// Runs the desktop application with the production store and agent discovery.
+/// Which server a window shows.
+#[derive(Clone, Debug, Default)]
+pub struct WindowOptions {
+    pub profile: Option<std::path::PathBuf>,
+    #[cfg(unix)]
+    pub ssh: Option<crate::link::SshTarget>,
+    /// The app icon: when a window of this computer waits for its stopped
+    /// server, only the server starts and that window reconnects.
+    pub join_waiting: bool,
+}
+
+/// Runs the window for this computer's server, starting the server first.
 pub fn run() -> Result<(), slint::PlatformError> {
+    run_window(WindowOptions { join_waiting: true, ..WindowOptions::default() })
+}
+
+/// A window of this computer that waits for its server, other than this one.
+#[cfg(unix)]
+fn waiting_window(profile: &Profile) -> Option<u32> {
+    let mut waiting = None;
+    for pid in profile.waiting_windows() {
+        let alive = match libc::pid_t::try_from(pid) {
+            // SAFETY: signal 0 only checks that the process exists.
+            Ok(id) if id > 0 => pid != std::process::id() && unsafe { libc::kill(id, 0) } == 0,
+            _ => false,
+        };
+        if alive {
+            waiting.get_or_insert(pid);
+        } else {
+            let _ = std::fs::remove_file(profile.waiting_window_path(pid));
+        }
+    }
+    waiting
+}
+
+/// The voice settings of a window over SSH: voice runs on this machine, so
+/// they stay here. A window on the server's machine shares the server's.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+struct WindowSettings {
+    #[serde(default)]
+    voice: crate::voice::VoiceSettings,
+}
+
+impl WindowSettings {
+    fn load(profile: &Profile) -> Self {
+        std::fs::read(profile.window_settings_path())
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, profile: &Profile) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+            let path = profile.window_settings_path();
+            let temporary = path.with_extension("json.tmp");
+            if std::fs::write(&temporary, bytes).is_ok() {
+                let _ = std::fs::rename(&temporary, &path);
+            }
+        }
+    }
+}
+
+/// A window as a client of its server. On this computer the server starts in
+/// the background with a tray icon and keeps running after the window closes.
+#[cfg(unix)]
+pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
+    use crate::link::{Link, LinkCalls, Route};
+    crate::shell_env::import_login_shell_path();
+    crate::ui_scale::enable_skia_partial_rendering();
+    // A window that cannot start fails, so scripts and the user see it.
+    let failed = slint::PlatformError::Other;
+    let profile = Profile::resolve(options.profile.as_deref()).map_err(failed)?;
+    // A server that does not start, or a machine that does not answer, opens
+    // the window with the lost-connection dialog: it says why and tries again.
+    let mut unreachable = None;
+    let route = match options.ssh {
+        Some(target) => Route::Ssh(target),
+        None => {
+            match crate::host::ensure_running(&profile, true) {
+                Ok(_) if options.join_waiting && waiting_window(&profile).is_some() => {
+                    eprintln!("akerflux: the server started; the window that waited for it reconnects");
+                    return Ok(());
+                }
+                Ok(_) => {}
+                Err(error) => unreachable = Some(format!("could not start the server: {error}")),
+            }
+            Route::Local(profile.clone())
+        }
+    };
+    let local = matches!(route, Route::Local(_));
+    let label = route.label();
+    let server_route = route.clone();
+    let ssh_words = match &route {
+        Route::Ssh(target) => {
+            let mut words = target.ssh_words();
+            words.push(target.host.clone());
+            Some(words)
+        }
+        Route::Local(_) => None,
+    };
+    let calls: crate::desktop_sync::Calls = std::sync::Arc::new(LinkCalls::new(route.clone()));
+    crate::desktop_sync::set_window_server(crate::desktop_sync::WindowServer {
+        calls: calls.clone(),
+        ssh: ssh_words.clone(),
+        label: label.clone(),
+    });
+    let mut link = Link::new(route);
+    let hello = match unreachable {
+        Some(error) => Err(error),
+        None => link.connect(),
+    };
+    let _ = profile.ensure_dir();
+    let settings = WindowSettings::load(&profile);
+    let ui_settings = hello.as_ref().ok().and_then(|hello| hello.ui.clone()).unwrap_or_default();
+    let server_profile = hello.as_ref().map_or_else(|_| profile.dir().to_owned(), |hello| hello.profile.clone());
+    // Without a display there is no dialog: the reason goes to the caller.
+    let opened = crate::ui_scale::select_desktop_backend().and_then(|qt| AppWindow::new().map(|ui| (qt, ui)));
+    let (qt, ui) = match (opened, &hello) {
+        (Ok(opened), _) => opened,
+        (Err(_), Err(error)) => return Err(failed(format!("could not reach the server {label}: {error}"))),
+        (Err(error), Ok(_)) => return Err(error),
+    };
+    if let Err(error) = hello {
+        eprintln!("akerflux: could not reach the server {label}: {error}");
+        link.start_lost(error);
+    }
+    let _diagnostics = diagnostics_ui::attach(&ui, profile.dir().join("diagnostics"), qt);
+    // The configuration folder is the server's; a window over SSH has none here.
+    let configuration = server_profile.join("config");
+    if local {
+        ui.set_configuration_folder(configuration.display().to_string().into());
+    }
+    ui.on_open_configuration_folder({
+        let weak = ui.as_weak();
+        move || {
+            if let Err(error) = open_configuration_folder(&configuration)
+                && let Some(ui) = weak.upgrade()
+            {
+                ui.set_startup_notice(format!("Could not open the configuration folder: {error}").into());
+            }
+        }
+    });
+    fonts::prefer_color_emoji();
+    #[cfg(target_os = "linux")]
+    i_slint_core::api::set_xdg_app_id("akerflux")?;
+    let controller: Shared<Controller> = Rc::new(RefCell::new(Controller::remote(
+        Box::new(link),
+        ui_settings,
+        settings.voice.clone(),
+        local,
+        Some(calls),
+    )));
+    // Voice records and transcribes on this machine.
+    if let Some(folder) = profile.store_path().parent() {
+        controller.borrow_mut().set_voice_roots(folder);
+    }
+    if let Some(words) = ssh_words {
+        controller.borrow_mut().set_remote_ssh(words);
+    }
+    // The first sync, so the window opens with the chats.
+    controller.borrow_mut().poll();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    controller.borrow_mut().poll();
+    server_window::attach(&ui, &controller, &server_route, &profile);
+    let initial_ui = controller.borrow().ui_settings().clone();
+    let max_subagents = controller.borrow().max_subagents();
+    apply_ui_settings(&ui, &initial_ui, max_subagents);
+    crate::ui_scale::init(&ui, initial_ui.scale_percent, qt);
+    let agent_configs = Rc::new(VecModel::from(agent_defaults(&controller.borrow())));
+    ui.set_agent_configs(ModelRc::from(agent_configs.clone()));
+    sync_enabled_agents(&ui, &agent_configs);
+    let bridge = AppBridge::attach_with_api(&ui, controller.clone(), agent_configs, None);
+    let saver = Timer::default();
+    {
+        let controller = controller.clone();
+        let profile = profile.clone();
+        let mut saved = settings.clone();
+        saver.start(TimerMode::Repeated, Duration::from_millis(1000), move || {
+            if local {
+                return;
+            }
+            let current = WindowSettings { voice: controller.borrow().voice_settings().clone() };
+            if current.voice != saved.voice {
+                current.save(&profile);
+                saved = current;
+            }
+        });
+    }
+    let result = ui.run();
+    drop(saver);
+    if local {
+        let _ = std::fs::remove_file(profile.waiting_window_path(std::process::id()));
+    }
+    // The last interface change goes to the server before the window closes.
+    controller.borrow_mut().poll();
+    if !local {
+        WindowSettings { voice: controller.borrow().voice_settings().clone() }.save(&profile);
+    }
+    drop(bridge);
+    result
+}
+
+/// The window and the server in one process, where no server process exists.
+#[cfg(not(unix))]
+pub fn run_window(_options: WindowOptions) -> Result<(), slint::PlatformError> {
+    run_in_process()
+}
+
+/// Runs the desktop application with the production store and agent discovery.
+#[cfg(not(unix))]
+fn run_in_process() -> Result<(), slint::PlatformError> {
     crate::shell_env::import_login_shell_path();
     crate::ui_scale::enable_skia_partial_rendering();
     let profile = match Profile::from_env() {
@@ -2033,7 +2271,7 @@ impl AppBridge {
                     return;
                 }
                 let path = std::path::Path::new(workspace.as_str());
-                if !path.is_absolute() || !path.is_dir() {
+                if !path.is_absolute() || controller.borrow().server_folder(path).is_none() {
                     ui.set_new_thread_error(
                         "Workspace must be an existing absolute directory.".into(),
                     );
@@ -2193,24 +2431,35 @@ impl AppBridge {
             ui.on_workspace_relocate_choose(move || {
                 let Some(ui) = weak.upgrade() else { return };
                 let initial = ui.get_workspace_relocate_path();
-                let path = pick_native_path(&ui, initial.as_str(), false);
-                if path.is_empty() {
+                let browser = ui.global::<FolderBrowserModel>();
+                if browser.get_remote() {
+                    browser.invoke_browse("relocate".into(), initial);
                     return;
                 }
-                let result = controller.borrow_mut().relocate_workspace(path.to_string());
-                match result {
-                    Ok(()) => {
-                        ui.set_startup_notice("".into());
-                        if controller.borrow().import_state().agent.is_none() {
-                            let mut view = view.borrow_mut();
-                            view.import_open = false;
-                            view.import_agent = None;
-                        }
-                    }
-                    Err(error) => ui.set_startup_notice(error.into()),
+                let path = pick_native_path(&ui, initial.as_str(), false);
+                if !path.is_empty() {
+                    relocate_workspace_to(&ui, &controller, &view, path.as_str());
                 }
-                refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
             });
+        }
+
+        // A window over SSH chooses the server's folders in its own browser,
+        // and the folder goes where the system dialog would have put it.
+        {
+            let (controller_for_relocate, view) = (controller.clone(), view.clone());
+            let chosen: folder_browser::Chosen = Rc::new(move |ui: &AppWindow, purpose: &str, path: String| {
+                match purpose {
+                    "new-thread" => ui.set_new_thread_workspace(path.into()),
+                    "import" => {
+                        ui.set_import_folder(path.into());
+                        ui.invoke_import_scope_changed();
+                    }
+                    "workspace" => ui.invoke_workspace_updated(path.into()),
+                    "relocate" => relocate_workspace_to(ui, &controller_for_relocate, &view, &path),
+                    _ => {}
+                }
+            });
+            folder_browser::attach(ui, &controller, chosen);
         }
 
         {
@@ -2593,7 +2842,7 @@ impl AppBridge {
                 let id = current_thread(&ui, &view.borrow());
                 let Some(id) = id else { return };
                 let path = std::path::Path::new(path.as_str());
-                if !path.is_dir() {
+                if controller.borrow().server_folder(path).is_none() {
                     ui.set_workspace_error("Choose an existing workspace folder.".into());
                     return;
                 }

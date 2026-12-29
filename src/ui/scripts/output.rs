@@ -71,23 +71,43 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputVie
         model.set_running(report.status.running());
     }
     let force = view.last_read.is_none();
-    if !force && view.last_read.is_some_and(|last| last.elapsed() < Duration::from_millis(200)) {
+    // The log of a server on another machine comes over SSH, less often.
+    let remote = crate::desktop_sync::window_server().filter(|server| server.ssh.is_some());
+    let every = Duration::from_millis(if remote.is_some() { 500 } else { 200 });
+    if !force && view.last_read.is_some_and(|last| last.elapsed() < every) {
         return;
     }
     view.last_read = Some(Instant::now());
     let result = (|| {
-        let mut file = File::open(log)?;
-        let len = file.metadata()?.len();
         let latest = view.page_end.is_none();
         let live_tail = latest && report.status.running();
-        if !force && (!latest || (view.log_len == len && view.live_tail == live_tail)) {
+        if !force && !latest {
             return Ok(());
         }
-        let end = view.page_end.unwrap_or(len).min(len);
-        let start = end.saturating_sub(PAGE_BYTES);
-        file.seek(SeekFrom::Start(start))?;
-        let mut bytes = Vec::new();
-        file.take(end - start).read_to_end(&mut bytes)?;
+        let (start, len, bytes) = match remote {
+            Some(server) => {
+                let call = crate::desktop_sync::Call::ReadTail { path: log.clone(), end: view.page_end, limit: PAGE_BYTES };
+                let tail = crate::desktop_sync::call_as::<crate::desktop_sync::FileTail>(&*server.calls, call)
+                    .map_err(io::Error::other)?;
+                if !force && view.log_len == tail.len && view.live_tail == live_tail {
+                    return Ok(());
+                }
+                (tail.start, tail.len, tail.bytes)
+            }
+            None => {
+                let mut file = File::open(&log)?;
+                let len = file.metadata()?.len();
+                if !force && view.log_len == len && view.live_tail == live_tail {
+                    return Ok(());
+                }
+                let end = view.page_end.unwrap_or(len).min(len);
+                let start = end.saturating_sub(PAGE_BYTES);
+                file.seek(SeekFrom::Start(start))?;
+                let mut bytes = Vec::new();
+                file.take(end - start).read_to_end(&mut bytes)?;
+                (start, len, bytes)
+            }
+        };
         let skip = preview_start(&bytes, start, live_tail);
         view.log_len = len;
         view.shown_start = start + skip as u64;
@@ -183,7 +203,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let controller = controller.borrow();
             let view = view.borrow();
             if let Some((_, log)) = current(controller.script_runs(), &view.scripts.output)
-                && let Err(error) = diff_actions::desktop_open(&log)
+                && let Err(error) = crate::server_files::local_copy(&log).and_then(|log| diff_actions::desktop_open(&log))
             {
                 ui.global::<ScriptOutputModel>().set_error(error.into());
             }
@@ -197,11 +217,18 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let Some((report, log)) = current(controller.script_runs(), &view.scripts.output) else { return };
             let (weak, id) = (weak.clone(), report.id.clone());
             std::thread::spawn(move || {
-                let result = File::open(log).and_then(|file| {
-                    let mut bytes = Vec::new();
-                    file.take(COPY_LIMIT + 1).read_to_end(&mut bytes)?;
-                    if bytes.len() as u64 > COPY_LIMIT {
+                let result = crate::server_files::read_part(&log, 0, 0).map_err(io::Error::other).and_then(|head| {
+                    if head.len > COPY_LIMIT {
                         return Err(io::Error::other("Output exceeds 100 MiB. Open the log to copy it in parts."));
+                    }
+                    let mut bytes = Vec::new();
+                    while (bytes.len() as u64) < head.len {
+                        let part = crate::server_files::read_part(&log, bytes.len() as u64, head.len - bytes.len() as u64)
+                            .map_err(io::Error::other)?;
+                        if part.bytes.is_empty() {
+                            break;
+                        }
+                        bytes.extend(part.bytes);
                     }
                     Ok(bytes)
                 });
@@ -228,12 +255,12 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let Some((report, log)) = current(controller.script_runs(), &view.scripts.output) else { return };
             let result = (|| {
                 let context = context(report);
-                let mut bytes = Vec::new();
-                File::open(&log).map_err(|error| error.to_string())?
-                    .take(DRAFT_BYTES + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+                let bytes = crate::server_files::read_part(&log, 0, DRAFT_BYTES + 1)?.bytes;
                 let quote = if bytes.len() as u64 > DRAFT_BYTES
                     || bytes.iter().filter(|&&byte| byte == b'\n').count() >= 24
                 {
+                    // The log is a file of the server, not of this machine.
+                    crate::server_files::note_server_place(&log);
                     draft::append_with_file(&ui, &mut view, chat, &format!("{context}\n\nOutput log:\n"), log)?;
                     String::new()
                 } else {

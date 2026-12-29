@@ -202,7 +202,7 @@ impl Board {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
     pub id: u64,
     pub title: String,
@@ -211,7 +211,7 @@ pub struct Issue {
     /// An agent asked something and waits for the user.
     pub waiting: bool,
     /// Its own executors. Without any, those of the category count.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub executors: Vec<Executor>,
 }
 
@@ -245,7 +245,7 @@ pub struct Entry {
     pub to: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Details {
     pub issue: Issue,
     pub text: String,
@@ -255,7 +255,7 @@ pub struct Details {
 }
 
 /// What a caller sets. Everything else stays as it is on the disk.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Change {
     pub title: Option<String>,
     pub status: Option<String>,
@@ -268,6 +268,7 @@ pub struct Change {
     /// The text that the caller started from.
     pub text_was: Option<String>,
     /// Name and PNG of pictures for the `files` folder.
+    #[serde(with = "crate::desktop_sync::named_bytes64")]
     pub pictures: Vec<(String, Vec<u8>)>,
     /// An empty list goes back to the executors of the category.
     pub executors: Option<Vec<Executor>>,
@@ -275,7 +276,7 @@ pub struct Change {
     pub by_user: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Listing {
     pub board: Board,
     pub issues: Vec<Issue>,
@@ -544,9 +545,33 @@ fn stays_inside(project: &Path, folder: &Path) -> bool {
 pub struct IssueStore {
     folders: Option<ProjectFolders>,
     settings: BTreeMap<PathBuf, Settings>,
+    /// Set in a window: the issues are the server's, and `settings` is a copy.
+    remote: Option<crate::desktop_sync::RemoteCalls>,
 }
 
 impl IssueStore {
+    /// The issues of a window's server.
+    #[must_use]
+    pub fn remote(calls: crate::desktop_sync::Calls) -> Self {
+        Self { remote: Some(crate::desktop_sync::RemoteCalls(calls)), ..Self::default() }
+    }
+
+    fn forward<T: serde::de::DeserializeOwned>(&self, call: impl FnOnce() -> crate::desktop_sync::Call) -> Option<Result<T, String>> {
+        let remote = self.remote.as_ref()?;
+        Some(crate::desktop_sync::call_as(&*remote.0, call()))
+    }
+
+    /// Which projects have issues, and their settings, for windows.
+    #[must_use]
+    pub fn settings_map(&self) -> &BTreeMap<PathBuf, Settings> {
+        &self.settings
+    }
+
+    /// Takes the settings that the server sent.
+    pub fn mirror_settings(&mut self, settings: BTreeMap<PathBuf, Settings>) {
+        self.settings = settings;
+    }
+
     /// Reads which projects have issues, not the issues.
     pub fn open(root: &Path) -> Result<Self, String> {
         let folders = ProjectFolders::open(root)?;
@@ -557,7 +582,7 @@ impl IssueStore {
                 Some((project.to_owned(), serde_json::from_slice(&bytes).ok()?))
             })
             .collect();
-        Ok(Self { folders: Some(folders), settings })
+        Ok(Self { folders: Some(folders), settings, remote: None })
     }
 
     #[must_use]
@@ -579,6 +604,16 @@ impl IssueStore {
         folder: Option<&Path>,
         by_user: bool,
     ) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        let call = || Call::IssueConfigure {
+            project: project.to_owned(),
+            enabled,
+            folder: folder.map(Path::to_path_buf),
+            by_user,
+        };
+        if let Some(result) = self.forward(call) {
+            return result;
+        }
         let mut settings = self.settings(project);
         settings.set_by_user.settings |= by_user;
         settings.enabled = enabled.or(settings.enabled);
@@ -648,6 +683,10 @@ impl IssueStore {
     }
 
     pub fn board(&self, project: &Path) -> Result<Board, String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::IssueBoard { project: project.to_owned() }) {
+            return result;
+        }
         // A project without a folder in the profile has no board of its own yet.
         let Ok(root) = self.root(project) else { return Ok(Board::default()) };
         let path = root.join(BOARD);
@@ -663,6 +702,10 @@ impl IssueStore {
     }
 
     pub fn list(&self, project: &Path, cache: &mut Cache) -> Result<Listing, String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::IssueList { project: project.to_owned() }) {
+            return result;
+        }
         let (board, root) = (self.board(project)?, self.root(project)?);
         let mut ids = numbers(&root);
         ids.truncate(MAX_ISSUES);
@@ -697,6 +740,10 @@ impl IssueStore {
     }
 
     pub fn read(&self, project: &Path, id: u64) -> Result<Details, String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::IssueRead { project: project.to_owned(), id }) {
+            return result;
+        }
         let board = self.board(project)?;
         let folder = self.issue_folder(project, id)?;
         let content = read_file(&folder.join(ISSUE), MAX_TEXT as u64 * 2)
@@ -718,6 +765,11 @@ impl IssueStore {
     }
 
     pub fn create(&mut self, project: &Path, change: &Change) -> Result<Issue, String> {
+        use crate::desktop_sync::Call;
+        let call = || Call::IssueCreate { project: project.to_owned(), change: change.clone() };
+        if let Some(result) = self.forward(call) {
+            return result;
+        }
         self.create_by(project, change, None)
     }
 
@@ -840,6 +892,16 @@ impl IssueStore {
         list: Vec<Executor>,
         by_user: bool,
     ) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if self.remote.is_some() {
+            let call = || Call::IssueSetCategoryExecutors {
+                project: project.to_owned(),
+                category: category.to_owned(),
+                list,
+                by_user,
+            };
+            return self.forward(call).unwrap_or_else(|| Err(String::new()));
+        }
         let category = category.trim();
         check_line("A category", category, MAX_NAME)?;
         check_executors(&list)?;
@@ -1020,6 +1082,10 @@ impl IssueStore {
 
     /// Deletes an issue with its replies and pictures.
     pub fn remove(&mut self, project: &Path, id: u64) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if let Some(result) = self.forward(|| Call::IssueRemove { project: project.to_owned(), id }) {
+            return result;
+        }
         let folder = self.issue_folder(project, id)?;
         std::fs::remove_dir_all(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
@@ -1038,6 +1104,11 @@ impl IssueStore {
         mut board: Board,
         by_user: bool,
     ) -> Result<(), String> {
+        use crate::desktop_sync::Call;
+        if self.remote.is_some() {
+            let call = || Call::IssueSetBoard { project: project.to_owned(), board, by_user };
+            return self.forward(call).unwrap_or_else(|| Err(String::new()));
+        }
         for status in &mut board.statuses {
             status.name = status.name.trim().to_owned();
             status.rule = status.rule.trim().to_owned();

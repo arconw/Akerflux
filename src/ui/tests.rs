@@ -4888,3 +4888,274 @@ fn the_diff_age_names_the_day_only_for_an_older_read() {
     assert_eq!(age(&snapshot(true, None)), "");
     assert_eq!(diff_status(Some(&snapshot(true, None))), "Loading changes…");
 }
+
+/// Answers a window's folder calls from this machine, as a server would.
+struct FolderServer;
+
+impl crate::desktop_sync::ServerCalls for FolderServer {
+    fn call(&self, call: &crate::desktop_sync::Call) -> Result<serde_json::Value, String> {
+        use crate::desktop_sync::Call;
+        match call {
+            Call::Folders { path } => {
+                Ok(serde_json::to_value(crate::server_files::list_folders(path)?).unwrap())
+            }
+            Call::Folder { path } => Ok(serde_json::to_value(
+                std::fs::canonicalize(path).ok().filter(|path| path.is_dir()),
+            )
+            .unwrap()),
+            _ => Err("not a folder call".into()),
+        }
+    }
+}
+
+#[test]
+fn a_window_over_ssh_chooses_a_folder_of_the_server_in_its_own_browser() {
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("alpha/inner")).unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let ui = AppWindow::new().unwrap();
+    let chosen: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
+    let protocol = Rc::new(std::cell::Cell::new(crate::desktop_sync::FOLDERS_PROTOCOL));
+    folder_browser::attach_with(
+        &ui,
+        "laptop",
+        Arc::new(FolderServer),
+        {
+            let protocol = protocol.clone();
+            move || protocol.get()
+        },
+        {
+            let chosen = chosen.clone();
+            Rc::new(move |_: &AppWindow, purpose: &str, path: String| {
+                chosen.borrow_mut().push((purpose.to_owned(), path));
+            })
+        },
+    );
+    let model = ui.global::<FolderBrowserModel>();
+    let settle = || {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(60));
+            if !model.get_loading() {
+                return;
+            }
+        }
+        panic!("the folder did not load");
+    };
+    assert!(model.get_remote());
+
+    // A folder that is gone starts the browser at the nearest one above it.
+    model.invoke_browse("new-thread".into(), root.join("gone/away").display().to_string().into());
+    assert!(model.get_open());
+    settle();
+    assert_eq!(model.get_path().as_str(), root.display().to_string());
+    assert_eq!(model.get_folders().iter().map(|name| name.to_string()).collect::<Vec<_>>(), ["alpha"]);
+    model.invoke_enter("alpha".into());
+    settle();
+    assert_eq!(model.get_folders().row_count(), 1);
+    model.invoke_up();
+    settle();
+    model.invoke_enter("alpha".into());
+    settle();
+    model.invoke_choose();
+    assert!(!model.get_open());
+    assert_eq!(chosen.borrow().as_slice(), [("new-thread".to_owned(), root.join("alpha").display().to_string())]);
+
+    // An older server cannot list folders; a typed folder still works, a
+    // missing one is refused.
+    protocol.set(1);
+    model.invoke_browse("workspace".into(), "".into());
+    assert!(model.get_error().contains("older Akerflux"), "{}", model.get_error());
+    model.set_path(root.join("missing").display().to_string().into());
+    model.invoke_choose();
+    assert!(model.get_open() && model.get_error().contains("not a folder"));
+    model.set_path(root.join("alpha/inner").display().to_string().into());
+    model.invoke_choose();
+    assert_eq!(chosen.borrow().last().unwrap(), &("workspace".to_owned(), root.join("alpha/inner").display().to_string()));
+}
+
+#[cfg(unix)]
+#[test]
+fn settings_keep_exactly_the_connections_the_user_added() {
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let profile = crate::api::Profile::new(dir.path());
+    let ui = AppWindow::new().unwrap();
+    server_window::attach(&ui, &transcript_controller(), &crate::link::Route::Local(profile.clone()), &profile);
+    let model = ui.global::<ServerModel>();
+    let hosts = || model.get_connections().iter().map(|row| (row.host.to_string(), row.profile.to_string())).collect::<Vec<_>>();
+    assert!(hosts().is_empty(), "the list starts empty");
+
+    model.set_editing(-1);
+    model.invoke_save_connection(-1, " devbox ".into(), "".into(), "".into());
+    model.invoke_save_connection(-1, "laptop".into(), "".into(), "~/work".into());
+    assert_eq!(model.get_editing(), -2);
+    assert_eq!(hosts(), [("devbox".into(), "".into()), ("laptop".into(), "~/work".into())]);
+    model.invoke_save_connection(0, "devbox.lan".into(), "".into(), "".into());
+    model.invoke_save_connection(-1, "".into(), "".into(), "".into());
+    assert_eq!(hosts(), [("devbox.lan".into(), "".into()), ("laptop".into(), "~/work".into())]);
+    model.invoke_remove_connection(1);
+    assert_eq!(hosts(), [("devbox.lan".into(), "".into())]);
+
+    // Another window of the profile sees the same list.
+    let other = AppWindow::new().unwrap();
+    server_window::attach(&other, &transcript_controller(), &crate::link::Route::Local(profile.clone()), &profile);
+    let saved = other.global::<ServerModel>().get_connections();
+    assert_eq!(saved.row_count(), 1);
+    assert_eq!(saved.row_data(0).unwrap().host.as_str(), "devbox.lan");
+}
+
+/// A server connection that is down until the test brings it back.
+#[cfg(unix)]
+struct DownLink {
+    up: Rc<std::cell::Cell<bool>>,
+    retried: Rc<std::cell::Cell<u32>>,
+    told: Option<bool>,
+}
+
+#[cfg(unix)]
+impl crate::app::RemoteLink for DownLink {
+    fn command(&mut self, _: &crate::desktop_sync::Command) -> (Vec<crate::app::LinkEvent>, Result<crate::app::CommandReply, String>) {
+        (Vec::new(), Err("not connected to the server".into()))
+    }
+
+    fn poll(&mut self, _: &[ThreadId]) -> Vec<crate::app::LinkEvent> {
+        let up = self.up.get();
+        if self.told == Some(up) {
+            return Vec::new();
+        }
+        self.told = Some(up);
+        vec![if up {
+            crate::app::LinkEvent::Connected(Box::new(crate::desktop_sync::Hello {
+                build: crate::build_info::BuildInfo::current(),
+                protocol: crate::desktop_sync::PROTOCOL,
+                oldest_window: crate::desktop_sync::OLDEST_WINDOW,
+                ui: None,
+                profile: "/srv/profile".into(),
+                work_in_progress: 0,
+                executable: None,
+            }))
+        } else {
+            crate::app::LinkEvent::Lost("the server closed the connection".into())
+        }]
+    }
+
+    fn retry_now(&mut self) {
+        self.retried.set(self.retried.get() + 1);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_window_that_lost_its_server_says_what_happened_and_offers_a_way_out() {
+    use std::os::unix::fs::PermissionsExt;
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let profile = crate::api::Profile::new(dir.path().join("window"));
+    std::fs::create_dir_all(profile.dir()).unwrap();
+    // An SSH that fails as one to a machine that is off.
+    let ssh = dir.path().join("ssh");
+    std::fs::write(&ssh, "#!/bin/sh\necho 'ssh: connect to host laptop port 22: No route to host' >&2\nexit 255\n").unwrap();
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let target = crate::link::SshTarget { host: "laptop".into(), ssh: vec![ssh.display().to_string()], ..Default::default() };
+    let (up, retried) = (Rc::new(std::cell::Cell::new(false)), Rc::new(std::cell::Cell::new(0)));
+    let link = DownLink { up: up.clone(), retried: retried.clone(), told: None };
+    let controller: Shared<Controller> = Rc::new(RefCell::new(Controller::remote(
+        Box::new(link),
+        crate::store::UiSettings::default(),
+        crate::voice::VoiceSettings::default(),
+        false,
+        None,
+    )));
+    let ui = AppWindow::new().unwrap();
+    server_window::attach(&ui, &controller, &crate::link::Route::Ssh(target), &profile);
+    let model = ui.global::<ServerModel>();
+    let tick = |done: &dyn Fn() -> bool, what: &str| {
+        for _ in 0..400 {
+            controller.borrow_mut().poll();
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(260));
+            if done() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("timed out waiting for {what}");
+    };
+
+    // A window that never reached its server shows the dialog at once.
+    tick(&|| model.get_lost() == "lost", "the dialog");
+    assert!(model.get_remote() && model.get_label() == "laptop");
+    assert_eq!(model.get_lost_reason().as_str(), "the server closed the connection");
+    tick(&|| !model.get_lost_report().is_empty(), "the report");
+    assert!(model.get_lost_status().contains("SSH to laptop failed"), "{}", model.get_lost_status());
+    assert!(model.get_lost_not_fetched().contains("SSH to laptop failed"), "{}", model.get_lost_not_fetched());
+    let report = std::fs::read_to_string(model.get_lost_report().as_str()).unwrap();
+    assert!(report.contains("No route to host") && report.contains("The server's logs could not be fetched"), "{report}");
+    assert!(model.get_lost_report().starts_with(profile.dir().to_str().unwrap()), "the report stays on this computer");
+    model.invoke_lost_copy();
+    assert!(model.get_lost_copied());
+
+    // Start the server: over SSH, the relay starts it when the machine answers.
+    model.invoke_lost_start();
+    assert_eq!(model.get_lost().as_str(), "connecting");
+    assert_eq!(retried.get(), 1);
+    std::thread::sleep(std::time::Duration::from_millis(1600));
+    tick(&|| model.get_lost() == "lost", "the failed attempt");
+    tick(&|| !model.get_lost_report().is_empty(), "a new report");
+    let report = std::fs::read_to_string(model.get_lost_report().as_str()).unwrap();
+    assert!(report.contains("Last attempt: Start the server did not reconnect"), "{report}");
+
+    // The server is back: the dialog closes.
+    up.set(true);
+    tick(&|| model.get_lost().is_empty(), "the closed dialog");
+    assert!(model.get_lost_report().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_window_of_this_computer_marks_that_it_waits_and_closes_after_exit_akerflux() {
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let profile = crate::api::Profile::new(dir.path().join("p"));
+    std::fs::create_dir_all(profile.dir()).unwrap();
+    let start = |exited: bool| {
+        if exited {
+            std::fs::write(profile.exit_marker_path(), "").unwrap();
+        }
+        let up = Rc::new(std::cell::Cell::new(false));
+        let link = DownLink { up: up.clone(), retried: Rc::default(), told: None };
+        let controller: Shared<Controller> = Rc::new(RefCell::new(Controller::remote(
+            Box::new(link),
+            crate::store::UiSettings::default(),
+            crate::voice::VoiceSettings::default(),
+            true,
+            None,
+        )));
+        let ui = AppWindow::new().unwrap();
+        server_window::attach(&ui, &controller, &crate::link::Route::Local(profile.clone()), &profile);
+        for _ in 0..8 {
+            controller.borrow_mut().poll();
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(260));
+        }
+        (ui, controller, up)
+    };
+    let waiting = profile.waiting_window_path(std::process::id());
+    let (ui, controller, up) = start(false);
+    let model = ui.global::<ServerModel>();
+    assert_eq!(model.get_lost().as_str(), "lost");
+    assert!(!model.get_remote());
+    assert!(waiting.exists(), "the app icon learns that this window waits");
+    up.set(true);
+    for _ in 0..4 {
+        controller.borrow_mut().poll();
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(260));
+    }
+    assert!(model.get_lost().is_empty());
+    assert!(!waiting.exists());
+
+    // After Exit Akerflux the window closes instead of asking.
+    let (ui, _controller, _up) = start(true);
+    assert!(ui.global::<ServerModel>().get_lost().is_empty());
+    assert!(!waiting.exists());
+}

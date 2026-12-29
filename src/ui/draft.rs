@@ -55,7 +55,9 @@ pub(super) fn files(paths: Vec<PathBuf>) -> Result<Vec<NewAttachment>, &'static 
     paths
         .into_iter()
         .map(|path| {
-            if !path.is_file() || url::Url::from_file_path(&path).is_err() {
+            // A script log that an SSH server keeps is attached as the server's file.
+            let present = path.is_file() || crate::server_files::is_server_file(&path);
+            if !present || url::Url::from_file_path(&path).is_err() {
                 return Err("Select existing local files.");
             }
             if path.to_str().is_none() {

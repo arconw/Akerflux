@@ -1,11 +1,12 @@
 //! Moves a chat in the sidebar: its place, its parent chat and its project.
 
 use super::*;
+use crate::desktop_sync::Command;
 use crate::domain::Subagent;
 use crate::store::{ProjectSettings, ThreadSortBy};
 
 /// Where the user drops a dragged chat.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DropSpot {
     Before(ThreadId),
     After(ThreadId),
@@ -93,7 +94,8 @@ impl Controller {
         }
         let mut new_session = false;
         if let Some(folder) = &project {
-            if !folder.is_dir() {
+            // The folder is where the chats run, on an SSH server too.
+            if self.server_folder(folder).is_none() {
                 return Err(workspace_missing_message(folder));
             }
             for moved in self.deletion_subtree(id) {
@@ -129,6 +131,9 @@ impl Controller {
     /// Carries out a drop and tells the parents that lose or get the chat.
     /// Returns whether anything changed.
     pub fn move_thread(&mut self, id: ThreadId, spot: DropSpot) -> Result<bool, String> {
+        if self.is_remote() {
+            return self.fwd(Command::MoveThread { thread: id, spot });
+        }
         let Some(plan) = self.plan_move(id, spot)? else {
             return Ok(false);
         };

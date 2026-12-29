@@ -93,6 +93,7 @@ pub fn operations() -> Vec<OperationSpec> {
             result(
                 json!({
                     "app_version": string(),
+                    "build": object(),
                     "api_version": int(),
                     "protocol": string(),
                     "instance": string(),
@@ -164,8 +165,8 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "host.stop",
             "system",
-            "Ask the owning host to save and exit.",
-            empty_params(),
+            "Ask the owning host to save and exit. With exit, its windows close too, like Exit Akerflux in the tray.",
+            params(json!({ "exit": boolean() }), &[]),
             result(json!({ "stopping": boolean() }), &["stopping"]),
             false,
             true,

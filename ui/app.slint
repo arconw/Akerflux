@@ -8,11 +8,14 @@ export { ScrollWindow, ScrollInput } from "vertical_scroll.slint";
 export { ProjectSettingsModel, ProjectItem } from "project_settings.slint";
 import { McpConnectionDialog, McpConnectionsModel } from "mcp_connections.slint";
 import { AdapterUpdatesDialog, AdapterUpdatesModel } from "adapter_updates.slint";
+import { ServerDialog, ServerLostDialog, ServerModel } from "server.slint";
+export { ServerModel, ServerConnection } from "server.slint";
 export { AdapterUpdatesModel, AdapterUpdateRow } from "adapter_updates.slint";
 export { McpConnectionsModel, McpConnectionRow } from "mcp_connections.slint";
 export { UsageLimitsModel, UsageLimitRow } from "usage_limits.slint";
 export { DiffBrowserRow, ToolContent, ToolLayout } from "theme.slint";
 export { DiagnosticsModel } from "theme.slint";
+export { ServerTray } from "tray.slint";
 export { ChatPermissionsModel, ChatCapabilityAction, ChatCapabilityGroup, ChatCapabilityGrant } from "approvals.slint";
 import { DraftAttachment, DraftSelection, ThreadChildren, ThreadDrag } from "theme.slint";
 export { ThreadDrag, ThreadDrop, ThreadDropKind, ThreadDropPlan } from "theme.slint";
@@ -31,12 +34,13 @@ import { IssuesModel, IssuesPane, IssueDialog } from "issues.slint";
 export { IssuesModel, IssueRow, IssueReply, IssueStatus, ExecutorRow, CategoryExecutors } from "issues.slint";
 import { ScriptsManageDialog, ScriptEditorDialog } from "scripts.slint";
 export { ScriptOutputModel } from "scripts.slint";
-import { Divider, NativePicker, Segmented } from "widgets.slint";
+import { Divider, NativePicker, FolderBrowserModel, Segmented } from "widgets.slint";
+import { FolderBrowserDialog } from "folders.slint";
 
 export { Theme, Settings, Logic, Motion, ChatItem, ItemKind, Thread, Queued, DiffFile, DiffLine, AgentConfig, CommandCandidate, ConfigOption, ConfigChoice, MarkdownBlock, MarkdownCell, MarkdownRow, ImportRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow }
 export { ScriptRow, SkillRow, VoiceProviderRow, VoiceModelRow }
 export { MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll }
-export { NativePicker }
+export { NativePicker, FolderBrowserModel }
 export { GitPanelModel, GitFileRow, GitCommitRow }
 export { DiffLayout, DiffWrapped, DiffWrappedLine }
 
@@ -61,7 +65,9 @@ component Splitter inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Akerflux";
+    // The server this window shows; empty for this computer's server.
+    in property <string> server-name;
+    title: root.server-name == "" ? "Akerflux" : "Akerflux — " + root.server-name;
     icon: @image-url("icons/akerflux.svg");
     preferred-width: 1480px;
     preferred-height: 900px;
@@ -106,7 +112,7 @@ export component AppWindow inherits Window {
         || root.edit-open || root.fork-open
         || root.attachment-preview-open || root.workspace-relocate-open
         || root.scripts-manage-open || root.scripts-run-open
-        || root.child-confirm-open || AdapterUpdatesModel.open || IssuesModel.open
+        || root.child-confirm-open || AdapterUpdatesModel.open || IssuesModel.open || ServerModel.dialog != "" || ServerModel.lost != ""
         || GitPanelModel.dialog-title != "" || ThreadDrag.confirm-title != "";
     out property <string> file-drop-target: IssuesModel.open && !root.attachment-preview-open ? "issue"
         : root.thread-dialog-open || root.active-thread.subagent ? "" : root.active-thread.id;
@@ -871,6 +877,22 @@ export component AppWindow inherits Window {
         }
 
         if AdapterUpdatesModel.open: AdapterUpdatesDialog {
+            width: 100%;
+            height: 100%;
+        }
+
+        if ServerModel.dialog != "": ServerDialog {
+            width: 100%;
+            height: 100%;
+        }
+
+        if FolderBrowserModel.open: FolderBrowserDialog {
+            width: 100%;
+            height: 100%;
+        }
+
+        // Over everything: nothing else works without the server.
+        if ServerModel.lost != "": ServerLostDialog {
             width: 100%;
             height: 100%;
         }

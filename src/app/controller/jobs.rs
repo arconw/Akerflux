@@ -2,6 +2,7 @@
 
 use super::idle::Process;
 use super::*;
+use crate::desktop_sync::Command;
 use crate::domain::REPLY_QUOTE;
 use crate::jobs::{ChatState as Presence, Job, JobQueue, JobState, OFFER};
 
@@ -24,6 +25,29 @@ impl Controller {
     pub(crate) fn open_jobs(&mut self, profile: &crate::api::Profile) {
         self.jobs.open(&profile.jobs_path());
         self.open_interrupted_work(profile.background_work_path());
+    }
+
+    /// Chats that work or will dispatch queued work, and running commands. The
+    /// server keeps the machine awake and the update dialog names this count.
+    #[must_use]
+    pub fn work_in_progress(&self) -> usize {
+        let chats = self
+            .chat
+            .threads
+            .iter()
+            .filter(|thread| {
+                thread.status != ThreadStatus::Idle
+                    || (!thread.queue.is_empty() && !thread.dispatch_paused)
+            })
+            .count();
+        let commands = self
+            .jobs
+            .jobs()
+            .iter()
+            .filter(|job| job.state == JobState::Running)
+            .count();
+        let scripts = self.script_runs.running_in().count();
+        chats + commands + scripts
     }
 
     pub(crate) fn jobs(&self) -> &JobQueue {
@@ -163,6 +187,9 @@ impl Controller {
 
     /// Stops the background jobs of a chat and gives up its places.
     pub fn stop_jobs(&mut self, id: ThreadId) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::StopJobs { thread: id });
+        }
         self.leave_job_queue(id);
     }
 
@@ -222,6 +249,7 @@ impl Controller {
     /// also its background jobs.
     #[must_use]
     pub fn job_note(&self, id: ThreadId) -> String {
+        if let Some(view) = self.remote_view(id) { return view.job_note.clone(); }
         let idle =
             self.chat.thread(id).is_some_and(|thread| thread.status == ThreadStatus::Idle);
         let waiting = |job: &&Job| {

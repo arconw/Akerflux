@@ -5,6 +5,7 @@ use crate::project_storage::{Contents, Group, ProjectStorage, Role};
 use crate::store::ProjectSettings;
 
 /// What an executor of an issue can be.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Setup {
     Role(Role),
     Group(Group),
@@ -45,6 +46,16 @@ impl Controller {
         setup: &Setup,
         old: &str,
     ) -> Result<(), String> {
+        if self.is_remote() {
+            let command = crate::desktop_sync::Command::SaveSetup {
+                project: project.to_owned(),
+                setup: setup.clone(),
+                old: old.to_owned(),
+            };
+            let saved = self.fwd::<serde_json::Value>(command).map(drop);
+            self.storage.forget_reads();
+            return saved;
+        }
         let name = match setup {
             Setup::Role(role) => &role.name,
             Setup::Group(group) => &group.name,
@@ -72,6 +83,10 @@ impl Controller {
 
     /// Where a role or group is used, for example “pair and 3 issues”.
     pub(crate) fn setup_uses(&self, project: &Path, name: &str) -> Result<Option<String>, String> {
+        if let Some(calls) = self.server_calls() {
+            let call = crate::desktop_sync::Call::SetupUses { project: project.to_owned(), name: name.to_owned() };
+            return crate::desktop_sync::call_as(&*calls, call);
+        }
         let groups = self.project_contents(project).groups;
         let groups = groups.into_iter().filter(|group| group.roles.iter().any(|role| role == name));
         let mut uses = groups.map(|group| group.name).collect::<Vec<_>>();
@@ -90,6 +105,12 @@ impl Controller {
     }
 
     pub(crate) fn remove_setup(&mut self, project: &Path, name: &str) -> Result<(), String> {
+        if self.is_remote() {
+            let command = crate::desktop_sync::Command::RemoveSetup { project: project.to_owned(), name: name.to_owned() };
+            let removed = self.fwd::<serde_json::Value>(command).map(drop);
+            self.storage.forget_reads();
+            return removed;
+        }
         if self.project_contents(project).group(name).is_some() {
             self.storage.remove_group(project, name)?;
         } else {

@@ -84,7 +84,7 @@ pub(crate) fn span(minutes: i64) -> String {
 }
 
 /// Limits that share one allowance, for example those of a model group.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pool {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -95,7 +95,7 @@ pub struct Pool {
     pub limits: Vec<Limit>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Reading {
     Reported { read_at: String, pools: Vec<Pool> },

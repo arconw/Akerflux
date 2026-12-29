@@ -209,7 +209,14 @@ impl Dialog {
         }
         let preview = match self.picture(path) {
             Some(picture) => screenshots::preview(picture),
-            None => screenshots::file_preview(&self.target(path)),
+            None => {
+                let target = self.target(path);
+                // Files of the issue are the server's; chosen answer files are this machine's.
+                if !self.answer_files.iter().any(|(_, source)| *source == target) {
+                    crate::server_files::note_server_place(&target);
+                }
+                screenshots::file_preview(&target)
+            }
         };
         self.previews.insert(path.to_owned(), preview.clone());
         preview

@@ -1,6 +1,6 @@
 import { VerticalScrollView, ScrollWindow } from "vertical_scroll.slint";
 import { Theme, Settings, DiagnosticsModel, Logic, ChatItem, ItemKind, Queued, Thread, ConfigOption, DraftAttachment, DraftSelection, ApprovalRequestRow, ScriptRow } from "theme.slint";
-import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, NativePicker, PixelActivity } from "widgets.slint";
+import { Icon, IconButton, Button, Dropdown, Badge, Divider, Switch, NativePicker, FolderBrowserModel, PixelActivity } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
 import { ApprovalPrompt, ApprovalError, ChatPermissionsModel } from "approvals.slint";
 import { QueueRow } from "chat_queue.slint";
@@ -452,6 +452,10 @@ export component ChatPane inherits Rectangle {
                         enabled: root.has-thread && root.thread.workspace-editable;
                         mouse-cursor: self.enabled ? pointer : default;
                         clicked => {
+                            if FolderBrowserModel.remote {
+                                FolderBrowserModel.browse("workspace", root.workspace);
+                                return;
+                            }
                             let path = NativePicker.folder(root.workspace);
                             if path != "" { root.workspace-updated(path); }
                         }

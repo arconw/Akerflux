@@ -140,7 +140,8 @@ impl DiffBrowser {
             self.catalog_requested = true;
             self.catalog_error.clear();
             match spawn_job("diff-file-list", move || {
-                Repository::open(&context.workspace)?.file_catalog(context.commit.as_deref())
+                Repository::open_via(&context.workspace, crate::desktop_sync::window_calls())?
+                    .file_catalog(context.commit.as_deref())
             }) {
                 Ok(job) => self.catalog_job = Some(job),
                 Err(error) => self.catalog_error = error,
@@ -208,7 +209,7 @@ impl DiffBrowser {
             let changed = self.changed_images.contains(&path);
             let context = context.clone();
             match spawn_job("diff-file-source", move || {
-                let repository = Repository::open(&context.workspace)?;
+                let repository = Repository::open_via(&context.workspace, crate::desktop_sync::window_calls())?;
                 if is_preview_image(&source) {
                     repository.image_preview(&source, context.commit.as_deref(), changed).map(SourcePreview::Image)
                 } else {

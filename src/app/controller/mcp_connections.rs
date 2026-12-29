@@ -1,6 +1,7 @@
 use super::{Controller, RuntimeState, SettingsScope};
 use crate::acp::wire::McpServer;
 use crate::domain::{ThreadId, ThreadStatus};
+use crate::desktop_sync::Command;
 use crate::mcp::connections::{Connection, ConnectionInput, Connections};
 
 impl Controller {
@@ -9,6 +10,9 @@ impl Controller {
     }
 
     pub(crate) fn mcp_connections(&self) -> Result<Connections, String> {
+        if let Some(registry) = self.remote_mcp() {
+            return registry;
+        }
         let profile = self
             .profile_dir()
             .ok_or("No application profile is configured.")?;
@@ -21,6 +25,9 @@ impl Controller {
         input: ConnectionInput,
         operator: bool,
     ) -> Result<Connection, String> {
+        if self.is_remote() {
+            return self.fwd(Command::SaveMcp { id: id.map(str::to_owned), input });
+        }
         let mut registry = self.mcp_connections()?;
         if !operator {
             let existing = id.and_then(|id| registry.get(id));
@@ -44,6 +51,9 @@ impl Controller {
     }
 
     pub(crate) fn remove_mcp_connection(&mut self, id: &str, operator: bool) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd::<serde_json::Value>(Command::RemoveMcp { id: id.to_owned() }).map(drop);
+        }
         let mut registry = self.mcp_connections()?;
         if !operator && self.mcp_is_in_use(&registry, id) {
             return Err("The owner must remove a connection that is assigned to an agent.".into());
@@ -74,6 +84,10 @@ impl Controller {
         id: &str,
         enabled: bool,
     ) -> Result<(), String> {
+        if self.is_remote() {
+            let command = Command::AssignMcp { thread, id: id.to_owned(), enabled };
+            return self.fwd::<serde_json::Value>(command).map(drop);
+        }
         let registry = self.mcp_connections()?;
         let scope = SettingsScope::Agent(thread);
         let entry = self.mcp_for_scope(&scope, &registry).into_iter()
@@ -103,6 +117,9 @@ impl Controller {
     }
 
     pub(crate) fn mcp_changes_pending(&self, thread: ThreadId, registry: &Connections) -> bool {
+        if let Some(view) = self.remote_view(thread) {
+            return view.mcp_pending;
+        }
         let Some(segment) = self.thread(thread).and_then(|thread| thread.active_segment) else {
             return false;
         };
@@ -119,6 +136,9 @@ impl Controller {
     }
 
     pub(crate) fn apply_mcp_connections(&mut self, thread: ThreadId) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd::<serde_json::Value>(Command::ApplyMcp { thread }).map(drop);
+        }
         if !self.can_apply_mcp(thread) {
             return Err("MCP connections can be applied when the chat is idle.".into());
         }

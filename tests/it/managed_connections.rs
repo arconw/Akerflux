@@ -942,7 +942,7 @@ fn live_first_install_starts_on_the_data_of_opencode_2() {
 
 /// Publishes `version` of the Claude package and serves it from `archive`.
 #[cfg(unix)]
-fn publish_claude_update(controller: &mut Controller, version: &str, archive: &Path) {
+pub(super) fn publish_claude_update(controller: &mut Controller, version: &str, archive: &Path) {
     let target = akerflux::managed::Target::current().expect("target");
     let name = catalog::entry(AgentId::ClaudeCode)
         .artifacts(target)
@@ -968,7 +968,7 @@ fn publish_claude_update(controller: &mut Controller, version: &str, archive: &P
 
 /// Installs the pinned synthetic package and adds a second account connector.
 #[cfg(unix)]
-fn two_claude_connectors(scratch: &Path) -> (Controller, AgentId, PathBuf) {
+pub(super) fn two_claude_connectors(scratch: &Path) -> (Controller, AgentId, PathBuf) {
     let profile = scratch.join("p");
     std::fs::create_dir_all(&profile).expect("profile");
     let mut controller = Controller::load(None, fixture_launch());

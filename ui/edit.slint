@@ -132,6 +132,7 @@ export component NewThreadDialog inherits DialogFrame {
     }
     PathPicker {
         path <=> root.workspace;
+        server-purpose: "new-thread";
     }
     if root.error != "": Text {
         text: root.error;

@@ -50,6 +50,11 @@ af rm 48 49
 `af send` writes to any chat you may write to, not only to subagents. Every
 command below also works as `af ...`, for example `af queue list 48`.
 
+Write to a chat or session that runs in Akerflux only with `af send`. Some
+agents have tools of their own that list or message other sessions on the
+machine directly; such a message bypasses Akerflux, so the user never sees it
+there. Do not use them for chats in Akerflux.
+
 ## Save what you would repeat
 
 Do this on your own initiative, as part of the task. When you type a long path or

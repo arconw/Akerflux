@@ -1,0 +1,1313 @@
+//! The controller across a connection.
+//!
+//! On the server, `MirrorCache` builds what changed for one window and
+//! `execute_remote` runs a window's command. In the window, the controller is
+//! a replica without a store or agents: changing methods forward to the server
+//! and every sync reply replaces the state it carries.
+
+use super::*;
+use crate::desktop_sync::{
+    Calls, Command, DiffMirror, GlobalView, Hello, ScriptsMirror, SettingsMirror, SyncReply, TAIL_MESSAGES,
+    TRANSCRIPT_BUDGET, ThreadView, TranscriptDelta, WorktreesMirror,
+};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// What one window was sent, so the next sync sends only the changes.
+#[derive(Default)]
+pub struct MirrorCache {
+    started: bool,
+    revision: Option<u64>,
+    order: Vec<ThreadId>,
+    selection: Option<ThreadId>,
+    meta: HashMap<ThreadId, Thread>,
+    open: Vec<ThreadId>,
+    transcripts: HashMap<ThreadId, Vec<Message>>,
+    views: HashMap<ThreadId, ThreadView>,
+    settings: Option<SettingsMirror>,
+    global: Option<GlobalView>,
+    diffs: Option<Vec<(PathBuf, u64, bool, bool)>>,
+    diff_places: Option<(Vec<(ThreadId, PathBuf)>, Option<PathBuf>)>,
+    scripts: Option<(u64, Vec<String>, u64, usize)>,
+    worktrees: Option<WorktreesMirror>,
+    show: Option<u64>,
+    /// The MCP registry as read at a revision, since reading it means a file.
+    mcp: Option<(u64, Result<crate::mcp::connections::Connections, String>)>,
+}
+
+impl MirrorCache {
+    pub fn sync(&mut self, controller: &Controller, open: &[ThreadId], approvals: &Value) -> SyncReply {
+        let mut reply = SyncReply {
+            full: !self.started,
+            ..SyncReply::default()
+        };
+        self.started = true;
+        let open_changed = self.open != open;
+        if open_changed || self.revision != Some(controller.revision()) {
+            self.revision = Some(controller.revision());
+            let order = controller
+                .chat
+                .threads
+                .iter()
+                .map(|thread| thread.id)
+                .collect::<Vec<_>>();
+            for thread in &controller.chat.threads {
+                let tail = if open.contains(&thread.id) { 0 } else { TAIL_MESSAGES };
+                let summary = thread.summary(tail);
+                if self.meta.get(&thread.id) != Some(&summary) {
+                    reply.threads.push(summary.clone());
+                    self.meta.insert(thread.id, summary);
+                }
+            }
+            let present = order.iter().copied().collect::<HashSet<_>>();
+            let removed = self
+                .meta
+                .keys()
+                .filter(|id| !present.contains(id))
+                .copied()
+                .collect::<Vec<_>>();
+            for id in &removed {
+                self.meta.remove(id);
+                self.views.remove(id);
+            }
+            reply.removed = removed;
+            if order != self.order || reply.full {
+                reply.order = Some(order.clone());
+                self.order = order;
+            }
+            if controller.chat.selection != self.selection || reply.full {
+                reply.selection = Some(controller.chat.selection);
+                self.selection = controller.chat.selection;
+            }
+            if self.mcp.as_ref().is_none_or(|(revision, _)| *revision != controller.mcp_revision) {
+                self.mcp = Some((controller.mcp_revision, controller.mcp_connections()));
+            }
+            let (mcp, mcp_error) = match self.mcp.as_ref().map(|(_, registry)| registry) {
+                Some(Ok(registry)) => (Some(registry.clone()), None),
+                Some(Err(error)) => (None, Some(error.clone())),
+                None => (None, None),
+            };
+            let settings = SettingsMirror {
+                agents: controller.agents.clone(),
+                policy: controller.policy.clone(),
+                skills: controller.skills.clone(),
+                managed: controller.managed.clone(),
+                managed_root: controller.managed_root.clone(),
+                ids: controller.chat.ids.clone(),
+                projects: controller.project_settings.as_ref().ok().cloned(),
+                projects_error: controller.project_settings.as_ref().err().cloned(),
+                aliases: controller.aliases().all().to_vec(),
+                mcp,
+                mcp_error,
+                issue_settings: controller.issues.settings_map().clone(),
+                issues_revision: controller.issues_revision,
+                mcp_revision: controller.mcp_revision,
+                storage_revision: controller.storage_revision,
+                ui: Some(controller.ui.clone()),
+                ui_api: controller.ui_api.clone(),
+                voice: controller.voice.clone(),
+            };
+            if self.settings.as_ref() != Some(&settings) {
+                reply.settings = Some(Box::new(settings.clone()));
+                self.settings = Some(settings);
+            }
+        }
+        self.transcripts.retain(|id, _| open.contains(id));
+        let mut budget = TRANSCRIPT_BUDGET;
+        for id in open {
+            let Some(thread) = controller.chat.thread(*id) else {
+                continue;
+            };
+            let host = &thread.messages;
+            let sent = self.transcripts.entry(*id).or_default();
+            let common = sent.len().min(host.len());
+            let from = sent
+                .iter()
+                .zip(host.iter())
+                .position(|(sent, host)| sent != host)
+                .unwrap_or(common);
+            if from == sent.len() && sent.len() == host.len() {
+                continue;
+            }
+            let mut end = from;
+            let mut bytes = 0;
+            while end < host.len() && (end == from || bytes < budget) {
+                bytes += serde_json::to_vec(&host[end]).map_or(0, |encoded| encoded.len());
+                end += 1;
+            }
+            budget = budget.saturating_sub(bytes);
+            sent.truncate(from);
+            sent.extend_from_slice(&host[from..end]);
+            reply.more |= end < host.len();
+            reply.transcripts.push(TranscriptDelta {
+                thread: *id,
+                from,
+                messages: host[from..end].to_vec(),
+                len: host.len(),
+                complete: end == host.len(),
+            });
+        }
+        self.open = open.to_vec();
+        let registry = self.mcp.as_ref().and_then(|(_, registry)| registry.as_ref().ok());
+        for thread in &controller.chat.threads {
+            let view = controller.thread_view(thread.id, registry);
+            if self.views.get(&thread.id) != Some(&view) {
+                reply.views.push((thread.id, view.clone()));
+                self.views.insert(thread.id, view);
+            }
+        }
+        if self.show != Some(controller.show_request.0) || reply.full {
+            self.show = Some(controller.show_request.0);
+            reply.show = controller.show_request.1.map(|id| (controller.show_request.0, id));
+        }
+        let worktrees = controller.worktrees_mirror();
+        if self.worktrees.as_ref() != Some(&worktrees) {
+            reply.worktrees = Some(Box::new(worktrees.clone()));
+            self.worktrees = Some(worktrees);
+        }
+        let global = controller.global_view(approvals);
+        if self.global.as_ref() != Some(&global) {
+            reply.global = Some(Box::new(global.clone()));
+            self.global = Some(global);
+        }
+        // Diffs are large, so their revisions decide whether they go again.
+        let mut marks = controller
+            .diffs
+            .iter()
+            .map(|(folder, diff)| (folder.clone(), diff.revision, diff.loading, diff.summary_only))
+            .collect::<Vec<_>>();
+        marks.sort();
+        let mut folders = controller
+            .diff_folders
+            .iter()
+            .map(|(id, folder)| (*id, folder.clone()))
+            .collect::<Vec<_>>();
+        folders.sort();
+        let places = (folders, controller.open_diff.clone());
+        if self.diffs.as_ref() != Some(&marks) || self.diff_places.as_ref() != Some(&places) {
+            reply.diffs = Some(Box::new(DiffMirror {
+                diffs: controller
+                    .diffs
+                    .iter()
+                    .map(|(folder, diff)| (folder.clone(), diff.clone()))
+                    .collect(),
+                folders: places.0.clone(),
+                open: places.1.clone(),
+            }));
+            self.diffs = Some(marks);
+            self.diff_places = Some(places);
+        }
+        let marks = (
+            controller.script_runs.revision(),
+            controller.script_failures.iter().cloned().collect::<Vec<_>>(),
+            controller.script_revision,
+            controller.chat.threads.len(),
+        );
+        if self.scripts.as_ref() != Some(&marks) {
+            let (entries, load_error) = match controller.profile_dir() {
+                Some(profile) => {
+                    let folders = controller.chat.threads.iter().map(|thread| thread.workspace.clone());
+                    let (entries, error) = crate::scripts::ScriptStore::new(profile).managed_scripts(folders);
+                    (entries, error.map(|error| error.to_string()))
+                }
+                None => (Vec::new(), None),
+            };
+            reply.scripts = Some(Box::new(ScriptsMirror {
+                reports: controller.script_runs.reports().cloned().collect(),
+                index: controller.script_runs.index().map(Path::to_path_buf),
+                last_started: controller.script_runs.last_started().map(str::to_owned),
+                failures: controller.script_failures.iter().cloned().collect(),
+                entries,
+                load_error,
+            }));
+            self.scripts = Some(marks);
+        }
+        reply
+    }
+}
+
+/// One connection to a server, as the window's replica sees it.
+pub trait RemoteLink {
+    /// Runs `command` on the server. Returns what arrived before the reply, in
+    /// order, and the reply.
+    fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>);
+    /// Asks for changes when it is time and returns what arrived.
+    fn poll(&mut self, open: &[ThreadId]) -> Vec<LinkEvent>;
+    /// While the connection is down: try again at the next poll.
+    fn retry_now(&mut self) {}
+    /// A connection attempt is under way.
+    fn reconnecting(&self) -> bool {
+        false
+    }
+}
+
+pub struct CommandReply {
+    pub result: Result<Value, String>,
+    pub sync: SyncReply,
+}
+
+pub enum LinkEvent {
+    Sync(SyncReply),
+    Connected(Box<Hello>),
+    Lost(String),
+}
+
+/// The state that only the server can tell, kept by the window's replica.
+pub(super) struct Remote {
+    link: Box<dyn RemoteLink>,
+    views: HashMap<ThreadId, ThreadView>,
+    global: GlobalView,
+    /// Chats whose whole transcript this window has.
+    full: HashSet<ThreadId>,
+    hello: Option<Hello>,
+    lost: Option<String>,
+    /// The server announced Exit Akerflux: its windows close.
+    exiting: bool,
+    changed: bool,
+    /// The server runs on this machine and shares its files.
+    pub(super) local: bool,
+    /// The scripts of the server's chats.
+    scripts: Option<(Vec<crate::scripts::ScopedScript>, Option<String>)>,
+    /// SSH command words that reach the server, for scripts run in a terminal.
+    ssh: Option<Vec<String>>,
+    /// Calls to the server that any thread may send.
+    calls: Option<Calls>,
+    /// The interface settings changed here and wait to go to the server.
+    pub(super) ui_dirty: bool,
+    ui_api_seen: Option<u64>,
+    show_seen: Option<u64>,
+    revisions: Option<(u64, u64, u64)>,
+    mcp: Result<crate::mcp::connections::Connections, String>,
+    pub(super) worktrees: WorktreesMirror,
+    /// The chat whose diff contents this window shows, and whether the
+    /// server of this connection has heard it.
+    pub(super) shown_diff: Option<ThreadId>,
+    pub(super) shown_diff_sent: bool,
+    /// Open chats whose transcript came with a gap; they leave the sync
+    /// request until the server forgets what it sent and starts again.
+    restart: HashSet<ThreadId>,
+    /// Folders of an SSH server that were looked up lately.
+    folders: std::sync::Mutex<HashMap<PathBuf, (std::time::Instant, Option<PathBuf>)>>,
+    /// When the window last told the server that files may change outside.
+    pub(super) outside_at: Option<std::time::Instant>,
+    /// Programs that an SSH server found, by name, until the next rescan.
+    resolved: std::sync::Mutex<HashMap<String, Option<PathBuf>>>,
+}
+
+static EMPTY_VIEW: ThreadView = ThreadView {
+    state: String::new(),
+    activity: String::new(),
+    compact_error: None,
+    config: SessionConfigState {
+        options: Vec::new(),
+        usage: None,
+    },
+    permission: None,
+    notice: None,
+    cli_pending: false,
+    cli_error: None,
+    job_note: String::new(),
+    transcript_loading: false,
+    needs_history: false,
+    steerable: Vec::new(),
+    live_requests: Vec::new(),
+    advertised_skills: Vec::new(),
+    mcp_pending: false,
+};
+
+/// The window shows these strings as `&'static str`; the server sends them as
+/// text. The set is small and fixed by the server's code.
+pub(super) fn intern(text: &str) -> &'static str {
+    static STRINGS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut strings = STRINGS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(found) = strings.iter().find(|known| **known == text) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    strings.push(leaked);
+    leaked
+}
+
+impl Controller {
+    /// A replica for a window. `local` says that the server runs on this
+    /// machine and shares its files. `calls` reach the server's stores; without
+    /// them, as in tests, the window has none.
+    #[must_use]
+    pub fn remote(
+        link: Box<dyn RemoteLink>,
+        ui: UiSettings,
+        voice: VoiceSettings,
+        local: bool,
+        calls: Option<Calls>,
+    ) -> Self {
+        let mut state = PersistedState::empty(ui);
+        state.voice = voice;
+        let launch: LaunchProvider = Arc::new(|_| Err(LaunchError::Disabled));
+        let mut controller = Self::new(None, state, None, launch);
+        if let Some(calls) = &calls {
+            controller.issues = crate::issues::IssueStore::remote(calls.clone());
+            controller.storage = crate::project_storage::ProjectStorage::remote(calls.clone());
+        }
+        controller.remote = Some(Box::new(Remote {
+            link,
+            views: HashMap::new(),
+            global: GlobalView::default(),
+            full: HashSet::new(),
+            hello: None,
+            lost: None,
+            exiting: false,
+            changed: true,
+            local,
+            scripts: None,
+            ssh: None,
+            calls,
+            ui_dirty: false,
+            ui_api_seen: None,
+            show_seen: None,
+            revisions: None,
+            mcp: Err("The server has not sent its MCP connections yet.".into()),
+            worktrees: WorktreesMirror::default(),
+            shown_diff: None,
+            shown_diff_sent: false,
+            restart: HashSet::new(),
+            folders: std::sync::Mutex::default(),
+            resolved: std::sync::Mutex::default(),
+            outside_at: None,
+        }));
+        controller
+    }
+
+    /// Calls to this window's server, for parts of the window that run on
+    /// other threads.
+    #[must_use]
+    pub fn server_calls(&self) -> Option<Calls> {
+        self.remote.as_ref().and_then(|remote| remote.calls.clone())
+    }
+
+    /// Calls to a server on another machine; `None` when the server shares
+    /// this machine's files and programs.
+    #[must_use]
+    pub fn ssh_calls(&self) -> Option<Calls> {
+        self.remote.as_ref().filter(|remote| !remote.local).and_then(|remote| remote.calls.clone())
+    }
+
+    /// Where the machine of the chats finds `program`: this one, or the
+    /// server of an SSH window.
+    #[must_use]
+    pub fn server_resolve(&self, program: &str) -> Option<PathBuf> {
+        let Some((remote, calls)) = self
+            .remote
+            .as_ref()
+            .filter(|remote| !remote.local)
+            .and_then(|remote| Some((remote, remote.calls.as_ref()?)))
+        else {
+            return crate::agents::resolve(program);
+        };
+        let mut known = remote.resolved.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(path) = known.get(program) {
+            return path.clone();
+        }
+        let call = crate::desktop_sync::Call::Resolve { program: program.to_owned() };
+        let path = crate::desktop_sync::call_as::<Option<PathBuf>>(&**calls, call).ok().flatten();
+        known.insert(program.to_owned(), path.clone());
+        path
+    }
+
+    /// Makes the next [`Self::server_resolve`] ask the server again.
+    pub fn forget_resolved(&self) {
+        if let Some(remote) = self.remote.as_ref() {
+            remote.resolved.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        }
+    }
+
+    /// The canonical form of a folder where the chats run: on this machine,
+    /// or on the server of an SSH window. `None` when there is no such folder.
+    #[must_use]
+    pub fn server_folder(&self, path: &Path) -> Option<PathBuf> {
+        let Some((remote, calls)) = self
+            .remote
+            .as_ref()
+            .filter(|remote| !remote.local)
+            .and_then(|remote| Some((remote, remote.calls.as_ref()?)))
+        else {
+            return std::fs::canonicalize(path).ok().filter(|canonical| canonical.is_dir());
+        };
+        // Panels ask on every refresh; an answer over SSH stays a while.
+        let mut known = remote.folders.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((at, folder)) = known.get(path)
+            && at.elapsed() < std::time::Duration::from_secs(5)
+        {
+            return folder.clone();
+        }
+        let call = crate::desktop_sync::Call::Folder { path: path.to_owned() };
+        let folder = crate::desktop_sync::call_as::<Option<PathBuf>>(&**calls, call).ok().flatten();
+        known.insert(path.to_owned(), (std::time::Instant::now(), folder.clone()));
+        folder
+    }
+
+    /// The adapter updates that the server sent.
+    pub(super) fn remote_updates(&self) -> Option<&crate::desktop_sync::UpdatesMirror> {
+        self.remote.as_ref().map(|remote| &remote.global.updates)
+    }
+
+    /// The MCP registry that the server sent.
+    pub(super) fn remote_mcp(&self) -> Option<Result<crate::mcp::connections::Connections, String>> {
+        self.remote.as_ref().map(|remote| remote.mcp.clone())
+    }
+
+    /// Where voice keeps its models and keys: on this machine, in `config`.
+    pub fn set_voice_roots(&mut self, config: &Path) {
+        self.voice_root = Some(config.join("managed").join("voice"));
+        self.voice_key_root = Some(config.join("voice-keys"));
+    }
+
+    #[must_use]
+    pub fn is_remote(&self) -> bool {
+        self.remote.is_some()
+    }
+
+    /// The server build, once the window has connected.
+    #[must_use]
+    pub fn remote_hello(&self) -> Option<&Hello> {
+        self.remote.as_ref().and_then(|remote| remote.hello.as_ref())
+    }
+
+    /// Why the connection to the server is down, while it is.
+    #[must_use]
+    pub fn remote_lost(&self) -> Option<&str> {
+        self.remote.as_ref().and_then(|remote| remote.lost.as_deref())
+    }
+
+    /// The server announced Exit Akerflux, which closes its windows too.
+    #[must_use]
+    pub fn remote_exiting(&self) -> bool {
+        self.remote.as_ref().is_some_and(|remote| remote.exiting)
+    }
+
+    /// A reconnect to the lost server is under way.
+    #[must_use]
+    pub fn remote_reconnecting(&self) -> bool {
+        self.remote.as_ref().is_some_and(|remote| remote.link.reconnecting())
+    }
+
+    /// Tries to reach the lost server again at the next poll.
+    pub fn reconnect_now(&mut self) {
+        if let Some(remote) = self.remote.as_mut() {
+            remote.link.retry_now();
+        }
+    }
+
+    pub(crate) fn remote_global(&self) -> Option<&GlobalView> {
+        self.remote.as_ref().map(|remote| &remote.global)
+    }
+
+    pub(super) fn remote_view(&self, id: ThreadId) -> Option<&ThreadView> {
+        self.remote
+            .as_ref()
+            .map(|remote| remote.views.get(&id).unwrap_or(&EMPTY_VIEW))
+    }
+
+    pub(super) fn remote_text(&self, id: ThreadId, field: fn(&ThreadView) -> &str) -> Option<&'static str> {
+        self.remote_view(id).map(|view| intern(field(view)))
+    }
+
+    /// The scripts of the server's chats, for a window whose server does
+    /// not share this machine's files.
+    pub(crate) fn remote_scripts(&self) -> Option<&(Vec<crate::scripts::ScopedScript>, Option<String>)> {
+        self.remote.as_ref().and_then(|remote| remote.scripts.as_ref())
+    }
+
+    /// The SSH command that reaches the server, for scripts run in a terminal.
+    pub fn set_remote_ssh(&mut self, words: Vec<String>) {
+        if let Some(remote) = self.remote.as_mut() {
+            remote.ssh = Some(words);
+        }
+    }
+
+    /// A terminal script of a window: on this machine, or over SSH on the
+    /// server, in a terminal of this machine.
+    pub(super) fn run_remote_terminal_script(
+        &self,
+        workspace: &Path,
+        entry: &crate::scripts::ScopedScript,
+    ) -> Result<Option<PathBuf>, String> {
+        let ssh = self.remote.as_ref().and_then(|remote| remote.ssh.clone());
+        match ssh {
+            None => crate::system_terminal::open(workspace, Some(&entry.script.command))?,
+            Some(mut words) => {
+                let remote = format!(
+                    "cd {} && {}; exec \"${{SHELL:-/bin/sh}}\" -l",
+                    shell_words::quote(&workspace.display().to_string()),
+                    entry.script.command
+                );
+                words.insert(1, "-t".into());
+                words.push(remote);
+                let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+                crate::system_terminal::open(&home, Some(&shell_words::join(&words)))?;
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether the selected chat still waits for its whole transcript.
+    pub(super) fn remote_transcript_pending(&self, id: ThreadId) -> bool {
+        self.remote.as_ref().is_some_and(|remote| {
+            !remote.full.contains(&id)
+                && self.chat.thread(id).is_some_and(|thread| !thread.messages.is_empty() || thread.active_segment.is_some())
+        })
+    }
+
+    /// Applies what the link brought. Returns whether anything changed.
+    pub(super) fn pump_remote(&mut self) -> bool {
+        let Some(remote) = self.remote.as_mut() else {
+            return false;
+        };
+        let open = self
+            .chat
+            .selection
+            .into_iter()
+            .filter(|id| !remote.restart.contains(id))
+            .collect::<Vec<_>>();
+        remote.full.retain(|id| open.contains(id));
+        if std::mem::take(&mut remote.ui_dirty) {
+            let settings = self.ui.clone();
+            let _ = self.forward_value(Command::SetUiSettings { settings });
+        }
+        let Some(remote) = self.remote.as_mut() else {
+            return false;
+        };
+        let events = remote.link.poll(&open);
+        let mut changed = std::mem::take(&mut remote.changed);
+        for event in events {
+            changed |= self.apply_link_event(event);
+        }
+        if changed {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        changed
+    }
+
+    fn apply_link_event(&mut self, event: LinkEvent) -> bool {
+        let Some(remote) = self.remote.as_mut() else {
+            return false;
+        };
+        match event {
+            LinkEvent::Connected(hello) => {
+                remote.hello = Some(*hello);
+                remote.lost = None;
+                true
+            }
+            LinkEvent::Lost(reason) => {
+                remote.lost = Some(reason);
+                true
+            }
+            LinkEvent::Sync(reply) => self.apply_sync(reply, false),
+        }
+    }
+
+    /// Applies a sync reply. `own` marks the reply to this window's command:
+    /// a chat that the command selected, such as a new one, is selected here.
+    /// Other changes of the server's selection stay with the server.
+    fn apply_sync(&mut self, reply: SyncReply, own: bool) -> bool {
+        if reply.exiting
+            && let Some(remote) = self.remote.as_mut()
+            && !remote.exiting
+        {
+            remote.exiting = true;
+            remote.changed = true;
+        }
+        if reply.is_empty() {
+            return false;
+        }
+        let Some(remote) = self.remote.as_mut() else {
+            return false;
+        };
+        if reply.full {
+            self.chat.threads.clear();
+            self.transcript_revisions.clear();
+            remote.full.clear();
+            remote.views.clear();
+            remote.restart.clear();
+            remote.shown_diff_sent = false;
+        }
+        for thread in reply.threads {
+            let id = thread.id;
+            if !thread.messages.is_empty() {
+                // The server sent a tail, so it no longer counts the chat open.
+                remote.restart.remove(&id);
+            }
+            match self.chat.index_of(id) {
+                Some(index) => {
+                    let slot = &mut self.chat.threads[index];
+                    // An open chat comes without messages: its transcript,
+                    // whole or still loading, stays as the deltas built it.
+                    let open = self.chat.selection == Some(id) && thread.messages.is_empty();
+                    let messages = if remote.full.contains(&id) || open {
+                        std::mem::take(&mut slot.messages)
+                    } else {
+                        thread.messages.clone()
+                    };
+                    *slot = thread;
+                    slot.messages = messages;
+                }
+                None => self.chat.threads.push(thread),
+            }
+        }
+        for id in &reply.removed {
+            if let Some(index) = self.chat.index_of(*id) {
+                self.chat.threads.remove(index);
+            }
+            remote.full.remove(id);
+            remote.views.remove(id);
+            self.transcript_revisions.remove(id);
+        }
+        if let Some(order) = reply.order {
+            let position = order
+                .iter()
+                .enumerate()
+                .map(|(index, id)| (*id, index))
+                .collect::<HashMap<_, _>>();
+            self.chat
+                .threads
+                .sort_by_key(|thread| position.get(&thread.id).copied().unwrap_or(usize::MAX));
+        }
+        if let Some(selection) = reply.selection
+            && (own || reply.full)
+        {
+            self.chat.selection = selection;
+        }
+        if let Some((number, id)) = reply.show {
+            if remote.show_seen.is_some_and(|seen| seen != number) && self.chat.thread(id).is_some() {
+                self.chat.selection = Some(id);
+            }
+            remote.show_seen = Some(number);
+        }
+        if self.chat.selection.is_some_and(|id| self.chat.thread(id).is_none()) {
+            self.chat.selection = self.chat.threads.first().map(|thread| thread.id);
+        }
+        let mut changed_rows = Vec::new();
+        for delta in reply.transcripts {
+            let Some(thread) = self.chat.thread_mut(delta.thread) else {
+                continue;
+            };
+            if delta.from > thread.messages.len() {
+                remote.full.remove(&delta.thread);
+                remote.restart.insert(delta.thread);
+                continue;
+            }
+            thread.messages.truncate(delta.from);
+            changed_rows.extend(delta.messages.iter().map(|message| (delta.thread, message.id)));
+            thread.messages.extend(delta.messages);
+            if delta.complete {
+                remote.full.insert(delta.thread);
+            } else {
+                remote.full.remove(&delta.thread);
+            }
+        }
+        for (id, view) in reply.views {
+            remote.views.insert(id, view);
+        }
+        if let Some(settings) = reply.settings {
+            self.agents = settings.agents;
+            self.policy = settings.policy;
+            self.skills = settings.skills;
+            self.managed = settings.managed;
+            self.managed_root = settings.managed_root;
+            self.chat.ids = settings.ids;
+            self.project_settings = match (settings.projects, settings.projects_error) {
+                (Some(projects), _) => Ok(projects),
+                (None, Some(error)) => Err(error),
+                (None, None) => Ok(Default::default()),
+            };
+            self.aliases.store = crate::aliases::AliasStore::mirror(settings.aliases);
+            self.issues.mirror_settings(settings.issue_settings);
+            remote.mcp = match (settings.mcp, settings.mcp_error) {
+                (Some(registry), _) => Ok(registry),
+                (None, error) => Err(error.unwrap_or_default()),
+            };
+            let revisions = (settings.issues_revision, settings.mcp_revision, settings.storage_revision);
+            if remote.revisions != Some(revisions) {
+                let (issues, mcp, storage) = remote.revisions.unwrap_or_default();
+                if revisions.0 != issues || remote.revisions.is_none() {
+                    self.issues_revision = self.issues_revision.wrapping_add(1);
+                }
+                if revisions.1 != mcp || remote.revisions.is_none() {
+                    self.mcp_revision = self.mcp_revision.wrapping_add(1);
+                }
+                if revisions.2 != storage {
+                    self.storage.forget_reads();
+                }
+                remote.revisions = Some(revisions);
+            }
+            if let Some(ui) = settings.ui {
+                match remote.ui_api_seen {
+                    // The first settings of a server are the window's start.
+                    None if !remote.ui_dirty => self.ui = ui,
+                    Some(seen) if seen != settings.ui_api.0 => self.ui = take_keys(&self.ui, &ui, &settings.ui_api.1),
+                    _ => {}
+                }
+                remote.ui_api_seen = Some(settings.ui_api.0);
+            }
+            if remote.local {
+                self.voice = settings.voice;
+            }
+        }
+        if let Some(worktrees) = reply.worktrees {
+            remote.worktrees = *worktrees;
+        }
+        if let Some(global) = reply.global {
+            self.workspace_problem = global.workspace_problem.clone();
+            self.import = global.import.clone();
+            remote.global = *global;
+        }
+        if let Some(scripts) = reply.scripts {
+            self.script_runs.mirror(&scripts);
+            self.script_failures = scripts.failures.iter().cloned().collect();
+            let lists = Some((scripts.entries, scripts.load_error));
+            if remote.scripts != lists {
+                remote.scripts = lists;
+                self.script_revision = self.script_revision.wrapping_add(1);
+            }
+        }
+        if let Some(diffs) = reply.diffs {
+            self.diffs = diffs.diffs.into_iter().collect();
+            self.diff_folders = diffs.folders.into_iter().collect();
+            self.open_diff = diffs.open;
+        }
+        for (thread, message) in changed_rows {
+            self.note_transcript_change(thread, message);
+        }
+        true
+    }
+
+    /// Runs `command` on the server when this is a window's replica. `None`
+    /// on the server itself, where the caller goes on with the local action.
+    fn forward_value(&mut self, command: Command) -> Option<Result<Value, String>> {
+        let remote = self.remote.as_mut()?;
+        let (events, reply) = remote.link.command(&command);
+        let mut changed = false;
+        for event in events {
+            changed |= self.apply_link_event(event);
+        }
+        let result = match reply {
+            Ok(reply) => {
+                changed |= self.apply_sync(reply.sync, true);
+                reply.result
+            }
+            Err(error) => Err(error),
+        };
+        // The next poll reports what came with the reply, so the window
+        // repaints also when the command came from a timer, not the user.
+        if changed && let Some(remote) = self.remote.as_mut() {
+            remote.changed = true;
+        }
+        self.revision = self.revision.wrapping_add(1);
+        Some(result)
+    }
+
+    pub(super) fn forward<T: DeserializeOwned>(&mut self, command: Command) -> Option<Result<T, String>> {
+        self.forward_value(command).map(|result| {
+            result.and_then(|value| serde_json::from_value(value).map_err(|error| error.to_string()))
+        })
+    }
+
+    /// Forwards a command whose result the window does not need.
+    pub(super) fn forward_unit(&mut self, command: Command) -> bool {
+        match self.forward_value(command) {
+            Some(Err(error)) => {
+                eprintln!("[server] {error}");
+                true
+            }
+            Some(Ok(_)) => true,
+            None => false,
+        }
+    }
+
+    pub(super) fn forward_bool(&mut self, command: Command) -> Option<bool> {
+        self.forward::<bool>(command).map(|result| result.unwrap_or(false))
+    }
+
+    /// What a window shows about one chat that depends on live agents.
+    pub(crate) fn thread_view(&self, id: ThreadId, registry: Option<&crate::mcp::connections::Connections>) -> ThreadView {
+        let steerable = self
+            .chat
+            .thread(id)
+            .map(|thread| {
+                thread
+                    .queue
+                    .iter()
+                    .filter(|entry| self.can_steer(id, entry.id))
+                    .map(|entry| entry.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        ThreadView {
+            state: self.thread_state(id).into(),
+            activity: self.chat_activity(id).into(),
+            compact_error: self.compact_error(id).map(Into::into),
+            config: self.session_config(id),
+            permission: self.permission_for(id),
+            notice: self.connection_notice(id).map(Into::into),
+            cli_pending: self.cli_change_pending(id),
+            cli_error: self.cli_change_error(id).map(Into::into),
+            job_note: self.job_note(id),
+            transcript_loading: self.transcript_loading(id),
+            needs_history: self.transcript_needs_history(id),
+            steerable,
+            live_requests: self
+                .permissions
+                .iter()
+                .filter(|pending| pending.view.thread == id)
+                .filter_map(|pending| pending.request_id.clone())
+                .collect(),
+            advertised_skills: self.advertised_skills(id).to_vec(),
+            mcp_pending: registry.is_some_and(|registry| self.mcp_changes_pending(id, registry)),
+        }
+    }
+
+    fn global_view(&self, approvals: &Value) -> GlobalView {
+        let mut agents = self.agents.ids().collect::<Vec<_>>();
+        for spec in agents::SPECS {
+            if !agents.contains(&spec.id) {
+                agents.push(spec.id);
+            }
+        }
+        GlobalView {
+            workspace_problem: self.workspace_problem.clone(),
+            import: self.import.clone(),
+            managed: agents
+                .into_iter()
+                .map(|agent| {
+                    let status = self.managed_status(agent);
+                    let usable = status.check.as_ref().is_some_and(|check| check.usable);
+                    (agent, status, usable)
+                })
+                .collect(),
+            updates: self.updates_mirror(),
+            startup_error: self.startup_error.clone(),
+            profile: self.profile_dir().map(Path::to_path_buf).unwrap_or_default(),
+            work_in_progress: self.work_in_progress(),
+            approvals: approvals.clone(),
+            import_marks: self.import_marks(),
+            import_complete: self.import_batch_complete(),
+        }
+    }
+
+    /// Runs one window command on the server.
+    pub(crate) fn execute_remote(&mut self, command: Command) -> Result<Value, String> {
+        fn ok<T: Serialize>(value: T) -> Result<Value, String> {
+            serde_json::to_value(value).map_err(|error| error.to_string())
+        }
+        match command {
+            Command::SetMaxSubagents { limit } => ok(self.set_max_subagents(limit)?),
+            Command::SkillAdd { name, description, body, enabled } => {
+                ok(self.skill_add(&name, &description, &body, enabled).map_err(|error| error.to_string())?)
+            }
+            Command::SkillEdit { name, new_name, description, body } => ok(self
+                .skill_edit(&name, new_name.as_deref(), description.as_deref(), body.as_deref())
+                .map_err(|error| error.to_string())?),
+            Command::SkillSetEnabled { name, enabled } => {
+                ok(self.skill_set_enabled(&name, enabled).map_err(|error| error.to_string())?)
+            }
+            Command::SkillRemove { name } => ok(self.skill_remove(&name).map_err(|error| error.to_string())?),
+            Command::Compact { thread } => ok(self.compact(thread)?),
+            Command::RefreshSelectedDiff => ok(self.refresh_selected_diff()),
+            Command::SetWorkspace { thread, workspace } => ok(self.set_workspace(thread, workspace)?),
+            Command::ResolvePermission { id, choice } => ok(self
+                .resolve_permission_for(id, choice, "desktop")
+                .map_err(|error| error.to_string())?),
+            Command::DismissConnectionNotice { thread } => ok(self.dismiss_connection_notice(thread)),
+            Command::ReportConnectError { thread, error } => {
+                self.report_connect_error(thread, &error);
+                ok(())
+            }
+            Command::CreateThread { agent, workspace } => ok(self.create_thread(agent, workspace)),
+            Command::Select { thread } => ok(self.select(thread)),
+            Command::Rename { thread, title } => ok(self.rename(thread, title)),
+            Command::EditThread { thread, title, agent, carry_context } => {
+                ok(self.edit_thread(thread, title, agent, carry_context)?)
+            }
+            Command::ClearCliChangeError { thread } => {
+                self.clear_cli_change_error(thread);
+                ok(())
+            }
+            Command::Connect { thread } => ok(self.connect(thread)?),
+            Command::Fork { parent, title, agent, anchor } => ok(self.fork(parent, title, agent, anchor)?),
+            Command::Delete { thread } => ok(self.delete_checked(thread)?),
+            Command::MoveThread { thread, spot } => ok(self.move_thread(thread, spot)?),
+            Command::SendWithAttachments { thread, text, attachments, child } => {
+                let sent = if child {
+                    self.send_child_from_user_with_attachments(thread, text, attachments)
+                } else {
+                    self.send_with_attachments(thread, text, attachments)
+                };
+                ok(sent.map_err(|error| error.to_string())?)
+            }
+            Command::Send { thread, text } => ok(self.send(thread, text)),
+            Command::Stop { thread } => ok(self.stop_checked(thread)?),
+            Command::SendNow { thread, entry } => ok(self.send_now(thread, entry)),
+            Command::EditQueue { thread, entry, text } => ok(self.edit_queue(thread, entry, text)),
+            Command::RemoveQueue { thread, entry } => ok(self.remove_queue(thread, entry)),
+            Command::Steer { thread, entry } => ok(self.steer(thread, entry)),
+            Command::ToggleImportSelection { index } => ok(self.toggle_import_selection(index)),
+            Command::ToggleAllImportSelection => {
+                self.toggle_all_import_selection();
+                ok(())
+            }
+            Command::ImportSelected => ok(self.import_selected()),
+            Command::StartManagedInstall { agent } => ok(self.start_managed_install(agent)?),
+            Command::CancelManagedInstall { agent } => ok(self.cancel_managed_install(agent)?),
+            Command::Configure { thread, option, selection, user } => ok(if user {
+                self.configure_from_user(thread, &option, selection)
+            } else {
+                self.configure(thread, &option, selection)
+            }),
+            Command::RefreshDiff { thread } => ok(self.refresh_diff(thread)),
+            Command::NoteWorkspaceChange { thread } => ok(self.note_workspace_change(thread)),
+            Command::ExpectOutsideChanges => {
+                self.expect_outside_changes();
+                ok(())
+            }
+            Command::ShowDiff { thread } => ok(self.show_diff(thread)),
+            Command::CheckWorktrees => {
+                self.check_worktrees();
+                ok(())
+            }
+            Command::DownloadAdapterUpdate { agent } => {
+                self.download_adapter_update(agent);
+                ok(())
+            }
+            Command::DownloadAdapterUpdates => {
+                self.download_adapter_updates();
+                ok(())
+            }
+            Command::DismissAdapterUpdates => {
+                self.dismiss_adapter_updates();
+                ok(())
+            }
+            Command::CancelAdapterUpdates => {
+                self.cancel_adapter_updates();
+                ok(())
+            }
+            Command::RefreshAdapterUpdates => {
+                self.refresh_adapter_updates();
+                ok(())
+            }
+            Command::StopJobs { thread } => {
+                self.stop_jobs(thread);
+                ok(())
+            }
+            Command::CreateConnector { template, name } => {
+                let template = crate::agents::ConnectorTemplate::from_key(&template)
+                    .ok_or_else(|| format!("unknown connector template {template}"))?;
+                ok(self.create_connector(template, name)?)
+            }
+            Command::UpsertAgentSetting { setting } => {
+                self.upsert_agent_setting(setting);
+                ok(())
+            }
+            Command::RemoveConnector { agent } => ok(self.remove_connector(agent)),
+            Command::DismissWorkspaceProblem => {
+                self.dismiss_workspace_problem();
+                ok(())
+            }
+            Command::RelocateWorkspace { workspace } => ok(self.relocate_workspace(workspace)?),
+            Command::StartImport { agent, workspace } => ok(self.start_import_in(agent, workspace)),
+            Command::ImportMore => ok(self.import_more()),
+            Command::SelectImport { index } => ok(self.select_import(index)?),
+            Command::CloseImport => {
+                self.close_import();
+                ok(())
+            }
+            Command::ApprovalDecide { .. } | Command::ApprovalRevoke { .. } => {
+                Err("approvals are decided by the server's API".into())
+            }
+            Command::RunScript { workspace, mut entry } => {
+                // The window opens terminal runs on its own machine.
+                entry.script.run_in_terminal = false;
+                ok(self.run_script(&workspace, &entry)?)
+            }
+            Command::StopScriptRun { id } => ok(self.stop_script_run(&id)?),
+            Command::DismissScriptFailure { id } => {
+                self.dismiss_script_failure(&id);
+                ok(())
+            }
+            Command::SetUiSettings { settings } => ok(self.set_ui_settings(settings)),
+            Command::SetVoiceSettings { settings } => ok(self.set_voice_settings(settings)),
+            Command::ReplaceSettings { scope, settings } => ok(self.update_settings(&scope, |owned| {
+                *owned = settings;
+                Ok(())
+            })?),
+            Command::RemoveAliases { project, names } => {
+                ok(self.remove_aliases(&project, |alias| names.contains(&alias.name))?)
+            }
+            Command::RefreshAliases => {
+                self.refresh_aliases();
+                ok(())
+            }
+            Command::SaveMcp { id, input } => ok(self.save_mcp_connection(id.as_deref(), input, true)?),
+            Command::RemoveMcp { id } => ok(self.remove_mcp_connection(&id, true)?),
+            Command::AssignMcp { thread, id, enabled } => ok(self.assign_mcp_connection(thread, &id, enabled)?),
+            Command::ApplyMcp { thread } => ok(self.apply_mcp_connections(thread)?),
+            Command::SaveSetup { project, setup, old } => {
+                let saved = self.save_setup(&project, &setup, &old);
+                self.storage_changed();
+                ok(saved?)
+            }
+            Command::RemoveSetup { project, name } => {
+                let removed = self.remove_setup(&project, &name);
+                self.storage_changed();
+                ok(removed?)
+            }
+            Command::RemoveWorktree { project, name, accepted } => {
+                ok(self.remove_worktree(&project, &name, accepted)?)
+            }
+            Command::CleanWorktrees { project, days, remove } => ok(self.clean_worktrees(&project, days, remove)?),
+            Command::ChangeIssueForUser { project, id, change } => {
+                ok(self.change_issue_for_user(&project, id, &change)?)
+            }
+            Command::ReplyForUser { project, id, entry, ask, files } => {
+                ok(self.reply_for_user_with_files(&project, id, entry, ask, &files)?)
+            }
+            Command::WatchDiff { thread } => {
+                self.open_diff(thread);
+                ok(())
+            }
+        }
+    }
+
+    /// The worktrees of every project, for windows.
+    pub(crate) fn worktrees_mirror(&self) -> WorktreesMirror {
+        WorktreesMirror {
+            rows: self
+                .worktrees()
+                .map(|list| list.all().into_iter().map(|(project, row)| {
+                    let live = row.live();
+                    (project, row, live)
+                }).collect())
+                .unwrap_or_default(),
+            cleaning: self.worktrees().map(|list| list.cleanings()).unwrap_or_default(),
+            checking: self.checking_worktrees(),
+        }
+    }
+}
+
+/// `keys` of `server`, the rest of `own`.
+fn take_keys(own: &UiSettings, server: &UiSettings, keys: &[String]) -> UiSettings {
+    let (Ok(mut own_value), Ok(server_value)) = (serde_json::to_value(own), serde_json::to_value(server)) else {
+        return own.clone();
+    };
+    if let (Value::Object(own_map), Value::Object(server_map)) = (&mut own_value, &server_value) {
+        for key in keys {
+            if let Some(value) = server_map.get(key) {
+                own_map.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    serde_json::from_value(own_value).unwrap_or_else(|_| own.clone())
+}
+
+#[cfg(test)]
+pub(crate) fn hello_for_test() -> Hello {
+    Hello {
+        build: crate::build_info::BuildInfo::current(),
+        protocol: crate::desktop_sync::PROTOCOL,
+        oldest_window: crate::desktop_sync::OLDEST_WINDOW,
+        ui: None,
+        profile: PathBuf::new(),
+        work_in_progress: 0,
+        executable: None,
+    }
+}
+
+impl Controller {
+    pub(super) fn fwd<T: DeserializeOwned>(&mut self, command: Command) -> Result<T, String> {
+        self.forward(command)
+            .unwrap_or_else(|| Err("this window has no server".into()))
+    }
+
+    pub(super) fn fwd_bool(&mut self, command: Command) -> bool {
+        self.forward_bool(command).unwrap_or(false)
+    }
+
+    pub(super) fn fwd_unit(&mut self, command: Command) {
+        let _ = self.forward_unit(command);
+    }
+
+    /// Attachments as the server can open them. Files of this machine go to a
+    /// server on another machine first; files of that server stay as they are.
+    pub(super) fn remote_attachments(
+        &self,
+        attachments: Vec<crate::domain::Attachment>,
+    ) -> Result<Vec<crate::domain::Attachment>, SendRejection> {
+        let Some(calls) = self.remote.as_ref().filter(|remote| !remote.local).and_then(|remote| remote.calls.clone())
+        else {
+            return Ok(attachments);
+        };
+        attachments
+            .into_iter()
+            .map(|mut attachment| {
+                if let crate::domain::AttachmentContent::File(path) = &attachment.content {
+                    let uploaded = crate::server_files::upload_path(&calls, path).map_err(|error| {
+                        SendRejection::StoreFailed(format!("{} could not go to the server: {error}", path.display()))
+                    })?;
+                    attachment.content = crate::domain::AttachmentContent::File(uploaded);
+                }
+                Ok(attachment)
+            })
+            .collect()
+    }
+}
+
+impl Remote {
+    pub(super) fn live_request(&self, request_id: &str) -> bool {
+        self.views
+            .values()
+            .any(|view| view.live_requests.iter().any(|id| id == request_id))
+    }
+}
+
+impl GlobalView {
+    #[must_use]
+    pub fn managed_status(&self, agent: AgentId) -> ManagedStatus {
+        self.managed
+            .iter()
+            .find(|(id, _, _)| *id == agent)
+            .map(|(_, status, usable)| {
+                let mut status = status.clone();
+                if let Some(check) = status.check.as_mut() {
+                    check.usable = *usable;
+                }
+                status
+            })
+            .unwrap_or_else(|| ManagedStatus::idle(agent))
+    }
+}
+
+impl Controller {
+    /// Runs a server action of the window, such as an approval decision.
+    pub(crate) fn forward_server_action(&mut self, command: Command) -> Result<(), String> {
+        self.fwd::<Value>(command).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{MessageId, MessageKind};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// The server and its sync in one process, without a socket.
+    struct MemoryLink {
+        server: Rc<RefCell<Controller>>,
+        mirror: MirrorCache,
+        open: Vec<ThreadId>,
+        connected: bool,
+    }
+
+    impl RemoteLink for MemoryLink {
+        fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>) {
+            let mut server = self.server.borrow_mut();
+            let result = server.execute_remote(command.clone());
+            let sync = self.mirror.sync(&server, &self.open, &Value::Null);
+            (Vec::new(), Ok(CommandReply { result, sync }))
+        }
+
+        fn poll(&mut self, open: &[ThreadId]) -> Vec<LinkEvent> {
+            let mut events = Vec::new();
+            if !self.connected {
+                self.connected = true;
+                events.push(LinkEvent::Connected(Box::new(hello_for_test())));
+            }
+            self.open = open.to_vec();
+            let reply = self.mirror.sync(&self.server.borrow(), open, &Value::Null);
+            if !reply.is_empty() {
+                events.push(LinkEvent::Sync(reply));
+            }
+            events
+        }
+    }
+
+    fn pair() -> (Rc<RefCell<Controller>>, Controller) {
+        let launch: LaunchProvider = Arc::new(|_| Err(LaunchError::Disabled));
+        let server = Rc::new(RefCell::new(Controller::new(
+            None,
+            PersistedState::empty(UiSettings::default()),
+            None,
+            launch,
+        )));
+        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false };
+        let mut window = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
+        window.poll();
+        (server, window)
+    }
+
+    fn add_messages(server: &Rc<RefCell<Controller>>, thread: ThreadId, count: u64) {
+        let mut server = server.borrow_mut();
+        let messages = &mut server.chat.thread_mut(thread).unwrap().messages;
+        for index in 0..count {
+            messages.push(Message::new(MessageId::new(100 + index), None, MessageKind::Agent, format!("message {index}")));
+        }
+        server.touch();
+    }
+
+    #[test]
+    fn a_window_reads_its_writes_and_gets_whole_transcripts_only_for_open_chats() {
+        let (server, mut window) = pair();
+        assert!(window.remote_hello().is_some());
+        let first = window.create_thread(AgentId::OpenCode, "/tmp/first");
+        assert!(window.thread(first).is_some(), "the command's sync brings the new chat");
+        add_messages(&server, first, 10);
+        let second = window.create_thread(AgentId::OpenCode, "/tmp/second");
+        window.poll();
+        assert_eq!(window.selection(), Some(second));
+        let tail = &window.thread(first).unwrap().messages;
+        assert_eq!(tail.len(), TAIL_MESSAGES, "a chat that is not open has only its last messages");
+        assert_eq!(tail.last().unwrap().text, "message 9");
+
+        assert!(window.select(first));
+        window.poll();
+        window.poll();
+        let messages = &window.thread(first).unwrap().messages;
+        assert_eq!(messages.len(), 10, "an open chat gets its whole transcript");
+        assert_eq!(server.borrow().selection(), Some(second), "each window keeps its own selection");
+
+        assert!(window.delete(second));
+        window.poll();
+        assert!(window.thread(second).is_none());
+        assert!(server.borrow().thread(second).is_none());
+    }
+
+    #[test]
+    fn a_later_window_starts_with_everything() {
+        let (server, mut window) = pair();
+        let thread = window.create_thread(AgentId::OpenCode, "/tmp/chat");
+        add_messages(&server, thread, 5);
+        drop(window);
+        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false };
+        let mut later = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
+        later.poll();
+        later.poll();
+        assert_eq!(later.thread(thread).unwrap().messages.len(), 5);
+    }
+
+    /// A timer of an inactive window sends commands too. What their replies
+    /// bring must repaint the window, or it shows an old transcript, or
+    /// “Loading messages…” over a whole one.
+    #[test]
+    fn what_a_command_reply_brings_reaches_the_next_poll() {
+        let (server, mut window) = pair();
+        let chat = window.create_thread(AgentId::OpenCode, "/tmp/chat");
+        for _ in 0..3 {
+            window.poll();
+        }
+        assert!(!window.poll(), "nothing changed");
+        add_messages(&server, chat, 2);
+        window.expect_outside_changes();
+        assert_eq!(window.thread(chat).unwrap().messages.len(), 2, "the reply brought the messages");
+        assert!(!window.transcript_loading(chat));
+        assert!(window.poll(), "the window repaints for them");
+        assert!(!window.poll());
+    }
+}

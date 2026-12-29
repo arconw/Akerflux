@@ -1,0 +1,37 @@
+// The tray icon of the local server. It has no window: the menu opens one.
+export component ServerTray inherits SystemTrayIcon {
+    in property <string> status: "No agents are working";
+    callback open-window();
+    // Stops the server and closes its windows.
+    callback exit();
+
+    icon: @image-url("icons/akerflux.png");
+    title: "Akerflux";
+    tooltip: "Akerflux server: " + root.status;
+    clicked => {
+        root.open-window();
+    }
+
+    Menu {
+        MenuItem {
+            title: "Open Akerflux";
+            activated => {
+                root.open-window();
+            }
+        }
+
+        MenuItem {
+            title: root.status;
+            enabled: false;
+        }
+
+        MenuSeparator { }
+
+        MenuItem {
+            title: "Exit Akerflux";
+            activated => {
+                root.exit();
+            }
+        }
+    }
+}

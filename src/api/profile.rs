@@ -122,6 +122,48 @@ impl Profile {
         self.local_path("owner.token")
     }
 
+    /// The window's own settings: scale, theme, voice and the last servers.
+    #[must_use]
+    pub fn window_settings_path(&self) -> PathBuf {
+        self.local_path("window.json")
+    }
+
+    /// Output of a server that a window or the relay started in the background.
+    #[must_use]
+    pub fn host_log_path(&self) -> PathBuf {
+        self.local_path("host.log")
+    }
+
+    /// Written by Exit Akerflux, so a window of this computer that lost its
+    /// server closes instead of offering to start it. A starting server
+    /// removes it.
+    #[must_use]
+    pub fn exit_marker_path(&self) -> PathBuf {
+        self.local_path("exited")
+    }
+
+    /// Marks a window of this computer, by process id, that waits for its
+    /// stopped server: opening Akerflux then starts only the server.
+    #[must_use]
+    pub fn waiting_window_path(&self, pid: u32) -> PathBuf {
+        self.local_path(&format!("window-waiting-{pid}"))
+    }
+
+    /// Process ids of the windows that wait for this server, as they marked
+    /// themselves; some may have ended since.
+    #[must_use]
+    pub fn waiting_windows(&self) -> Vec<u32> {
+        let Some(dir) = self.waiting_window_path(0).parent().map(Path::to_path_buf) else {
+            return Vec::new();
+        };
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().to_str()?.strip_prefix("window-waiting-")?.parse().ok())
+            .collect()
+    }
+
     #[must_use]
     pub fn grants_path(&self) -> PathBuf {
         self.local_path("grants.json")

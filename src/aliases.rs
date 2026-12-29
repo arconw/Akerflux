@@ -216,6 +216,17 @@ pub fn normalize_name(name: &str) -> Result<String, String> {
 }
 
 impl AliasStore {
+    /// The aliases that a server sent to a window, which only reads them.
+    #[must_use]
+    pub fn mirror(aliases: Vec<Alias>) -> Self {
+        Self { folders: None, aliases, links: Links::new() }
+    }
+
+    #[must_use]
+    pub fn all(&self) -> &[Alias] {
+        &self.aliases
+    }
+
     /// Reads the aliases kept in the project folders of `root`.
     pub fn open(root: &Path) -> Result<Self, String> {
         let folders = ProjectFolders::open(root)?;

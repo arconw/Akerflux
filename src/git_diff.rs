@@ -23,7 +23,7 @@ pub const MAX_LINES: usize = 20_000;
 pub const MAX_FILE_BYTES: u64 = 512 * 1024;
 
 /// One line in a projected file diff.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineKind {
     Context,
@@ -34,7 +34,7 @@ pub enum LineKind {
 
 /// One displayable diff line. Line numbers are one-based and absent for hunk
 /// headers and synthetic notes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct DiffLine {
     pub kind: LineKind,
     pub old_no: Option<u32>,
@@ -44,7 +44,7 @@ pub struct DiffLine {
 
 /// One changed file. `body` is the exact text joined by newlines so selection
 /// byte offsets and line references refer to the displayed snapshot.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct DiffFile {
     pub path: String,
     pub added: usize,
@@ -183,7 +183,7 @@ fn branch(workspace: &Path, head: bool) -> String {
     "no branch".to_owned()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub(crate) struct StatusEntry {
     pub path: Vec<u8>,
     pub original: Option<Vec<u8>>,

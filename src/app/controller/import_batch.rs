@@ -7,6 +7,7 @@
 
 use super::import::canonical_workspace;
 use super::*;
+use crate::desktop_sync::Command;
 
 /// The owner picker's selection and the last per-row failures.
 #[derive(Default)]
@@ -18,7 +19,7 @@ pub(super) struct ImportBatch {
 }
 
 /// How the picker shows one listed row.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ImportRowMark {
     /// A chat already has this exact adapter session; the row cannot be selected.
     pub imported: bool,
@@ -36,7 +37,7 @@ pub(crate) struct ImportConnection {
 }
 
 /// The result of importing one row of a batch.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ImportBatchOutcome {
     /// The row's index in the listing it came from.
     pub index: usize,
@@ -67,6 +68,7 @@ impl Controller {
     /// One mark per row of `import_state().sessions`, in the same order.
     #[must_use]
     pub fn import_marks(&self) -> Vec<ImportRowMark> {
+        if let Some(global) = self.remote_global() { return global.import_marks.clone(); }
         self.import
             .sessions
             .iter()
@@ -96,6 +98,9 @@ impl Controller {
 
     /// Flips one row. Returns false for an unknown or already-imported row.
     pub fn toggle_import_selection(&mut self, index: usize) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::ToggleImportSelection { index });
+        }
         let Some(session) = self.import.sessions.get(index) else {
             return false;
         };
@@ -114,6 +119,9 @@ impl Controller {
     /// Selects every loaded, not-yet-imported row; clears them when all are
     /// already selected.
     pub fn toggle_all_import_selection(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::ToggleAllImportSelection);
+        }
         let eligible = self
             .import
             .sessions
@@ -139,6 +147,9 @@ impl Controller {
     /// selection and records its reason; the picker closes only when every row
     /// was imported.
     pub fn import_selected(&mut self) -> Vec<ImportBatchOutcome> {
+        if self.is_remote() {
+            return self.fwd(Command::ImportSelected).unwrap_or_default();
+        }
         if !self.import_batch.opening.is_empty() {
             return Vec::new();
         }
@@ -181,6 +192,7 @@ impl Controller {
     }
 
     pub fn import_batch_complete(&self) -> bool {
+        if let Some(global) = self.remote_global() { return global.import_complete; }
         self.import_batch.complete
     }
 

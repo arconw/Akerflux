@@ -10,6 +10,31 @@ export global NativePicker {
     callback export-permission-presets(string) -> string;
 }
 
+// Folders of the server for a window over SSH, where a system dialog would
+// show this computer's folders.
+export global FolderBrowserModel {
+    // The window's server is on another machine.
+    in property <bool> remote;
+    in property <bool> open;
+    // The SSH host, for the title.
+    in property <string> server;
+    // The folder shown; the path field edits it.
+    in-out property <string> path;
+    in property <[string]> folders;
+    in property <bool> more;
+    in property <bool> has-parent;
+    in property <bool> loading;
+    in property <string> error;
+    // What the chosen folder is for, and the folder to start in.
+    callback browse(string, string);
+    callback go(string);
+    callback enter(string);
+    callback up();
+    callback home();
+    callback choose();
+    callback cancel();
+}
+
 export component Icon inherits Image {
     in property <length> size: 16px;
     width: size;
@@ -152,6 +177,9 @@ export component PathPicker inherits HorizontalLayout {
     in-out property <string> path;
     in property <string> initial-directory;
     in property <bool> package;
+    // Set where the folder belongs to the server: a window over SSH then
+    // browses the server's folders, and the window sets `path` itself.
+    in property <string> server-purpose;
     callback picked(string);
 
     height: 30px;
@@ -170,6 +198,10 @@ export component PathPicker inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         text: root.package ? "Folder…" : "Browse…";
         clicked => {
+            if FolderBrowserModel.remote && root.server-purpose != "" {
+                FolderBrowserModel.browse(root.server-purpose, root.path != "" ? root.path : root.initial-directory);
+                return;
+            }
             let path = NativePicker.folder(root.path != "" ? root.path : root.initial-directory);
             if path != "" {
                 root.path = path;
@@ -678,6 +710,7 @@ export component Field inherits Rectangle {
     in property <bool> mono;
     in property <bool> password: false;
     callback edited(string);
+    callback accepted(string);
     callback focused;
     out property <bool> field-focused: input.has-focus;
     public function focus-field() { input.focus(); }
@@ -700,6 +733,7 @@ export component Field inherits Rectangle {
         font-family: root.mono ? Theme.font-mono : Theme.font-sans;
         input-type: root.password ? InputType.password : InputType.text;
         edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
     }
     if root.text == "": Text {
         x: 9px;

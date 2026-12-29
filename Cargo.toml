@@ -4,8 +4,26 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
-default = ["voice-local", "voice-capture"]
-wayland-file-drop = ["slint/backend-qt", "dep:i-slint-backend-qt", "dep:qttypes"]
+default = ["desktop", "voice-local", "voice-capture"]
+# The window, the tray and their libraries. A build without it is a server
+# and CLI only.
+desktop = [
+    "dep:slint",
+    "dep:slint-build",
+    "dep:cc",
+    "dep:i-slint-core",
+    "dep:arboard",
+    "dep:rfd",
+    "dep:syntect",
+    "dep:unicode-segmentation",
+    "dep:unicode-width",
+    "dep:fontique",
+    "dep:ashpd",
+    "dep:x11rb",
+]
+# Marks a server-only build: `--no-default-features --features server`.
+server = []
+wayland-file-drop = ["desktop", "slint/backend-qt", "dep:i-slint-backend-qt", "dep:qttypes"]
 # Local whisper.cpp inference needs cmake, a C/C++ toolchain and libclang at
 # build time. API transcription keeps working when this feature is disabled.
 voice-local = ["dep:whisper-rs"]
@@ -17,7 +35,7 @@ alpha = []
 
 [dependencies]
 agent-client-protocol-schema = { version = "1.22", default-features = false, features = ["unstable_session_set_title"] }
-arboard = { version = "3.7", features = ["wayland-data-control"] }
+arboard = { version = "3.7", features = ["wayland-data-control"], optional = true }
 base64 = "0.22"
 bzip2 = { version = "0.6", optional = true }
 chrono = { version = "0.4", features = ["serde"] }
@@ -25,7 +43,7 @@ cpal = { version = "0.18", optional = true }
 flate2 = "1"
 getrandom = "0.4"
 # Markdown selection shares Slint's glyph hit testing across blocks.
-i-slint-core = { version = "=1.19.1", default-features = false, features = ["shared-parley"] }
+i-slint-core = { version = "=1.19.1", default-features = false, features = ["shared-parley"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 keyring = { version = "4.2", default-features = false, features = ["v1"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
@@ -36,22 +54,22 @@ serde_json = "1"
 sha2 = "0.10"
 sherpa-onnx = { version = "=2.0.4", optional = true }
 shell-words = "1"
-rfd = "0.17.2"
-slint = { version = "=1.19.1", features = ["unstable-winit-030", "raw-window-handle-06", "unstable-fontique-012"] }
-syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
+rfd = { version = "0.17.2", optional = true }
+slint = { version = "=1.19.1", features = ["unstable-winit-030", "raw-window-handle-06", "unstable-fontique-012"], optional = true }
+syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-fancy"], optional = true }
 tar = "0.4"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
-unicode-segmentation = "1"
-unicode-width = "0.2"
+unicode-segmentation = { version = "1", optional = true }
+unicode-width = { version = "0.2", optional = true }
 url = "2"
 whisper-rs = { version = "0.16", optional = true }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
-cc = "1"
-slint-build = "=1.19.1"
+cc = { version = "1", optional = true }
+slint-build = { version = "=1.19.1", optional = true }
 
 [dev-dependencies]
 i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
@@ -60,13 +78,13 @@ tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "ti
 
 # Windows uses Slint's built-in Winit renderers for MinGW compatibility.
 [target.'cfg(not(windows))'.dependencies]
-slint = { version = "=1.19.1", features = ["renderer-skia"] }
+slint = { version = "=1.19.1", features = ["renderer-skia"], optional = true }
 
 # Load fontconfig at runtime: no pkg-config needed to build on Linux.
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = "0.12.1"
-x11rb = "0.13"
-fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
+ashpd = { version = "0.12.1", optional = true }
+x11rb = { version = "0.13", optional = true }
+fontique = { version = "0.12", features = ["fontconfig-dlopen"], optional = true }
 i-slint-backend-qt = { version = "=1.19.1", optional = true }
 qttypes = { version = "0.2.12", default-features = false, optional = true }
 

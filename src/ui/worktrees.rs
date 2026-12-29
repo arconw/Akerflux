@@ -47,7 +47,7 @@ fn show_build_folders(
     control: &Controller,
     project: &std::path::Path,
 ) -> Result<(), String> {
-    let cleaning = control.worktrees()?.cleaning(project);
+    let cleaning = control.worktree_cleaning(project)?;
     let size = size_text(cleaning.folders.iter().map(|folder| folder.bytes).sum());
     let waits = !cleaning.busy && !cleaning.removed && !cleaning.folders.is_empty();
     ui.set_builds_size(if waits { size.as_str().into() } else { "".into() });
@@ -82,7 +82,7 @@ pub(super) fn ask(
     scope: &SettingsScope,
     name: &str,
 ) -> Result<(), String> {
-    let rows = control.worktrees()?.in_project(&project(scope)?);
+    let rows = control.worktree_rows(&project(scope)?)?;
     let row = rows.iter().find(|row| row.name == name).ok_or("The worktree is gone.")?;
     ui.set_review_hash(row.risk().into());
     ui.set_content(
@@ -119,10 +119,9 @@ pub(super) fn protect(
 }
 
 pub(super) fn clean(
-    control: &Controller,
+    control: &mut Controller,
     scope: &SettingsScope,
     remove: bool,
 ) -> Result<(), String> {
-    control.worktrees()?.clean(&project(scope)?, CLEAN_AFTER_DAYS, remove);
-    Ok(())
+    control.clean_worktrees(&project(scope)?, CLEAN_AFTER_DAYS, remove)
 }

@@ -26,7 +26,7 @@ struct Process {
     _script_file: Option<tempfile::NamedTempFile>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct ScriptReport {
     pub id: String,
     pub key: String,
@@ -38,7 +38,7 @@ pub(crate) struct ScriptReport {
     pub status: RunStatus,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) enum RunStatus {
     Running,
     Exited(i32),
@@ -91,6 +91,22 @@ impl ScriptRuns {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// A window's copy of the server's runs: reports only, no processes.
+    pub fn mirror(&mut self, mirror: &crate::desktop_sync::ScriptsMirror) {
+        self.entries = mirror
+            .reports
+            .iter()
+            .map(|report| ScriptRun { report: report.clone(), process: None })
+            .collect();
+        self.index = mirror.index.clone();
+        self.last_started = mirror.last_started.clone();
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    pub fn index(&self) -> Option<&Path> {
+        self.index.as_deref()
     }
 
     pub fn reports(&self) -> impl Iterator<Item = &ScriptReport> {

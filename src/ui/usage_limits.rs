@@ -38,12 +38,20 @@ impl View {
             return;
         }
         let (limits, launch) = (control.usage_limits(), control.agent_launch_provider());
+        let calls = control.server_calls();
         let (send, receive) = mpsc::channel();
         let spawned = std::thread::Builder::new().name("usage-limits".into()).spawn(move || {
-            let reading = match launch(agent) {
-                Ok(launch) if again => limits.read_again(agent, launch, &workspace),
-                Ok(launch) => limits.read(agent, launch, &workspace),
-                Err(error) => Reading::Failed { message: error.to_string() },
+            // A window asks its server, where the connectors run.
+            let reading = if let Some(calls) = calls {
+                let call = crate::desktop_sync::Call::UsageLimits { agent, workspace, again };
+                crate::desktop_sync::call_as::<Reading>(&*calls, call)
+                    .unwrap_or_else(|message| Reading::Failed { message })
+            } else {
+                match launch(agent) {
+                    Ok(launch) if again => limits.read_again(agent, launch, &workspace),
+                    Ok(launch) => limits.read(agent, launch, &workspace),
+                    Err(error) => Reading::Failed { message: error.to_string() },
+                }
             };
             let _ = send.send(reading);
         });

@@ -71,8 +71,7 @@ fn workspace_for_scripts(controller: &Controller) -> Option<PathBuf> {
         .selection()
         .and_then(|id| controller.thread(id))
         .map(|thread| thread.workspace.clone())?;
-    let canonical = std::fs::canonicalize(&workspace).ok()?;
-    canonical.is_dir().then_some(canonical)
+    controller.server_folder(&workspace)
 }
 
 fn workspace_display(controller: &Controller) -> String {
@@ -83,10 +82,7 @@ fn workspace_display(controller: &Controller) -> String {
     else {
         return String::new();
     };
-    std::fs::canonicalize(&workspace)
-        .unwrap_or(workspace)
-        .display()
-        .to_string()
+    controller.server_folder(&workspace).unwrap_or(workspace).display().to_string()
 }
 
 fn push_models(ui: &AppWindow, state: &ScriptUi) {
@@ -143,10 +139,17 @@ fn reload(ui: &AppWindow, controller: &Controller, state: &mut ScriptUi, force: 
                 state.entries = entries;
                 state.load_error = error.map(|error| error.to_string());
             }
-            None => {
-                state.entries.clear();
-                state.load_error = None;
-            }
+            // A server over SSH sends the scripts of its chats.
+            None => match controller.remote_scripts() {
+                Some((entries, error)) => {
+                    state.entries = entries.clone();
+                    state.load_error = error.clone();
+                }
+                None => {
+                    state.entries.clear();
+                    state.load_error = None;
+                }
+            },
         }
         update_runnable(state, workspace.as_deref());
         let keys = state.entries.iter().map(script_key).collect::<HashSet<_>>();
@@ -197,6 +200,9 @@ pub(super) fn select_chat(ui: &AppWindow, controller: &Controller, state: &mut S
 }
 
 fn store_for(controller: &Controller) -> Result<ScriptStore, String> {
+    if let Some(calls) = controller.server_calls() {
+        return Ok(ScriptStore::remote(calls));
+    }
     controller
         .profile_dir()
         .map(ScriptStore::new)
@@ -229,7 +235,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let state = &mut view.scripts;
             state.action_error = None;
             reload(&ui, &controller, state, true);
-            if controller.profile_dir().is_none() {
+            if controller.profile_dir().is_none() && controller.server_calls().is_none() {
                 state.action_error =
                     Some("The profile store is not configured for scripts.".into());
             }

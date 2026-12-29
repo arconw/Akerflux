@@ -18,7 +18,8 @@ use serde::Serialize;
 use std::path::Path;
 
 /// The separate outcomes of one managed operation.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ManagedCheckStatus {
     /// `available`, `sign_in_required` or `failed`.
     pub outcome: String,
@@ -31,7 +32,7 @@ pub struct ManagedCheckStatus {
     pub usable: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct ManagedStatus {
     pub agent: String,
     /// `idle`, `downloading`, `verifying`, `installing`, `checking`,

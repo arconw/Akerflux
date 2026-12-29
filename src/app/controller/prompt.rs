@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop_sync::Command;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PromptSource {
@@ -35,6 +36,9 @@ impl Controller {
         text: String,
         mut attachments: Vec<Attachment>,
     ) -> Result<bool, SendRejection> {
+        if self.is_remote() {
+            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: false }).map_err(SendRejection::StoreFailed);
+        }
         attachments.retain(|item| item.is_in(&text));
         attachments.sort_by_key(|item| text.find(&item.marker));
         self.send_prompt(id, text, Vec::new(), attachments, PromptSource::User)
@@ -55,6 +59,9 @@ impl Controller {
         text: String,
         mut attachments: Vec<Attachment>,
     ) -> Result<bool, SendRejection> {
+        if self.is_remote() {
+            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: true }).map_err(SendRejection::StoreFailed);
+        }
         attachments.retain(|item| item.is_in(&text));
         attachments.sort_by_key(|item| text.find(&item.marker));
         self.send_prompt(id, text, Vec::new(), attachments, PromptSource::UserChild)
@@ -454,17 +461,26 @@ impl Controller {
     }
 
     pub fn send(&mut self, id: ThreadId, text: impl Into<String>) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::Send { thread: id, text: text.into() });
+        }
         self.send_checked(id, text).unwrap_or(false)
     }
 
     /// The user's stop for a chat. On a child it also notifies the parent.
     pub fn stop(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            return self.fwd(Command::Stop { thread: id }).unwrap_or(false);
+        }
         self.stop_checked(id).unwrap_or(false)
     }
 
     /// Like `stop`, but a store failure is reported and leaves the turn, queue
     /// and peer receipts unchanged.
     pub(crate) fn stop_checked(&mut self, id: ThreadId) -> Result<bool, String> {
+        if self.is_remote() {
+            return self.fwd(Command::Stop { thread: id });
+        }
         let stopped = self.stop_turn(id, StoppedBy::User, None)?;
         self.stop_started_processes(id);
         Ok(stopped)
@@ -740,6 +756,9 @@ impl Controller {
     }
 
     pub fn send_now(&mut self, id: ThreadId, entry: QueueEntryId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::SendNow { thread: id, entry });
+        }
         if self
             .chat
             .thread(id)
@@ -780,6 +799,9 @@ impl Controller {
         entry: QueueEntryId,
         text: impl Into<String>,
     ) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::EditQueue { thread: id, entry, text: text.into() });
+        }
         let text = text.into();
         if self
             .chat
@@ -827,6 +849,9 @@ impl Controller {
     }
 
     pub fn remove_queue(&mut self, id: ThreadId, entry: QueueEntryId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::RemoveQueue { thread: id, entry });
+        }
         if self
             .chat
             .thread(id)
@@ -895,6 +920,7 @@ impl Controller {
     /// Whether a queued row can be steered into the running turn right now.
     #[must_use]
     pub fn can_steer(&self, id: ThreadId, entry: QueueEntryId) -> bool {
+        if let Some(view) = self.remote_view(id) { return view.steerable.contains(&entry); }
         if self.steering_blocker(id).is_some() {
             return false;
         }
@@ -926,6 +952,9 @@ impl Controller {
     /// Requests host-owned steering for one queued prompt. The queue entry is
     /// only removed after the adapter acknowledges `injected`.
     pub fn steer(&mut self, id: ThreadId, entry: QueueEntryId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::Steer { thread: id, entry });
+        }
         if !self.can_steer(id, entry) {
             return false;
         }

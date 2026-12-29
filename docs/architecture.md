@@ -37,6 +37,7 @@ flowchart LR
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |
 | `src/jobs.rs`, `src/cli/jobs.rs`, `src/cli/jobs/` | [Heavy commands and background jobs](jobs.md): the host hands out turns and wakes chats, `af run` and `af bg` run the commands. |
+| `src/host.rs`, `src/link.rs`, `src/desktop_sync.rs`, `src/app/controller/remote.rs`, `src/api/server/desktop.rs`, `src/ui/tray.rs`, `src/ui/server_window.rs`, `src/server_install.rs` | [Server mode](server-mode.md) (experiment): the server with its tray and keep-awake, windows as replica clients over the socket or SSH, install and update of a server. |
 | `src/scripts.rs`, `src/ui/scripts.rs`, `ui/scripts.slint` | Versioned global and exact-folder script stores, and chat Manage/Run surfaces. `src/system_terminal.rs` launches the desktop default. `src/script_runs.rs` owns background processes and logs. |
 
 Module boundaries follow responsibility. Keep leaf helpers in their owning block and compose use cases in the controller.

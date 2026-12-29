@@ -110,6 +110,7 @@ export component ImportDialog inherits Rectangle {
                 if root.scope == 1: PathPicker {
                     path <=> root.folder;
                     initial-directory: root.current-folder;
+                    server-purpose: "import";
                     picked(path) => { root.scope-changed(); }
                 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop_sync::Command;
 use crate::agents::ConnectorTemplate;
 
 impl Controller {
@@ -7,6 +8,9 @@ impl Controller {
         template: ConnectorTemplate,
         name: String,
     ) -> Result<AgentId, String> {
+        if self.is_remote() {
+            return self.fwd(Command::CreateConnector { template: template.key().into(), name });
+        }
         let name = name.trim();
         if name.is_empty() {
             return Err("Enter a connector name.".into());
@@ -60,6 +64,9 @@ impl Controller {
     }
 
     pub fn upsert_agent_setting(&mut self, setting: AgentSetting) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::UpsertAgentSetting { setting });
+        }
         if setting.id.trim().is_empty()
             || AgentId::parse(&setting.id)
                 .is_some_and(|id| self.agents.removed_builtins.contains(&id))
@@ -99,6 +106,9 @@ impl Controller {
     }
 
     pub fn remove_connector(&mut self, agent: AgentId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::RemoveConnector { agent });
+        }
         if self.agents.get(agent).is_none() {
             return false;
         }

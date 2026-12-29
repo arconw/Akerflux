@@ -13,13 +13,17 @@ live output and can stop the run, copy its output, or add its details and output
 to the chat draft. Scrolling up pauses the live view. Choose **Latest** to resume.
 Long output is attached as a log file. The script list and
 failure notices reopen the panel. Background runs have no standard input and
-stop when Akerflux quits. The profile keeps the output logs and last-run details.
+run on the server: they go on when the window closes and stop when the server
+stops. The profile keeps the output logs and last-run details. A window of a
+server over SSH opens **Run in terminal** scripts in its own system terminal as
+`ssh -t HOST 'cd WORKSPACE && COMMAND'` (see [server-mode.md](server-mode.md)).
 
 ```mermaid
 flowchart LR
-    UI[Chat scripts] --> Host[Desktop host]
+    UI[Chat scripts in a window] -->|Run in terminal| Terminal[System terminal of the window's machine]
+    UI -->|Background| Host[Server]
     CLI[akerflux scripts] --> Host
-    Host -->|Run in terminal| Terminal[System terminal]
+    Host -->|Run in terminal| HostTerminal[System terminal of the server's machine]
     Host -->|Background| Log[Output log and chat panel]
 ```
 
@@ -31,5 +35,5 @@ akerflux scripts run build --workspace /canonical/workspace
 
 The CLI defaults to the current folder. Use `--scope` to disambiguate global
 and folder names. A background launch returns its log path. Script operations
-use the usual Akerflux grants and workspace approvals. Running requires the
-desktop host.
+use the usual Akerflux grants and workspace approvals. A server without a
+display runs background scripts; terminal scripts need a desktop there.

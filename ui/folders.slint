@@ -1,0 +1,181 @@
+import { Theme } from "theme.slint";
+import { Button, Divider, Field, Icon, IconButton, FolderBrowserModel } from "widgets.slint";
+import { ScrollColumn } from "vertical_scroll.slint";
+
+// Chooses a folder of the server in a window over SSH. One click opens a
+// folder; "Choose this folder" takes the one shown.
+export component FolderBrowserDialog inherits Rectangle {
+    background: Theme.scrim;
+
+    TouchArea { clicked => { FolderBrowserModel.cancel(); } }
+
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                FolderBrowserModel.cancel();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    Rectangle {
+        width: min(root.width - 80px, 620px);
+        height: min(root.height - 80px, 520px);
+        border-radius: 14px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
+        drop-shadow-color: #00000080;
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            HorizontalLayout {
+                height: 54px;
+                padding-left: 22px;
+                padding-right: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Choose a folder on " + FolderBrowserModel.server;
+                        font-size: Theme.font-size-2xl;
+                        font-weight: 700;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: "The server's folders; the chat works there.";
+                        font-size: Theme.font-size-sm;
+                        color: Theme.faint;
+                    }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("icons/close.svg");
+                    clicked => { FolderBrowserModel.cancel(); }
+                }
+            }
+            Divider { }
+
+            VerticalLayout {
+                padding: 16px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    spacing: 6px;
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("icons/chevron-up.svg");
+                        tooltip: "Up";
+                        enabled: FolderBrowserModel.has-parent && !FolderBrowserModel.loading;
+                        clicked => { FolderBrowserModel.up(); }
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("icons/home.svg");
+                        tooltip: "Home folder";
+                        enabled: !FolderBrowserModel.loading;
+                        clicked => { FolderBrowserModel.home(); }
+                    }
+                    Field {
+                        horizontal-stretch: 1;
+                        text <=> FolderBrowserModel.path;
+                        placeholder: "A folder on the server, for example ~/projects";
+                        mono: true;
+                        accepted(path) => { FolderBrowserModel.go(path); }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg;
+                    clip: true;
+                    if FolderBrowserModel.loading || FolderBrowserModel.error != "" || FolderBrowserModel.folders.length == 0: Text {
+                        x: 14px;
+                        y: 12px;
+                        width: parent.width - 28px;
+                        text: FolderBrowserModel.loading ? "Reading the folder…"
+                            : FolderBrowserModel.error != "" ? FolderBrowserModel.error
+                            : "No folders inside. Choose this folder or go up.";
+                        font-size: Theme.font-size-md;
+                        color: FolderBrowserModel.error != "" && !FolderBrowserModel.loading ? Theme.danger : Theme.muted;
+                        wrap: word-wrap;
+                    }
+                    if !FolderBrowserModel.loading && FolderBrowserModel.error == "": ScrollColumn {
+                        width: parent.width;
+                        height: parent.height;
+                        for name in FolderBrowserModel.folders: Rectangle {
+                            height: 30px;
+                            background: row-ta.has-hover ? Theme.hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: @image-url("icons/folder.svg");
+                                    size: 14px;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: name;
+                                    font-size: Theme.font-size-md;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: @image-url("icons/chevron-right.svg");
+                                    size: 12px;
+                                    colorize: Theme.faint;
+                                }
+                            }
+                            row-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { FolderBrowserModel.enter(name); }
+                            }
+                        }
+                        if FolderBrowserModel.more: HorizontalLayout {
+                            height: 30px;
+                            padding-left: 12px;
+                            Text {
+                                text: "More folders than shown: type the path above.";
+                                font-size: Theme.font-size-sm;
+                                color: Theme.faint;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding: 16px;
+                padding-top: 8px;
+                spacing: 8px;
+                alignment: end;
+                Button {
+                    text: "Cancel";
+                    clicked => { FolderBrowserModel.cancel(); }
+                }
+                Button {
+                    text: "Choose this folder";
+                    primary: true;
+                    enabled: !FolderBrowserModel.loading && FolderBrowserModel.path != "";
+                    clicked => { FolderBrowserModel.choose(); }
+                }
+            }
+        }
+    }
+}

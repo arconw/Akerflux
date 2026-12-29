@@ -1,4 +1,5 @@
 import { AdapterUpdatesModel } from "adapter_updates.slint";
+import { ServerModel } from "server.slint";
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme, Settings, DiagnosticsModel, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, Check, PathPicker, NativePicker } from "widgets.slint";
@@ -184,6 +185,161 @@ component AppearancePage inherits VerticalLayout {
             options: ["Wrap lines", "Scroll horizontally"];
             index: Settings.diff-wrap ? 0 : 1;
             selected(i) => { Settings.diff-wrap = i == 0; }
+        }
+    }
+}
+
+// A connection being added or edited, in place of its row.
+component ConnectionForm inherits Rectangle {
+    background: Theme.panel;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: form.preferred-height;
+    form := VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Field { text <=> ServerModel.host; placeholder: "Host from your SSH config, or user@host"; mono: true; }
+        HorizontalLayout {
+            spacing: 6px;
+            Field { text <=> ServerModel.program; placeholder: "Akerflux there (optional)"; mono: true; }
+            Field { text <=> ServerModel.profile; placeholder: "Profile there (optional)"; mono: true; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 6px;
+            Button {
+                text: "Cancel";
+                clicked => { ServerModel.editing = -2; }
+            }
+            Button {
+                text: ServerModel.editing == -1 ? "Add" : "Save";
+                primary: true;
+                enabled: ServerModel.host != "";
+                clicked => {
+                    ServerModel.save-connection(ServerModel.editing, ServerModel.host, ServerModel.program, ServerModel.profile);
+                }
+            }
+        }
+    }
+}
+
+// The server of this window, and the servers over SSH that the user added.
+component ServersPage inherits VerticalLayout {
+    if ServerModel.label != "": Section { text: "THIS WINDOW"; }
+    if ServerModel.label != "": Row {
+        label: "This window";
+        hint: ServerModel.summary;
+        if ServerModel.remote: Button {
+            y: (parent.height - self.height) / 2;
+            text: "Check for update";
+            clicked => { ServerModel.check-update(); }
+        }
+    }
+    if ServerModel.newer-build != "": Row {
+        label: "Newer build";
+        hint: ServerModel.waiting-idle ? ServerModel.newer-build + " · installs when nothing is working there"
+            : ServerModel.newer-build + " · the server works with this window meanwhile";
+        if !ServerModel.waiting-idle: Button {
+            y: (parent.height - self.height) / 2;
+            text: "Update when idle";
+            clicked => { ServerModel.update-when-idle(); }
+        }
+    }
+    if ServerModel.label != "": Row {
+        label: "Start";
+        hint: ServerModel.startup-hint;
+        init => { ServerModel.refresh-startup(); }
+        if ServerModel.startup-changeable: Segmented {
+            y: (parent.height - self.height) / 2;
+            options: ["With the system", "On demand"];
+            index <=> ServerModel.startup-index;
+            selected(i) => { ServerModel.choose-startup(i == 0); }
+        }
+    }
+    if ServerModel.remote: Row {
+        label: "This computer";
+        hint: "The local server and its window";
+        Button {
+            y: (parent.height - self.height) / 2;
+            text: "Open this computer";
+            clicked => { ServerModel.open-local(); }
+        }
+    }
+
+    HorizontalLayout {
+        height: 30px;
+        Section { text: "CONNECTIONS"; horizontal-stretch: 1; }
+        IconButton {
+            y: parent.height - self.height;
+            size: 24px;
+            icon-size: 14px;
+            icon: @image-url("icons/plus.svg");
+            tooltip: "Add a connection";
+            enabled: ServerModel.editing == -2;
+            clicked => {
+                ServerModel.host = "";
+                ServerModel.program = "";
+                ServerModel.profile = "";
+                ServerModel.editing = -1;
+            }
+        }
+    }
+    Text {
+        text: "Servers over SSH. Connect opens one in a new window; this one stays. Akerflux must be installed there.";
+        font-size: Theme.font-size-sm;
+        color: Theme.faint;
+        wrap: word-wrap;
+    }
+    if ServerModel.editing == -1: VerticalLayout {
+        padding-top: 8px;
+        ConnectionForm { }
+    }
+    if ServerModel.connections.length == 0 && ServerModel.editing != -1: Text {
+        height: 42px;
+        text: "No connections yet. Add one with +.";
+        font-size: Theme.font-size-md;
+        color: Theme.muted;
+        vertical-alignment: center;
+    }
+    for connection[i] in ServerModel.connections: VerticalLayout {
+        if ServerModel.editing != i: Row {
+            label: connection.host;
+            hint: connection.program == "" && connection.profile == "" ? "Akerflux and its profile as installed there"
+                : connection.program == "" ? "Profile " + connection.profile
+                : connection.profile == "" ? "Akerflux " + connection.program
+                : "Akerflux " + connection.program + " · profile " + connection.profile;
+            Button {
+                y: (parent.height - self.height) / 2;
+                text: "Connect";
+                clicked => { ServerModel.open-window(connection.host, connection.program, connection.profile); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/pencil.svg");
+                icon-size: 14px;
+                tooltip: "Edit";
+                enabled: ServerModel.editing == -2;
+                clicked => {
+                    ServerModel.host = connection.host;
+                    ServerModel.program = connection.program;
+                    ServerModel.profile = connection.profile;
+                    ServerModel.editing = i;
+                }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/trash.svg");
+                icon-size: 14px;
+                tooltip: "Remove";
+                enabled: ServerModel.editing == -2;
+                clicked => { ServerModel.remove-connection(i); }
+            }
+        }
+        if ServerModel.editing == i: VerticalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            ConnectionForm { }
         }
     }
 }
@@ -1396,7 +1552,7 @@ export component SettingsDialog inherits Rectangle {
     in property <string> voice-notice;
     in property <string> voice-error;
     in-out property <int> page: 0;
-    property <[string]> pages: ["General", "Appearance", "Agents", "Skills", "Voice input", "MCP connections", "Access"];
+    property <[string]> pages: ["General", "Appearance", "Agents", "Skills", "Voice input", "MCP connections", "Access", "Servers"];
     changed page => { page-scroll.content-y = 0px; }
     callback close;
     callback agent-edited(int, string, string);
@@ -1491,7 +1647,8 @@ export component SettingsDialog inherits Rectangle {
                                     : i == 2 ? @image-url("icons/terminal.svg")
                                     : i == 3 ? @image-url("icons/pencil.svg")
                                     : i == 4 ? @image-url("icons/panel.svg")
-                                    : i == 5 ? @image-url("icons/mic.svg") : @image-url("icons/terminal.svg");
+                                    : i == 5 ? @image-url("icons/mic.svg")
+                                    : i == 7 ? @image-url("icons/server.svg") : @image-url("icons/terminal.svg");
                                 size: 14px;
                                 colorize: i == root.page ? Theme.text : Theme.muted;
                             }
@@ -1562,6 +1719,7 @@ export component SettingsDialog inherits Rectangle {
                                 dismiss-error => { root.approval-dismiss-settings-error(); }
                             }
                         }
+                        if root.page == 7: ServersPage { }
                         if root.page == 1: AppearancePage { }
                         if root.page == 2: AgentsPage {
                             agents: root.agents;

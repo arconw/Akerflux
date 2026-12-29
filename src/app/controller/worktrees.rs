@@ -1,6 +1,7 @@
 //! The Git worktrees of the subagents of a project.
 
 use super::*;
+use crate::desktop_sync::Command;
 use crate::store::ProjectSettings;
 use crate::worktrees::{Candidate, ChatWorktree, Removal, Worktree, Worktrees};
 
@@ -36,6 +37,34 @@ impl Controller {
         self.worktrees.next_check = Some(Instant::now());
     }
 
+    /// The worktrees of a project, also in a window.
+    pub fn worktree_rows(&self, project: &Path) -> Result<Vec<Worktree>, String> {
+        if let Some(remote) = self.remote.as_ref() {
+            let rows = remote.worktrees.rows.iter().filter(|(known, _, _)| known == project);
+            return Ok(rows.map(|(_, row, live)| row.clone().with_live(live.clone())).collect());
+        }
+        Ok(self.worktrees()?.in_project(project))
+    }
+
+    /// The last search for old build folders of a project, also in a window.
+    pub fn worktree_cleaning(&self, project: &Path) -> Result<crate::worktrees::Cleaning, String> {
+        if let Some(remote) = self.remote.as_ref() {
+            let found = remote.worktrees.cleaning.iter().find(|(known, _)| known == project);
+            return Ok(found.map(|(_, cleaning)| cleaning.clone()).unwrap_or_default());
+        }
+        Ok(self.worktrees()?.cleaning(project))
+    }
+
+    /// Looks for build folders older than `days`, and removes them if `remove`.
+    pub fn clean_worktrees(&mut self, project: &Path, days: u64, remove: bool) -> Result<(), String> {
+        if self.is_remote() {
+            let command = Command::CleanWorktrees { project: project.to_owned(), days, remove };
+            return self.fwd::<serde_json::Value>(command).map(drop);
+        }
+        self.worktrees()?.clean(project, days, remove);
+        Ok(())
+    }
+
     pub fn worktrees(&self) -> Result<&Worktrees, String> {
         self.worktrees.list.as_ref().ok_or_else(|| "The worktree list is not available.".into())
     }
@@ -43,7 +72,7 @@ impl Controller {
     /// The worktrees of a project, with the title of each chat that exists.
     #[must_use]
     pub fn project_worktrees(&self, project: &Path) -> Vec<(Worktree, Option<&Thread>)> {
-        let rows = self.worktrees().map(|worktrees| worktrees.in_project(project));
+        let rows = self.worktree_rows(project);
         let rows = rows.unwrap_or_default().into_iter();
         rows.map(|row| {
             let chat = self.worktree_chat(project, &row);
@@ -77,12 +106,18 @@ impl Controller {
 
     /// Checks all worktrees soon, and removes those that nobody needs.
     pub fn check_worktrees(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::CheckWorktrees);
+        }
         self.worktrees.next_check = Some(Instant::now());
         self.worktrees.retries = RETRIES;
     }
 
     #[must_use]
     pub fn checking_worktrees(&self) -> bool {
+        if let Some(remote) = self.remote.as_ref() {
+            return remote.worktrees.checking;
+        }
         self.worktrees.checking.is_some()
             || self.worktrees.next_check.is_some_and(|next| next <= Instant::now())
     }
@@ -130,6 +165,10 @@ impl Controller {
         name: &str,
         accepted: Option<String>,
     ) -> Result<(), String> {
+        if self.is_remote() {
+            let command = Command::RemoveWorktree { project: project.to_owned(), name: name.to_owned(), accepted };
+            return self.fwd::<serde_json::Value>(command).map(drop);
+        }
         let worktrees = self.worktrees()?.clone();
         let rows = worktrees.in_project(project);
         let row = rows

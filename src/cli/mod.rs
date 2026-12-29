@@ -9,7 +9,6 @@ mod short;
 pub use short::run_af;
 
 use crate::api::{Client, ClientError, Profile, RpcFailure, read_owner_token};
-use crate::app::Controller;
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::io::Write;
@@ -22,6 +21,9 @@ struct Globals {
     profile: Option<PathBuf>,
     grant: Option<String>,
     owner: bool,
+    /// Run the command on this SSH host's Akerflux instead of here.
+    ssh: Option<String>,
+    remote_program: Option<String>,
 }
 
 enum CliError {
@@ -169,6 +171,21 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
                     .ok_or_else(|| CliError::Usage("--grant requires a token or @file".into()))?;
                 globals.grant = Some(value.clone());
             }
+            // Only before the command word: `window --ssh HOST` is the window's own option.
+            "--ssh" if rest.is_empty() => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| CliError::Usage("--ssh requires a host".into()))?;
+                globals.ssh = Some(value.clone());
+            }
+            "--remote-program" if rest.is_empty() => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| CliError::Usage("--remote-program requires a path".into()))?;
+                globals.remote_program = Some(value.clone());
+            }
             "--" => {
                 rest.extend(args[index + 1..].iter().cloned());
                 break;
@@ -192,6 +209,10 @@ fn split_globals(args: &[String]) -> Result<(Globals, Vec<String>), CliError> {
 }
 
 fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
+    #[cfg(unix)]
+    if let Some(host) = &globals.ssh {
+        return over_ssh(globals, host, rest);
+    }
     if let Some(command @ ("run" | "bg")) = rest.first().map(String::as_str) {
         return jobs::run(globals, command, &rest[1..]);
     }
@@ -237,7 +258,24 @@ fn execute(globals: &Globals, rest: &[String]) -> Result<i32, CliError> {
             Ok(0)
         }
         "call" => command_call(globals, &rest[1..]),
+        "build" => {
+            let build = crate::build_info::BuildInfo::current();
+            if globals.json {
+                println!("{}", serde_json::to_string(&build).unwrap_or_default());
+            } else {
+                println!(
+                    "akerflux {} {} ({}, {})",
+                    build.version,
+                    build.short_commit(),
+                    build.target,
+                    build.kind
+                );
+            }
+            Ok(0)
+        }
+        "server" => command_server(globals, &rest[1..]),
         "host" => command_host(globals, &rest[1..]),
+        "window" => command_window(globals, &rest[1..]),
         "threads" => command_threads(globals, &rest[1..]),
         "queue" => command_queue(globals, &rest[1..]),
         "workspace" => command_workspace(globals, &rest[1..]),
@@ -313,6 +351,227 @@ fn command_call(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     Ok(0)
 }
 
+/// `window [--ssh HOST] [--remote-program PATH] [--remote-profile DIR]`
+#[cfg(all(unix, feature = "desktop"))]
+fn command_window(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
+    let mut args = args.to_vec();
+    let host = take_value(&mut args, "--ssh")?;
+    let program = take_value(&mut args, "--remote-program")?.unwrap_or_default();
+    let profile = take_value(&mut args, "--remote-profile")?.unwrap_or_default();
+    ensure_positional(&args, 0, "window takes --ssh, --remote-program and --remote-profile")?;
+    let ssh = host.map(|host| crate::link::SshTarget { host, program, profile, ssh: Vec::new() });
+    let options = crate::ui::WindowOptions {
+        profile: globals.profile.clone(),
+        ssh,
+        join_waiting: false,
+    };
+    crate::ui::run_window(options).map_err(|error| CliError::Unavailable(error.to_string()))?;
+    Ok(0)
+}
+
+#[cfg(not(all(unix, feature = "desktop")))]
+fn command_window(_globals: &Globals, _args: &[String]) -> Result<i32, CliError> {
+    Err(CliError::Unavailable("this build has no window; it is a server and CLI only".into()))
+}
+
+/// Runs the same command with the server's Akerflux over SSH. The server's
+/// CLI joins its own socket there, so nothing listens on the network.
+#[cfg(unix)]
+fn over_ssh(globals: &Globals, host: &str, rest: &[String]) -> Result<i32, CliError> {
+    let agent_context = std::env::var("AKERFLUX_CALLER").as_deref() == Ok("agent");
+    if agent_context || globals.grant.is_some() || std::env::var_os("AKERFLUX_GRANT").is_some() {
+        return Err(CliError::Permission);
+    }
+    let target = crate::link::SshTarget {
+        host: host.to_owned(),
+        program: globals.remote_program.clone().unwrap_or_default(),
+        profile: globals
+            .profile
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default(),
+        ssh: Vec::new(),
+    };
+    let mut tail: Vec<&str> = Vec::new();
+    if globals.json {
+        tail.push("--json");
+    }
+    if globals.owner {
+        tail.push("--owner");
+    }
+    tail.extend(rest.iter().map(String::as_str));
+    let mut command = target.ssh_command();
+    // A terminal on both ends keeps interactive commands such as `events watch` usable.
+    if std::io::IsTerminal::is_terminal(&std::io::stdin()) && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        command.arg("-t");
+    }
+    let status = command
+        .arg(host)
+        .arg(target.remote_command(&tail))
+        .status()
+        .map_err(|error| CliError::Unavailable(format!("could not run ssh: {error}")))?;
+    Ok(status.code().unwrap_or(1))
+}
+
+/// `server startup [HOST] [--system|--on-demand|--apply]`: whether the server
+/// starts with the system or when a window connects. Over SSH the server's own
+/// CLI answers, with its build and profile.
+#[cfg(unix)]
+fn command_server_startup(
+    globals: &Globals,
+    shell: &crate::server_install::Shell,
+    profile: &str,
+    startup: Option<crate::server_install::StartWith>,
+) -> Result<i32, CliError> {
+    use crate::server_install::{Shell, StartWith};
+    use crate::server_startup::{self, Startup};
+    let state: Startup = match shell {
+        Shell::Ssh(target) => {
+            let target = crate::link::SshTarget { profile: profile.to_owned(), ..target.clone() };
+            let mut tail = vec!["--json", "server", "startup"];
+            match startup {
+                Some(StartWith::System) => tail.push("--system"),
+                Some(StartWith::OnDemand) => tail.push("--on-demand"),
+                Some(StartWith::Saved) => tail.push("--apply"),
+                None | Some(StartWith::Unchanged) => {}
+            }
+            let output = target
+                .ssh_command()
+                .arg("-T")
+                .arg(&target.host)
+                .arg(target.remote_command(&tail))
+                .stdin(std::process::Stdio::null())
+                .output()
+                .map_err(|error| CliError::Unavailable(format!("could not run ssh: {error}")))?;
+            if !output.status.success() {
+                let error = String::from_utf8_lossy(&output.stderr);
+                return Err(CliError::Unavailable(format!("{}: {}", target.host, error.trim())));
+            }
+            serde_json::from_slice(&output.stdout)
+                .map_err(|error| CliError::Unavailable(format!("{} gave no startup state: {error}", target.host)))?
+        }
+        Shell::Here => {
+            let profile = resolve_profile(globals)?;
+            let dir = profile.dir();
+            match startup {
+                None | Some(StartWith::Unchanged) => server_startup::status(dir),
+                Some(StartWith::System) => server_startup::choose(dir, true).map_err(CliError::Unavailable)?,
+                Some(StartWith::OnDemand) => server_startup::choose(dir, false).map_err(CliError::Unavailable)?,
+                Some(StartWith::Saved) => server_startup::apply_saved(dir).map_err(CliError::Unavailable)?,
+            }
+        }
+    };
+    if globals.json {
+        println!("{}", serde_json::to_value(&state).unwrap_or_default());
+    } else {
+        println!("{}", state.description);
+        if let Some(reason) = &state.unavailable {
+            println!("It cannot change here: {reason}");
+        }
+    }
+    Ok(0)
+}
+
+/// `server install|update|status|startup [HOST]`: a server on HOST over SSH,
+/// or on this machine without HOST.
+#[cfg(unix)]
+fn command_server(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
+    use crate::server_install::{self as install, InstallOptions, Method, Shell, StartWith};
+    let Some(action) = args.first().map(String::as_str) else {
+        return Err(CliError::Usage("server requires install, update, status or startup".into()));
+    };
+    let mut args = args[1..].to_vec();
+    let program = take_value(&mut args, "--program")?.unwrap_or_default();
+    let remote_profile = take_value(&mut args, "--remote-profile")?;
+    let from = take_value(&mut args, "--from")?;
+    let repo = take_value(&mut args, "--repo")?;
+    let git_ref = take_value(&mut args, "--ref")?;
+    let features = take_value(&mut args, "--features")?;
+    let dir = take_value(&mut args, "--source-dir")?;
+    let url = take_value(&mut args, "--release-url")?;
+    // `--service` is the older name of `--system`.
+    let system = take_switch(&mut args, "--system") | take_switch(&mut args, "--service");
+    let on_demand = take_switch(&mut args, "--on-demand");
+    let apply = take_switch(&mut args, "--apply");
+    let host = (!args.is_empty()).then(|| args.remove(0));
+    ensure_positional(
+        &args,
+        0,
+        "usage: server install|update|status|startup [HOST] [--program PATH] [--remote-profile DIR] \
+         [--from copy|release|source] [--repo URL] [--ref REF] [--features LIST] \
+         [--source-dir DIR] [--release-url URL] [--system|--on-demand]",
+    )?;
+    let startup = match (system, on_demand, apply) {
+        (false, false, false) => None,
+        (true, false, false) => Some(StartWith::System),
+        (false, true, false) => Some(StartWith::OnDemand),
+        (false, false, true) => Some(StartWith::Saved),
+        _ => return Err(CliError::Usage("choose one of --system, --on-demand and --apply".into())),
+    };
+    let shell = match &host {
+        Some(host) => Shell::Ssh(crate::link::SshTarget {
+            host: host.clone(),
+            program: program.clone(),
+            profile: String::new(),
+            ssh: Vec::new(),
+        }),
+        None => Shell::Here,
+    };
+    let profile = remote_profile
+        .or_else(|| {
+            host.is_none()
+                .then(|| globals.profile.as_ref().map(|path| path.display().to_string()))
+                .flatten()
+        })
+        .unwrap_or_default();
+    let finish = |outcome: Result<Vec<String>, String>| -> Result<i32, CliError> {
+        let report = outcome.map_err(CliError::Unavailable)?;
+        if globals.json {
+            println!("{}", json!({ "ok": true, "steps": report }));
+        } else {
+            for line in report {
+                println!("{line}");
+            }
+        }
+        Ok(0)
+    };
+    match action {
+        "install" => {
+            let method = match from.as_deref().unwrap_or("copy") {
+                "copy" => Method::Copy,
+                "release" => Method::Release { url: url.unwrap_or_default() },
+                "source" => Method::Source {
+                    repo: repo.unwrap_or_else(|| install::DEFAULT_REPO.into()),
+                    dir: dir.unwrap_or_else(|| install::DEFAULT_SOURCE_DIR.into()),
+                    git_ref: git_ref.unwrap_or_else(|| "main".into()),
+                    features: features.unwrap_or_else(|| install::SERVER_FEATURES.into()),
+                },
+                other => return Err(CliError::Usage(format!("unknown install method {other}"))),
+            };
+            let startup = startup.unwrap_or_default();
+            finish(install::install(&shell, &InstallOptions { program, profile, method, startup }))
+        }
+        "startup" => command_server_startup(globals, &shell, &profile, startup),
+        "update" => finish(install::update(&shell, &program)),
+        "status" => {
+            let record = install::read_record(&shell, &program).map_err(CliError::Unavailable)?;
+            let value = serde_json::to_value(&record).unwrap_or_default();
+            if globals.json {
+                println!("{value}");
+            } else {
+                println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            }
+            Ok(0)
+        }
+        other => Err(CliError::Usage(format!("unknown server action {other}"))),
+    }
+}
+
+#[cfg(not(unix))]
+fn command_server(_globals: &Globals, _args: &[String]) -> Result<i32, CliError> {
+    Err(CliError::Unavailable("server install needs a Unix system".into()))
+}
+
 fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     let Some(action) = args.first().map(String::as_str) else {
         return Err(CliError::Usage(
@@ -321,13 +580,52 @@ fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     };
     match action {
         "start" | "run" => {
-            if args.len() > 1 {
-                return Err(CliError::Usage("host start takes no arguments".into()));
-            }
-            run_host(globals)
+            let tray = match &args[1..] {
+                [] => false,
+                [flag] if flag == "--tray" => true,
+                _ => return Err(CliError::Usage("host start takes only --tray".into())),
+            };
+            run_host(globals, tray)
+        }
+        #[cfg(unix)]
+        "relay" => {
+            let start = match &args[1..] {
+                [] => false,
+                [flag] if flag == "--start" => true,
+                _ => return Err(CliError::Usage("host relay takes only --start".into())),
+            };
+            let profile = resolve_profile(globals)?;
+            crate::host::relay(&profile, start).map_err(CliError::Unavailable)?;
+            Ok(0)
         }
         "stop" => {
-            let value = call(globals, "host.stop", json!({}))?;
+            let mut wait = false;
+            let mut exit = false;
+            for flag in &args[1..] {
+                match flag.as_str() {
+                    "--wait" => wait = true,
+                    "--exit" => exit = true,
+                    _ => return Err(CliError::Usage("host stop takes --wait and --exit".into())),
+                }
+            }
+            // --exit is Exit Akerflux of the tray: the server's windows close too.
+            let params = if exit { json!({ "exit": true }) } else { json!({}) };
+            let value = call(globals, "host.stop", params)?;
+            #[cfg(unix)]
+            if wait {
+                let profile = resolve_profile(globals)?;
+                let deadline = Instant::now() + Duration::from_secs(60);
+                while !crate::host::stopped(&profile) {
+                    if Instant::now() >= deadline {
+                        return Err(CliError::Unavailable(
+                            "the server did not stop within 60 seconds".into(),
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = wait;
             print_value(globals, "host", &value);
             Ok(0)
         }
@@ -340,7 +638,8 @@ fn command_host(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     }
 }
 
-fn run_host(globals: &Globals) -> Result<i32, CliError> {
+#[cfg(unix)]
+fn run_host(globals: &Globals, tray: bool) -> Result<i32, CliError> {
     if std::env::var("AKERFLUX_CALLER").as_deref() == Ok("agent")
         || std::env::var_os("AKERFLUX_GRANT").is_some()
     {
@@ -348,21 +647,13 @@ fn run_host(globals: &Globals) -> Result<i32, CliError> {
     }
     crate::shell_env::import_login_shell_path();
     let profile = resolve_profile(globals)?;
-    let mut server = crate::api::ApiServer::start(&profile).map_err(|error| match error {
+    let runtime = crate::host::HostRuntime::start(&profile).map_err(|error| match error {
         crate::api::HostStartError::AlreadyRunning { endpoint } => CliError::Unavailable(format!(
             "another Akerflux host is already running at {endpoint}"
         )),
         other => CliError::Unavailable(other.to_string()),
     })?;
-    let store = profile.store();
-    let mut controller = Controller::production(Some(store));
-    controller.set_release_source(crate::managed::releases::http_fetch());
-    server.apply_launch_environment(&mut controller);
-    controller.set_mcp_servers(crate::mcp::acp_servers(&profile));
-    controller.refresh_selected_diff();
-    if let Some(error) = controller.startup_error() {
-        eprintln!("[store] {error}");
-    }
+    let server = &runtime.server;
     if globals.json {
         println!(
             "{}",
@@ -383,30 +674,27 @@ fn run_host(globals: &Globals) -> Result<i32, CliError> {
             std::process::id()
         );
     }
-    let mut last_save = Instant::now();
-    loop {
-        let worker_changed = controller.poll();
-        let api_changed = server.poll(&mut controller);
-        if worker_changed || api_changed {
-            server.publish(&mut controller);
-        }
-        if api_changed || last_save.elapsed() >= Duration::from_millis(500) {
-            if let Err(error) = controller.autosave() {
-                eprintln!("[store] {error}");
+    #[cfg(feature = "desktop")]
+    if tray {
+        // Without a desktop session the server keeps running headless.
+        return match crate::ui::tray::run(runtime) {
+            Ok(()) => Ok(0),
+            Err(runtime) => {
+                eprintln!("[host] no tray here; running without it");
+                crate::host::run_headless(*runtime);
+                Ok(0)
             }
-            last_save = Instant::now();
-        }
-        if server.shutdown_requested() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
+        };
     }
-    if let Err(error) = controller.save() {
-        eprintln!("[store] {error}");
-    }
-    controller.shutdown();
-    drop(server);
+    #[cfg(not(feature = "desktop"))]
+    let _ = tray;
+    crate::host::run_headless(runtime);
     Ok(0)
+}
+
+#[cfg(not(unix))]
+fn run_host(_globals: &Globals, _tray: bool) -> Result<i32, CliError> {
+    Err(CliError::Unavailable("the Akerflux server needs a Unix system".into()))
 }
 
 fn command_threads(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
@@ -2018,18 +2306,41 @@ fn open_client(globals: &Globals) -> Result<Client, CliError> {
     let profile = resolve_profile(globals)?;
     let mut client =
         Client::connect(&profile).map_err(|error| CliError::from_connect(error, globals.owner))?;
-    if globals.owner {
+    let reply = if globals.owner {
         let token = read_owner_token(&profile)
             .map_err(|error| CliError::OwnerCredential(error.to_string()))?;
-        client.authenticate(&token).map_err(CliError::from_rpc)?;
+        client.authenticate(&token).map_err(CliError::from_rpc)?
     } else if let Some(token) = grant_token(globals)? {
-        client.authenticate(&token).map_err(CliError::from_rpc)?;
+        client.authenticate(&token).map_err(CliError::from_rpc)?
     } else if agent_context || grant_present {
         return Err(CliError::Permission);
     } else {
-        client.authenticate_local().map_err(CliError::from_rpc)?;
+        client.authenticate_local().map_err(CliError::from_rpc)?
+    };
+    if !globals.json && !agent_context && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        suggest_server_update(&reply);
     }
     Ok(client)
+}
+
+/// A newer file works with the older server that still runs; a person at a
+/// terminal hears that the server is behind. Nothing restarts it.
+fn suggest_server_update(reply: &Value) {
+    use crate::build_info::{BuildInfo, VersionMatch};
+    let this = BuildInfo::current();
+    // Servers from before the build was in the reply are older than this one.
+    let server = match reply.get("build").cloned().map(serde_json::from_value::<BuildInfo>) {
+        None => "an older build than".to_owned(),
+        Some(Ok(server)) if this.compare(&server) == VersionMatch::ServerOlder => {
+            format!("build {}, older than", server.short_commit())
+        }
+        Some(_) => return,
+    };
+    eprintln!(
+        "akerflux: the server runs {server} this akerflux ({}). It works meanwhile; \
+         restart it when nothing is working there to use the new build.",
+        this.short_commit()
+    );
 }
 
 fn resolve_profile(globals: &Globals) -> Result<Profile, CliError> {
@@ -2555,6 +2866,8 @@ Global options (before or after the command):
   --grant <token|@file>
                       Call as an agent with a scoped terminal grant
                       (or set AKERFLUX_GRANT)
+  --ssh <host>        Run the command with Akerflux on that SSH host (before
+                      the command); --remote-program <path> names it there
   -h, --help          Show this help
   -V, --version       Show the application version
 
@@ -2576,9 +2889,21 @@ Commands:
   status                            Report the running host
   catalog [--group GROUP]           List stable operation IDs and schemas
   call <operation> [JSON]           Call any catalog operation
-  host start                        Run the headless state-owning host
-  host stop                         Ask the host to save and exit
+  host start [--tray]               Run the state-owning server; --tray adds the tray icon
+  host stop [--wait] [--exit]       Ask the server to save and exit; --wait until it has;
+                                    --exit closes its windows too, like Exit Akerflux
   host status                       Report the running host
+  host relay [--start]              Carry a window's API over standard input and output
+  window [--ssh HOST]               Open a window for this computer's server or one over SSH
+                                    (--remote-program PATH, --remote-profile DIR)
+  server install [HOST]             Install a server here or on HOST over SSH and record how:
+                                    --from copy|release|source, --ref, --features; it starts
+                                    with the system unless --on-demand
+  server update [HOST]              Update a server the way it was installed
+  server status [HOST]              Show the install record
+  server startup [HOST]             Whether the server starts with the system or when a window
+                                    connects; --system or --on-demand changes it
+  build                             This build: version, commit, target, desktop or server
   threads list|resolve|create|select|read
                                     Thread metadata, transcript and control operations
   threads edit|rename|switch|fork|delete|send|stop|compact

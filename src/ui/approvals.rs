@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 
 #[cfg(unix)]
 use crate::api::{ApiError, ApiServer};
+use crate::desktop_sync::Command;
 #[cfg(unix)]
 use slint::Weak as SlintWeak;
 #[cfg(unix)]
@@ -550,6 +551,7 @@ pub(super) fn bind(
                 &view,
                 &api,
                 false,
+                Command::ApprovalDecide { id: id.to_string(), scope: scope.to_string(), approve: true },
                 |server, control| {
                     server.desktop_approval_decide(id.as_str(), scope.as_str(), true, control)
                 },
@@ -569,6 +571,7 @@ pub(super) fn bind(
                 &view,
                 &api,
                 false,
+                Command::ApprovalDecide { id: id.to_string(), scope: scope.to_string(), approve: false },
                 |server, control| {
                     server.desktop_approval_decide(id.as_str(), scope.as_str(), false, control)
                 },
@@ -585,6 +588,7 @@ pub(super) fn bind(
                 &view,
                 &api,
                 true,
+                Command::ApprovalDecide { id: id.to_string(), scope: scope.to_string(), approve: true },
                 |server, control| {
                     server.desktop_approval_decide(id.as_str(), scope.as_str(), true, control)
                 },
@@ -601,6 +605,7 @@ pub(super) fn bind(
                 &view,
                 &api,
                 true,
+                Command::ApprovalDecide { id: id.to_string(), scope: scope.to_string(), approve: false },
                 |server, control| {
                     server.desktop_approval_decide(id.as_str(), scope.as_str(), false, control)
                 },
@@ -617,6 +622,7 @@ pub(super) fn bind(
                 &view,
                 &api,
                 true,
+                Command::ApprovalRevoke { id: id.to_string() },
                 |server, control| server.desktop_approval_revoke(id.as_str(), control),
             );
         });
@@ -673,6 +679,7 @@ fn run_action(
     view: &Shared<ViewState>,
     api: &std::rc::Weak<RefCell<Option<ApiServer>>>,
     settings: bool,
+    command: Command,
     action: impl FnOnce(&mut ApiServer, &mut Controller) -> Result<(), ApiError>,
 ) {
     let Some(ui) = weak.upgrade() else {
@@ -681,7 +688,13 @@ fn run_action(
     let Some(api_rc) = api.upgrade() else {
         return;
     };
-    let result = {
+    let remote = controller.borrow().is_remote();
+    let result = if remote {
+        controller
+            .borrow_mut()
+            .forward_server_action(command)
+            .map_err(|error| format!("Could not complete the approval action: {error}"))
+    } else {
         let mut api_guard = api_rc.borrow_mut();
         match api_guard.as_mut() {
             Some(server) => {
@@ -731,6 +744,9 @@ fn sync_with_guard(
     view: &mut ViewState,
 ) {
     let Some(server) = api else {
+        if controller.is_remote() {
+            sync_remote(ui, controller, view);
+        }
         sync_chat(ui, controller, &mut view.approvals);
         return;
     };
@@ -756,6 +772,42 @@ fn sync_with_guard(
         refresh_rows(ui, controller, view);
     }
     sync_chat(ui, controller, &mut view.approvals);
+    if ui.get_approval_settings_error().as_str() != view.approvals.settings_error {
+        ui.set_approval_settings_error(view.approvals.settings_error.clone().into());
+    }
+}
+
+/// A window's approvals come from its server with each sync.
+#[cfg(unix)]
+fn sync_remote(ui: &AppWindow, controller: &mut Controller, view: &mut ViewState) {
+    let Some(approvals) = controller.remote_global().map(|global| global.approvals.clone()) else {
+        return;
+    };
+    let count = approvals.get("event_count").and_then(serde_json::Value::as_u64).map(|count| count as usize);
+    let state = &mut view.approvals;
+    let mut rebuild = state.inputs_changed(controller);
+    if count.is_some() && state.event_count != count {
+        fn list<T: serde::de::DeserializeOwned>(value: &serde_json::Value, field: &str) -> Vec<T> {
+            value
+                .get(field)
+                .cloned()
+                .and_then(|items| serde_json::from_value(items).ok())
+                .unwrap_or_default()
+        }
+        state.snapshot = ApprovalSnapshot {
+            pending: list(&approvals, "pending"),
+            grants: list(&approvals, "grants"),
+            audit: list(&approvals, "audit"),
+        };
+        state.request_threads = list::<(String, ThreadId)>(&approvals, "request_threads")
+            .into_iter()
+            .collect();
+        state.event_count = count;
+        rebuild = true;
+    }
+    if rebuild {
+        refresh_rows(ui, controller, view);
+    }
     if ui.get_approval_settings_error().as_str() != view.approvals.settings_error {
         ui.set_approval_settings_error(view.approvals.settings_error.clone().into());
     }

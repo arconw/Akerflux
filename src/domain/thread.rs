@@ -387,6 +387,52 @@ pub struct Thread {
 impl Thread {
     pub const DEFAULT_TITLE: &str = "New thread";
 
+    /// The chat with only its last `tail` messages, without pictures. A window
+    /// gets this for the chats it does not show.
+    #[must_use]
+    pub fn summary(&self, tail: usize) -> Self {
+        let start = self.messages.len().saturating_sub(tail);
+        let messages = self.messages[start..]
+            .iter()
+            .map(|message| {
+                let mut message = message.clone();
+                if !message.screenshots.is_empty() || !message.attachments.is_empty() {
+                    message.screenshots.clear();
+                    message.attachments.clear();
+                }
+                message
+            })
+            .collect();
+        Self {
+            id: self.id,
+            title: self.title.clone(),
+            title_edited: self.title_edited,
+            workspace: self.workspace.clone(),
+            worktree: self.worktree.clone(),
+            role: self.role.clone(),
+            relocated_from: self.relocated_from.clone(),
+            agent: self.agent,
+            mcp_connections: self.mcp_connections.clone(),
+            scoped_settings: self.scoped_settings.clone(),
+            updated_at: self.updated_at,
+            segments: self.segments.clone(),
+            active_segment: self.active_segment,
+            messages,
+            completed_turns: self.completed_turns.clone(),
+            recovered_turn: self.recovered_turn,
+            branch: self.branch.clone(),
+            subagent: self.subagent.clone(),
+            agent_created: self.agent_created,
+            handoff: self.handoff.clone(),
+            queue: self.queue.clone(),
+            queued_peer: self.queued_peer.clone(),
+            status: self.status,
+            active_turn: self.active_turn.clone(),
+            pending_send_now: self.pending_send_now,
+            dispatch_paused: self.dispatch_paused,
+        }
+    }
+
     pub(crate) fn same_rank(&self, other: &Self) -> bool {
         self.subagent.is_some() == other.subagent.is_some()
     }

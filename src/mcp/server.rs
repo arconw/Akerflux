@@ -357,7 +357,7 @@ pub fn acp_servers(profile: &Profile) -> Vec<crate::acp::wire::McpServer> {
     if !config.enabled {
         return Vec::new();
     }
-    let Ok(executable) = std::env::current_exe() else {
+    let Ok(executable) = crate::build_info::program() else {
         eprintln!("[mcp] could not resolve the Akerflux executable for MCP registration");
         return Vec::new();
     };

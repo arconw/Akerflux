@@ -9,7 +9,7 @@ pub use controller::{
     AdapterUpdate, AdapterUpdateView, CheckState, UpdatePhase, UpdateState,
     ConfigChoice, ConfigControl, ConfigOption, ConfigSelection, ContextUsage, Controller,
     DiffSnapshot, DropSpot, ForkAnchor, ImportBatchOutcome, ImportRowMark, ImportSession, ImportState,
-    LaunchProvider, MovePlan, PermissionId, PermissionView, ReconnectOutcome, SendRejection,
+    LaunchProvider, LinkEvent, MirrorCache, MovePlan, RemoteLink, CommandReply, PermissionId, PermissionView, ReconnectOutcome, SendRejection,
     SessionConfigState, WorkspaceProblem, WorkspaceTarget, login_hint,
 };
 pub(crate) use controller::{ChildPlace, ChildSendOptions, Process, READ_ACTIONS, StartedProcess, processes, wait_text, ImportCallerKey, ImportConnection, ImportListingError, ImportOwner, SettingsScope, Setup};

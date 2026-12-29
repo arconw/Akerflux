@@ -1,10 +1,14 @@
 use super::*;
+use crate::desktop_sync::Command;
 
 impl Controller {
     /// Submits a session configuration change by stable adapter ID. The local
     /// selection is updated immediately and reconciled with the adapter's
     /// authoritative `configOptions` or a failure notice.
     pub fn configure(&mut self, id: ThreadId, option_id: &str, selection: ConfigSelection) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::Configure { thread: id, option: option_id.into(), selection, user: false });
+        }
         self.configure_with_origin(id, option_id, selection, ConfigChangeOrigin::Cli)
     }
 
@@ -16,6 +20,9 @@ impl Controller {
         option_id: &str,
         selection: ConfigSelection,
     ) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::Configure { thread: id, option: option_id.into(), selection, user: true });
+        }
         self.configure_with_origin(id, option_id, selection, ConfigChangeOrigin::User)
     }
 

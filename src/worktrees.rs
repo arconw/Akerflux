@@ -117,6 +117,37 @@ impl Worktree {
     }
 }
 
+/// What the server last found about a worktree. The list file does not keep
+/// it, but windows of the server need it to warn before a removal.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Live {
+    /// Changed files, unmerged commits and the mark the user confirms.
+    state: Option<(usize, usize, String)>,
+    problem: Option<String>,
+    busy: bool,
+}
+
+impl Worktree {
+    #[must_use]
+    pub fn live(&self) -> Live {
+        Live {
+            state: self.state.as_ref().map(|state| (state.changed_files, state.unmerged_commits, state.mark.clone())),
+            problem: self.problem.clone(),
+            busy: self.busy,
+        }
+    }
+
+    #[must_use]
+    pub fn with_live(mut self, live: Live) -> Self {
+        self.state = live
+            .state
+            .map(|(changed_files, unmerged_commits, mark)| State { changed_files, unmerged_commits, mark });
+        self.problem = live.problem;
+        self.busy = live.busy;
+        self
+    }
+}
+
 /// One worktree to look at, as the chats were when the check was planned.
 pub struct Candidate {
     pub project: PathBuf,
@@ -135,7 +166,7 @@ pub enum Removal {
 
 /// A build folder that nothing was written to for a while. It can be built
 /// again, so only disk space is at stake.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct BuildFolder {
     pub worktree: String,
     pub path: PathBuf,
@@ -144,7 +175,7 @@ pub struct BuildFolder {
 }
 
 /// The last search for build folders in a project.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Cleaning {
     pub busy: bool,
     pub days: u64,
@@ -522,6 +553,12 @@ impl Worktrees {
     /// Remembers why a removal that the user or a chat asked for failed.
     pub fn finish_request(&self, project: &Path, name: &str, problem: Option<String>) {
         self.note(project, name, |row| (row.busy, row.problem) = (false, problem));
+    }
+
+    /// The last search for build folders of every project.
+    #[must_use]
+    pub fn cleanings(&self) -> Vec<(PathBuf, Cleaning)> {
+        lock(&self.0.cleaning).iter().map(|(project, cleaning)| (project.clone(), cleaning.clone())).collect()
     }
 
     #[must_use]

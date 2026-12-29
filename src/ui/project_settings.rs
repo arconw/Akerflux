@@ -8,7 +8,7 @@ use crate::aliases::{Alias, AliasValue};
 use crate::app::{Controller, SettingsScope};
 use crate::mcp::connections::{ConnectionConfig, ConnectionInput, Connections};
 use crate::store::{
-    PERMISSION_PRESETS_FILE, PermissionPreset, PermissionPresets, PermissionRule, PermissionRules,
+    PermissionPreset, PermissionRule, PermissionRules,
     ProjectSettings,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -32,14 +32,6 @@ const RULES: [PermissionRule; 4] = [
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(rows))
-}
-
-fn presets_path(control: &Controller) -> Result<PathBuf, String> {
-    Ok(control
-        .profile_dir()
-        .ok_or("No application profile is configured.")?
-        .join("config")
-        .join(PERMISSION_PRESETS_FILE))
 }
 
 fn refresh(
@@ -101,7 +93,7 @@ fn refresh(
                     })
                     .collect(),
             ));
-            let presets = presets_path(control).and_then(|path| PermissionPresets::load(&path));
+            let presets = control.permission_presets();
             target.set_presets(model(
                 presets
                     .map(|presets| presets.presets.into_iter().map(|p| p.name.into()).collect())
@@ -575,8 +567,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 None
             };
             apply(&|ui, control, scope| {
-                let path = presets_path(control)?;
-                let mut presets = PermissionPresets::load(&path)?;
+                let mut presets = control.permission_presets()?;
                 let selected = ui.get_preset() as usize;
                 match action.as_str() {
                     "apply" => {
@@ -599,13 +590,13 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                             return Err("Choose a preset.".into());
                         }
                         presets.presets.remove(selected);
-                        presets.save(&path)?;
+                        control.save_permission_presets(&presets)?;
                         ui.set_preset(-1);
                         ui.set_deleting_preset(false);
                     }
                     "import" => {
                         presets.import(filename.as_deref().ok_or("Choose a file.")?)?;
-                        presets.save(&path)?;
+                        control.save_permission_presets(&presets)?;
                     }
                     "export" => {
                         presets.save(filename.as_deref().ok_or("Choose a file.")?)?;
@@ -633,7 +624,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                             let rules = control.access_settings(scope)?.rules;
                             presets.presets.push(PermissionPreset { name, rules });
                         }
-                        presets.save(&path)?;
+                        control.save_permission_presets(&presets)?;
                         draft.borrow_mut().take();
                         ui.set_saving_preset(false);
                         ui.set_preset_name("".into());

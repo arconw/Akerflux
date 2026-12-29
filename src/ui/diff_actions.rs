@@ -1,22 +1,12 @@
 use super::{AppWindow, GitPanelModel, ViewState};
 use slint::ComponentHandle;
-use std::io::{BufRead, Read};
+use crate::server_files::Located;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-fn target(workspace: &Path, path: impl AsRef<Path>) -> Result<PathBuf, String> {
-    let workspace = workspace
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    let target = workspace
-        .join(path)
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    if target.starts_with(&workspace) && (target.is_file() || target.is_dir()) {
-        Ok(target)
-    } else {
-        Err("The path is unavailable in the working tree.".into())
-    }
+fn target(workspace: &Path, path: impl AsRef<Path>) -> Result<Located, String> {
+    let calls = crate::desktop_sync::window_calls();
+    crate::server_files::locate_via(calls.as_ref(), workspace, path.as_ref())
 }
 
 #[derive(Debug, PartialEq)]
@@ -28,11 +18,11 @@ enum LinkAction {
 /// What a chat link does outside the app. `None` leaves it to File Diff, which
 /// also reports a missing file or one outside the workspace.
 fn link_action(workspace: &Path, path: &Path, show_in_folder: bool) -> Option<LinkAction> {
-    let path = target(workspace, path).ok()?;
-    if show_in_folder || path.is_dir() {
-        Some(LinkAction::Reveal(path))
-    } else if crate::git_panel::is_media_file(&path.to_string_lossy()) {
-        Some(LinkAction::Open(path))
+    let found = target(workspace, path).ok()?;
+    if show_in_folder || found.dir {
+        Some(LinkAction::Reveal(found.path))
+    } else if crate::git_panel::is_media_file(&found.path.to_string_lossy()) {
+        Some(LinkAction::Open(found.path))
     } else {
         None
     }
@@ -45,75 +35,27 @@ pub(super) fn open_link(
     show_in_folder: bool,
 ) -> Option<Result<(), String>> {
     Some(match link_action(workspace, path, show_in_folder)? {
-        LinkAction::Open(path) => desktop_open(&path),
-        LinkAction::Reveal(path) => reveal(&path),
+        LinkAction::Open(path) => open_server_file(&path),
+        LinkAction::Reveal(path) => reveal_server_path(&path),
     })
 }
 
-fn script_command(path: &Path) -> Option<String> {
-    let metadata = path.metadata().ok()?;
-    if !metadata.is_file() {
-        return None;
+/// Opens a file of the server in an app of this machine, from a copy when the
+/// server is elsewhere.
+fn open_server_file(path: &Path) -> Result<(), String> {
+    desktop_open(&crate::server_files::local_copy(path)?)
+}
+
+/// Shows a file or folder of the server: in the file manager here, or in a
+/// terminal over SSH when the server is elsewhere.
+fn reveal_server_path(path: &Path) -> Result<(), String> {
+    if crate::desktop_sync::window_server().is_some_and(|server| server.ssh.is_some()) {
+        let dir = target(Path::new("/"), path).is_ok_and(|found| found.dir);
+        let folder = if dir { path } else { path.parent().unwrap_or(path) };
+        let (folder, command) = crate::server_files::terminal_command(folder, None);
+        return crate::system_terminal::open(&folder, command.as_deref());
     }
-    let argument = path.to_str()?;
-    let extension = path
-        .extension()
-        .and_then(|part| part.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o111 != 0 {
-            return Some(shell_words::quote(argument).into_owned());
-        }
-    }
-    let interpreter = match extension.as_str() {
-        "sh" => "sh",
-        "bash" => "bash",
-        "zsh" => "zsh",
-        "fish" => "fish",
-        "py" | "pyw" => {
-            if cfg!(windows) {
-                "python"
-            } else {
-                "python3"
-            }
-        }
-        "rb" => "ruby",
-        "js" | "mjs" | "cjs" => "node",
-        "pl" => "perl",
-        "php" => "php",
-        "lua" => "lua",
-        "ps1" => {
-            if cfg!(windows) {
-                "powershell -File"
-            } else {
-                "pwsh -File"
-            }
-        }
-        "exe" | "com" | "bat" | "cmd" if cfg!(windows) => return Some(format!("\"{}\"", argument.replace('%', "%%"))),
-        _ => "",
-    };
-    if !interpreter.is_empty() {
-        let argument = if cfg!(windows) {
-            format!("\"{}\"", argument.replace('%', "%%"))
-        } else {
-            shell_words::quote(argument).into_owned()
-        };
-        return Some(format!("{interpreter} {argument}"));
-    }
-    let file = std::fs::File::open(path).ok()?;
-    let mut first = String::new();
-    std::io::BufReader::new(file.take(1024))
-        .read_line(&mut first)
-        .ok()?;
-    let mut parts = shell_words::split(first.strip_prefix("#!")?.trim()).ok()?;
-    if parts.is_empty() {
-        return None;
-    }
-    parts.push(argument.to_owned());
-    Some(shell_words::join(parts.iter().map(String::as_str)))
+    reveal(path)
 }
 
 pub(super) fn handles(action: &str) -> bool {
@@ -128,27 +70,25 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
     let target = target(view.git.repository_root().unwrap_or(&workspace), path);
     if action == "menu" {
         git.set_diff_context_available(target.is_ok());
-        git.set_diff_context_runnable(
-            target
-                .as_ref()
-                .is_ok_and(|path| script_command(path).is_some()),
-        );
+        git.set_diff_context_runnable(target.as_ref().is_ok_and(|found| found.script.is_some()));
         git.set_diff_context_error("".into());
         return;
     }
-    let result = target.and_then(|path| match action {
-        "open" => desktop_open(&path),
-        "reveal" => reveal(&path),
+    let result = target.and_then(|found| match action {
+        "open" if found.dir => reveal_server_path(&found.path),
+        "open" => open_server_file(&found.path),
+        "reveal" => reveal_server_path(&found.path),
         "external" => {
-            let (folder, command) = if path.is_dir() {
-                (path.as_path(), None)
+            let (folder, command) = if found.dir {
+                (found.path.as_path(), None)
             } else {
                 (
-                    path.parent().ok_or("The file has no parent directory.")?,
-                    Some(script_command(&path).ok_or("This file is not executable.")?),
+                    found.path.parent().ok_or("The file has no parent directory.")?,
+                    Some(found.script.as_deref().ok_or("This file is not executable.")?),
                 )
             };
-            crate::system_terminal::open(folder, command.as_deref())
+            let (folder, command) = crate::server_files::terminal_command(folder, command);
+            crate::system_terminal::open(&folder, command.as_deref())
         }
         _ => Ok(()),
     });

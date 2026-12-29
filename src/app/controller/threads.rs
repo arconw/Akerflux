@@ -1,6 +1,7 @@
 //! Thread selection, bindings, titles, and forks.
 
 use super::*;
+use crate::desktop_sync::Command;
 use crate::api::approvals::{ApprovalGrantStatus, ApprovalStatus, LiveSessionState};
 use crate::store::PermissionRule;
 
@@ -11,6 +12,7 @@ impl Controller {
     /// A display state that combines the turn status with the live connection.
     #[must_use]
     pub fn thread_state(&self, id: ThreadId) -> &'static str {
+        if let Some(view) = self.remote_view(id) { return if view.state.is_empty() { "idle" } else { remote::intern(&view.state) }; }
         let Some(thread) = self.chat.thread(id) else {
             return "idle";
         };
@@ -49,6 +51,9 @@ impl Controller {
     }
 
     pub fn create_thread(&mut self, agent: AgentId, workspace: impl Into<PathBuf>) -> ThreadId {
+        if self.is_remote() {
+            return self.fwd(Command::CreateThread { agent, workspace: workspace.into() }).unwrap_or(ThreadId::new(0));
+        }
         let id = self
             .chat
             .create_thread(Thread::DEFAULT_TITLE, workspace, agent);
@@ -230,7 +235,20 @@ impl Controller {
         Ok(id)
     }
 
+    /// Selects a chat. A window keeps its own selection, and the server reads
+    /// the changes of the chat's folder for it.
     pub fn select(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            if self.chat.thread(id).is_none() {
+                return false;
+            }
+            if self.chat.selection != Some(id) {
+                self.chat.selection = Some(id);
+                self.fwd_unit(Command::WatchDiff { thread: id });
+                self.touch();
+            }
+            return true;
+        }
         if self.chat.select(id) {
             self.open_diff(id);
             self.touch();
@@ -240,7 +258,16 @@ impl Controller {
         }
     }
 
+    /// Asks every window to show `id`, as the API does.
+    pub(crate) fn ask_windows_to_show(&mut self, id: ThreadId) {
+        self.show_request = (self.show_request.0.wrapping_add(1), Some(id));
+        self.touch();
+    }
+
     pub fn rename(&mut self, id: ThreadId, title: impl Into<String>) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::Rename { thread: id, title: title.into() });
+        }
         let title = title.into();
         if title.trim().is_empty() {
             return false;
@@ -293,6 +320,9 @@ impl Controller {
         agent: AgentId,
         carry_context: bool,
     ) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::EditThread { thread: id, title: title.into(), agent, carry_context });
+        }
         let title = title.into();
         let Some(thread) = self.chat.thread(id) else {
             return Err("thread no longer exists".into());
@@ -395,16 +425,21 @@ impl Controller {
     /// True while a prepared CLI binding is waiting for its target session.
     #[must_use]
     pub fn cli_change_pending(&self, id: ThreadId) -> bool {
+        if let Some(view) = self.remote_view(id) { return view.cli_pending; }
         self.pending_cli.contains_key(&id)
     }
 
     /// The recoverable error from the latest prepared CLI binding.
     #[must_use]
     pub fn cli_change_error(&self, id: ThreadId) -> Option<&str> {
+        if let Some(view) = self.remote_view(id) { return view.cli_error.as_deref(); }
         self.cli_errors.get(&id).map(String::as_str)
     }
 
     pub fn clear_cli_change_error(&mut self, id: ThreadId) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::ClearCliChangeError { thread: id });
+        }
         if self.cli_errors.remove(&id).is_some() {
             self.touch();
         }
@@ -415,6 +450,9 @@ impl Controller {
     /// Bound sessions are reopened; brand-new chats create one lazily in a
     /// worker without sending a prompt.
     pub fn connect(&mut self, id: ThreadId) -> Result<(), String> {
+        if self.is_remote() {
+            return self.fwd(Command::Connect { thread: id });
+        }
         let Some(thread) = self.chat.thread(id) else {
             return Err("thread no longer exists".into());
         };
@@ -652,6 +690,9 @@ impl Controller {
         agent: AgentId,
         anchor: crate::domain::TurnId,
     ) -> Result<ThreadId, String> {
+        if self.is_remote() {
+            return self.fwd(Command::Fork { parent, title: title.into(), agent, anchor });
+        }
         let title = title.into();
         let title = if title.trim().is_empty() {
             "Forked thread".to_owned()
@@ -680,6 +721,9 @@ impl Controller {
 
     /// Deletes a thread locally, stops its workers and drops its permissions.
     pub fn delete(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            return self.fwd(Command::Delete { thread: id }).unwrap_or(false);
+        }
         self.delete_checked(id).unwrap_or(false)
     }
 
@@ -687,6 +731,9 @@ impl Controller {
     /// are committed before workers stop. A store failure restores the chat and
     /// the grants staged for it.
     pub(crate) fn delete_checked(&mut self, id: ThreadId) -> Result<bool, String> {
+        if self.is_remote() {
+            return self.fwd(Command::Delete { thread: id });
+        }
         Ok(matches!(
             self.delete_recoverable(id, DeleteCut::Run)?,
             DeleteOutcome::Removed

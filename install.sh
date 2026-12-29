@@ -7,10 +7,14 @@ if ! command -v cargo >/dev/null 2>&1 && [ -r "$HOME/.cargo/env" ]; then
 fi
 
 # Accept `--alpha` for compatibility with older install commands.
+# `--server` builds the server and CLI only, without the window, for a
+# machine that has no desktop.
+server=
 for argument in "$@"; do
     case "$argument" in
         --alpha) ;;
-        *) printf 'Usage: %s [--alpha]\n' "$0" >&2; exit 2 ;;
+        --server) server=1 ;;
+        *) printf 'Usage: %s [--server]\n' "$0" >&2; exit 2 ;;
     esac
 done
 
@@ -22,6 +26,38 @@ case "$platform" in
     Linux|Darwin) ;;
     *) printf 'Akerflux installation is supported on Linux and macOS.\n' >&2; exit 1 ;;
 esac
+
+if [ -n "$server" ]; then
+    bin_dir="$HOME/.local/bin"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-"$repo_dir/target"}"
+    mkdir -p "$repo_dir/.tmp" "$bin_dir"
+    TMPDIR="$repo_dir/.tmp" cargo build --locked --release --bin akerflux --no-default-features --features server
+    install -m 755 "$CARGO_TARGET_DIR/release/akerflux" "$bin_dir/akerflux"
+    if [ ! -e "$bin_dir/af" ] || [ "$(readlink "$bin_dir/af")" = akerflux ]; then
+        ln -sfn akerflux "$bin_dir/af"
+    fi
+    # The record tells `akerflux server update` to pull and build this
+    # checkout again with the same ref and features.
+    repo=$(git -C "$repo_dir" remote get-url origin 2>/dev/null || printf '%s' "$repo_dir")
+    ref=$(git -C "$repo_dir" symbolic-ref -q --short HEAD 2>/dev/null || git -C "$repo_dir" rev-parse HEAD)
+    json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+    cat > "$bin_dir/akerflux.install.json" <<RECORD
+{
+  "method": "source",
+  "repo": "$(json "$repo")",
+  "dir": "$(json "$repo_dir")",
+  "git_ref": "$(json "$ref")",
+  "features": "server",
+  "program": "~/.local/bin/akerflux",
+  "profile": ""
+}
+RECORD
+    printf 'Installed the Akerflux server. CLI: %s\n' "$bin_dir/akerflux"
+    # With the system unless the profile keeps another choice.
+    "$bin_dir/akerflux" server startup --apply || true
+    printf 'Start it now with: akerflux host start\n'
+    exit 0
+fi
 
 # Voice input is optional at build time. Local whisper.cpp inference needs
 # cmake, a C++ compiler and libclang; microphone capture needs ALSA headers.
@@ -36,11 +72,11 @@ if [ "$platform" = Linux ] &&
     exit 1
 fi
 
-features=
+features=desktop
 if [ "$platform" = Linux ]; then
     voice_missing=
     if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists alsa 2>/dev/null; then
-        features=voice-capture
+        features="$features,voice-capture"
         command -v cmake >/dev/null 2>&1 || voice_missing="$voice_missing cmake"
         command -v c++ >/dev/null 2>&1 || voice_missing="$voice_missing c++"
         command -v clang >/dev/null 2>&1 || voice_missing="$voice_missing clang"
@@ -56,7 +92,7 @@ if [ "$platform" = Linux ]; then
         printf '  Arch:   sudo pacman -S alsa-lib cmake clang pkgconf\n' >&2
     fi
 else
-    features=voice-capture,voice-local
+    features=desktop,voice-capture,voice-local
 fi
 
 bin_dir="$HOME/.local/bin"
@@ -67,6 +103,15 @@ if [ "$platform" = Linux ] && [ -z "${SLINT_NO_QT+x}" ] &&
     command -v qmake6 >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
     pkg-config --exists Qt6Widgets Qt6WaylandClient; then
     features="${features:+$features,}wayland-file-drop"
+fi
+# The server-only build of the same checkout, which "Update now" copies to a
+# server-only machine of the same system. Built first, so the window's build
+# is the one left in target/release.
+server_binary=
+if [ "$platform" = Linux ]; then
+    TMPDIR="$repo_dir/.tmp" cargo build --locked --release --bin akerflux --no-default-features --features server
+    server_binary="$repo_dir/.tmp/akerflux-server"
+    install -m 755 "$CARGO_TARGET_DIR/release/akerflux" "$server_binary"
 fi
 set -- --no-default-features
 if [ -n "$features" ]; then
@@ -89,8 +134,10 @@ install_linux() {
     esac
     icon_dir="$data_dir/icons/hicolor/scalable/apps"
     applications="$data_dir/applications"
-    mkdir -p "$bin_dir" "$icon_dir" "$applications"
+    mkdir -p "$bin_dir" "$icon_dir" "$applications" "$HOME/.local/lib/akerflux"
     install -m 755 "$binary" "$bin_dir/akerflux"
+    install -m 755 "$server_binary" "$HOME/.local/lib/akerflux/akerflux-server"
+    rm -f -- "$server_binary"
     link_af akerflux
     install -m 644 "$repo_dir/ui/icons/akerflux.svg" "$icon_dir/akerflux.svg"
     desktop="$applications/akerflux.desktop"
@@ -154,3 +201,8 @@ case "$platform" in
     Darwin) install_macos ;;
 esac
 printf 'Installed Akerflux. CLI: %s\n' "$bin_dir/akerflux"
+if [ "$platform" = Linux ]; then
+    # This computer's server starts with the desktop session unless the
+    # profile keeps another choice.
+    "$bin_dir/akerflux" server startup --apply || true
+fi

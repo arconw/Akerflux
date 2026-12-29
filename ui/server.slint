@@ -1,0 +1,271 @@
+import { Theme } from "theme.slint";
+import { Button } from "widgets.slint";
+
+// A server the user added in Settings → Servers.
+export struct ServerConnection {
+    host: string,
+    program: string,
+    profile: string,
+}
+
+export global ServerModel {
+    // The server this window shows: "This computer" or the SSH host.
+    in property <string> label;
+    in property <bool> remote;
+    // Profile, build and work of the server, one line.
+    in property <string> summary;
+    // Exactly the connections the user added, whether they connect or not.
+    in property <[ServerConnection]> connections;
+    // The connection in the form: -2 none, -1 a new one, else its index.
+    in-out property <int> editing: -2;
+    in-out property <string> host;
+    in-out property <string> program;
+    in-out property <string> profile;
+    // "" | "older" | "newer" | "local" | "updating" | "failed" | "done"
+    in property <string> dialog;
+    in property <string> server-build;
+    in property <string> window-build;
+    in property <int> working;
+    in property <string> steps;
+    in property <bool> waiting-idle;
+    // A build newer than the server's that works with it: "" when none.
+    in property <string> newer-build;
+    // 0: the server starts with the system, 1: on demand, as its machine
+    // has it now. The window sets it back after a failed change.
+    in-out property <int> startup-index: 1;
+    in property <bool> startup-changeable;
+    in property <string> startup-hint;
+    callback refresh-startup();
+    callback choose-startup(bool);
+    callback open-window(string, string, string);
+    // Saves the form at `editing`; removes a connection.
+    callback save-connection(int, string, string, string);
+    callback remove-connection(int);
+    callback open-local();
+    callback check-update();
+    callback update-now();
+    callback update-when-idle();
+    callback close-dialog();
+    // The connection is lost or could not be made: "" | "lost" | "starting" | "connecting".
+    in property <string> lost;
+    in property <string> lost-reason;
+    // What the window found out about the server; "Checking…" while it looks.
+    in property <string> lost-status;
+    // Why the server's own logs are missing; "" when they were read.
+    in property <string> lost-not-fetched;
+    // The report on this computer; "" until it is written.
+    in property <string> lost-report;
+    in property <bool> lost-copied;
+    callback lost-start();
+    callback lost-copy();
+    callback lost-close();
+}
+
+// The window lost its server or could not reach it: what happened, what the
+// window found out, the report for a person or an agent, and two ways out.
+export component ServerLostDialog inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { }
+    FocusScope { }
+
+    Rectangle {
+        width: min(640px, parent.width - 30px);
+        height: min(max(content.preferred-height, parent.height / 2), parent.height - 30px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        clip: true;
+        TouchArea { }
+
+        content := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: ServerModel.remote ? "Lost the connection to " + ServerModel.label : "The Akerflux server stopped";
+                    color: Theme.text;
+                    font-weight: 700;
+                    font-size: Theme.font-size-lg;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: ServerModel.remote
+                        ? ServerModel.label + " may be off, asleep or off the network, or its Akerflux server stopped. This window cannot work without it."
+                        : "This window cannot work without its server on this computer.";
+                    color: Theme.muted;
+                    font-size: Theme.font-size-md;
+                    wrap: word-wrap;
+                }
+            }
+            Rectangle {
+                background: Theme.surface;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.border;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    Text {
+                        text: ServerModel.lost-status;
+                        color: Theme.text;
+                        font-size: Theme.font-size-md;
+                        wrap: word-wrap;
+                    }
+                    if ServerModel.lost-reason != "": Text {
+                        text: "Error: " + ServerModel.lost-reason;
+                        color: Theme.muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                    if ServerModel.lost-not-fetched != "": Text {
+                        text: "The server's logs could not be fetched: " + ServerModel.lost-not-fetched + ".";
+                        color: Theme.warning;
+                        font-size: Theme.font-size-sm;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            HorizontalLayout {
+                spacing: 10px;
+                Button {
+                    text: ServerModel.lost-copied ? "Copied" : "Copy logs";
+                    enabled: ServerModel.lost-report != "";
+                    clicked => { ServerModel.lost-copy(); }
+                }
+                Text {
+                    text: ServerModel.lost-report != "" ? ServerModel.lost-report : "Collecting logs…";
+                    color: Theme.faint;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button {
+                    text: "Close window";
+                    clicked => { ServerModel.lost-close(); }
+                }
+                Button {
+                    text: ServerModel.lost == "starting" ? "Starting…"
+                        : ServerModel.lost == "connecting" ? "Connecting…"
+                        : "Start the server";
+                    primary: true;
+                    enabled: ServerModel.lost == "lost";
+                    clicked => { ServerModel.lost-start(); }
+                }
+            }
+        }
+    }
+}
+
+export component ServerDialog inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { }
+    FocusScope { }
+
+    Rectangle {
+        width: min(520px, parent.width - 30px);
+        height: min(content.preferred-height, parent.height - 30px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        clip: true;
+        TouchArea { }
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 3px;
+                Text {
+                    text: ServerModel.dialog == "older" ? "Update the server on " + ServerModel.label + "?"
+                        : ServerModel.dialog == "newer" ? "This window is too old for the server"
+                        : ServerModel.dialog == "local" ? "Restart the local server?"
+                        : ServerModel.dialog == "updating" ? "Updating the server on " + ServerModel.label
+                        : ServerModel.dialog == "failed" ? "The update failed"
+                        : "The server is updated";
+                    color: Theme.text;
+                    font-weight: 700;
+                    font-size: Theme.font-size-lg;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: ServerModel.dialog == "older" ? "The server runs an older Akerflux than this window."
+                        : ServerModel.dialog == "newer" ? "Update Akerflux on this computer. Nothing changes on " + ServerModel.label + "."
+                        : ServerModel.dialog == "local" ? "It runs an older build than this window."
+                        : ServerModel.dialog == "updating" ? "The window reconnects when the server is back."
+                        : ServerModel.dialog == "failed" ? "The old build runs on " + ServerModel.label + "."
+                        : "The window reconnects to the new build.";
+                    color: Theme.muted;
+                    font-size: Theme.font-size-md;
+                    wrap: word-wrap;
+                }
+            }
+            if ServerModel.dialog == "older" || ServerModel.dialog == "newer" || ServerModel.dialog == "local": VerticalLayout {
+                spacing: 4px;
+                Text { text: "Server: " + ServerModel.server-build; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-size-sm; wrap: word-wrap; }
+                Text { text: "This window: " + ServerModel.window-build; color: Theme.text; font-family: Theme.font-mono; font-size: Theme.font-size-sm; wrap: word-wrap; }
+            }
+            if ServerModel.dialog == "older" || ServerModel.dialog == "local": Text {
+                text: ServerModel.working == 0 ? "Nothing is working there now."
+                    : ServerModel.working + " chats or commands are working there. A restart stops them; queued messages wait for the new server.";
+                color: Theme.muted;
+                font-size: Theme.font-size-md;
+                wrap: word-wrap;
+            }
+            if ServerModel.dialog == "older": Text {
+                text: ServerModel.waiting-idle ? "Waiting until nothing is working there. Keep this window open."
+                    : "The update goes the way the server was installed (copy, release or source). The old build stays if the new one does not start.";
+                color: Theme.faint;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+            if ServerModel.steps != "": Text {
+                text: ServerModel.steps;
+                color: Theme.muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                if ServerModel.dialog == "older" || ServerModel.dialog == "local": Button {
+                    text: "Not now";
+                    clicked => { ServerModel.close-dialog(); }
+                }
+                if ServerModel.dialog == "older" && !ServerModel.waiting-idle && ServerModel.working > 0: Button {
+                    text: "When idle";
+                    clicked => { ServerModel.update-when-idle(); }
+                }
+                if ServerModel.dialog == "older" || ServerModel.dialog == "local": Button {
+                    text: ServerModel.dialog == "local" ? "Restart" : "Update now";
+                    primary: true;
+                    clicked => { ServerModel.update-now(); }
+                }
+                if ServerModel.dialog == "newer" || ServerModel.dialog == "failed" || ServerModel.dialog == "done": Button {
+                    text: ServerModel.dialog == "newer" ? "OK" : "Close";
+                    primary: ServerModel.dialog == "newer";
+                    clicked => { ServerModel.close-dialog(); }
+                }
+                if ServerModel.dialog == "updating": Button {
+                    text: "Close";
+                    enabled: false;
+                }
+            }
+        }
+    }
+}

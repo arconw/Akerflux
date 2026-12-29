@@ -74,6 +74,14 @@ impl Controller {
         id: u64,
         change: &Change,
     ) -> Result<Issue, String> {
+        if self.is_remote() {
+            let command = crate::desktop_sync::Command::ChangeIssueForUser {
+                project: project.to_owned(),
+                id,
+                change: change.clone(),
+            };
+            return self.fwd(command);
+        }
         let before = self.issues.read(project, id)?;
         let board = self.issues.board(project)?;
         let issue = self.change_issues(|store| store.change(project, id, change, None))?;
@@ -110,6 +118,16 @@ impl Controller {
         ask: bool,
         files: &[(String, Vec<u8>)],
     ) -> Result<(), String> {
+        if self.is_remote() {
+            let command = crate::desktop_sync::Command::ReplyForUser {
+                project: project.to_owned(),
+                id,
+                entry,
+                ask,
+                files: files.to_vec(),
+            };
+            return self.fwd::<serde_json::Value>(command).map(drop);
+        }
         let before = self.issues.read(project, id)?;
         let mut news = String::from("replied");
         let text = entry.text.trim();

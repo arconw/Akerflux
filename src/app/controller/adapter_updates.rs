@@ -2,6 +2,7 @@
 //! update of every connector that runs them.
 
 use super::*;
+use crate::desktop_sync::Command;
 use crate::managed::releases::{
     self, CHECK_INTERVAL, FetchJson, MANUAL_INTERVAL, Release, is_major, is_newer,
 };
@@ -16,14 +17,14 @@ const UPDATABLE: [AgentId; 4] = [
 
 type CheckResults = Vec<(AgentId, Result<Release, String>)>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum UpdatePhase {
     Available,
     Downloading,
     Failed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum UpdateState {
     Available,
     Waiting,
@@ -32,7 +33,7 @@ pub enum UpdateState {
     Failed(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AdapterUpdate {
     pub agent: AgentId,
     pub installed: String,
@@ -173,6 +174,9 @@ impl Controller {
 
     /// Checks again when Settings → Agents opens.
     pub fn refresh_adapter_updates(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::RefreshAdapterUpdates);
+        }
         self.check_adapter_updates(MANUAL_INTERVAL);
     }
 
@@ -248,6 +252,9 @@ impl Controller {
     /// The version a connector that runs a managed package can move to, if any.
     #[must_use]
     pub fn available_update(&self, agent: AgentId) -> Option<AdapterUpdate> {
+        if let Some(updates) = self.remote_updates() {
+            return updates.offered.iter().find(|update| update.agent == agent).cloned();
+        }
         let template = agent.builtin_template()?;
         let package = self.managed.get(template.template_key())?;
         self.agents
@@ -291,6 +298,18 @@ impl Controller {
 
     #[must_use]
     pub fn adapter_update_view(&self) -> AdapterUpdateView {
+        if let Some(updates) = self.remote_updates() {
+            let check = match (updates.checking, updates.failed, updates.checked_at) {
+                (true, _, _) => CheckState::Checking,
+                (_, true, _) => CheckState::Failed,
+                (_, _, Some(at)) => {
+                    let at = std::time::UNIX_EPOCH + Duration::from_secs(at);
+                    CheckState::Checked(std::time::SystemTime::now().duration_since(at).unwrap_or_default())
+                }
+                _ => CheckState::Never,
+            };
+            return AdapterUpdateView { open: updates.open, phase: updates.phase, rows: updates.rows.clone(), check };
+        }
         let check = if self.updates.checking {
             CheckState::Checking
         } else if self.updates.failed {
@@ -335,6 +354,24 @@ impl Controller {
         }
     }
 
+    /// The adapter updates as windows see them.
+    pub(super) fn updates_mirror(&self) -> crate::desktop_sync::UpdatesMirror {
+        let view = self.adapter_update_view();
+        let checked_at = self.updates.checked.and_then(|at| {
+            let at = std::time::SystemTime::now().checked_sub(at.elapsed())?;
+            at.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs())
+        });
+        crate::desktop_sync::UpdatesMirror {
+            open: view.open,
+            phase: view.phase,
+            rows: view.rows,
+            checking: self.updates.checking,
+            failed: self.updates.failed,
+            checked_at,
+            offered: self.agents.ids().filter_map(|agent| self.available_update(agent)).collect(),
+        }
+    }
+
     fn update_job(&self, template: AgentId) -> Option<(AgentId, &ManagedJob)> {
         self.managed_jobs
             .iter()
@@ -346,11 +383,17 @@ impl Controller {
 
     /// Downloads every available update, or retries the failed ones.
     pub fn download_adapter_updates(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::DownloadAdapterUpdates);
+        }
         self.start_updates(self.available_updates());
     }
 
     /// The Update button of one agent card.
     pub fn download_adapter_update(&mut self, agent: AgentId) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::DownloadAdapterUpdate { agent });
+        }
         self.start_updates(self.available_update(agent).into_iter().collect());
     }
 
@@ -508,6 +551,9 @@ impl Controller {
 
     /// "Later", or "Close" after a failure: stay quiet until a newer release.
     pub fn dismiss_adapter_updates(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::DismissAdapterUpdates);
+        }
         for row in self.available_updates() {
             self.managed
                 .dismissed
@@ -519,6 +565,9 @@ impl Controller {
     }
 
     pub fn cancel_adapter_updates(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::CancelAdapterUpdates);
+        }
         let running = UPDATABLE
             .into_iter()
             .filter_map(|agent| self.update_job(agent).map(|(id, _)| id))

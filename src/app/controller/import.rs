@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop_sync::Command;
 use std::collections::HashSet;
 
 impl Controller {
@@ -173,6 +174,9 @@ impl Controller {
     }
 
     pub fn start_import_in(&mut self, agent: AgentId, workspace: Option<PathBuf>) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::StartImport { agent, workspace });
+        }
         self.start_import_with_paging(agent, workspace, ImportPaging::Manual)
     }
 
@@ -383,6 +387,9 @@ impl Controller {
 
     /// Requests the next listing page from the current import generation.
     pub fn import_more(&mut self) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::ImportMore);
+        }
         if !self.import.can_load_more() {
             return false;
         }
@@ -509,6 +516,9 @@ impl Controller {
     /// success. UI actions call this once so the controller is not borrowed
     /// again while the first borrow is still alive.
     pub fn select_import(&mut self, index: usize) -> Result<ThreadId, String> {
+        if self.is_remote() {
+            return self.fwd(Command::SelectImport { index });
+        }
         self.select_import_with_origin(index, false)
     }
 
@@ -626,6 +636,9 @@ impl Controller {
 
     /// Stops listing and clears the picker's transient state.
     pub fn close_import(&mut self) {
+        if self.is_remote() {
+            return self.fwd_unit(Command::CloseImport);
+        }
         self.refresh_approval_pins();
         self.stop_import_worker();
         self.import = ImportState::default();

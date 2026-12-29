@@ -513,6 +513,7 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
         let prompt = setup.prompts(chat).remove(0);
         assert!(prompt.contains("heavy command with `af run COMMAND`"), "{prompt}");
         assert!(prompt.contains("save it for the next time: `af skill show`"), "{prompt}");
+        assert!(prompt.contains("runs in Akerflux only with `af send`"), "{prompt}");
     }
 
     let general = setup.af(lead, &["skill", "show"]).ok();
@@ -521,6 +522,7 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
         "judge it before you run it",
         "wrap it in `eval`",
         "## Save what you would repeat",
+        "Write to a chat or session that runs in Akerflux only with `af send`",
     ] {
         assert!(general.contains(part), "{part} is missing in {general}");
     }

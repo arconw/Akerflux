@@ -314,6 +314,48 @@ pub struct AgentCheck {
     pub auth_methods: Vec<acp::AuthMethod>,
 }
 
+/// How long the user has to finish signing in in the browser.
+pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+/// What a check found, in a form that travels from a server to its windows.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CheckSummary {
+    pub protocol_version: u16,
+    pub agent: Option<String>,
+    pub load_session: bool,
+    pub auth_methods: Vec<String>,
+}
+
+impl From<&AgentCheck> for CheckSummary {
+    fn from(check: &AgentCheck) -> Self {
+        Self {
+            protocol_version: check.protocol_version,
+            agent: check.agent_info.as_ref().map(|info| info.name.to_string()),
+            load_session: check.capabilities.load_session,
+            auth_methods: check.auth_methods.iter().map(|method| acp::AuthMethod::name(method).to_string()).collect(),
+        }
+    }
+}
+
+/// Checks a connector, after signing in with Google when `sign_in` is set.
+pub fn check_or_sign_in(
+    command: &str,
+    args: &str,
+    env: &str,
+    sign_in: Option<(&AtomicBool, Duration)>,
+) -> Result<CheckSummary, String> {
+    let checked = match sign_in {
+        // Chats start their own adapter process, so a new one must find the
+        // saved account too.
+        Some((cancel, timeout)) => launch_from_fields(command, args, env)
+            .map_err(CheckError::Launch)
+            .and_then(|launch| sign_in_with_google(launch, cancel, timeout))
+            .and_then(|()| check_fields(command, args, env, Duration::from_secs(8))),
+        None => check_fields(command, args, env, Duration::from_secs(8)),
+    };
+    checked.map(|check| CheckSummary::from(&check)).map_err(|error| error.to_string())
+}
+
 /// Builds a launch configuration from the UI's editable agent fields.
 pub fn launch_from_fields(command: &str, args: &str, env: &str) -> Result<Launch, LaunchError> {
     let command = command.trim();

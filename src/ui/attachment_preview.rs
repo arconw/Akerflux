@@ -48,7 +48,12 @@ fn open(ui: &AppWindow, controller: &Controller, view: &ViewState, message_id: &
                     .find(|item| item.marker == marker)
             })
     } else {
-        message_attachment(controller, message_id, marker)
+        let attachment = message_attachment(controller, message_id, marker);
+        // A chat's files are the server's.
+        if let Some(AttachmentContent::File(path)) = attachment.as_ref().map(|found| &found.content) {
+            crate::server_files::note_server_place(path);
+        }
+        attachment
     };
     let Some(attachment) = attachment else {
         return;
@@ -169,12 +174,16 @@ fn thumbnail_attachment(
 }
 
 fn read_text_file(path: &Path) -> Option<String> {
-    let metadata = std::fs::metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_TEXT_PREVIEW_BYTES {
-        return None;
-    }
     let extension = path.extension()?.to_str()?;
     if !extension.eq_ignore_ascii_case("txt") {
+        return None;
+    }
+    if crate::server_files::is_server_file(path) {
+        let bytes = crate::server_files::read_shown(path, MAX_TEXT_PREVIEW_BYTES).ok()?;
+        return String::from_utf8(bytes).ok();
+    }
+    let metadata = std::fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_TEXT_PREVIEW_BYTES {
         return None;
     }
     std::fs::read_to_string(path).ok()

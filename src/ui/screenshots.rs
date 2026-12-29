@@ -105,6 +105,12 @@ pub(super) fn file_display(path: &Path) -> Option<Image> {
 
 fn read_image(path: &Path) -> Option<DynamicImage> {
     ImageFormat::from_path(path).ok()?;
+    if crate::server_files::is_server_file(path) {
+        let bytes = crate::server_files::read_shown(path, MAX_FILE_BYTES).ok()?;
+        let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+        reader.limits(limits());
+        return reader.decode().ok();
+    }
     let found = std::fs::metadata(path).ok()?;
     if !found.is_file() || found.len() > MAX_FILE_BYTES {
         return None;

@@ -31,6 +31,7 @@ mod mcp_connections;
 mod peer_send_spec;
 mod permissions_spec;
 mod project_storage;
+mod server_mode;
 mod stop_all_spec;
 mod stop_lock_spec;
 mod subagent_stop;

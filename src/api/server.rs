@@ -43,6 +43,9 @@ mod local_caller;
 mod project_settings;
 
 const MAX_CONNECTIONS: usize = 64;
+/// How long windows have to learn of Exit Akerflux before the server stops;
+/// they sync every 100 ms.
+const EXIT_NOTICE: Duration = Duration::from_millis(700);
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_WRITE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_EVENT_QUEUE_BYTES: usize = 512 * 1024;
@@ -96,6 +99,7 @@ impl PeerSendAdmissions {
 }
 
 mod approvals_ui;
+mod desktop;
 mod import_batch_reply;
 mod subagents;
 mod turn_subscriptions;
@@ -211,6 +215,8 @@ struct Peer {
     last_seq: u64,
     resync_pending: bool,
     closed: bool,
+    /// What this window was sent, when the owner's window syncs here.
+    desktop: Option<Box<desktop::DesktopPeer>>,
 }
 
 impl Peer {
@@ -229,6 +235,7 @@ impl Peer {
             last_seq: 0,
             resync_pending: false,
             closed: false,
+            desktop: None,
         }
     }
 
@@ -237,7 +244,9 @@ impl Peer {
             self.closed = true;
             return;
         };
-        let limit = if self.write.is_empty() {
+        let limit = if self.desktop.is_some() {
+            desktop::MAX_WINDOW_BYTES
+        } else if self.write.is_empty() {
             MAX_RESPONSE_BYTES
         } else {
             MAX_WRITE_BYTES
@@ -539,6 +548,8 @@ pub struct ApiServer {
     grants: GrantStore,
     approvals: ApprovalStore,
     peer_send_admissions: PeerSendAdmissions,
+    /// The chats whose diffs windows show, as last given to the controller.
+    diff_watch: Option<Vec<ThreadId>>,
     turn_subscriptions: BTreeMap<(ThreadId, ThreadId), turn_subscriptions::TurnSubscription>,
     parent_grants: ParentGrants,
     peers: Vec<Peer>,
@@ -552,6 +563,8 @@ pub struct ApiServer {
     check_rx: Receiver<CompletedCheck>,
     programs: jobs::Programs,
     shutdown: bool,
+    /// When an announced exit stops the server.
+    exit_at: Option<Instant>,
 }
 
 impl ApiServer {
@@ -625,6 +638,7 @@ impl ApiServer {
             grants,
             approvals,
             peer_send_admissions: PeerSendAdmissions::default(),
+            diff_watch: None,
             turn_subscriptions: BTreeMap::new(),
             parent_grants: ParentGrants::default(),
             peers: Vec::new(),
@@ -649,6 +663,7 @@ impl ApiServer {
             check_rx,
             programs: jobs::Programs::default(),
             shutdown: false,
+            exit_at: None,
         })
     }
 
@@ -2027,7 +2042,22 @@ impl ApiServer {
 
     #[must_use]
     pub fn shutdown_requested(&self) -> bool {
-        self.shutdown
+        self.shutdown || self.exit_at.is_some_and(|at| Instant::now() >= at)
+    }
+
+    /// Stops the server from its own tray menu, like `host.stop`.
+    pub fn request_shutdown(&mut self) {
+        self.shutdown = true;
+    }
+
+    /// Exit Akerflux: the windows of this server close, then it stops. They
+    /// learn it from their next sync, so the server waits a moment; a window
+    /// of this computer that misses it finds the exit marker.
+    pub fn announce_exit(&mut self) {
+        if self.exit_at.is_none() {
+            let _ = std::fs::write(self.profile.exit_marker_path(), "");
+            self.exit_at = Some(Instant::now() + EXIT_NOTICE);
+        }
     }
 
     #[cfg(test)]
@@ -2046,7 +2076,7 @@ impl ApiServer {
         controller.set_default_agent_launch_env(vec![
             (
                 "AKERFLUX_CLI".to_owned(),
-                std::env::current_exe()
+                crate::build_info::program()
                     .map(|path| path.display().to_string())
                     .unwrap_or_else(|_| "akerflux".into()),
             ),
@@ -2057,7 +2087,7 @@ impl ApiServer {
                 self.profile.dir().display().to_string(),
             ),
         ]);
-        if let Ok(executable) = std::env::current_exe() {
+        if let Ok(executable) = crate::build_info::program() {
             controller.open_aliases(&self.profile, &executable);
         }
         controller.open_jobs(&self.profile);
@@ -2241,6 +2271,7 @@ impl ApiServer {
             index += 1;
         }
         self.flush_all();
+        changed |= self.watch_diffs(controller);
         changed |= self.poll_jobs(controller);
         changed | self.deliver_turn_subscriptions(controller)
     }
@@ -2412,7 +2443,12 @@ impl ApiServer {
                 lines.push(line);
             }
         }
-        if peer.read.len() > MAX_REQUEST_BYTES {
+        let limit = if peer.caller.as_ref().is_some_and(Caller::is_owner) {
+            desktop::MAX_WINDOW_BYTES
+        } else {
+            MAX_REQUEST_BYTES
+        };
+        if peer.read.len() > limit {
             peer.closed = true;
         }
         lines
@@ -2480,6 +2516,20 @@ impl ApiServer {
             match self.dispatch(&caller, &method, params, controller) {
                 Ok(connectors) => self.start_limits_reply(index, id, connectors, controller),
                 Err(error) => self.peers[index].queue_error(id, &error),
+            }
+            return;
+        }
+        if method == "desktop.call" && caller.is_owner() && crate::desktop_sync::Call::slow_name(&params) {
+            self.start_slow_call(index, id, params, controller);
+            return;
+        }
+        if method.starts_with("desktop.") {
+            let outcome = self.desktop_call(index, &caller, &method, params, controller);
+            if let Some(peer) = self.peers.get_mut(index) {
+                match outcome {
+                    Ok(result) => peer.queue_result(id, result),
+                    Err(error) => peer.queue_error(id, &error),
+                }
             }
             return;
         }
@@ -2664,7 +2714,9 @@ impl ApiServer {
             return (None, Some(ApiError::permission_denied()));
         };
         peer.caller = Some(caller.clone());
-        (Some(json!({ "authorized": true, "caller": caller })), None)
+        // The build lets a terminal of a newer file say that the server is behind.
+        let build = crate::build_info::BuildInfo::current();
+        (Some(json!({ "authorized": true, "caller": caller, "build": build })), None)
     }
 
     fn subscribe(
@@ -3462,6 +3514,7 @@ impl ApiServer {
         match spec.id {
             "system.version" => Ok(json!({
                 "app_version": env!("CARGO_PKG_VERSION"),
+                "build": crate::build_info::BuildInfo::current(),
                 "api_version": catalog::API_VERSION,
                 "protocol": catalog::PROTOCOL,
                 "instance": self.instance,
@@ -3487,6 +3540,10 @@ impl ApiServer {
                 self.started_at,
             )),
             "host.stop" => {
+                if params.get("exit").and_then(Value::as_bool) == Some(true) {
+                    self.announce_exit();
+                    return Ok(json!({ "stopping": true }));
+                }
                 self.shutdown = true;
                 // Stop accepting new callers right away. The profile lock and
                 // owner token stay until the state owner has saved and shut
@@ -3536,6 +3593,7 @@ impl ApiServer {
                 if !controller.select(id) {
                     return Err(ApiError::not_found("thread does not exist"));
                 }
+                controller.ask_windows_to_show(id);
                 Ok(json!({ "selection": id.get() }))
             }
             "threads.read" => {
@@ -4186,6 +4244,7 @@ impl ApiServer {
                         .map_err(ApiError::invalid_params)?;
                 }
                 controller.set_ui_settings(settings);
+                controller.note_ui_from_api(object.keys().filter(|key| *key != "max_subagents").cloned().collect());
                 Ok(json!({ "preferences": preferences_json(controller) }))
             }
             "permissions.list" => {

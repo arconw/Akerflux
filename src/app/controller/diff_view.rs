@@ -10,9 +10,10 @@
 //! has no window that shows when files may have changed.
 
 use super::*;
+use crate::desktop_sync::Command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum DiffView {
+pub(crate) enum DiffView {
     Full,
     OnDemand(Option<ThreadId>),
 }
@@ -52,6 +53,9 @@ impl Controller {
     /// Reads the diff of the chat's folder in the background, for every chat of
     /// that folder.
     pub fn refresh_diff(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::RefreshDiff { thread: id });
+        }
         let Some(folder) = self.workspace_folder(id) else {
             return false;
         };
@@ -137,6 +141,9 @@ impl Controller {
     /// Work of this chat may have changed files. Reads the open diff again when
     /// it covers them; other folders are read when they are opened.
     pub(crate) fn note_workspace_change(&mut self, id: ThreadId) -> bool {
+        if self.is_remote() {
+            return self.fwd_bool(Command::NoteWorkspaceChange { thread: id });
+        }
         let (Some(folder), Some(selected)) = (self.workspace_folder(id), self.chat.selection) else {
             return false;
         };
@@ -147,6 +154,15 @@ impl Controller {
     /// Something other than a turn or a Git action may be changing files, so
     /// the next selection reads the diff again.
     pub(crate) fn expect_outside_changes(&mut self) {
+        if let Some(remote) = self.remote.as_mut() {
+            // An inactive window says so on every tick; once a second is
+            // enough for the server and spares a round trip each time.
+            if remote.outside_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(1)) {
+                return;
+            }
+            remote.outside_at = Some(std::time::Instant::now());
+            return self.fwd_unit(Command::ExpectOutsideChanges);
+        }
         self.diff_outside_changes = true;
     }
 
@@ -183,9 +199,10 @@ impl Controller {
     fn shows_contents(&self, folder: &Path) -> bool {
         match self.diff_view {
             DiffView::Full => true,
-            DiffView::OnDemand(shown) => {
-                shown.and_then(|id| self.diff_folder(id)) == Some(folder)
-            }
+            DiffView::OnDemand(shown) => shown
+                .into_iter()
+                .chain(self.diff_extra.iter().copied())
+                .any(|id| self.diff_folder(id) == Some(folder)),
         }
     }
 
@@ -213,6 +230,9 @@ impl Controller {
     /// The chat whose diff contents a window keeps.
     #[must_use]
     pub fn shown_diff(&self) -> Option<ThreadId> {
+        if let Some(remote) = self.remote.as_ref() {
+            return remote.shown_diff;
+        }
         match self.diff_view {
             DiffView::Full => None,
             DiffView::OnDemand(shown) => shown,
@@ -222,21 +242,68 @@ impl Controller {
     /// Names the chat whose diff is on screen, and releases the others.
     /// Returns whether a snapshot changed or started loading.
     pub fn show_diff(&mut self, shown: Option<ThreadId>) -> bool {
+        if let Some(remote) = self.remote.as_mut() {
+            // Each window names its own diff; the same name again says nothing new.
+            if remote.shown_diff == shown && remote.shown_diff_sent {
+                return false;
+            }
+            remote.shown_diff = shown;
+            remote.shown_diff_sent = true;
+            return self.fwd_bool(Command::ShowDiff { thread: shown });
+        }
         let view = DiffView::OnDemand(shown);
         if self.diff_view == view {
             return false;
         }
         self.diff_view = view;
-        let shown_folder = shown.and_then(|id| self.diff_folder(id)).map(Path::to_owned);
+        self.apply_shown_diffs()
+    }
+
+    /// The chats whose diffs the windows of a server show, so that contents
+    /// stay until the last window that shows them lets go.
+    pub(crate) fn show_diffs(&mut self, shown: &[ThreadId]) -> bool {
+        let extra = shown.iter().skip(1).copied().collect::<Vec<_>>();
+        let view = DiffView::OnDemand(shown.first().copied());
+        if self.diff_view == view && self.diff_extra == extra {
+            return false;
+        }
+        self.diff_view = view;
+        self.diff_extra = extra;
+        let mut changed = self.apply_shown_diffs();
+        for id in self.diff_extra.clone() {
+            changed |= self.load_shown_contents(id);
+        }
+        changed
+    }
+
+    fn apply_shown_diffs(&mut self) -> bool {
+        let DiffView::OnDemand(shown) = self.diff_view else {
+            return false;
+        };
+        let keep = shown
+            .into_iter()
+            .chain(self.diff_extra.iter().copied())
+            .filter_map(|id| self.diff_folder(id).map(Path::to_owned))
+            .collect::<Vec<_>>();
         let mut changed = false;
         for (folder, snapshot) in &mut self.diffs {
-            if shown_folder.as_ref() != Some(folder) && !snapshot.summary_only {
+            if !keep.contains(folder) && !snapshot.summary_only {
                 drop_contents(snapshot);
                 snapshot.revision = snapshot.revision.wrapping_add(1);
                 changed = true;
             }
         }
         if let Some(id) = shown {
+            changed |= self.load_shown_contents(id);
+        }
+        changed
+    }
+
+    /// Reads the contents of a shown chat's diff if they are not there.
+    fn load_shown_contents(&mut self, id: ThreadId) -> bool {
+        let mut changed = false;
+        let shown_folder = self.diff_folder(id).map(Path::to_owned);
+        {
             let has_contents = shown_folder.is_some_and(|folder| {
                 self.diffs.get(&folder).is_some_and(|diff| {
                     if diff.loading {
@@ -256,6 +323,7 @@ impl Controller {
     /// The chat's diff with its contents, read now if they were released.
     #[must_use]
     pub fn full_diff(&self, id: ThreadId) -> Option<DiffSnapshot> {
+        if self.is_remote() { return self.diff_snapshot(id).cloned(); }
         let mut snapshot = self.diff_snapshot(id)?.clone();
         if snapshot.summary_only {
             let diff = crate::git_diff::read(self.thread(id)?.folder());

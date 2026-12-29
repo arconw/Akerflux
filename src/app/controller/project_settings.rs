@@ -16,7 +16,7 @@ struct InitialEntries {
     skills: Vec<crate::skills::Skill>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum SettingsScope {
     Global,
     Folder(PathBuf),
@@ -75,6 +75,30 @@ impl Controller {
         }
         Ok(settings)
     }
+    /// The shared permission presets of the profile.
+    pub(crate) fn permission_presets(&self) -> Result<crate::store::PermissionPresets, String> {
+        if let Some(calls) = self.server_calls() {
+            return crate::desktop_sync::call_as(&*calls, crate::desktop_sync::Call::PermissionPresets);
+        }
+        crate::store::PermissionPresets::load(&self.permission_presets_path()?)
+    }
+
+    pub(crate) fn save_permission_presets(&self, presets: &crate::store::PermissionPresets) -> Result<(), String> {
+        if let Some(calls) = self.server_calls() {
+            let call = crate::desktop_sync::Call::SavePermissionPresets { presets: presets.clone() };
+            return crate::desktop_sync::call_as(&*calls, call);
+        }
+        presets.save(&self.permission_presets_path()?)
+    }
+
+    fn permission_presets_path(&self) -> Result<PathBuf, String> {
+        Ok(self
+            .profile_dir()
+            .ok_or("No application profile is configured.")?
+            .join("config")
+            .join(crate::store::PERMISSION_PRESETS_FILE))
+    }
+
     pub(crate) fn project_settings(&self) -> Result<&ProjectSettings, String> {
         self.project_settings.as_ref().map_err(Clone::clone)
     }
@@ -92,6 +116,23 @@ impl Controller {
         scope: &SettingsScope,
         update: impl FnOnce(&mut ScopedSettings) -> Result<T, String>,
     ) -> Result<T, String> {
+        if self.is_remote() {
+            // A window changes its copy and sends the result to the server.
+            let mut settings = match scope {
+                SettingsScope::Global => ScopedSettings {
+                    access: self.project_settings()?.access.clone(),
+                    ..Default::default()
+                },
+                SettingsScope::Folder(path) => self.project_settings()?.folder(path).cloned().unwrap_or_default(),
+                SettingsScope::Agent(id) => {
+                    self.thread(*id).ok_or("The chat is unavailable.")?.scoped_settings.clone()
+                }
+            };
+            let value = update(&mut settings)?;
+            let command = crate::desktop_sync::Command::ReplaceSettings { scope: scope.clone(), settings };
+            self.fwd::<serde_json::Value>(command)?;
+            return Ok(value);
+        }
         let value = match scope {
             SettingsScope::Global => {
                 let mut settings = ScopedSettings {
