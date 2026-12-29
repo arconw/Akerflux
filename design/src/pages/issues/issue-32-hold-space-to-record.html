@@ -1,0 +1,22 @@
+<!-- @title: Hold Space to record voice input -->
+<p>With the caret in the chat composer, issue description, or issue reply, a tap of Space types a space. Hold Space until the first keyboard repeat to start dictation when the microphone button is available.</p>
+
+<div class="composer" style="max-width: 420px">
+  <textarea class="composer__input" aria-label="Message" readonly>The next step is</textarea>
+  <div class="composer__bar">
+    <span class="composer__spacer"></span>
+    <button class="icon-btn" type="button" aria-label="Dictate a message" data-tip="Dictate (hold Space or Ctrl+Shift+Space)">{{icon:mic}}</button>
+  </div>
+</div>
+
+<p>Two spaces appear and the recording timer starts. Further repeats add zero spaces. Release Space to clear the two spaces and transcribe at their position. If you edit the field while transcription runs, the result uses the current caret.</p>
+<div class="composer" style="max-width: 420px">
+  <textarea class="composer__input" aria-label="Message while recording" readonly>The next step is  </textarea>
+  <div class="composer__bar">
+    <span class="composer__spacer"></span>
+    <span class="rec" data-tip="Release Space to transcribe (Esc cancels)"><span class="rec__dot"></span>0:03</span>
+  </div>
+</div>
+
+<p>Press Esc, type in the field, or leave the editor during a hold to cancel and clear the two spaces. Spaces from separate taps stay in the text.</p>
+<p>The microphone button and Ctrl+Shift+Space still toggle recording. A recording started this way keeps running until you stop or cancel it.</p>
