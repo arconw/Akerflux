@@ -173,7 +173,10 @@ impl ChatState {
         peer: PeerMessage,
     ) -> Option<super::ids::MessageId> {
         let index = self.index_of(id)?;
-        Some(self.threads[index].add_peer_receipt(&mut self.ids, text, peer))
+        let same_rank = self
+            .thread(peer.recipient_thread)
+            .map(|recipient| self.threads[index].same_rank(recipient));
+        Some(self.threads[index].add_peer_receipt(&mut self.ids, text, peer, same_rank))
     }
 
     pub(crate) fn drop_peer_queue(&mut self, id: ThreadId) -> Vec<(QueueEntry, PeerMessage)> {

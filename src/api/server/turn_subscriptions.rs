@@ -8,7 +8,7 @@ pub(super) struct TurnSubscription {
 }
 
 fn is_peer(subscriber: &Thread, watched: &Thread) -> bool {
-    subscriber.id != watched.id && subscriber.subagent.is_some() == watched.subagent.is_some()
+    subscriber.id != watched.id && subscriber.same_rank(watched)
 }
 
 impl ApiServer {

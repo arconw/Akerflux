@@ -387,6 +387,10 @@ pub struct Thread {
 impl Thread {
     pub const DEFAULT_TITLE: &str = "New thread";
 
+    pub(crate) fn same_rank(&self, other: &Self) -> bool {
+        self.subagent.is_some() == other.subagent.is_some()
+    }
+
     #[must_use]
     pub fn new(
         id: ThreadId,
@@ -1496,12 +1500,14 @@ impl Thread {
         ids: &mut IdGenerator,
         text: String,
         peer: PeerMessage,
+        same_rank: Option<bool>,
     ) -> MessageId {
         let id = ids.message();
         let mut message = Message::new(id, None, MessageKind::User, text);
         message.host = true;
         message.origin = Some(MessageOrigin::Host);
         message.peer = Some(peer);
+        message.peer_receipt_same_rank = same_rank;
         self.messages.push(message);
         id
     }

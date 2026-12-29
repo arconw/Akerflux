@@ -1371,6 +1371,72 @@ fn transcript_model_emits_exact_lazy_row_changes() {
 }
 
 #[test]
+fn the_transcript_hides_outbound_echoes_for_chats_of_the_same_rank() {
+    let controller = transcript_controller();
+    let mut state = controller.borrow_mut();
+    state.upsert_agent_setting(crate::store::AgentSetting {
+        id: AgentId::OpenCode.as_str().into_owned(),
+        command: AgentId::OpenCode.adapter().into(),
+        enabled: true,
+        ..Default::default()
+    });
+    let workspace = transcript_workspace();
+    let sender = state.create_thread(AgentId::OpenCode, workspace.clone());
+    let receiver = state.create_thread(AgentId::OpenCode, workspace);
+    let child = state.create_subagent(sender, AgentId::OpenCode, "Child", None, None).unwrap();
+    let sibling = state.create_subagent(sender, AgentId::OpenCode, "Sibling", None, None).unwrap();
+
+    let receipt = |id, recipient_thread| {
+        let mut message = transcript_message(id, MessageKind::User, "Sent payload");
+        message.host = true;
+        message.origin = Some(MessageOrigin::Host);
+        message.peer = Some(PeerMessage {
+            id: format!("peer-{id}"),
+            direction: PeerDirection::Outgoing,
+            recipient_thread,
+            status: PeerStatus::Delivered,
+            turn: None,
+            reason: None,
+        });
+        message
+    };
+    let mut deleted_recipient = receipt(3, ThreadId::new(999_999));
+    deleted_recipient.peer_receipt_same_rank = Some(true);
+    let mut incoming = transcript_message(5, MessageKind::User, "Received payload");
+    incoming.peer = Some(PeerMessage {
+        direction: PeerDirection::Incoming,
+        ..receipt(5, sender).peer.clone().unwrap()
+    });
+    incoming.origin = Some(MessageOrigin::Agent {
+        thread: receiver,
+        title: "Peer".into(),
+        role: None,
+        agent: "opencode".into(),
+    });
+    state.test_seed_transcript(sender, vec![
+        transcript_message(1, MessageKind::Agent, "Sender reply"),
+        receipt(2, receiver),
+        deleted_recipient,
+        receipt(4, child),
+        incoming,
+    ]);
+    state.test_seed_transcript(child, vec![receipt(6, sibling), receipt(7, sender)]);
+    drop(state);
+
+    let model = TranscriptModel::new(&controller);
+    let shown = |thread| {
+        model.reconcile(&controller.borrow(), Some(thread));
+        model.iter().map(|item| (item.id.to_string(), item.kind)).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(sender), [
+        ("message-1".to_owned(), ItemKind::Agent),
+        ("message-4".to_owned(), ItemKind::Notice),
+        ("message-5".to_owned(), ItemKind::Peer),
+    ]);
+    assert_eq!(shown(child), [("message-7".to_owned(), ItemKind::Notice)]);
+}
+
+#[test]
 fn host_prompts_stay_out_of_the_transcript_and_the_running_queue() {
     i_slint_backend_testing::init_no_event_loop();
     let controller = transcript_controller();
@@ -4676,7 +4742,8 @@ fn only_text_shown_at_the_end_of_a_chat_makes_it_open_slowly() {
     let options = |tool_expanded| SegmentOptions { thinking_expanded: false, tool_expanded };
     let slow = |messages, tool_expanded| {
         controller.borrow_mut().test_seed_transcript(id, messages);
-        model.opens_slowly(controller.borrow().thread(id).unwrap(), options(tool_expanded))
+        let controller = controller.borrow();
+        model.opens_slowly(&controller, controller.thread(id).unwrap(), options(tool_expanded))
     };
     let large = "word ".repeat(20_000);
 

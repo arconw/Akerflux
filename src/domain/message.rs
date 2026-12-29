@@ -187,6 +187,9 @@ pub struct MessageData {
     pub origin: Option<MessageOrigin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer: Option<PeerMessage>,
+    /// Whether the chats had the same rank when the receipt was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) peer_receipt_same_rank: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_notice: Option<PeerNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -315,6 +318,7 @@ impl Message {
             host: false,
             origin: None,
             peer: None,
+            peer_receipt_same_rank: None,
             peer_notice: None,
             peer_hops: None,
             peer_chain: Vec::new(),

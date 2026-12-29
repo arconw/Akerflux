@@ -765,7 +765,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     if view.shown_thread != selected {
         view.pending_transcript = selected
             .and_then(|id| controller.thread(id))
-            .filter(|thread| view.transcript.opens_slowly(thread, transcript::SegmentOptions {
+            .filter(|thread| view.transcript.opens_slowly(controller, thread, transcript::SegmentOptions {
                 thinking_expanded: ui.global::<Settings>().get_thinking_expanded(),
                 tool_expanded: ui.global::<Settings>().get_tool_expanded(),
             }))

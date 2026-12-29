@@ -1251,6 +1251,10 @@ mod tests {
             )
             .unwrap();
 
+        assert_eq!(
+            controller.thread(sender).unwrap().messages[0].peer_receipt_same_rank,
+            Some(true),
+        );
         let before = controller.transcript_content_revision(sender);
         controller.settle_peer_receipt(
             "peer-event-test",

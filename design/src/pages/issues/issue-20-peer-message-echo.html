@@ -1,0 +1,19 @@
+<!-- @title: Peer messages in the chat transcript -->
+<style>
+  .peer-example { max-width: 760px; margin: 14px 0 24px; }
+  .peer-example h2 { font-size: var(--fs-md); margin: 0 0 8px; }
+  .peer-example .code-block { margin: 0 0 10px; }
+  .peer-example .msg-agent { padding: 10px 12px; }
+  .peer-example .peer-received { border-left: 2px solid var(--c-accent); padding: 8px 12px; }
+  .peer-example .peer-received strong { display: block; margin-bottom: 4px; }
+</style>
+<p>When chats of the same rank send a message, the sender’s transcript moves from the send command to the next entry. The receiver’s transcript shows the message with the sender’s name.</p>
+<section class="peer-example">
+  <h2>Sender</h2>
+  <div class="code-block">af send 229 "The review is ready." <span class="hint">done</span></div>
+  <div class="card msg-agent">I’ll move on to the next review.</div>
+</section>
+<section class="peer-example">
+  <h2>Receiver</h2>
+  <div class="card peer-received"><strong>Reviewer <span class="hint">#42</span></strong>The review is ready.</div>
+</section>

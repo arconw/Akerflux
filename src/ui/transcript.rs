@@ -3,7 +3,9 @@ use super::{
     screenshots,
 };
 use crate::app::Controller;
-use crate::domain::{Message, MessageId, MessageKind, MessageOrigin, ThreadId, ToolStatus};
+use crate::domain::{
+    Message, MessageId, MessageKind, MessageOrigin, PeerDirection, Thread, ThreadId, ToolStatus,
+};
 use i_slint_core::styled_text::get_raw_text;
 use slint::{Model, ModelExt, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use std::{
@@ -70,6 +72,18 @@ pub(super) fn sender_role(title: &str, role: Option<&str>) -> String {
 pub(super) fn sender_agent(agent: &str) -> String {
     crate::agents::AgentId::parse(agent)
         .map_or_else(|| agent.to_owned(), |id| id.display_name().to_owned())
+}
+
+fn shown_in_transcript(controller: &Controller, sender: &Thread, message: &Message) -> bool {
+    !message.is_host_prompt()
+        && !message.peer.as_ref().is_some_and(|peer| {
+            peer.direction == PeerDirection::Outgoing
+                && message.peer_receipt_same_rank.unwrap_or_else(|| {
+                    controller
+                        .thread(peer.recipient_thread)
+                        .is_some_and(|recipient| sender.same_rank(recipient))
+                })
+        })
 }
 
 pub(super) fn chat_item(message: &Message) -> ChatItem {
@@ -466,7 +480,7 @@ impl TranscriptModel {
                 .messages
                 .iter()
                 .enumerate()
-                .filter(|(_, message)| !message.is_host_prompt())
+                .filter(|(_, message)| shown_in_transcript(controller, thread, message))
                 .map(|(source, message)| TranscriptRow {
                     source,
                     id: message.id,
@@ -480,7 +494,8 @@ impl TranscriptModel {
     /// text or image data to block the window while they are laid out.
     pub(super) fn opens_slowly(
         &self,
-        thread: &crate::domain::Thread,
+        controller: &Controller,
+        thread: &Thread,
         options: SegmentOptions,
     ) -> bool {
         // Text that fills any window; earlier messages are not laid out.
@@ -489,7 +504,9 @@ impl TranscriptModel {
         const SLOW: usize = 64 * 1024;
         let expansions = self.expansions.borrow();
         let mut size = 0;
-        for message in thread.messages.iter().rev().filter(|message| !message.is_host_prompt()) {
+        for message in thread.messages.iter().rev()
+            .filter(|message| shown_in_transcript(controller, thread, message))
+        {
             let expansion = expansions.get(&(thread.id, message.id)).copied().unwrap_or_default();
             size += ROW + match message.kind {
                 MessageKind::Thinking if !expansion.thinking.unwrap_or(options.thinking_expanded) => 0,
