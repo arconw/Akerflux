@@ -67,7 +67,8 @@ Akerflux talks to local adapters over the Agent Client Protocol (ACP). Each conn
 - **Delegate across connectors.** Ask a lead agent to split a task among subagents. Open any child chat to inspect its work. Final replies return to the lead.
 - **Track work in [Issues](docs/issues.md).** You and your agents share one task list. Agents file issues, move them between statuses and reply in them. Assign an issue to a chat, answer a question with text, a file or dictation, and follow the reply back to the conversation and diff.
 - **Isolate changes.** Give a subagent its own Git worktree. You can make the main checkout read-only for agents working in other worktrees.
-- **Reuse a workflow.** Save project roles, groups, notes and aliases. Queue builds with `af run` so concurrent agents share a limit on heavy commands.
+- **Reuse a workflow.** Save project roles, groups and notes. Queue builds with `af run` so concurrent agents share a limit on heavy commands.
+- **Save tokens with aliases and scripts.** Agents give short names to the paths and commands they reuse. On Unix, Akerflux checks long tool inputs using fixed rules without calling a model. It points to an existing [alias](docs/aliases.md) or, on repeated use, suggests saving one or extracting a script with arguments when only the values change.
 - **Continue a conversation.** Import supported CLI sessions, fork from a completed turn or switch agents with the previous conversation as context.
 - **Review changes.** Select lines in **File Diff** and choose **Ask selection** to add the path and line numbers to your prompt. Run saved commands from [Chat scripts](docs/scripts.md).
 - **Customize each project.** Choose skills, MCP connections and access rules. Save recurring commands as [chat scripts](docs/scripts.md).
