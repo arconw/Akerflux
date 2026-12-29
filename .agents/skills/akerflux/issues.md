@@ -36,6 +36,6 @@ af issue who --category Parser pair developer="Only texts or docs change"
 ```
 
 - Give an issue to the child that works on it with `--chat`; the child can then reply in it. Moving it stays your task.
-- `af issue who NUMBER` names the roles and groups that the user wants for it. Where a role is missing, ask for connector, provider, model and effort, and save it with `af role set` or `af group set` before you name it.
+- `af issue who NUMBER` names the roles and groups that the user wants for it. Where a role is missing or has no models, ask the user to fill it in: `[Set up roles](akerflux-settings:roles)`.
 - The first name without a condition is the default. `NAME="CONDITION"` is for when the condition holds: read the issue and decide yourself, the first match wins. A further name without a condition is for when the default cannot work, for example because of a usage limit. The call replaces the whole list, and `--clear` removes it.
 - Akerflux starts nobody: create each child with `af new ROLE "Title" "Assignment"` and follow the text of the group.

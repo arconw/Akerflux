@@ -13,15 +13,12 @@ The general skill, `af skill show`, has what every chat needs, with or without s
 | `jobs` | let children build, test or run something in the background |
 | `peers` | let children talk to each other, or write to a chat that is not your child |
 
-## 1. Interview the user
+## 1. Decide the setup, never the models
 
-Before creating any child, ask once, in one compact message. Carry forward what the user already said and ask only for what is missing:
+Do not interview the user. Carry forward what they said and decide the rest yourself: how many developers, parallel or sequential work, which task each role owns, and who reviews, you or a separate reviewer child. Developers never review their own work.
 
-1. Roles and structure: how many developers, parallel or sequential work, and which task each role owns.
-2. For each role: connector, provider (only for multi-provider harnesses such as OpenCode; skip for single-provider connectors), exact model, and effort, and fallbacks in order if the user wants them.
-3. Reviewer: either the parent itself (offer this as an option) or a separate reviewer child with its own connector/provider/model/effort. Developers never review their own work.
-
-Run `af models`; tell the user which connectors are enabled. Ask for task context, boundaries, and expected result if missing. Do not create a child until the missing per-role choices are confirmed.
+- Models come from the user: the roles and groups of the project (`af role`, `af group`, and the list below this guide), or what the user named for this task. Create the children as soon as the roles you need have models.
+- When a role is missing or has no models, do not choose any and do not ask a list of questions. Write one line, such as "Please fill in the roles and groups: which model does what", with the link `[Set up roles](akerflux-settings:roles)`, which opens the roles and groups in the project settings. Go on when the user has filled them in.
 
 ## 2. Find exact model IDs
 
@@ -34,7 +31,7 @@ Akerflux keeps a catalog of the models of each enabled connector, read without a
 
 ## 3. Create and brief
 
-Follow the user's orchestration; if none was given, propose one (for implementation work, developer → reviewer → developer is one option).
+Follow the user's orchestration; if none was given, choose one (for implementation work, developer → reviewer → developer is one option).
 
 ```sh
 af new CONNECTOR "Role" --model MODEL --effort EFFORT "Assignment"
@@ -51,7 +48,7 @@ af new ROLE "Title" "Assignment"        # a role of the project fills in the set
 
 1. After sending assignments you may end your turn and continue when woken automatically, or block inside the turn with `af wait ID... --timeout SECONDS`; it returns when no listed child is running, cancelling or working in the background, and exits non-zero on timeout with current states. Do not poll or run `watch` loops.
 2. Take results from the reply in the completion update. Read and review each result, then send fixes to the same child. Only report back when the orchestrated work is done or a decision from the user is genuinely needed.
-3. For follow-ups of the same task, send another prompt to the same child. Do not give a child a different topic: it keeps one topic (its assignment plus fixes and follow-ups of that same work), so create a new subagent for additional work after confirming roles with the user. There is no operation to change an existing child's model or effort, so create a new child instead.
+3. For follow-ups of the same task, send another prompt to the same child. Do not give a child a different topic: it keeps one topic (its assignment plus fixes and follow-ups of that same work), so create a new subagent for additional work. There is no operation to change an existing child's model or effort, so create a new child instead.
 4. Save what a child worked out and the next one needs: a path or command as an alias, a fact as a note.
 5. Capture the results you need in the parent chat and delete the children with `af rm ID...` when the work completes or is abandoned. Use `af ls` to check for leftovers.
 

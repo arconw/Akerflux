@@ -578,7 +578,7 @@ fn a_command_runs_only_after_its_chat_has_got_the_part_of_the_skill_for_it() {
     }
     let refused = setup.af(lead, &["new", "codex", "Parser", "Fix the parser"]);
     assert_eq!(refused.code, Some(5), "{}", refused.out);
-    for part in ["Not done yet.", "# Akerflux subagents", "## 1. Interview the user", "run the same command again"] {
+    for part in ["Not done yet.", "# Akerflux subagents", "## 1. Decide the setup, never the models", "run the same command again"] {
         assert!(refused.err.contains(part), "{part} is missing in {}", refused.err);
     }
     assert_eq!(setup.af(lead, &["ls"]).ok(), "", "nobody was created");
