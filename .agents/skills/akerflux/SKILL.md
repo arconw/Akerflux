@@ -36,9 +36,10 @@ af alias rm spec.md         # --all: all of yours
 - **Heavy commands take turns.** Start every build, test suite or other heavy command with `af run COMMAND [ARGUMENT...]`, without options like `-j`. All agents of the host share one queue, which only works when every agent uses it. Exit code 75 means that the command has not started: see `af skill show jobs`.
 - **Messages go through Akerflux.** Write to a chat or session that runs in Akerflux only with `af send`; it reaches any chat you may write to, not only subagents. Some agents have tools of their own that list or message other sessions on the machine directly; such a message bypasses Akerflux, so the user never sees it there. Do not use them for chats in Akerflux.
 - **Commit your work.** Commit what you complete without asking, as a parent and as a subagent, and follow the commit rule of the project.
+- **Do not ask for leave.** Run the command: where the user's rules want a decision, Akerflux asks them itself and answers that an approval is pending (`af skill show access`). Only the models of a role or group are for the user to name.
 - **Authority is inherited.** An ACP-launched agent receives a scoped terminal grant in the environment. Use it and keep it private; never try to become the owner.
 - **Subagents.** When explicitly asked to use subagents, run `af skill show subagents` before creating any.
-- **Issues.** When the user gives you, a chat that is not a subagent, more than two tasks and `af issue` says that issues were never used here, ask once whether to keep the tasks as issues in a tab on the right: after a yes use `af issue new` (see `af help`), after a no run `af issue off` and never offer it again in this project.
+- **Issues.** When the user gives you, a chat that is not a subagent, more than two tasks, keep them as issues without asking: `af issue new` (see `af help`) puts them in a tab on the right. Leave them out when `af issue` says that issues are turned off.
 
 ## Links in replies
 

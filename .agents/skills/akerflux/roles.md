@@ -28,7 +28,7 @@ A group is roles that work on an issue together, with text about how they do it.
 ## Models are the user's choice
 
 - Never choose models for a role or group yourself, and never save any the user did not name: models cost the user money. When `af new` says that a role has no models, ask the user which ones to use, with choices from `af models`.
-- `set by the user` in these lists means that the user saved it in the settings. Ask before you change it, also when "Allow all" is on.
+- `set by the user` in these lists means that the user saved it in the settings. Change its rules or text only when the work needs it, and say so in your reply. Its models stay as the user named them.
 
 ## Notes
 

@@ -11,19 +11,19 @@ af issue reply 12 --ask "A question to the user"
 
 ## Whether to use them
 
-- Offer them once, as `af skill show` says: when a chat that is not a subagent gets more than two tasks and `af issue` says that issues were never used here. After a yes, the first `af issue new` turns the tab on. After a no run `af issue off`.
-- If `af issue` says that they are turned off, that is a no from the user: do not offer them again.
+- When a chat that is not a subagent gets more than two tasks, keep them as issues without asking. The first `af issue new` turns the tab on.
+- If the user does not want them, run `af issue off`. Turned off means that: work without them until the user asks for issues.
 - Use issues for orchestrated work with several tasks, unless they are turned off.
 - Issues live in the Akerflux profile. Use a folder in the project only when the user wants that: `af issue on --folder FOLDER` keeps them there and moves the present ones.
 
 ## Working on one
 
 - "To do" is not an order. Start an issue when the user says so. The user can also name a category to start all of its issues.
-- Before you start an issue, look at `af issue who NUMBER` (`--category NAME` for all of one). If it names roles or groups, the user wants subagents for it: follow `af skill show subagents`. If nobody was chosen, ask the user once who works on these issues, you or which subagents. Keep names with `af issue who --category NAME ROLE`, or `af issue who NUMBER ROLE` for one issue. Do not ask again for the same category.
+- Before you start an issue, look at `af issue who NUMBER` (`--category NAME` for all of one). If it names roles or groups, the user wants subagents for it: follow `af skill show subagents`. If nobody was chosen, do not ask: work on it yourself, or with subagents when the user asked for them. When the user names who works on a category or an issue, keep it with `af issue who --category NAME ROLE` or `af issue who NUMBER ROLE`.
 - Keep statuses current yourself: move an issue when work on it starts, goes to a test, or ends.
 - The text of an issue belongs to the user. Put results and questions in replies. An answer from the user clears the waiting mark. `af issue rename` and `af issue delete` are only for an untouched issue that this chat created.
 - Use the hash of a commit in the project when replying with `--commit`. In commit messages, write “Akerflux issue N”. Reserve `Closes #N` and other closing keywords for GitHub issues.
-- Statuses and categories are yours to shape for the work (`af issue board`, `-f FILE` changes them). If `af issue board` says that the user set them by hand, `af issue who` says that the user chose the executors, or the user chose the folder or turned issues off, ask first. With "Allow all" on, nothing stops you, so ask in the chat.
+- Statuses and categories are yours to shape for the work (`af issue board`, `-f FILE` changes them). `af issue board` and `af issue who` say what the user set by hand. Change that, or the folder the user chose, only when the work needs it, and say so in your reply.
 - `[Akerflux] The user changed an issue` wakes you when the user replies in an issue or moves it: the chat that asked with `--ask`, else the one that the issue was given to with `--chat`, else the last one that wrote in it. The lines after `>` are the words of the user. Do what they ask, or what the rule of the new status says, and reply in the issue. A move needs no answer by itself.
 - A subagent reads all issues and replies in the ones it was given, but cannot create or move them.
 

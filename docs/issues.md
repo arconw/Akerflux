@@ -16,10 +16,11 @@ flowchart LR
 ```
 
 The tab appears with the first issue that an agent creates, or with the switch in
-the project settings. An agent that works alone offers issues when it gets more
-than two tasks. After a no it runs `af issue off`, which tells every later agent
-of the project not to offer them again. Without issues nothing is read. An open tab looks for changed
-files once a second, so edits from outside show up too.
+the project settings. An agent that works alone keeps its tasks as issues when it
+gets more than two, without asking. When the user does not want them, it runs
+`af issue off`, and every later agent of the project works without them. Without
+issues nothing is read. An open tab looks for changed files once a second, so
+edits from outside show up too.
 
 ## Files
 
