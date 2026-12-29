@@ -340,11 +340,29 @@ Isolated profiles only, never the running app or its profile.
 - SSH: a private `sshd` on `127.0.0.1` with throwaway keys and its own
   `ssh_config`; `AKERFLUX_SSH="ssh -F DIR/ssh_config"` or `SshTarget.ssh`
   points Akerflux at it. `~/.ssh` is not used.
-- Window: `dbus-run-session` with `kwin_wayland --virtual --socket NAME`, so
-  nothing reaches the user's screen or panel; `spectacle -b -n -f -o FILE`
-  takes the screenshot there. Without a StatusNotifierWatcher the tray logs an
-  error and the server goes on. A small watcher on the private bus (Python,
-  `Gio`) lets the tray register, and a dbusmenu `Event` clicks its items.
+- Window (KDE): `kwin_wayland --virtual --socket NAME` inside a private D-Bus
+  session, so nothing reaches the user's screen or panel; `spectacle -b -n -f -o
+  FILE` takes the screenshot there. The session must activate no services: a
+  plain `dbus-run-session` starts desktop services that abort without a display
+  and flood the system with core dumps. Start it as `dbus-run-session
+  --config-file=FILE` with a config that has no service directories:
+
+  ```xml
+  <busconfig>
+    <type>session</type>
+    <listen>unix:tmpdir=/tmp</listen>
+    <auth>EXTERNAL</auth>
+    <policy context="default">
+      <allow send_destination="*" eavesdrop="true"/>
+      <allow eavesdrop="true"/>
+      <allow own="*"/>
+    </policy>
+  </busconfig>
+  ```
+
+  Without a StatusNotifierWatcher the tray logs an error and the server goes on.
+  A small watcher on the private bus (Python, `Gio`) lets the tray register, and
+  a dbusmenu `Event` clicks its items.
 
 ## Verified and assumed
 
