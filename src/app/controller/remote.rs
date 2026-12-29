@@ -119,6 +119,9 @@ impl MirrorCache {
                 continue;
             };
             let host = &thread.messages;
+            // A chat just opened gets its transcript once even when it is
+            // empty, or the window waits for messages that do not exist.
+            let first = !self.transcripts.contains_key(id);
             let sent = self.transcripts.entry(*id).or_default();
             let common = sent.len().min(host.len());
             let from = sent
@@ -126,7 +129,7 @@ impl MirrorCache {
                 .zip(host.iter())
                 .position(|(sent, host)| sent != host)
                 .unwrap_or(common);
-            if from == sent.len() && sent.len() == host.len() {
+            if !first && from == sent.len() && sent.len() == host.len() {
                 continue;
             }
             let mut end = from;
@@ -1305,6 +1308,33 @@ mod tests {
         later.poll();
         later.poll();
         assert_eq!(later.thread(thread).unwrap().messages.len(), 5);
+    }
+
+    /// A new chat has no messages, but its session starts at once: the
+    /// window must not show “Loading messages…” over it.
+    #[test]
+    fn an_empty_open_chat_is_loaded_and_not_waiting_for_messages() {
+        let (server, mut window) = pair();
+        let chat = window.create_thread(AgentId::OpenCode, "/tmp/chat");
+        {
+            let mut server = server.borrow_mut();
+            // As the server does when the chat's session starts.
+            let crate::domain::ChatState { threads, ids, .. } = &mut server.chat;
+            let thread = threads.iter_mut().find(|thread| thread.id == chat).unwrap();
+            if thread.active_segment.is_none() {
+                thread.add_segment(ids, AgentId::OpenCode);
+            }
+            server.touch();
+        }
+        for _ in 0..3 {
+            window.poll();
+        }
+        assert!(window.thread(chat).unwrap().active_segment.is_some());
+        assert!(!window.transcript_loading(chat), "an empty chat has nothing to load");
+        add_messages(&server, chat, 1);
+        window.poll();
+        assert_eq!(window.thread(chat).unwrap().messages.len(), 1);
+        assert!(!window.transcript_loading(chat));
     }
 
     /// A timer of an inactive window sends commands too. What their replies

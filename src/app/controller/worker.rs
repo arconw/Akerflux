@@ -13,6 +13,27 @@ struct PendingSteer {
     entry: QueueEntryId,
 }
 
+/// The last prompt that carried Akerflux's hints: what the user wrote and
+/// everything sent. Some adapters title a chat with its whole first prompt.
+struct PromptEcho {
+    user: String,
+    sent: String,
+}
+
+/// A title that only repeats the prompt, hints included, becomes the user's
+/// own words; `None` when the user wrote nothing. Other titles stay.
+fn clean_title(echo: Option<&PromptEcho>, title: String) -> Option<String> {
+    let Some(echo) = echo else { return Some(title) };
+    let squash = |text: &str| text.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let shown = squash(title.trim().trim_end_matches('…').trim_end_matches("..."));
+    let (user, sent) = (squash(&echo.user), squash(&echo.sent));
+    if shown.len() <= user.len() || !shown.starts_with(&user) || !sent.starts_with(&shown) {
+        return Some(title);
+    }
+    let words = echo.user.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!words.is_empty()).then_some(words)
+}
+
 /// Some adapters join text blocks without a separator, so a hint would run into
 /// the user's last word and end up in the title of the chat.
 fn hint_block(hint: &str) -> ContentBlock {
@@ -29,6 +50,7 @@ struct Worker {
     session_capabilities: acp::wire::SessionCapabilities,
     steering: acp::wire::Steering,
     pending_title: Option<RequestId>,
+    prompt_echo: Option<PromptEcho>,
     current: Option<(TurnTicket, RequestId)>,
     pending_steers: HashMap<RequestId, PendingSteer>,
     /// The prompt that a steering prompt took over from, until it ends.
@@ -82,26 +104,37 @@ impl Worker {
         }
         let slash_command = text.trim_start().starts_with('/');
         let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, handoff.as_ref());
-        if !slash_command && let Some(text) = self.introduction.take() {
-            blocks.push(ContentBlock::from(text));
+        // What goes after the user's words, kept to recognize a title that
+        // repeats the whole prompt.
+        let mut hints = Vec::new();
+        if !slash_command && let Some(introduction) = self.introduction.take() {
+            blocks.push(ContentBlock::from(introduction.clone()));
+            hints.push(introduction);
         }
-        if !slash_command && let Some(hint) = self.workspace_hint.take() {
-            blocks.push(hint_block(&hint));
+        let mut hint = |text: String| {
+            blocks.push(hint_block(&text));
+            hints.push(text);
+        };
+        if !slash_command && let Some(text) = self.workspace_hint.take() {
+            hint(text);
         }
-        if let Some(hint) = skills_hint && !slash_command {
-            blocks.push(hint_block(&hint));
+        if let Some(text) = skills_hint && !slash_command {
+            hint(text);
         }
-        if let Some(hint) = mcp_hint && !slash_command {
-            blocks.push(hint_block(&hint));
+        if let Some(text) = mcp_hint && !slash_command {
+            hint(text);
         }
         if self.mention_file_links && !slash_command {
-            blocks.push(hint_block(crate::markdown::FILE_LINK_HINT));
+            hint(crate::markdown::FILE_LINK_HINT.to_owned());
             self.mention_file_links = false;
         }
         // Agents only recognize a slash command when it is the whole prompt, so
         // the one-time hint waits for the next regular message.
-        if !slash_command && let Some(hint) = self.commands_hint.take() {
-            blocks.push(hint_block(&hint));
+        if !slash_command && let Some(text) = self.commands_hint.take() {
+            hint(text);
+        }
+        if !hints.is_empty() {
+            self.prompt_echo = Some(PromptEcho { user: text.clone(), sent: format!("{text} {}", hints.join(" ")) });
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {
@@ -291,6 +324,7 @@ impl Worker {
                         .find(|row| row.session_id == self.session)
                 })
                 .and_then(|row| row.title)
+                .and_then(|title| clean_title(self.prompt_echo.as_ref(), title))
             {
                 self.send(WorkerEventKind::ListedTitle {
                     session: self.session.clone(),
@@ -876,6 +910,7 @@ pub(super) fn worker_main(
         session_capabilities,
         steering,
         pending_title: None,
+        prompt_echo: None,
         current: None,
         pending_steers: HashMap::new(),
         superseded: None,
@@ -1038,7 +1073,15 @@ pub(super) fn worker_main(
             Ok(Event::SessionUpdate(notification)) => {
                 let ticket = worker.current.as_ref().map(|(ticket, _)| *ticket);
                 let session = notification.session_id.clone();
-                let update = notification.update;
+                let mut update = notification.update;
+                if let SessionUpdate::SessionInfoUpdate(info) = &mut update
+                    && let Some(title) = info.title.value().cloned()
+                {
+                    info.title = match clean_title(worker.prompt_echo.as_ref(), title) {
+                        Some(title) => agent_client_protocol_schema::MaybeUndefined::Value(title),
+                        None => agent_client_protocol_schema::MaybeUndefined::Undefined,
+                    };
+                }
                 if !worker.send(WorkerEventKind::Update {
                     session,
                     ticket,
@@ -1089,5 +1132,29 @@ pub(super) fn worker_main(
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PromptEcho, clean_title};
+
+    #[test]
+    fn a_title_that_repeats_the_prompt_keeps_only_the_users_words() {
+        let echo = PromptEcho {
+            user: "Fix the  login".into(),
+            sent: "Fix the  login When referring to code in this workspace, use a Markdown link like this.".into(),
+        };
+        let clean = |title: &str| clean_title(Some(&echo), title.to_owned());
+        assert_eq!(clean("Fix the login When referring to code in this workspace, use a Markdo..."), Some("Fix the login".into()));
+        assert_eq!(clean("Fix the login When referring to code in this workspace, use a Markdown link like this."), Some("Fix the login".into()));
+        // A title of the adapter's own, or only the user's words, stays.
+        assert_eq!(clean("Login form fixes"), Some("Login form fixes".into()));
+        assert_eq!(clean("Fix the login"), Some("Fix the login".into()));
+        assert_eq!(clean("Fix the lo…"), Some("Fix the lo…".into()));
+        assert_eq!(clean("Fix the login page and the signup"), Some("Fix the login page and the signup".into()));
+        assert_eq!(clean_title(None, "Anything".into()), Some("Anything".into()));
+        let silent = PromptEcho { user: String::new(), sent: " When referring to code".into() };
+        assert_eq!(clean_title(Some(&silent), "When referring to code".into()), None);
     }
 }

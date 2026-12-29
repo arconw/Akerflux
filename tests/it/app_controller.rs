@@ -3807,6 +3807,19 @@ fn adapter_title_updates_an_untouched_chat() {
 }
 
 #[test]
+fn a_title_that_repeats_the_first_prompt_leaves_out_the_hints() {
+    let dir = temp_dir();
+    let mut controller = Controller::load(None, fixture("prompt-title"));
+    let thread = controller.create_thread(AgentId::OpenCode, workspace(&dir, "prompt-title"));
+    assert!(controller.send(thread, "Test"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(thread) == "idle" && controller.thread(thread).is_some_and(|thread| thread.title != "New thread")
+    });
+    assert_eq!(controller.thread(thread).unwrap().title, "Test");
+    controller.shutdown();
+}
+
+#[test]
 fn title_can_be_listed_after_the_first_turn_and_respects_a_manual_rename() {
     let dir = temp_dir();
     let mut controller = Controller::load(None, fixture("list-title"));

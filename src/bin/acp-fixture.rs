@@ -1138,6 +1138,21 @@ fn main() {
                 if mode == "titles" {
                     send_session_info(&mut writer, &active_session, "Generated title");
                 }
+                // As Codex does: the title is the whole first prompt, shortened.
+                if mode == "prompt-title" && prompt_count == 1 {
+                    let joined = message
+                        .pointer("/params/prompt")
+                        .and_then(Value::as_array)
+                        .map(|blocks| blocks.iter().filter_map(|block| block.get("text").and_then(Value::as_str)).collect::<String>())
+                        .unwrap_or_default();
+                    let words = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let title = if words.chars().count() > 60 {
+                        format!("{}...", words.chars().take(60).collect::<String>())
+                    } else {
+                        words
+                    };
+                    send_session_info(&mut writer, &active_session, &title);
+                }
                 if mode == "cancel" && prompt.contains("cancel") {
                     pending_prompt = id;
                     continue;
