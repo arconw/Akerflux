@@ -501,6 +501,7 @@ fn worktrees(lab: &Lab) {
     let m = ui.global::<ProjectSettingsModel>();
     m.invoke_open_scope(lab.project.to_str().unwrap().into());
     m.invoke_select_tab(7);
+    m.invoke_select_git_section(true);
     m.invoke_protect_main(true);
     assert!(m.get_main_read_only(), "{}", m.get_error());
     m.invoke_clean_builds(false);

@@ -1,6 +1,6 @@
 use super::issues;
 use super::project_storage::{self, NOTES, ROLES, SHARED};
-use super::worktrees::{self, WORKTREES};
+use super::worktrees;
 use super::{
     AppWindow, ChatCapabilityAction, ChatCapabilityGroup, IssuesModel, ProjectItem, ProjectSettingsModel, Shared,
 };
@@ -19,9 +19,8 @@ use std::rc::Rc;
 /// The tab after Access, MCP and Skills.
 const ALIASES: i32 = 3;
 
-/// The tab after Worktrees.
+const GIT: i32 = 7;
 const ISSUES: i32 = 8;
-const GIT: i32 = 9;
 
 const RULES: [PermissionRule; 4] = [
     PermissionRule::Default,
@@ -156,7 +155,9 @@ fn refresh(
         ROLES | NOTES | SHARED => {
             target.set_items(model(project_storage::rows(&target, control, scope)?));
         }
-        WORKTREES => target.set_items(model(worktrees::rows(&target, control, scope)?)),
+        GIT if target.get_worktrees_open() => {
+            target.set_items(model(worktrees::rows(&target, control, scope)?));
+        }
         GIT => {
             let SettingsScope::Folder(folder) = scope else {
                 return Err("Git settings belong to a project.".into());
@@ -306,7 +307,9 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
             };
             target.set_global_scope(matches!(new_scope, SettingsScope::Global));
             target.set_folder_scope(matches!(new_scope, SettingsScope::Folder(_)));
-            target.set_git_supported(control.supports_project_git_settings());
+            let git_supported = control.supports_project_git_settings();
+            target.set_git_supported(git_supported);
+            target.set_worktrees_open(!git_supported);
             target.set_draft_chat(key == "new-agent");
             target.set_title(title.into());
             target.set_path(path.into());
@@ -384,7 +387,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                 if tab == ALIASES {
                     control.refresh_aliases();
                 }
-                if tab == WORKTREES {
+                if tab == GIT && ui.get_worktrees_open() {
                     control.check_worktrees();
                 }
                 if let Some(window) = window.upgrade() {
@@ -555,6 +558,29 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |on| apply(&|_, control, scope| worktrees::protect(control, scope, on))
     });
+    target.on_select_git_section({
+        let (weak, control, scope) = (ui.as_weak(), control.clone(), scope.clone());
+        move |worktrees| {
+            let Some(ui) = weak.upgrade() else { return };
+            let target = ui.global::<ProjectSettingsModel>();
+            if target.get_tab() != GIT
+                || !target.get_git_supported()
+                || target.get_worktrees_open() == worktrees
+            {
+                return;
+            }
+            target.set_worktrees_open(worktrees);
+            target.set_delete_id("".into());
+            let error = if worktrees {
+                let mut control = control.borrow_mut();
+                control.check_worktrees();
+                refresh(&ui, &control, &scope.borrow(), None).err()
+            } else {
+                None
+            };
+            target.set_error(error.unwrap_or_default().into());
+        }
+    });
     target.on_refresh_worktrees({
         let (weak, control, scope) = (ui.as_weak(), control.clone(), scope.clone());
         // Git works in the background, so the list changes by itself. An error
@@ -716,7 +742,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id: SharedString| {
             apply(&|ui, control, scope| {
-                if ui.get_tab() == WORKTREES {
+                if ui.get_tab() == GIT && ui.get_worktrees_open() {
                     return worktrees::ask(ui, control, scope, &id);
                 }
                 if ui.get_tab() >= ROLES {
@@ -837,7 +863,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
         let apply = handler();
         move |id| {
             apply(&|ui, control, scope| {
-                if ui.get_tab() == WORKTREES {
+                if ui.get_tab() == GIT && ui.get_worktrees_open() {
                     return worktrees::remove(ui, control, scope, &id);
                 }
                 if ui.get_tab() >= ROLES {

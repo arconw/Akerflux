@@ -1,11 +1,9 @@
-//! The Worktrees tab in the settings of a folder.
+//! The Worktrees section of project Git settings.
 
 use super::project_storage::project;
 use super::{ProjectItem, ProjectSettingsModel};
 use crate::app::{Controller, SettingsScope};
 use crate::worktrees::{CLEAN_AFTER_DAYS, size_text};
-
-pub(super) const WORKTREES: i32 = 7;
 
 fn last_used(updated_at: Option<chrono::DateTime<chrono::Utc>>) -> String {
     let Some(at) = updated_at else { return String::new() };

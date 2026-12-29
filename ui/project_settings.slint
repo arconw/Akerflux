@@ -62,6 +62,8 @@ export global ProjectSettingsModel {
     in-out property <string> builds-text;
     in-out property <string> builds-size;
     in-out property <bool> git-supported;
+    in-out property <bool> worktrees-open;
+    callback select-git-section(bool);
     in-out property <bool> commit-body;
     in-out property <bool> git-attribution;
     in-out property <string> commit-rules;
@@ -255,6 +257,64 @@ component ProjectGitSettings inherits VerticalLayout {
     }
 }
 
+component ProjectWorktreeSettings inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text { text: "Keep the main checkout read-only"; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+            Text {
+                text: "Agents in worktrees can then change files only in their own copy. It counts from the next start of an agent and needs Linux with bubblewrap.";
+                color: Theme.muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                checked: ProjectSettingsModel.main-read-only;
+                accessible-role: checkbox;
+                accessible-label: "Keep the main checkout read-only";
+                accessible-checked: self.checked;
+                toggled(value) => { ProjectSettingsModel.protect-main(value); }
+            }
+        }
+    }
+    Text {
+        text: ProjectSettingsModel.items.length == 0 ? "No worktrees." : "Git worktrees that Akerflux made for subagents.";
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    for item in ProjectSettingsModel.items: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text { text: item.name; font-weight: 600; color: Theme.text; overflow: elide; }
+            Text { text: item.origin + " · " + item.description; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+        }
+        Button { text: "Remove"; enabled: item.enabled; clicked => { ProjectSettingsModel.edit(item.id); } }
+    }
+    if ProjectSettingsModel.delete-id != "": HorizontalLayout {
+        spacing: 6px;
+        Text { text: ProjectSettingsModel.content; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
+        Button { text: "Remove"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
+        Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
+    }
+    if ProjectSettingsModel.items.length > 0: VerticalLayout {
+        spacing: 6px;
+        Divider { }
+        Text { text: ProjectSettingsModel.builds-text; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button { text: "Find old build folders"; clicked => { ProjectSettingsModel.clean-builds(false); } }
+            if ProjectSettingsModel.builds-size != "": Button { text: "Delete " + ProjectSettingsModel.builds-size; clicked => { ProjectSettingsModel.clean-builds(true); } }
+        }
+    }
+}
+
 export component ProjectSettingsDialog inherits Rectangle {
     background: Theme.scrim;
     TouchArea {
@@ -297,27 +357,42 @@ export component ProjectSettingsDialog inherits Rectangle {
             Divider { }
             Timer {
                 interval: 1s;
-                running: ProjectSettingsModel.tab == 7;
+                running: ProjectSettingsModel.tab == 7 && ProjectSettingsModel.worktrees-open;
                 triggered => { ProjectSettingsModel.refresh-worktrees(); }
             }
             if !ProjectSettingsModel.global-scope: HorizontalLayout {
-                spacing: ProjectSettingsModel.folder-scope && ProjectSettingsModel.git-supported ? 3px : 6px;
+                spacing: 6px;
                 alignment: start;
                 for label[index] in ProjectSettingsModel.folder-scope
-                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Worktrees", "Issues"]
+                    ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Git", "Issues"]
                     : ["Access", "MCP", "Skills", "Aliases"]: Button {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
                     clicked => { ProjectSettingsModel.select-tab(index); }
                 }
-                if ProjectSettingsModel.folder-scope && ProjectSettingsModel.git-supported: Button {
-                    text: "Git";
-                    subtle: ProjectSettingsModel.tab != 9;
-                    clicked => { ProjectSettingsModel.select-tab(9); }
+            }
+            if ProjectSettingsModel.tab == 7 && ProjectSettingsModel.git-supported: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Button {
+                    text: "Agent rules";
+                    subtle: ProjectSettingsModel.worktrees-open;
+                    clicked => {
+                        ProjectSettingsModel.select-git-section(false);
+                        settings-scroll.scroll-to-start();
+                    }
+                }
+                Button {
+                    text: "Worktrees";
+                    subtle: !ProjectSettingsModel.worktrees-open;
+                    clicked => {
+                        ProjectSettingsModel.select-git-section(true);
+                        settings-scroll.scroll-to-start();
+                    }
                 }
             }
             if ProjectSettingsModel.error != "": Text { text: ProjectSettingsModel.error; color: Theme.danger; wrap: word-wrap; }
-            ScrollColumn {
+            settings-scroll := ScrollColumn {
                 vertical-stretch: 1;
                 VerticalLayout {
                     alignment: start;
@@ -442,34 +517,6 @@ export component ProjectSettingsDialog inherits Rectangle {
                             clicked => { ProjectSettingsModel.edit(""); }
                         }
                     }
-                    if ProjectSettingsModel.tab == 7: HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            Text { text: "Keep the main checkout read-only"; font-weight: 600; color: Theme.text; wrap: word-wrap; }
-                            Text {
-                                text: "Agents in worktrees can then change files only in their own copy. It counts from the next start of an agent and needs Linux with bubblewrap.";
-                                color: Theme.muted;
-                                font-size: Theme.font-size-sm;
-                                wrap: word-wrap;
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Switch {
-                                checked: ProjectSettingsModel.main-read-only;
-                                accessible-role: checkbox;
-                                accessible-label: "Keep the main checkout read-only";
-                                accessible-checked: self.checked;
-                                toggled(value) => { ProjectSettingsModel.protect-main(value); }
-                            }
-                        }
-                    }
-                    if ProjectSettingsModel.tab == 7: Text {
-                        text: ProjectSettingsModel.items.length == 0 ? "No worktrees." : "Git worktrees that Akerflux made for subagents.";
-                        color: Theme.muted;
-                        wrap: word-wrap;
-                    }
                     if ProjectSettingsModel.tab == 6: HorizontalLayout {
                         spacing: 8px;
                         VerticalLayout {
@@ -498,8 +545,9 @@ export component ProjectSettingsDialog inherits Rectangle {
                         color: Theme.muted;
                     }
                     if ProjectSettingsModel.tab == 8: IssuesSettings { }
-                    if ProjectSettingsModel.tab == 9: ProjectGitSettings { }
-                    if ProjectSettingsModel.tab > 0 && ProjectSettingsModel.tab != 9: VerticalLayout {
+                    if ProjectSettingsModel.tab == 7 && !ProjectSettingsModel.worktrees-open: ProjectGitSettings { }
+                    if ProjectSettingsModel.tab == 7 && ProjectSettingsModel.worktrees-open: ProjectWorktreeSettings { }
+                    if ProjectSettingsModel.tab > 0 && ProjectSettingsModel.tab < 7: VerticalLayout {
                         spacing: 8px;
                         if ProjectSettingsModel.tab < 3: HorizontalLayout {
                             alignment: end;
@@ -526,7 +574,6 @@ export component ProjectSettingsDialog inherits Rectangle {
                             }
                             if item.local && (ProjectSettingsModel.tab < 3 || ProjectSettingsModel.tab == 4): Button { text: "Edit"; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if ProjectSettingsModel.tab == 6 && item.enabled: Button { text: "Review"; clicked => { ProjectSettingsModel.edit(item.id); } }
-                            if ProjectSettingsModel.tab == 7: Button { text: "Remove"; enabled: item.enabled; clicked => { ProjectSettingsModel.edit(item.id); } }
                             if item.local: Button {
                                 text: "Delete";
                                 clicked => {
@@ -561,20 +608,9 @@ export component ProjectSettingsDialog inherits Rectangle {
                         }
                         if ProjectSettingsModel.delete-id != "": HorizontalLayout {
                             spacing: 6px;
-                            Text { text: ProjectSettingsModel.tab == 7 ? ProjectSettingsModel.content : ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : ProjectSettingsModel.tab == 4 ? ProjectSettingsModel.delete-text : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
-                            Button { text: ProjectSettingsModel.tab == 7 ? "Remove" : "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
+                            Text { text: ProjectSettingsModel.delete-id == "*" ? "Delete all aliases in this list?" : ProjectSettingsModel.tab == 4 ? ProjectSettingsModel.delete-text : "Delete this entry?"; color: Theme.text; horizontal-stretch: 1; wrap: word-wrap; }
+                            Button { text: "Delete"; clicked => { ProjectSettingsModel.remove(ProjectSettingsModel.delete-id); } }
                             Button { text: "Cancel"; clicked => { ProjectSettingsModel.delete-id = ""; } }
-                        }
-                        if ProjectSettingsModel.tab == 7 && ProjectSettingsModel.items.length > 0: VerticalLayout {
-                            spacing: 6px;
-                            Divider { }
-                            Text { text: ProjectSettingsModel.builds-text; color: Theme.muted; font-size: Theme.font-size-sm; wrap: word-wrap; }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                Button { text: "Find old build folders"; clicked => { ProjectSettingsModel.clean-builds(false); } }
-                                if ProjectSettingsModel.builds-size != "": Button { text: "Delete " + ProjectSettingsModel.builds-size; clicked => { ProjectSettingsModel.clean-builds(true); } }
-                            }
                         }
                         if ProjectSettingsModel.editor && ProjectSettingsModel.tab > 3: VerticalLayout {
                             spacing: 6px;

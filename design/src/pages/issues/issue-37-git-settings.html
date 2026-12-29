@@ -4,8 +4,13 @@
   .commit-settings .dialog__head { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 0 8px; border-bottom: 0; }
   .commit-settings .dialog__head h3 { margin: 0; }
   .commit-settings .dialog__head p { margin: 3px 0 0; }
-  .commit-settings nav { display: flex; flex-wrap: wrap; gap: 3px; padding: 8px 0; border-top: 1px solid var(--c-border); }
+  .commit-settings nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--c-border); }
+  .commit-settings .git-sections { border-top: 0; padding-top: 0; }
   .commit-section { display: grid; gap: 8px; }
+  .commit-section[hidden] { display: none; }
+  .worktree-row[hidden], .commit-section button[hidden] { display: none; }
+  .worktree-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .worktree-actions { display: flex; gap: 6px; }
   .commit-section p { margin: 0; }
   .commit-section hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--c-border); }
   .commit-section .commit-switch { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -30,9 +35,12 @@
     <span class="btn btn--subtle">Roles</span>
     <span class="btn btn--subtle">Notes</span>
     <span class="btn btn--subtle">.akerflux</span>
-    <span class="btn btn--subtle">Worktrees</span>
-    <span class="btn btn--subtle">Issues</span>
     <span class="btn" aria-current="page">Git</span>
+    <span class="btn btn--subtle">Issues</span>
+  </nav>
+  <nav class="git-sections" aria-label="Git settings sections">
+    <button class="btn" type="button" aria-controls="project-git-settings" aria-pressed="true">Agent rules</button>
+    <button class="btn btn--subtle" type="button" aria-controls="project-worktree-settings" aria-pressed="false">Worktrees</button>
   </nav>
   <form class="commit-section" id="project-git-settings">
     <p class="hint">Agents commit their work without asking. Agents in this project receive saved changes between turns.</p>
@@ -44,9 +52,79 @@
     <label>Release rules <textarea class="input" name="release" placeholder="Instructions for releasing"></textarea></label>
     <footer><button class="btn btn--primary" type="submit">Save</button></footer>
   </form>
+  <section class="commit-section" id="project-worktree-settings" aria-label="Worktrees" hidden>
+    <label class="commit-switch">
+      <span><strong>Keep the main checkout read-only</strong><br>
+      <span class="hint">Agents in worktrees can then change files only in their own copy. It counts from the next start of an agent and needs Linux with bubblewrap.</span></span>
+      <input type="checkbox" role="switch" checked>
+    </label>
+    <p class="hint" data-worktree-status>Git worktrees that Akerflux made for subagents.</p>
+    <div class="worktree-row">
+      <div><strong>lexer</strong><br><span class="hint">chat deleted · 1 commit not merged</span></div>
+      <button class="btn" type="button" aria-expanded="false" aria-controls="worktree-removal">Remove</button>
+    </div>
+    <div id="worktree-removal" class="worktree-row" hidden>
+      <p>Remove lexer and lose 1 commit not merged?</p>
+      <div class="worktree-actions">
+        <button class="btn" type="button" data-confirm-removal>Remove</button>
+        <button class="btn" type="button" data-cancel-removal>Cancel</button>
+      </div>
+    </div>
+    <div class="commit-section" data-build-folders>
+      <hr>
+      <p class="hint" data-build-status>Build folders use most of the space. Akerflux can list those that are unused for 14 days. They can be built again.</p>
+      <div class="worktree-actions">
+        <button class="btn" type="button" data-find-builds>Find old build folders</button>
+        <button class="btn" type="button" data-delete-builds hidden>Delete 1.2 GB</button>
+      </div>
+    </div>
+  </section>
 </section>
 <script>
   (() => {
+    const sections = document.querySelectorAll('.git-sections button');
+    for (const section of sections) {
+      section.addEventListener('click', () => {
+        for (const button of sections) {
+          const selected = button === section;
+          button.setAttribute('aria-pressed', selected);
+          button.classList.toggle('btn--subtle', !selected);
+          document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+        }
+      });
+    }
+
+    const worktrees = document.getElementById('project-worktree-settings');
+    const remove = worktrees.querySelector('[aria-controls="worktree-removal"]');
+    const confirmation = document.getElementById('worktree-removal');
+    function confirmRemoval(show) {
+      confirmation.hidden = !show;
+      remove.setAttribute('aria-expanded', show);
+    }
+    remove.addEventListener('click', () => confirmRemoval(true));
+    worktrees.querySelector('[data-cancel-removal]').addEventListener('click', () => confirmRemoval(false));
+    worktrees.querySelector('[data-confirm-removal]').addEventListener('click', () => {
+      confirmRemoval(false);
+      remove.closest('.worktree-row').hidden = true;
+      worktrees.querySelector('[data-worktree-status]').textContent = 'No worktrees.';
+      worktrees.querySelector('[data-build-folders]').hidden = true;
+    });
+
+    const buildStatus = worktrees.querySelector('[data-build-status]');
+    const deleteBuilds = worktrees.querySelector('[data-delete-builds]');
+    let deleted = false;
+    worktrees.querySelector('[data-find-builds]').addEventListener('click', () => {
+      buildStatus.textContent = deleted
+        ? 'No build folder is unused for 14 days.'
+        : 'lexer/target · 1.2 GB · unused for 20 days';
+      deleteBuilds.hidden = deleted;
+    });
+    deleteBuilds.addEventListener('click', () => {
+      deleted = true;
+      deleteBuilds.hidden = true;
+      buildStatus.textContent = '1.2 GB deleted.';
+    });
+
     const form = document.getElementById('project-git-settings');
     const storageKey = 'akerflux.design.project-git-settings';
     const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');

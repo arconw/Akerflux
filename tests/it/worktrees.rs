@@ -435,6 +435,10 @@ fn the_user_removes_a_worktree_and_old_build_folders_in_the_settings() {
     };
     model.invoke_open_scope(bench.project.to_str().unwrap().into());
     model.invoke_select_tab(7);
+    assert!(!model.get_worktrees_open());
+    model.set_commit_rules("Draft commit rule".into());
+    model.invoke_select_git_section(true);
+    assert!(model.get_worktrees_open());
     let row = || model.get_items().row_data(0).unwrap();
     until("the check", &|| row().description == "1 commit not merged");
     assert_eq!((row().name.as_str(), row().origin.as_str()), ("lexer", "chat deleted"));
@@ -459,6 +463,9 @@ fn the_user_removes_a_worktree_and_old_build_folders_in_the_settings() {
     model.invoke_remove("lexer".into());
     assert_eq!(model.get_error(), "");
     until("the worktree to go", &|| model.get_items().row_count() == 0);
+    model.invoke_select_git_section(false);
+    assert!(!model.get_worktrees_open());
+    assert_eq!(model.get_commit_rules(), "Draft commit rule");
     assert!(!folder.exists());
     assert_eq!(bench.branches(), "main");
 }

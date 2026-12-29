@@ -4,7 +4,7 @@
 branch of its own, both called NAME, in `~/.akerflux/p/PROJECT/w/NAME`. The chat
 still belongs to the project; its agent, scripts, Git tab and File Diff use the
 worktree. The [`worktrees` part of the agent skill](../.agents/skills/akerflux/worktrees.md) has the
-commands. The user can manage worktrees in the project settings.
+commands. The user can manage worktrees under **Project Settings → Git → Worktrees**.
 
 ```mermaid
 flowchart TD
@@ -37,7 +37,7 @@ flowchart TD
 
 Agents in worktrees get a read-only main checkout by default. The project saves
 the user's choice in the profile. Only the user can make the checkout writable
-in the project settings. Agents without a worktree keep their usual access.
+in the Worktrees section. Agents without a worktree keep their usual access.
 
 With the protection, the adapter of such an agent starts through
 [bubblewrap](https://github.com/containers/bubblewrap)
@@ -59,7 +59,7 @@ checkout as a read-only mount, and no process in there can undo this.
 ## Old build folders
 
 Build folders take most of the space, so an old worktree can stay while these go.
-`af worktree clean` and the project settings list them first and delete them only
+`af worktree clean` and the Worktrees section list them first and delete them only
 on request. A build folder is known by its content, not by its name: a valid
 `CACHEDIR.TAG`, everything in it ignored by Git, no repository inside, and no
 change for 14 days. Only worktrees made by Akerflux are searched, and links are
