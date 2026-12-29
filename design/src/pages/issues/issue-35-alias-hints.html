@@ -10,8 +10,20 @@
 <p>Akerflux picks the longest exact match of at least 40 characters among aliases the chat can read. A command matches on whole words and a path on whole segments. A leading directory change, shell variables and extra flags can be left out of the comparison. A path hint uses a link to the current checkout.</p>
 
 <h2>Second observed use across the project</h2>
-<div class="code-block alias-hint">[Akerflux] This command has come up twice in this project. Save it with `af alias cmd cargo-test 'cargo test --workspace --all-targets --no-fail-fast --features integration-fixtures -- --test-threads=4 --include-ignored --show-output'`.</div>
-<p>The repeated command or path must be at least 120 characters. The chat whose call reaches the threshold gets the hint. Another chat can get the same hint on its next use. The alias stores text for the agent to read. The agent runs the full command under its usual permissions.</p>
+<div class="code-block alias-hint">[Akerflux] This command has come up twice in this project. Save it with `af alias save cargo-test`.</div>
+<p>The repeated command or path must be at least 120 characters. Akerflux keeps the body of the latest save suggestion for the chat. The agent gives only a name and can choose a different one. An existing alias with the same body is returned under its current name.</p>
+
+<div class="code-block alias-hint">Alias cargo-test belongs to chat #48. Its current command is
+$ cargo test --workspace --all-targets
+Replace it with the suggested command? Run `af alias save cargo-test --replace 7ca632bf05e8142d`.</div>
+<p>The confirmation applies to the body and owner shown. Replacement keeps the current readers and owner. A command alias stores text for the agent to read. The agent runs the full command under its usual permissions.</p>
+
+<div class="code-block alias-hint">[Akerflux] Chat #61 changed your shared alias `cargo-test`.
+Previous command
+$ cargo test --workspace --all-targets
+Current command
+$ cargo test --workspace --all-targets --no-fail-fast</div>
+<p>The owner receives this host update after the replacement is saved. An idle owner can see it right away. A busy owner receives it after the current turn. A deleted owner is skipped.</p>
 
 <h2>Same command with different values</h2>
 <div class="code-block alias-hint">[Akerflux] This command repeats with different values. Extract the value for --package into a script argument, then save an alias to the script with `af alias path &lt;name&gt; &lt;script-path&gt;`.</div>
