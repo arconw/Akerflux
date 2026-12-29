@@ -52,7 +52,7 @@ if [[ $dry_run == false ]]; then
     gh auth status --hostname github.com
     check_tag
 fi
-for tool in cargo podman curl sha256sum rpmbuild desktop-file-validate zip flock; do
+for tool in cargo podman curl sha256sum rpmbuild rpm2cpio desktop-file-validate zip flock python3; do
     command -v "$tool" >/dev/null || fail "Install $tool first."
 done
 
@@ -167,6 +167,8 @@ build_linux server "$debian" 'build-essential ca-certificates' --no-default-feat
     export CXX_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang++
     export AR_x86_64_pc_windows_gnullvm=llvm-ar
     export SLINT_NO_QT=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_STRIP=debuginfo
+    # Remap dependency and generated Slint paths as well as the checkout.
+    export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$cache=/build"$'\x1f'"--remap-path-prefix=$source_dir=/src"
     cd "$source_dir"
     cargo build --locked --release --bin akerflux -j 4 --target "$win_target" --no-default-features --features desktop,voice-capture
 )
@@ -235,7 +237,8 @@ cp -a "%{_topdir}/../AppDir/usr" "%{buildroot}/"
 /usr/share/applications/akerflux.desktop
 /usr/share/icons/hicolor/scalable/apps/akerflux.svg
 SPEC
-rpmbuild --define "_topdir $work/rpm" --define '_smp_build_ncpus 2' -bb "$work/rpm/akerflux.spec"
+rpmbuild --define "_topdir $work/rpm" --define '_smp_build_ncpus 2' \
+    --define '_buildhost localhost' -bb "$work/rpm/akerflux.spec"
 mv -- "$work/rpm/RPMS/x86_64/akerflux-$version-1.x86_64.rpm" "$assets/$rpm_name"
 
 ln -s usr/bin/akerflux "$stage/AppRun"
@@ -259,7 +262,7 @@ The local host API and cross-agent orchestration require Linux or macOS.
 WINDOWS
 (cd "$work/windows" && zip -q "$assets/$zip_name" akerflux.exe Readme.txt)
 
-tar -czf "$assets/$server_name" -C "$cache/server-target/release" akerflux
+tar --owner=0 --group=0 --numeric-owner -czf "$assets/$server_name" -C "$cache/server-target/release" akerflux
 
 window_check=$(cat <<'CHECK'
 "$@" > /tmp/akerflux-window.log 2>&1 &
@@ -370,6 +373,81 @@ NOTES
 files=("$deb_name" "$rpm_name" "$appimage_name" "$zip_name" "$server_name" NOTES.txt)
 (cd "$assets" && sha256sum "${files[@]}" > SHA256SUMS && sha256sum -c SHA256SUMS)
 files+=(SHA256SUMS)
+
+printf '\nChecking release files for build account details\n'
+python3 - "$assets" "$work" "$ubuntu" "${files[@]}" <<'PY'
+import gzip
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+import zipfile
+
+assets = Path(sys.argv[1])
+work = Path(sys.argv[2])
+ubuntu = sys.argv[3]
+account = pwd.getpwuid(os.getuid())
+homes = {account.pw_dir, str(Path.home())}
+homes.update(os.path.realpath(home) for home in tuple(homes))
+home_paths = homes | {home.replace("/", "\\") for home in homes}
+login_char = rb"[a-z0-9_-]"
+encodings = [
+    ("utf-8", login_char),
+    ("utf-16-le", login_char + b"\0"),
+    ("utf-16-be", b"\0" + login_char),
+]
+paths = {home.encode(encoding).lower() for home in home_paths for encoding, _ in encodings}
+logins = []
+for encoding, neighbor in encodings:
+    login = account.pw_name.encode(encoding).lower()
+    pattern = rb"(?<!" + neighbor + rb")" + re.escape(login) + rb"(?!" + neighbor + rb")"
+    logins.append((login, re.compile(pattern)))
+
+
+def scan(data, label):
+    data = data.lower()
+    if any(path in data for path in paths):
+        sys.exit(f"{label} contains the build account's home path")
+    if any(login in data and pattern.search(data) for login, pattern in logins):
+        sys.exit(f"{label} contains the build account's user name")
+
+
+for name in sys.argv[4:]:
+    artifact = assets / name
+    data = artifact.read_bytes()
+    scan(os.fsencode(name), "Release filename")
+    scan(data, name)
+    if artifact.suffix == ".deb":
+        for option in ("--ctrl-tarfile", "--fsys-tarfile"):
+            archive = subprocess.check_output([
+                "podman", "run", "--rm", "-v", f"{assets}:/assets:ro,Z", ubuntu,
+                "dpkg-deb", option, f"/assets/{name}",
+            ])
+            scan(archive, f"{name} ({option})")
+    elif artifact.suffix == ".rpm":
+        scan(subprocess.check_output(["rpm2cpio", artifact]), f"{name} payload")
+    elif artifact.suffix == ".gz":
+        scan(gzip.decompress(data), f"{name} tar archive")
+    elif artifact.suffix == ".zip":
+        with zipfile.ZipFile(artifact) as archive:
+            for entry in archive.infolist():
+                scan(archive.read(entry), f"{name} payload")
+    elif artifact.suffix == ".AppImage":
+        subprocess.run([artifact, "--appimage-extract"], cwd=work, stdout=subprocess.DEVNULL, check=True)
+        extracted = work / "squashfs-root"
+        if not (extracted / "usr/bin/akerflux").is_file():
+            sys.exit(f"{name} extraction did not produce the executable")
+        for entry in extracted.rglob("*"):
+            scan(os.fsencode(entry.relative_to(extracted)), f"{name} payload filename")
+            if entry.is_symlink():
+                scan(os.fsencode(os.readlink(entry)), f"{name} symlink")
+            elif entry.is_file():
+                scan(entry.read_bytes(), f"{name} payload")
+    print(f"{name}: build account check passed", flush=True)
+PY
+
 out=$(mktemp -d "$root/dist/$tag.XXXXXX")
 mv -T -- "$assets" "$out"
 printf 'Verified release files in %s\n' "$out"
