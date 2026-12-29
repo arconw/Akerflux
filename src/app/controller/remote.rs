@@ -87,6 +87,9 @@ impl MirrorCache {
                 Some(Err(error)) => (None, Some(error.clone())),
                 None => (None, None),
             };
+            let mut projects = controller.project_settings.as_ref().ok().cloned();
+            let project_git = projects.as_mut().map(|settings| std::mem::take(&mut settings.git))
+                .unwrap_or_default();
             let settings = SettingsMirror {
                 agents: controller.agents.clone(),
                 policy: controller.policy.clone(),
@@ -94,7 +97,8 @@ impl MirrorCache {
                 managed: controller.managed.clone(),
                 managed_root: controller.managed_root.clone(),
                 ids: controller.chat.ids.clone(),
-                projects: controller.project_settings.as_ref().ok().cloned(),
+                projects,
+                project_git,
                 projects_error: controller.project_settings.as_ref().err().cloned(),
                 aliases: controller.aliases().all().to_vec(),
                 mcp,
@@ -739,7 +743,10 @@ impl Controller {
             self.managed_root = settings.managed_root;
             self.chat.ids = settings.ids;
             self.project_settings = match (settings.projects, settings.projects_error) {
-                (Some(projects), _) => Ok(projects),
+                (Some(mut projects), _) => {
+                    projects.git = settings.project_git;
+                    Ok(projects)
+                }
                 (None, Some(error)) => Err(error),
                 (None, None) => Ok(Default::default()),
             };
@@ -1068,6 +1075,9 @@ impl Controller {
                 *owned = settings;
                 Ok(())
             })?),
+            Command::SetProjectGitSettings { workspace, settings } => {
+                ok(self.set_project_git_settings(&workspace, settings)?)
+            }
             Command::RemoveAliases { project, names } => {
                 ok(self.remove_aliases(&project, |alias| names.contains(&alias.name))?)
             }

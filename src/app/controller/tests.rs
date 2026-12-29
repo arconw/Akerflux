@@ -277,6 +277,76 @@ pub(super) fn bound_segment(controller: &mut Controller, thread: ThreadId) -> Se
     segment
 }
 
+#[test]
+fn project_git_settings_reach_new_and_busy_agents_in_that_project() {
+    use crate::store::{GitSettings, ProjectSettings};
+
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("project");
+    let other_workspace = root.path().join("other");
+    std::fs::create_dir(&workspace).unwrap();
+    std::fs::create_dir(&other_workspace).unwrap();
+    // An older projects file has no Git settings.
+    std::fs::create_dir(root.path().join("config")).unwrap();
+    std::fs::write(root.path().join("config/projects.json"), r#"{"folders":{}}"#).unwrap();
+    let store = Store::new(root.path().join("state.json"));
+    let mut controller =
+        Controller::load(Some(store), Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let running = controller.create_thread(AgentId::Codex, &workspace);
+    let segment = bound_segment(&mut controller, running);
+    let commands = attach_worker(&mut controller, segment);
+    controller.send_checked(running, "Do the work").unwrap();
+    let receive_prompt = |commands: &Receiver<WorkerCommand>| {
+        commands.try_iter().find_map(|command| match command {
+            WorkerCommand::Prompt(prompt) => Some(prompt),
+            _ => None,
+        }).expect("agent prompt")
+    };
+    let initial = receive_prompt(&commands);
+    assert!(initial.git_hint.contains("without asking for confirmation"));
+    assert!(initial.git_hint.contains("Use a subject line only"));
+    assert!(initial.git_hint.contains("Leave AI mentions and AI co-author trailers out"));
+
+    let other = controller.create_thread(AgentId::Codex, &other_workspace);
+    controller.test_mark_running(other);
+    let mut settings = GitSettings {
+        commit_body: true,
+        attribution: true,
+        commit_rules: "Use imperative subjects".into(),
+        push_rules: "Push after checks pass".into(),
+        release_rules: "Draft release notes".into(),
+    };
+    controller.set_project_git_settings(&workspace, settings.clone()).unwrap();
+    settings.push_rules = "Push with upstream tracking".into();
+    controller.set_project_git_settings(&workspace, settings.clone()).unwrap();
+    assert_eq!(controller.thread(running).unwrap().queue.len(), 1);
+    assert!(controller.thread(running).unwrap().queue[0].host);
+    assert!(controller.thread(other).unwrap().queue.is_empty());
+
+    assert!(controller.finish_prompt(segment, initial.ticket, Ok(StopReason::EndTurn)));
+    let update = receive_prompt(&commands);
+    assert!(update.text.contains("Git settings have changed"));
+    for expected in [
+        "Include a subject and a body",
+        "Add a Co-Authored-By trailer",
+        "Commit rules\nUse imperative subjects",
+        "Push rules\nPush with upstream tracking",
+        "Release rules\nDraft release notes",
+    ] {
+        assert!(update.git_hint.contains(expected), "{}", update.git_hint);
+    }
+    assert_eq!(controller.project_git_settings(&other_workspace), GitSettings::default());
+    let project = ProjectSettings::workspace_key(&workspace);
+    assert_eq!(ProjectSettings::load(root.path()).unwrap().git.get(&project), Some(&settings));
+
+    let new = controller.create_thread(AgentId::Codex, &workspace);
+    let new_segment = bound_segment(&mut controller, new);
+    let new_commands = attach_worker(&mut controller, new_segment);
+    controller.send_checked(new, "Start a new task").unwrap();
+    assert_eq!(receive_prompt(&new_commands).git_hint, update.git_hint);
+    controller.shutdown();
+}
+
 fn peer_receipts(controller: &Controller, sender: ThreadId, peer_id: &str) -> Vec<PeerStatus> {
     controller
         .thread(sender)

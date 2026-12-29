@@ -163,6 +163,9 @@ pub struct SettingsMirror {
     pub(crate) projects: Option<crate::store::ProjectSettings>,
     #[serde(default)]
     pub projects_error: Option<String>,
+    // Kept outside projects so older windows can still read their settings.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) project_git: std::collections::BTreeMap<PathBuf, crate::store::GitSettings>,
     #[serde(default)]
     pub aliases: Vec<crate::aliases::Alias>,
     #[serde(default)]
@@ -257,7 +260,7 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
@@ -268,6 +271,8 @@ pub const FOLDERS_PROTOCOL: u32 = 2;
 pub const MODELS_PROTOCOL: u32 = 3;
 /// The first protocol that mirrors connector sign-in status.
 pub const CONNECTOR_SIGN_IN_PROTOCOL: u32 = 4;
+/// The first protocol that supports editing project Git settings.
+pub const PROJECT_GIT_PROTOCOL: u32 = 5;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -644,6 +649,7 @@ pub enum Command {
     SetUiSettings { settings: crate::store::UiSettings },
     SetVoiceSettings { settings: crate::voice::VoiceSettings },
     ReplaceSettings { scope: crate::app::SettingsScope, settings: crate::store::ScopedSettings },
+    SetProjectGitSettings { workspace: PathBuf, settings: crate::store::GitSettings },
     RemoveAliases { project: PathBuf, names: Vec<String> },
     RefreshAliases,
     SaveMcp { id: Option<String>, input: crate::mcp::connections::ConnectionInput },
@@ -759,7 +765,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (4, "ee9e8d6399eed218"),
+            (5, "4da75d7780e2598c"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

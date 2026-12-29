@@ -8,8 +8,7 @@ use crate::aliases::{Alias, AliasValue};
 use crate::app::{Controller, SettingsScope};
 use crate::mcp::connections::{ConnectionConfig, ConnectionInput, Connections};
 use crate::store::{
-    PermissionPreset, PermissionRule, PermissionRules,
-    ProjectSettings,
+    GitSettings, PermissionPreset, PermissionRule, PermissionRules, ProjectSettings,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -22,6 +21,7 @@ const ALIASES: i32 = 3;
 
 /// The tab after Worktrees.
 const ISSUES: i32 = 8;
+const GIT: i32 = 9;
 
 const RULES: [PermissionRule; 4] = [
     PermissionRule::Default,
@@ -157,6 +157,17 @@ fn refresh(
             target.set_items(model(project_storage::rows(&target, control, scope)?));
         }
         WORKTREES => target.set_items(model(worktrees::rows(&target, control, scope)?)),
+        GIT => {
+            let SettingsScope::Folder(folder) = scope else {
+                return Err("Git settings belong to a project.".into());
+            };
+            let settings = control.project_git_settings(folder);
+            target.set_commit_body(settings.commit_body);
+            target.set_git_attribution(settings.attribution);
+            target.set_commit_rules(settings.commit_rules.into());
+            target.set_push_rules(settings.push_rules.into());
+            target.set_release_rules(settings.release_rules.into());
+        }
         _ => {
             let shared = control.shared_skills(scope);
             target.set_items(model(
@@ -295,6 +306,7 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
             };
             target.set_global_scope(matches!(new_scope, SettingsScope::Global));
             target.set_folder_scope(matches!(new_scope, SettingsScope::Folder(_)));
+            target.set_git_supported(control.supports_project_git_settings());
             target.set_draft_chat(key == "new-agent");
             target.set_title(title.into());
             target.set_path(path.into());
@@ -503,6 +515,26 @@ pub(super) fn bind(ui: &AppWindow, control: &Shared<Controller>) {
                     settings.access.allow_all = Some(allow);
                     Ok(())
                 })
+            })
+        }
+    });
+    target.on_save_git({
+        let apply = handler();
+        move || {
+            apply(&|ui, control, scope| {
+                let SettingsScope::Folder(folder) = scope else {
+                    return Err("Git settings belong to a project.".into());
+                };
+                control.set_project_git_settings(
+                    folder,
+                    GitSettings {
+                        commit_body: ui.get_commit_body(),
+                        attribution: ui.get_git_attribution(),
+                        commit_rules: ui.get_commit_rules().trim().to_owned(),
+                        push_rules: ui.get_push_rules().trim().to_owned(),
+                        release_rules: ui.get_release_rules().trim().to_owned(),
+                    },
+                )
             })
         }
     });

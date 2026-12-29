@@ -1,11 +1,11 @@
-use super::Controller;
-use crate::domain::ThreadId;
+use super::{Controller, RuntimeState};
+use crate::domain::{ChatState, HostPromptOutcome, ThreadId, ThreadStatus};
 use crate::mcp::connections::{Connection, ConnectionInput, Connections};
 use crate::store::{
-    AccessSettings, PermissionRule, ProjectSettings, ScopedSettings, SkillsSettings,
+    AccessSettings, GitSettings, PermissionRule, ProjectSettings, ScopedSettings, SkillsSettings,
 };
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -101,6 +101,106 @@ impl Controller {
 
     pub(crate) fn project_settings(&self) -> Result<&ProjectSettings, String> {
         self.project_settings.as_ref().map_err(Clone::clone)
+    }
+
+    pub(crate) fn supports_project_git_settings(&self) -> bool {
+        !self.is_remote()
+            || self.remote_hello().is_some_and(|hello| {
+                hello.protocol >= crate::desktop_sync::PROJECT_GIT_PROTOCOL
+            })
+    }
+
+    pub(crate) fn project_git_settings(&self, workspace: &Path) -> GitSettings {
+        self.project_settings()
+            .ok()
+            .and_then(|projects| projects.git.get(&ProjectSettings::workspace_key(workspace)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_project_git_settings(
+        &mut self,
+        workspace: &Path,
+        settings: GitSettings,
+    ) -> Result<(), String> {
+        if !self.supports_project_git_settings() {
+            return Err("Update the server to edit project Git settings.".into());
+        }
+        if self.is_remote() {
+            return self.fwd(crate::desktop_sync::Command::SetProjectGitSettings {
+                workspace: workspace.to_owned(),
+                settings,
+            });
+        }
+        let project = ProjectSettings::workspace_key(workspace);
+        let mut projects = self.project_settings()?.clone();
+        if projects.git.get(&project).cloned().unwrap_or_default() == settings {
+            return Ok(());
+        }
+        if settings == GitSettings::default() {
+            projects.git.remove(&project);
+        } else {
+            projects.git.insert(project.clone(), settings);
+        }
+        self.save_projects(projects)?;
+        self.notify_project_git_settings(&project);
+        self.touch();
+        Ok(())
+    }
+
+    fn notify_project_git_settings(&mut self, project: &Path) {
+        const UPDATE: &str = "[Akerflux] The project Git settings have changed. Follow the current Git settings below for your work.";
+        let ChatState { threads, ids, .. } = &mut self.chat;
+        let mut started = Vec::new();
+        for thread in threads {
+            let connected = thread.active_segment
+                .and_then(|id| self.workers.get(&id))
+                .is_some_and(|worker| worker.state == RuntimeState::Alive);
+            if (!connected && thread.status != ThreadStatus::Running)
+                || thread.dispatch_paused
+                || self.agents.is_missing(thread.agent)
+                || ProjectSettings::workspace_key(&thread.workspace) != project
+                || thread.queue.iter().any(|entry| entry.host && entry.text == UPDATE)
+            {
+                continue;
+            }
+            let start_now = thread.queue.is_empty() && !self.pending_cli.contains_key(&thread.id);
+            if let HostPromptOutcome::Started(effect) =
+                thread.deliver_host_prompt(ids, UPDATE.into(), "", "", start_now)
+            {
+                started.push(effect);
+            }
+        }
+        for effect in started {
+            self.dispatch(effect);
+        }
+    }
+
+    pub(super) fn project_git_hint(&self, workspace: &Path) -> String {
+        let settings = self.project_git_settings(workspace);
+        let mut hint = String::from(
+            "[Akerflux] Project Git settings\nCommit the work you complete in this project without asking for confirmation. Follow any instructions for the current task. Apply each operation's rules when you perform that operation.",
+        );
+        hint.push_str(if settings.commit_body {
+            " Include a subject and a body in commit messages."
+        } else {
+            " Use a subject line only, apart from any enabled attribution trailer."
+        });
+        hint.push_str(if settings.attribution {
+            " Add a Co-Authored-By trailer with your agent attribution identity."
+        } else {
+            " Leave AI mentions and AI co-author trailers out of commit messages."
+        });
+        for (operation, rules) in [
+            ("Commit", settings.commit_rules),
+            ("Push", settings.push_rules),
+            ("Release", settings.release_rules),
+        ] {
+            if !rules.trim().is_empty() {
+                hint.push_str(&format!("\n\n{operation} rules\n{}", rules.trim()));
+            }
+        }
+        hint
     }
 
     pub(crate) fn scoped_settings(&self, scope: &SettingsScope) -> Option<&ScopedSettings> {

@@ -556,6 +556,7 @@ struct WorkerPrompt {
     skills_hint: Option<String>,
     mcp_hint: Option<String>,
     alias_hint: Option<String>,
+    git_hint: String,
 }
 
 #[derive(Clone, Copy)]

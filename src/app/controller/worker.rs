@@ -86,6 +86,7 @@ impl Worker {
             skills_hint,
             mcp_hint,
             alias_hint,
+            git_hint,
         } = prompt;
         if self.current.is_some() {
             self.send(WorkerEventKind::PromptFinished {
@@ -124,6 +125,9 @@ impl Worker {
         }
         if let Some(text) = mcp_hint && !slash_command {
             hint(text);
+        }
+        if !slash_command {
+            hint(git_hint);
         }
         if self.mention_file_links && !slash_command {
             hint(crate::markdown::FILE_LINK_HINT.to_owned());

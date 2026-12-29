@@ -61,6 +61,13 @@ export global ProjectSettingsModel {
     in-out property <string> review-hash;
     in-out property <string> builds-text;
     in-out property <string> builds-size;
+    in-out property <bool> git-supported;
+    in-out property <bool> commit-body;
+    in-out property <bool> git-attribution;
+    in-out property <string> commit-rules;
+    in-out property <string> push-rules;
+    in-out property <string> release-rules;
+    callback save-git;
     callback allow-shared(bool);
     callback clean-builds(bool);
     in-out property <bool> main-read-only;
@@ -191,6 +198,63 @@ component SetupList inherits VerticalLayout {
     }
 }
 
+component ProjectGitSettings inherits VerticalLayout {
+    spacing: 8px;
+    Text {
+        text: "Agents commit their work without asking. Agents in this project receive saved changes between turns.";
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Include a commit body"; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Switch {
+            checked: ProjectSettingsModel.commit-body;
+            accessible-role: checkbox;
+            accessible-label: "Include a commit body";
+            accessible-checked: self.checked;
+            toggled(value) => { ProjectSettingsModel.commit-body = value; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Include AI attribution (Co-Authored-By)"; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+        Switch {
+            checked: ProjectSettingsModel.git-attribution;
+            accessible-role: checkbox;
+            accessible-label: "Include AI attribution (Co-Authored-By)";
+            accessible-checked: self.checked;
+            toggled(value) => { ProjectSettingsModel.git-attribution = value; }
+        }
+    }
+    Divider { }
+    Text { text: "Commit rules"; color: Theme.text; }
+    TextArea {
+        text <=> ProjectSettingsModel.commit-rules;
+        editor-label: "Commit rules";
+        placeholder: "Instructions for committing";
+        height: 65px;
+    }
+    Text { text: "Push rules"; color: Theme.text; }
+    TextArea {
+        text <=> ProjectSettingsModel.push-rules;
+        editor-label: "Push rules";
+        placeholder: "Instructions for pushing";
+        height: 65px;
+    }
+    Text { text: "Release rules"; color: Theme.text; }
+    TextArea {
+        text <=> ProjectSettingsModel.release-rules;
+        editor-label: "Release rules";
+        placeholder: "Instructions for releasing";
+        height: 65px;
+    }
+    HorizontalLayout {
+        alignment: end;
+        Button { text: "Save"; primary: true; clicked => { ProjectSettingsModel.save-git(); } }
+    }
+}
+
 export component ProjectSettingsDialog inherits Rectangle {
     background: Theme.scrim;
     TouchArea {
@@ -245,6 +309,11 @@ export component ProjectSettingsDialog inherits Rectangle {
                     text: label;
                     subtle: ProjectSettingsModel.tab != index;
                     clicked => { ProjectSettingsModel.select-tab(index); }
+                }
+                if ProjectSettingsModel.folder-scope && ProjectSettingsModel.git-supported: Button {
+                    text: "Git";
+                    subtle: ProjectSettingsModel.tab != 9;
+                    clicked => { ProjectSettingsModel.select-tab(9); }
                 }
             }
             if ProjectSettingsModel.error != "": Text { text: ProjectSettingsModel.error; color: Theme.danger; wrap: word-wrap; }
@@ -424,7 +493,8 @@ export component ProjectSettingsDialog inherits Rectangle {
                         color: Theme.muted;
                     }
                     if ProjectSettingsModel.tab == 8: IssuesSettings { }
-                    if ProjectSettingsModel.tab > 0: VerticalLayout {
+                    if ProjectSettingsModel.tab == 9: ProjectGitSettings { }
+                    if ProjectSettingsModel.tab > 0 && ProjectSettingsModel.tab != 9: VerticalLayout {
                         spacing: 8px;
                         if ProjectSettingsModel.tab < 3: HorizontalLayout {
                             alignment: end;

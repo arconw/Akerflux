@@ -45,11 +45,23 @@ impl ScopedSettings {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct GitSettings {
+    pub commit_body: bool,
+    pub attribution: bool,
+    pub commit_rules: String,
+    pub push_rules: String,
+    pub release_rules: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct ProjectSettings {
     pub access: AccessSettings,
     pub folders: BTreeMap<PathBuf, ScopedSettings>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub git: BTreeMap<PathBuf, GitSettings>,
 }
 
 impl ProjectSettings {
