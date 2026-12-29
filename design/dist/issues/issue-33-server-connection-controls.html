@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server connection controls · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Server connection controls</h1></header>
+    <style>
+  .connections { max-width: 580px; }
+  .connections__header, .connections__actions { display: flex; align-items: center; gap: 6px; }
+  .connections__header .section-label { flex: 1; }
+  .connections__entry { padding-bottom: 10px; border-bottom: 1px solid var(--c-border); }
+  .connections__settings { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .connections__settings label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); }
+  .connections__settings input { margin: 0; accent-color: var(--c-accent); }
+  .connections__notice { padding: 8px 0; color: var(--c-muted); font-size: var(--fs-sm); }
+  .connections__warning { color: var(--c-warning); }
+  .connections__error { color: var(--c-danger); }
+  .connections__confirm { margin-top: 6px; padding: 10px; border: 1px solid var(--c-border); border-radius: 6px; }
+  .connections__confirm .connections__actions { justify-content: flex-end; }
+</style>
+
+<p class="connections__notice">Settings → Servers → Connections reads each saved SSH connection when the page opens or a connection is saved. Refresh reads it again. Each control uses the host, executable and profile saved for that row.</p>
+<div class="connections">
+  <div class="connections__header">
+    <div class="section-label">Connections</div>
+    <button class="btn" type="button">Refresh</button>
+    <button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <div class="connections__entry">
+    <div class="s-row">
+      <div><div class="s-row__label">devbox</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </div>
+    <div class="connections__settings">
+      <label><input type="checkbox" checked> Start with the system</label>
+      <button class="btn" type="button">Stop server</button>
+    </div>
+    <div class="s-row__hint">Running · Starts when the machine starts (akerflux-server.service).</div>
+    <div class="connections__confirm">
+      <div class="connections__notice connections__warning">Work is in progress on devbox. Stopping the server will interrupt it.</div>
+      <div class="connections__actions">
+        <button class="btn" type="button">Cancel</button>
+        <button class="btn" type="button">Stop server</button>
+      </div>
+    </div>
+  </div>
+  <div class="connections__entry">
+    <div class="s-row">
+      <div><div class="s-row__label">buildbox</div><div class="s-row__hint">Profile ~/build</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </div>
+    <div class="connections__settings">
+      <label><input type="checkbox"> Start with the system</label>
+      <button class="btn" type="button">Start server</button>
+    </div>
+    <div class="s-row__hint">Stopped · Starts when a window connects.</div>
+  </div>
+</div>
+
+<p class="connections__notice">Stop server is immediate when idle. If work is in progress, the row asks for confirmation before stopping. Start server starts the selected profile and keeps Settings open. The checkbox changes future startup, including while the server is stopped. Its hint reflects the remote startup configuration.</p>
+<p class="connections__notice">Pending actions show progress in the row. When SSH or a remote command fails, the row shows the error. A failed startup change refreshes the checkbox from the remote server.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
