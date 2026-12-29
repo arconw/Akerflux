@@ -61,6 +61,25 @@ mkdir -p "$cache"
 exec 9>"$cache/lock"
 flock -n 9 || fail 'A release build is already running in this checkout.'
 
+report_verification() {
+    gh api --hostname github.com --method POST "repos/$repo/statuses/$commit" \
+        -f context=release/local-verification -f state="$1" -f description="$2" >/dev/null
+}
+
+work=
+verification_complete=false
+finish() {
+    local result=$1
+    if (( result != 0 )) && [[ $dry_run == false && $verification_complete == false ]]; then
+        report_verification failure 'Local release verification failed' ||
+            printf 'Could not report the failed release verification to GitHub.\n' >&2
+    fi
+    if [[ -n $work ]]; then
+        rm -rf -- "$work" || (( result != 0 ))
+    fi
+}
+trap 'finish "$?"' EXIT
+
 # An Akerflux chat runs this script through af run. Keep its credentials
 # out of the tests and packaged application smoke checks.
 for key in ${!AKERFLUX_@}; do
@@ -86,7 +105,6 @@ run_tests
 tools="$cache/tools"
 mkdir -p "$tools" "$cache/cargo" "$cache/linux-target" "$cache/server-target" "$cache/windows-target" dist
 work=$(mktemp -d "$cache/work.XXXXXX")
-trap 'rm -rf -- "$work"' EXIT
 source_dir="$work/source"
 assets="$work/assets"
 mkdir -p "$source_dir" "$assets" "$work/container"
@@ -354,6 +372,7 @@ CHECK
 cat > "$assets/NOTES.txt" <<NOTES
 Akerflux $version | x86-64
 Release $tag, commit $commit.
+Built and checked locally with packaging/build-release.sh, without GitHub Actions.
 
 Install the DEB with sudo apt install ./$deb_name on Ubuntu 24.04+.
 Install the RPM with sudo dnf install ./$rpm_name on Fedora.
@@ -447,6 +466,12 @@ for name in sys.argv[4:]:
                 scan(entry.read_bytes(), f"{name} payload")
     print(f"{name}: build account check passed", flush=True)
 PY
+
+verification_complete=true
+if [[ $dry_run == false ]]; then
+    report_verification success 'Local release verification passed' ||
+        fail 'Could not report successful release verification to GitHub.'
+fi
 
 prepare_release_readme() {
     python3 - "$work/README.stable.md" "$repo" "$deb_name" "$rpm_name" "$zip_name" "$appimage_name" <<'PY'
