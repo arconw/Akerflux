@@ -156,6 +156,8 @@ export component ChatPane inherits Rectangle {
     in property <[ConfigOption]> config-options;
     in property <string> context-usage;
     in property <string> activity;
+    // What the running turn does, empty when unknown.
+    in property <string> working;
     // What a heavy command of this chat waits for, or its background jobs.
     in property <string> job-wait;
     in property <bool> voice-available;
@@ -512,6 +514,8 @@ export component ChatPane inherits Rectangle {
                         accessible-label: "Actions";
                         clicked => { actions-popup.show(); }
                     }
+                    // Items act first and close after: a popup drops the
+                    // calls of its conditional items once it is closed.
                     actions-popup := PopupWindow {
                         x: -232px;
                         y: 34px;
@@ -534,8 +538,8 @@ export component ChatPane inherits Rectangle {
                                     title: "Fork";
                                     hint: "Start a new chat from this point.";
                                     selected => {
-                                        actions-popup.close();
                                         root.fork();
+                                        actions-popup.close();
                                     }
                                 }
                                 if !root.thread.subagent: compact-action := ChatActionMenuItem {
@@ -545,8 +549,8 @@ export component ChatPane inherits Rectangle {
                                         : root.compact-disabled-reason;
                                     enabled: root.can-compact;
                                     selected => {
-                                        actions-popup.close();
                                         root.compact();
+                                        actions-popup.close();
                                     }
                                 }
                                 if !root.thread.subagent && (root.thread.running || root.thread.direct-child-count > 0): Rectangle {
@@ -560,8 +564,8 @@ export component ChatPane inherits Rectangle {
                                     enabled: root.thread.state == "running";
                                     danger: true;
                                     selected => {
-                                        actions-popup.close();
                                         root.stop();
+                                        actions-popup.close();
                                     }
                                 }
                                 if root.thread.running && root.thread.direct-child-count > 0: Rectangle {
@@ -580,8 +584,8 @@ export component ChatPane inherits Rectangle {
                                     enabled: root.thread.running-direct-child-count > 0;
                                     danger: true;
                                     selected => {
-                                        actions-popup.close();
                                         root.stop-all();
+                                        actions-popup.close();
                                     }
                                 }
                                 if !root.thread.subagent && ChatPermissionsModel.available: Rectangle {
@@ -593,8 +597,8 @@ export component ChatPane inherits Rectangle {
                                     title: "Permissions";
                                     hint: "Review access and approvals for this chat.";
                                     selected => {
-                                        actions-popup.close();
                                         ChatPermissionsModel.open-dialog();
+                                        actions-popup.close();
                                     }
                                 }
                             }
@@ -892,7 +896,8 @@ export component ChatPane inherits Rectangle {
                     working-text := Text {
                         text: root.voice-state == "transcribing" ? "Transcribing…"
                             : root.thread.state == "cancelling" ? "Stopping…"
-                            : root.job-wait != "" ? root.job-wait : "Working…";
+                            : root.job-wait != "" ? root.job-wait
+                            : root.working != "" ? root.working : "Working…";
                         font-size: Theme.font-size-sm;
                         color: Theme.muted;
                         overflow: elide;

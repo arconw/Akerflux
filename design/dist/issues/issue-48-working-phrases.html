@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The running indicator says what the agent does · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>The running indicator says what the agent does</h1></header>
+    <style>
+  .phrases__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .phrases__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .phrases__row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .phrases__badge { display: flex; align-items: center; gap: 6px; height: 23px; padding: 0 8px; white-space: nowrap; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-sm); }
+  .phrases__progress { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); font-size: var(--fs-lg); }
+  .phrases__table { border-collapse: collapse; font-size: var(--fs-md); }
+  .phrases__table th, .phrases__table td { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--c-border); }
+</style>
+
+<p class="phrases__note">The badge above the composer replaces “Working…” with a phrase for what the agent does right now. A phrase is picked at random when the activity changes and stays at least 3 seconds. It never guesses what the agent thinks about.</p>
+
+<div class="phrases__row">
+  <div class="phrases__badge" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Mulling it over…</div>
+  <div class="phrases__badge" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Rummaging…</div>
+  <div class="phrases__badge" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Kicking the tires…</div>
+  <div class="phrases__badge" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Herding subagents…</div>
+</div>
+
+<h2 class="phrases__state">Phrases</h2>
+<table class="phrases__table">
+  <tr><th>Activity</th><th>Shown when</th><th>Phrases</th></tr>
+  <tr><td>Thinking</td><td>Thought text is arriving</td><td>Pondering… · Musing… · Mulling it over… · Chewing on it…</td></tr>
+  <tr><td>Writing the reply</td><td>Reply text is arriving</td><td>Composing… · Writing… · Putting it into words… · Scribbling…</td></tr>
+  <tr><td>Reading and searching</td><td>A read or search tool call</td><td>Reading… · Digging in… · Rummaging… · Looking around…</td></tr>
+  <tr><td>Editing files</td><td>An edit, delete or move tool call</td><td>Tinkering… · Editing… · Chiseling… · Reshaping…</td></tr>
+  <tr><td>Running a command</td><td>Any other command or script</td><td>Turning the gears… · Cranking… · Crunching… · Letting the machine work…</td></tr>
+  <tr><td>Tests</td><td>The command only runs tests</td><td>Testing… · Kicking the tires… · Poking it with a stick…</td></tr>
+  <tr><td>Build</td><td>The command only builds</td><td>Building… · Forging… · Hammering…</td></tr>
+  <tr><td>Network</td><td>A web search or fetch tool</td><td>Fetching… · Knocking on servers…</td></tr>
+  <tr><td>Waiting for subagents</td><td>A subagent tool, or <code>af wait</code></td><td>Conducting the orchestra… · Herding subagents…</td></tr>
+  <tr><td>Anything else</td><td>Nothing reported, or a permission is pending</td><td>In the flux… · Doing its thing…</td></tr>
+</table>
+
+<h2 class="phrases__state">Compacting the context</h2>
+<div class="phrases__row">
+  <div class="phrases__progress" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Folding it up…</div>
+  <div class="phrases__progress" role="status"><span class="dot-loader" style="--tint:var(--c-accent)"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>Packing light…</div>
+</div>
+<p class="phrases__note">The larger pill replaces “Compacting context…”, for manual and automatic compaction alike. A manual one shows it as soon as the request is sent, also with a connector that reports no progress; “Requesting compaction…” covers only the time before that. Transcript rows keep their text.</p>
+
+<p class="phrases__note">“Transcribing…”, “Stopping…” and the background job texts stay as they are. A window attached to an older server still shows “Working…”.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

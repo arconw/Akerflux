@@ -20,8 +20,10 @@ impl ReportedCompaction {
 impl Controller {
     pub(super) fn manual_compaction_sent(&mut self, ticket: TurnTicket) -> bool {
         self.compactions
-            .get(&ticket.thread)
-            .is_some_and(|run| run.ticket == ticket)
+            .get_mut(&ticket.thread)
+            .filter(|run| run.ticket == ticket)
+            .map(|run| run.started = true)
+            .is_some()
             && self.set_manual_compaction_row(
                 ticket.thread,
                 MessageKind::Notice,
@@ -193,8 +195,35 @@ fn compaction_error(update: &CompactionUpdate) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::activity::Activity;
     use super::super::tests::bound_segment;
     use super::*;
+
+    #[test]
+    fn a_sent_compaction_shows_its_phrase_without_a_connector_report() {
+        let root = tempfile::tempdir().unwrap();
+        let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+        let thread = controller.create_thread(AgentId::Antigravity, root.path());
+        bound_segment(&mut controller, thread);
+        let ChatState { threads, ids, .. } = &mut controller.chat;
+        let ticket = threads[0].start_compaction(ids, "/compact").unwrap().ticket();
+        controller.compactions.insert(
+            thread,
+            CompactRun {
+                ticket,
+                adapter_id: None,
+                started: false,
+                confirmed: false,
+                cancelled: false,
+                error: None,
+            },
+        );
+        assert_eq!(controller.chat_activity(thread), "Requesting compaction…");
+        assert!(controller.manual_compaction_sent(ticket));
+        controller.refresh_activities(Instant::now());
+        assert!(Activity::Compacting.phrases().contains(&controller.chat_activity(thread)));
+        assert!(controller.working_phrase(thread).is_empty());
+    }
 
     #[test]
     fn auto_compaction_between_prompts_updates_one_row_and_resets_the_hints() {
@@ -215,7 +244,7 @@ mod tests {
             None,
             &event(CompactionStatus::InProgress)
         ));
-        assert_eq!(controller.chat_activity(thread), Thread::COMPACTING);
+        assert!(Activity::Compacting.phrases().contains(&controller.chat_activity(thread)));
         let mut interrupted = controller.thread(thread).unwrap().clone();
         interrupted.restore_interrupted();
         assert_eq!(interrupted.messages[0].text, "Compaction interrupted.");

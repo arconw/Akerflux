@@ -475,9 +475,10 @@ export component GitPane inherits Rectangle {
                 padding: 4px;
                 for item in root.menu-items: GitMenuLine {
                     item: item;
+                    // Act first: a closed popup drops the calls of its rows.
                     selected => {
-                        menu-popup.close();
                         root.dispatch(item.action, root.menu-target);
+                        menu-popup.close();
                     }
                 }
             }
@@ -513,7 +514,7 @@ export component GitPane inherits Rectangle {
                             text: (branch == GitPanelModel.branch ? "✓  " : "") + branch;
                             subtle: true;
                             enabled: !GitPanelModel.busy && branch != GitPanelModel.branch;
-                            clicked => { branches-popup.close(); GitPanelModel.action("checkout", branch); }
+                            clicked => { GitPanelModel.action("checkout", branch); branches-popup.close(); }
                         }
                     }
                 }

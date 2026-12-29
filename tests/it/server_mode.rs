@@ -132,6 +132,10 @@ fn the_server_finishes_work_without_a_window_and_a_new_window_sees_it() {
     assert_ne!(thread.get(), 0, "the server made the chat");
     assert!(first.send(thread, "first task"), "the server took the message");
     pump(&mut first, "the turn to start", |controller| controller.thread_state(thread) != "idle");
+    // The server says what the turn does; this agent reports nothing yet.
+    pump(&mut first, "the indicator phrase", |controller| {
+        ["In the flux…", "Doing its thing…"].contains(&controller.working_phrase(thread))
+    });
     assert!(first.send(thread, "second task"), "the server queued the message");
     pump(&mut first, "the queue in the window", |controller| {
         controller.thread(thread).is_some_and(|thread| thread.queue.len() == 1)

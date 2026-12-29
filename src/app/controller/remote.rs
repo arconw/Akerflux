@@ -316,6 +316,7 @@ pub(super) struct Remote {
 static EMPTY_VIEW: ThreadView = ThreadView {
     state: String::new(),
     activity: String::new(),
+    working: String::new(),
     compact_error: None,
     config: SessionConfigState {
         options: Vec::new(),
@@ -902,6 +903,7 @@ impl Controller {
         ThreadView {
             state: self.thread_state(id).into(),
             activity: self.chat_activity(id).into(),
+            working: self.working_phrase(id).into(),
             compact_error: self.compact_error(id).map(Into::into),
             config: self.session_config(id),
             permission: self.permission_for(id),

@@ -208,6 +208,7 @@ fn slint_callbacks_cover_persistence_queue_edit_handoff_fork_and_diff() {
 fn git_and_file_diff_panels() {
     i_slint_backend_testing::init_no_event_loop();
     selected_workspace_git_diff();
+    git_menu_items_run_their_actions();
     file_link_reveals_a_line_in_unchanged_source();
     unavailable_media_links_report_the_reason();
     file_diff_browser_lists_and_reveals_nested_files();
@@ -411,6 +412,37 @@ fn chat_selection_shows_only_the_selected_transcript_while_loading() {
     ui.invoke_select_thread(index(pending));
     assert!(!ui.get_transcript_loading());
     assert!(ui.get_items().row_count() > 0);
+}
+
+fn git_menu_items_run_their_actions() {
+    let dir = scratch();
+    git(dir.path(), &["init", "-q"]);
+    let mut controller = Controller::load(None, fixture());
+    controller.create_thread(AgentId::OpenCode, dir.path());
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1400.0, 900.0));
+    ui.show().unwrap();
+    ui.set_right_visible(true);
+    ui.set_right_tab(1);
+    bridge.refresh(&ui);
+    pump_until(&bridge, &ui, |_| {
+        ElementHandle::find_by_accessible_label(&ui, "More Git actions")
+            .next()
+            .is_some()
+    });
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let log = actions.clone();
+    ui.global::<GitPanelModel>()
+        .on_action(move |action, _| log.borrow_mut().push(action.to_string()));
+    ElementHandle::find_by_accessible_label(&ui, "More Git actions")
+        .next()
+        .expect("Git menu button")
+        .mock_single_click(PointerEventButton::Left);
+    ElementHandle::find_by_accessible_label(&ui, "Refresh")
+        .next()
+        .expect("Git menu item")
+        .invoke_accessible_default_action();
+    assert_eq!(*actions.borrow(), ["refresh"]);
 }
 
 fn file_link_reveals_a_line_in_unchanged_source() {
@@ -4586,7 +4618,16 @@ fn compaction_shows_progress() {
     let (ui, bridge) = window(controller);
     assert_eq!(ui.get_chat_activity(), "Connecting to agent…");
     pump_until(&bridge, &ui, |controller| controller.can_compact(id));
-    ui.invoke_compact();
+    // Through the header menu: its items lose calls made after the popup closes.
+    ui.window().set_size(LogicalSize::new(1280.0, 800.0));
+    ui.show().unwrap();
+    let button = |label| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .next()
+            .unwrap_or_else(|| panic!("no {label} button"))
+    };
+    button("Actions").mock_single_click(PointerEventButton::Left);
+    button("Compact").invoke_accessible_default_action();
     assert_eq!(ui.get_chat_activity(), "Requesting compaction…");
     pump_until(&bridge, &ui, |_| ui.get_chat_activity().is_empty());
 }

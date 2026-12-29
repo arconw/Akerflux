@@ -5,6 +5,7 @@
 //! thread by [`Controller::poll`], so a Slint bridge can refresh its models in
 //! one place. Stale workers, stale tickets and mismatched sessions are dropped.
 
+mod activity;
 mod alias_hints;
 mod aliases;
 mod child_git;
@@ -871,6 +872,7 @@ pub struct Controller {
     commands: HashMap<(ThreadId, SegmentId), SessionCommands>,
     compactions: HashMap<ThreadId, CompactRun>,
     reported_compactions: HashMap<(SegmentId, u64, String), compaction::ReportedCompaction>,
+    activities: activity::Activities,
     agent_turns: HashMap<ThreadId, AgentTurnWatch>,
     stop_issuers: HashMap<ThreadId, ThreadId>,
     /// Marks the processes of this controller's subagents.
@@ -1074,6 +1076,7 @@ impl Controller {
             commands: HashMap::new(),
             compactions: HashMap::new(),
             reported_compactions: HashMap::new(),
+            activities: activity::Activities::default(),
             agent_turns: HashMap::new(),
             stop_issuers: HashMap::new(),
             process_token: getrandom::u64().unwrap_or_default(),
@@ -1537,14 +1540,15 @@ impl Controller {
 
     pub(crate) fn chat_activity(&self, id: ThreadId) -> &'static str {
         if let Some(text) = self.remote_text(id, |view| &view.activity) { return text; }
-        if let Some(run) = self.compactions.get(&id) {
-            if run.confirmed || run.cancelled || run.error.is_some() {
-                return "";
-            }
-            return if run.started { Thread::COMPACTING } else { "Requesting compaction…" };
+        if self.compacting(id) {
+            return self.compacting_phrase(id);
         }
-        if self.reported_compactions.values().any(|run| run.active_in(id)) {
-            return Thread::COMPACTING;
+        if let Some(run) = self.compactions.get(&id) {
+            return if run.confirmed || run.cancelled || run.error.is_some() {
+                ""
+            } else {
+                "Requesting compaction…"
+            };
         }
         let Some(segment) = self.chat.thread(id).and_then(Thread::current_segment) else {
             return "";
@@ -1563,6 +1567,14 @@ impl Controller {
         } else {
             "Resuming session…"
         }
+    }
+
+    /// Whether the agent of this chat compacts its context now.
+    fn compacting(&self, id: ThreadId) -> bool {
+        if let Some(run) = self.compactions.get(&id) {
+            return run.started && !run.confirmed && !run.cancelled && run.error.is_none();
+        }
+        self.reported_compactions.values().any(|run| run.active_in(id))
     }
 
     pub(crate) fn transcript_needs_history(&self, id: ThreadId) -> bool {
@@ -2108,7 +2120,8 @@ impl Controller {
         }
         self.poll_aliases();
         self.poll_worktrees();
-        changed
+        // A new phrase repaints the window; there is nothing to save.
+        changed | self.refresh_activities(Instant::now())
     }
 
     /// Stops every worker and drops outstanding permissions.

@@ -345,6 +345,7 @@ impl Controller {
                             self.touch_agent_turn(thread_id, ticket);
                         }
                         self.observe_alias_call(ticket, &update);
+                        self.observe_activity(ticket, &update);
                         let changed = {
                             let ChatState { threads, ids, .. } = &mut self.chat;
                             let Some(thread) =

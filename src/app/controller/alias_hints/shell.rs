@@ -2,10 +2,10 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::aliases::is_hidden;
 
-pub(super) const MAX_INPUT: usize = 8192;
+pub(in crate::app::controller) const MAX_INPUT: usize = 8192;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub(super) enum Token {
+pub(in crate::app::controller) enum Token {
     Word(String),
     Operator(&'static str),
 }
@@ -228,7 +228,7 @@ pub(super) fn within(folder: &Path, cwd: &Path, path: &Path) -> Option<PathBuf> 
     Some(path)
 }
 
-pub(super) fn system_shell(path: &str) -> bool {
+pub(in crate::app::controller) fn system_shell(path: &str) -> bool {
     matches!(
         path,
         "sh" | "bash"
@@ -263,7 +263,7 @@ fn after_cd(text: &str) -> Option<&str> {
     tail
 }
 
-fn tokenize(text: &str) -> Option<Vec<Token>> {
+pub(in crate::app::controller) fn tokenize(text: &str) -> Option<Vec<Token>> {
     use std::cell::{Cell, RefCell};
     let tokens = RefCell::new(Vec::new());
     let malformed = Cell::new(false);

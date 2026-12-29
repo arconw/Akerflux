@@ -129,6 +129,9 @@ pub struct TranscriptDelta {
 pub struct ThreadView {
     pub state: String,
     pub activity: String,
+    /// What the running turn does, for the indicator.
+    #[serde(default)]
+    pub working: String,
     pub compact_error: Option<String>,
     pub config: SessionConfigState,
     pub permission: Option<PermissionView>,
@@ -765,7 +768,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (5, "4da75d7780e2598c"),
+            (5, "78669291e94f4465"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

@@ -4,7 +4,7 @@ use crate::aliases::{Alias, AliasValue, is_hidden, normalize_name};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-mod shell;
+pub(super) mod shell;
 use shell::{Command, Token, system_shell, within};
 
 const EXISTING_CHARS: usize = 40;
@@ -122,7 +122,7 @@ impl Call {
     }
 }
 
-fn command_text(input: &Value) -> Option<&str> {
+pub(super) fn command_text(input: &Value) -> Option<&str> {
     let command = input
         .get("command")
         .or_else(|| input.get("cmd"))
