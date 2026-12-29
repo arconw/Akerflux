@@ -3663,6 +3663,46 @@ fn scroll_to_bottom_button_follows_the_transcript_tail() {
 }
 
 #[test]
+fn wheel_over_script_output_scrolls_the_log_at_the_transcript_tail() {
+    use i_slint_backend_testing::ElementHandle;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    wheel::attach(&ui);
+    ui.set_threads(ModelRc::new(VecModel::from(vec![Thread {
+        id: "thread-1".into(),
+        ..Default::default()
+    }])));
+    ui.set_current_thread(0);
+    ui.set_right_visible(false);
+    ui.set_items(ModelRc::new(VecModel::from(vec![ChatItem {
+        id: "message-1".into(),
+        kind: ItemKind::Notice,
+        text: "Chat history\n".repeat(150).into(),
+        ..Default::default()
+    }])));
+    let output = ui.global::<ScriptOutputModel>();
+    output.set_id("test-log".into());
+    output.set_latest(false);
+    output.set_text("Earlier log output\n".repeat(150).into());
+    ui.window().set_size(slint::LogicalSize::new(1100., 750.));
+    ui.show().unwrap();
+    for _ in 0..50 {
+        scroll_frame();
+    }
+
+    let text = ElementHandle::find_by_element_id(&ui, "ScriptOutputPanel::log-text")
+        .next()
+        .unwrap();
+    let position = text.absolute_position();
+    assert!(ui.invoke_scroll_chat_wheel(position.x + 10., position.y + 10., -320.));
+    for _ in 0..60 {
+        scroll_frame();
+    }
+    assert!(text.absolute_position().y < position.y - 20.);
+}
+
+#[test]
 fn one_long_row_does_not_distort_the_transcript_scrollbar() {
     use std::time::Duration;
 

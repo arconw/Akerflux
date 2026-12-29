@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const PAGE_BYTES: u64 = 32 * 1024;
+// Keep layout work bounded during a burst of short lines. Earlier output
+// stays in the log and can be paged through after pausing the tail.
+const LIVE_TAIL_LINES: usize = 160;
 const DRAFT_BYTES: u64 = 4096;
 const COPY_LIMIT: u64 = draft::MAX_PASTE_BYTES as u64;
 
@@ -18,6 +21,7 @@ pub(super) struct OutputView {
     last_started: Option<String>,
     log_len: u64,
     shown_start: u64,
+    live_tail: bool,
     page_end: Option<u64>,
     last_read: Option<Instant>,
 }
@@ -75,7 +79,8 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputVie
         let mut file = File::open(log)?;
         let len = file.metadata()?.len();
         let latest = view.page_end.is_none();
-        if !force && (!latest || view.log_len == len) {
+        let live_tail = latest && report.status.running();
+        if !force && (!latest || (view.log_len == len && view.live_tail == live_tail)) {
             return Ok(());
         }
         let end = view.page_end.unwrap_or(len).min(len);
@@ -83,11 +88,13 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputVie
         file.seek(SeekFrom::Start(start))?;
         let mut bytes = Vec::new();
         file.take(end - start).read_to_end(&mut bytes)?;
+        let skip = preview_start(&bytes, start, live_tail);
         view.log_len = len;
-        view.shown_start = start;
+        view.shown_start = start + skip as u64;
+        view.live_tail = live_tail;
         model.set_latest(latest);
-        model.set_earlier(start > 0);
-        model.set_text(String::from_utf8_lossy(&bytes).as_ref().into());
+        model.set_earlier(view.shown_start > 0);
+        model.set_text(String::from_utf8_lossy(&bytes[skip..]).as_ref().into());
         if force {
             model.set_scroll_request(model.get_scroll_request().wrapping_add(1));
         }
@@ -95,6 +102,23 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputVie
     })();
     if let Err(error) = result {
         model.set_error(format!("Could not read the output log: {error}").into());
+    }
+}
+
+fn preview_start(bytes: &[u8], offset: u64, live_tail: bool) -> usize {
+    if live_tail
+        && let Some((newline, _)) = bytes.iter().enumerate().rev()
+            .filter(|&(index, byte)| *byte == b'\n' && index + 1 < bytes.len())
+            .nth(LIVE_TAIL_LINES - 1)
+    {
+        return newline + 1;
+    }
+    // A byte-limited page can begin partway through a UTF-8 character.
+    // The skipped bytes stay in the earlier page.
+    if offset == 0 {
+        0
+    } else {
+        bytes.iter().take(3).take_while(|&&byte| byte & 0b1100_0000 == 0b1000_0000).count()
     }
 }
 
@@ -232,6 +256,18 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             }
         });
     }
+    {
+        let (weak, view) = (ui.as_weak(), view.clone());
+        model.on_pause_tail(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(mut view) = view.try_borrow_mut() else { return };
+            let output = &mut view.scripts.output;
+            if output.page_end.is_none() && output.log_len > 0 {
+                output.page_end = Some(output.log_len);
+                ui.global::<ScriptOutputModel>().set_latest(false);
+            }
+        });
+    }
     for earlier in [true, false] {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         let action = move || {
@@ -263,4 +299,24 @@ fn context(report: &ScriptReport) -> String {
         elapsed as f64 / 1000.0,
         report.status.label(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_preview_keeps_the_newest_lines_and_skips_partial_characters() {
+        let output: String = (0..200).map(|line| format!("{line}\n")).collect();
+        let start = preview_start(output.as_bytes(), 0, true);
+        let visible = &output[start..];
+        assert_eq!(visible.lines().count(), LIVE_TAIL_LINES);
+        assert!(visible.starts_with("40\n"));
+        assert!(visible.ends_with("199\n"));
+        assert_eq!(preview_start(output.as_bytes(), 0, false), 0);
+
+        let partial = &"🙂new line".as_bytes()[2..];
+        let start = preview_start(partial, 42, false);
+        assert_eq!(&partial[start..], b"new line");
+    }
 }

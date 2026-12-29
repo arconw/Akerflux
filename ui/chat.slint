@@ -291,6 +291,7 @@ export component ChatPane inherits Rectangle {
     }
 
     public function scroll-wheel(x: length, y: length, delta: length) -> bool {
+        if script-output.scroll-wheel(x, y, delta) { return true; }
         return transcript.scroll-wheel(x, y, delta);
     }
 
@@ -734,7 +735,7 @@ export component ChatPane inherits Rectangle {
             }
         }
 
-        if ScriptOutputModel.failure-id != "": ScriptFailureNotice { }
+        if ScriptOutputModel.failure-id != "" && ScriptOutputModel.failure-id != ScriptOutputModel.id: ScriptFailureNotice { }
 
         // Messages
         // The focused row may leave the virtual window before the next key.
@@ -962,7 +963,8 @@ export component ChatPane inherits Rectangle {
                 Tooltip { text: @markdown("Scroll to bottom"); }
             }
 
-            if ScriptOutputModel.id != "": ScriptOutputPanel {
+            script-output := ScriptOutputPanel {
+                visible: ScriptOutputModel.id != "";
                 x: 16px;
                 y: 4px;
                 width: parent.width - 32px;

@@ -1,5 +1,5 @@
 import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
-import { Theme, ScriptRow } from "theme.slint";
+import { Theme, Settings, ScriptRow } from "theme.slint";
 import { Badge, Button, Check, Divider, Field, Icon, IconButton, Segmented } from "widgets.slint";
 
 export component ScriptSquareButton inherits Rectangle {
@@ -749,6 +749,7 @@ export global ScriptOutputModel {
     callback open-log;
     callback copy-output;
     callback ask-output;
+    callback pause-tail;
     callback go-earlier;
     callback go-latest;
     callback dismiss-failure;
@@ -786,6 +787,16 @@ export component ScriptFailureNotice inherits Rectangle {
 export component ScriptOutputPanel inherits Rectangle {
     in property <bool> can-ask;
 
+    public function scroll-wheel(x: length, y: length, delta: length) -> bool {
+        if !root.visible { return false; }
+        let origin = root.absolute-position;
+        let zoom = Settings.content-zoom;
+        if x < origin.x || x >= origin.x + root.width * zoom
+            || y < origin.y || y >= origin.y + root.height * zoom { return false; }
+        log-scroll.scroll-wheel(x, y, delta);
+        return true;
+    }
+
     border-radius: 8px;
     border-width: 1px;
     border-color: Theme.border-strong;
@@ -794,7 +805,7 @@ export component ScriptOutputPanel inherits Rectangle {
     drop-shadow-offset-y: 8px;
     drop-shadow-color: #00000066;
     clip: true;
-    TouchArea { }
+    TouchArea { scroll-event(_) => { return accept; } }
 
     VerticalLayout {
         padding: 8px;
@@ -831,6 +842,12 @@ export component ScriptOutputPanel inherits Rectangle {
                 height: 100%;
                 content-height: log-text.preferred-height + 16px;
                 follow-end: ScriptOutputModel.latest;
+                property <bool> following-output: self.following;
+                changed following-output => {
+                    if ScriptOutputModel.running && ScriptOutputModel.latest && !self.following-output {
+                        ScriptOutputModel.pause-tail();
+                    }
+                }
                 property <int> scroll-request: ScriptOutputModel.scroll-request;
                 changed scroll-request => {
                     if ScriptOutputModel.latest { self.scroll-to-end(); }
