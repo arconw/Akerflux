@@ -276,6 +276,8 @@ pub(super) struct Remote {
     global: GlobalView,
     /// Chats whose whole transcript this window has.
     full: HashSet<ThreadId>,
+    /// History being assembled while the window continues to show its cached messages.
+    partial_transcripts: HashMap<ThreadId, Vec<Message>>,
     hello: Option<Hello>,
     lost: Option<String>,
     /// The server announced Exit Akerflux: its windows close.
@@ -371,6 +373,7 @@ impl Controller {
             views: HashMap::new(),
             global: GlobalView::default(),
             full: HashSet::new(),
+            partial_transcripts: HashMap::new(),
             hello: None,
             lost: None,
             exiting: false,
@@ -582,7 +585,10 @@ impl Controller {
     pub(super) fn remote_transcript_pending(&self, id: ThreadId) -> bool {
         self.remote.as_ref().is_some_and(|remote| {
             !remote.full.contains(&id)
-                && self.chat.thread(id).is_some_and(|thread| !thread.messages.is_empty() || thread.active_segment.is_some())
+                && (remote.partial_transcripts.contains_key(&id)
+                    || self.chat.thread(id).is_some_and(|thread| {
+                        !thread.messages.is_empty() || thread.active_segment.is_some()
+                    }))
         })
     }
 
@@ -655,6 +661,7 @@ impl Controller {
             self.chat.threads.clear();
             self.transcript_revisions.clear();
             remote.full.clear();
+            remote.partial_transcripts.clear();
             remote.views.clear();
             remote.restart.clear();
             remote.shown_diff_sent = false;
@@ -664,13 +671,16 @@ impl Controller {
             if !thread.messages.is_empty() {
                 // The server sent a tail, so it no longer counts the chat open.
                 remote.restart.remove(&id);
+                remote.partial_transcripts.remove(&id);
             }
             match self.chat.index_of(id) {
                 Some(index) => {
                     let slot = &mut self.chat.threads[index];
-                    // An open chat comes without messages: its transcript,
-                    // whole or still loading, stays as the deltas built it.
-                    let open = self.chat.selection == Some(id) && thread.messages.is_empty();
+                    // Open chat summaries omit messages. Keep the visible copy
+                    // while a separate transcript is still being assembled.
+                    let open = thread.messages.is_empty()
+                        && (self.chat.selection == Some(id)
+                            || remote.partial_transcripts.contains_key(&id));
                     let messages = if remote.full.contains(&id) || open {
                         std::mem::take(&mut slot.messages)
                     } else {
@@ -687,6 +697,7 @@ impl Controller {
                 self.chat.threads.remove(index);
             }
             remote.full.remove(id);
+            remote.partial_transcripts.remove(id);
             remote.views.remove(id);
             self.transcript_revisions.remove(id);
         }
@@ -719,19 +730,33 @@ impl Controller {
             let Some(thread) = self.chat.thread_mut(delta.thread) else {
                 continue;
             };
-            if delta.from > thread.messages.len() {
+            let partial = remote.partial_transcripts.remove(&delta.thread);
+            if delta.from > partial.as_ref().unwrap_or(&thread.messages).len() {
                 remote.full.remove(&delta.thread);
                 remote.restart.insert(delta.thread);
                 continue;
             }
-            thread.messages.truncate(delta.from);
-            changed_rows.extend(delta.messages.iter().map(|message| (delta.thread, message.id)));
-            thread.messages.extend(delta.messages);
-            if delta.complete {
-                remote.full.insert(delta.thread);
-            } else {
+            if !delta.complete {
+                let mut messages = partial
+                    .unwrap_or_else(|| thread.messages[..delta.from].to_vec());
+                messages.truncate(delta.from);
+                messages.extend(delta.messages);
+                remote.partial_transcripts.insert(delta.thread, messages);
                 remote.full.remove(&delta.thread);
+                continue;
             }
+            let changed_from = if let Some(partial) = partial {
+                thread.messages = partial;
+                0
+            } else {
+                delta.from
+            };
+            thread.messages.truncate(delta.from);
+            thread.messages.extend(delta.messages);
+            changed_rows.extend(
+                thread.messages[changed_from..].iter().map(|message| (delta.thread, message.id)),
+            );
+            remote.full.insert(delta.thread);
         }
         for (id, view) in reply.views {
             remote.views.insert(id, view);
@@ -1318,6 +1343,88 @@ mod tests {
         window.poll();
         assert!(window.thread(second).is_none());
         assert!(server.borrow().thread(second).is_none());
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn opening_a_remote_chat_keeps_the_cached_tail_until_history_arrives() {
+        use crate::domain::{ToolState, ToolStatus};
+        use crate::ui::{AppBridge, AppWindow};
+        use i_slint_backend_testing::ElementHandle;
+        use slint::{ComponentHandle, Model, VecModel};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let (server, mut window) = pair();
+        let long = window.create_thread(AgentId::OpenCode, ".");
+        {
+            let mut server = server.borrow_mut();
+            let mut tool = Message::new(MessageId::new(1), None, MessageKind::Tool, String::new());
+            tool.tool = Some(ToolState {
+                title: "Earlier command".into(),
+                status: ToolStatus::Completed,
+                raw_input: None,
+                raw_output: Some("x".repeat(TRANSCRIPT_BUDGET)),
+            });
+            let mut messages = vec![tool];
+            messages.extend((2..=5).map(|id| {
+                Message::new(
+                    MessageId::new(id),
+                    None,
+                    MessageKind::Agent,
+                    format!("Reply {id}"),
+                )
+            }));
+            server.test_seed_transcript(long, messages);
+            server.touch();
+        }
+        window.create_thread(AgentId::OpenCode, ".");
+        window.poll();
+
+        let ui = AppWindow::new().unwrap();
+        let bridge = AppBridge::attach(
+            &ui,
+            Rc::new(RefCell::new(window)),
+            Rc::new(VecModel::default()),
+        );
+        ui.show().unwrap();
+        let long = long.to_string();
+        let index = ui
+            .get_threads()
+            .iter()
+            .position(|row| row.id.as_str() == long.as_str())
+            .unwrap();
+        let messages = || {
+            ui.get_items()
+                .iter()
+                .map(|item| item.id.to_string())
+                .collect::<Vec<_>>()
+        };
+        let loader_visible = || {
+            ElementHandle::find_by_accessible_label(&ui, "Loading messages…")
+                .next()
+                .is_some()
+        };
+        let tail = ["message-3", "message-4", "message-5"];
+
+        ui.invoke_select_thread(index as i32);
+        assert!(ui.get_transcript_loading());
+        assert_eq!(messages(), tail);
+        assert!(!loader_visible());
+
+        assert!(bridge.pump(&ui));
+        assert!(
+            ui.get_transcript_loading(),
+            "the first batch fills the sync budget"
+        );
+        assert_eq!(messages(), tail);
+        assert!(!loader_visible());
+
+        assert!(bridge.pump(&ui));
+        assert!(!ui.get_transcript_loading());
+        assert_eq!(
+            messages(),
+            ["message-1", "message-2", "message-3", "message-4", "message-5"]
+        );
     }
 
     #[test]

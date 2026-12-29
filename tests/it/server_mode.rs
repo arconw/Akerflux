@@ -8,7 +8,7 @@
 use crate::support::{akerflux_command, owner_call, scratch};
 use akerflux::agents::AgentId;
 use akerflux::api::Profile;
-use akerflux::app::Controller;
+use akerflux::app::{Controller, RemoteLink};
 use akerflux::domain::ThreadId;
 use akerflux::link::{Link, Route, SshTarget};
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
@@ -84,11 +84,15 @@ fn save_fixture_agent(profile: &Path, args: String) {
 
 /// A window's controller with both of its connections, as the desktop makes it.
 fn window(route: Route) -> Controller {
+    window_with_link(route, |link| Box::new(link))
+}
+
+fn window_with_link(route: Route, wrap: impl FnOnce(Link) -> Box<dyn RemoteLink>) -> Controller {
     let calls: akerflux::desktop_sync::Calls = std::sync::Arc::new(akerflux::link::LinkCalls::new(route.clone()));
     let local = matches!(route, Route::Local(_));
     let mut link = Link::new(route);
     let hello = link.connect().expect("the window reaches the server");
-    Controller::remote(Box::new(link), hello.ui.unwrap_or_default(), VoiceSettings::default(), local, Some(calls))
+    Controller::remote(wrap(link), hello.ui.unwrap_or_default(), VoiceSettings::default(), local, Some(calls))
 }
 
 fn pump(controller: &mut Controller, what: &str, mut done: impl FnMut(&Controller) -> bool) {

@@ -2,7 +2,11 @@
 mod panels;
 
 use super::*;
+use akerflux::app::{CommandReply, LinkEvent};
+use akerflux::desktop_sync::{Command as WindowCommand, TAIL_MESSAGES};
 use akerflux::domain::{Message, MessageKind, Thread};
+use std::cell::Cell;
+use std::rc::Rc;
 
 fn ssh_route(sshd: &Sshd, profile: &Path) -> Route {
     Route::Ssh(SshTarget {
@@ -102,16 +106,40 @@ fn seed_history(profile: &Path, workspace: &Path) -> (ThreadId, Vec<Message>) {
     (id, messages)
 }
 
-fn check_history(client: &mut Controller, profile: &Path, id: ThreadId, messages: &[Message]) {
-    pump(client, "the chat summary", |c| c.thread(id).is_some());
+struct HistoryLink {
+    link: Link,
+    first_batch: Rc<Cell<bool>>,
+}
+
+impl RemoteLink for HistoryLink {
+    fn command(&mut self, command: &WindowCommand) -> (Vec<LinkEvent>, Result<CommandReply, String>) {
+        self.link.command(command)
+    }
+
+    fn poll(&mut self, open: &[ThreadId]) -> Vec<LinkEvent> {
+        let events = self.link.poll(open);
+        if events.iter().any(|event| matches!(event, LinkEvent::Sync(reply) if reply.more)) {
+            self.first_batch.set(true);
+        }
+        events
+    }
+}
+
+fn check_history(route: Route, profile: &Path, id: ThreadId, messages: &[Message]) {
+    let first_batch = Rc::new(Cell::new(false));
+    let mut client = window_with_link(route, |link| Box::new(HistoryLink {
+        link,
+        first_batch: first_batch.clone(),
+    }));
+    pump(&mut client, "the chat summary", |c| c.thread(id).is_some());
     assert!(client.select(id));
-    pump(client, "the first chunk", |c| c.thread(id).unwrap().messages.len() > 3);
-    assert!(client.thread(id).unwrap().messages.len() < messages.len());
+    pump(&mut client, "the first chunk", |_| first_batch.get());
+    let tail = &messages[messages.len() - TAIL_MESSAGES..];
+    assert!(client.thread(id).unwrap().messages == tail, "the cached tail stays visible");
     // Changing the metadata between chunks must preserve the prefix already read.
     assert!(client.rename(id, "Renamed during sync"));
-    let last = messages.last().unwrap().id;
-    pump(client, "the last chunk", |c| {
-        c.thread(id).unwrap().messages.last().is_some_and(|m| m.id == last)
+    pump(&mut client, "the last chunk", |c| {
+        c.thread(id).unwrap().messages.len() == messages.len()
     });
     // Distinguish a missing prefix on this connection from loss on the server.
     let mut reader = local_window(profile);
@@ -133,7 +161,7 @@ fn renaming_a_chat_during_a_long_sync_preserves_every_message() {
     let profile = dir.path().join("profile");
     let (id, messages) = seed_history(&profile, dir.path());
     let _host = Host::start(&profile);
-    check_history(&mut local_window(&profile), &profile, id, &messages);
+    check_history(Route::Local(Profile::new(&profile)), &profile, id, &messages);
 }
 
 #[test]
@@ -146,7 +174,7 @@ fn a_long_transcript_survives_an_edit_over_ssh() {
     let profile = dir.path().join("profile");
     let (id, messages) = seed_history(&profile, dir.path());
     let _host = Host::start(&profile);
-    check_history(&mut window(ssh_route(&sshd, &profile)), &profile, id, &messages);
+    check_history(ssh_route(&sshd, &profile), &profile, id, &messages);
 }
 
 #[test]

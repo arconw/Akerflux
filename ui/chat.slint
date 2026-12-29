@@ -904,7 +904,7 @@ export component ChatPane inherits Rectangle {
                     }
                 }
             }
-            if root.transcript-loading && root.activity == "": transcript-loader := HorizontalLayout {
+            if root.transcript-loading && root.item-count == 0 && root.activity == "": transcript-loader := HorizontalLayout {
                 width: parent.width;
                 height: 30px;
                 y: (parent.height - self.height) / 2;

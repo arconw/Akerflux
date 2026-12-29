@@ -1,0 +1,28 @@
+<!-- @title: Open chats at the latest message -->
+<style>
+  .opening-chat { height: 290px; max-width: 640px; }
+  .opening-chat .transcript { display: flex; flex-direction: column-reverse; }
+  .opening-chat .transcript__inner { flex: none; width: 100%; }
+</style>
+
+<p class="lead">When a chat opens, the first frame with messages shows the end of the latest message, even if it is taller than the transcript pane.</p>
+<p>While the server sends the history, the latest messages already in the window stay at the bottom. Earlier messages appear above them when the history is ready. A chat with no messages available yet shows “Loading messages…” while it waits for history.</p>
+
+<div class="app opening-chat">
+  <section class="app__main" aria-label="Selected chat">
+    <header class="chat-head"><span class="chat-head__title">Review search filters</span></header>
+    <div class="transcript" tabindex="0" aria-label="Transcript">
+      <div class="transcript__inner">
+        <div class="msg-user">Check the keyboard and pointer controls for the search filters.</div>
+        <div class="msg-agent">
+          <p>I reviewed how the filter panel opens and closes, then checked what happens to the results when a filter changes.</p>
+          <p>Tab moves through the filter fields in the same order as the labels. Escape closes the panel and returns focus to the button that opened it.</p>
+          <p>The results update when a filter is applied. Clearing the last filter restores the complete list and keeps the search term in the field.</p>
+          <p>I also checked the empty results state. It shows the active filters and gives the reader a way to clear them from the results pane.</p>
+          <p>The keyboard and pointer checks passed.</p>
+        </div>
+      </div>
+    </div>
+    <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+  </section>
+</div>
