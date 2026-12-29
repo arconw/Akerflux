@@ -2686,6 +2686,9 @@ fn initialize(
             if resume {
                 session_capabilities.insert("resume".into(), json!({}));
             }
+            if mode == "subagent-child" {
+                session_capabilities.insert("additionalDirectories".into(), json!({}));
+            }
             if mode == "titles" {
                 session_capabilities.insert("title".into(), json!({}));
             }

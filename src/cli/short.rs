@@ -34,6 +34,7 @@ CONNECTOR is an ID, its unique beginning, a name, or a project role.
 Shared aliases of the project (they stay until somebody removes them):
   af alias                List them
   af alias NAME           Show one
+  af alias --scripts-dir  Print the project’s helper script directory
   af alias save NAME [--replace TOKEN]
                           Save the host's latest alias suggestion
   af alias path NAME PATH
@@ -572,6 +573,16 @@ fn alias(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let mut params = super::project::project_params(globals);
     let action = if args.is_empty() { "list".into() } else { args.remove(0) };
     match action.as_str() {
+        "--scripts-dir" => {
+            ensure_positional(&args, 0, "Use `af alias --scripts-dir` without arguments.")?;
+            params["scripts_dir"] = json!(true);
+            let result = call(globals, "aliases.list", params)?;
+            if result["scripts_dir"].is_null() {
+                return Err(rejected("The project helper script directory is unavailable.".into()));
+            }
+            show(globals, &result, |value| println!("{}", text(value, "scripts_dir")));
+            Ok(0)
+        }
         "agent" => {
             take_value(&mut args, "--for")?;
             Err(CliError::Usage(format!(

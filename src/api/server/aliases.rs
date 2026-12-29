@@ -116,7 +116,7 @@ fn prepare_set(
             let path = path
                 .canonicalize()
                 .map_err(|error| ApiError::invalid_params(format!("{}: {error}", path.display())))?;
-            call.outside = !belongs_to_project(&call.project, &path);
+            call.outside = !internal_alias_path(controller, &call.project, &path);
             AliasValue::Path { path }
         }
         (None, Some(command)) => AliasValue::Command {
@@ -230,10 +230,15 @@ fn prepare_suggested_save(
         call.target = suggested_binding(&alias, None)?;
     }
     if let AliasValue::Path { path } = &alias.value {
-        call.outside = !belongs_to_project(&call.project, path);
+        call.outside = !internal_alias_path(controller, &call.project, path);
     }
     call.alias = Some(alias);
     Ok(call)
+}
+
+fn internal_alias_path(controller: &Controller, project: &Path, path: &Path) -> bool {
+    belongs_to_project(project, path)
+        || controller.aliases().agent_scripts_dir(project).is_some_and(|root| path.starts_with(root))
 }
 
 fn suggested_binding(alias: &Alias, previous: Option<&Alias>) -> Result<String, ApiError> {
@@ -319,6 +324,11 @@ pub(super) fn dispatch(
 ) -> Result<Value, ApiError> {
     match spec.id {
         "aliases.list" => {
+            let scripts_dir = if params.optional_bool("scripts_dir")? == Some(true) {
+                controller.ensure_agent_scripts_dir(&call.project).map_err(ApiError::store)?
+            } else {
+                controller.aliases().agent_scripts_dir(&call.project)
+            };
             controller.refresh_aliases();
             let store = controller.aliases();
             let found = match call.owner.and_then(|id| controller.chat_place_of(id)) {
@@ -329,7 +339,7 @@ pub(super) fn dispatch(
                 .into_iter()
                 .map(|alias| alias_json(alias, call.owner, controller))
                 .collect::<Vec<_>>();
-            Ok(json!({ "aliases": aliases }))
+            Ok(json!({ "aliases": aliases, "scripts_dir": scripts_dir }))
         }
         "aliases.set" if call.save.is_some() => save_suggestion(call, controller),
         "aliases.set" => {

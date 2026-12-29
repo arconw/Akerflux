@@ -1,0 +1,11 @@
+<!-- @title: Scripts in the project mirror -->
+<p>Manage scripts and Run keep the existing global and exact-folder scopes. Folder scripts are saved in the mirror of their folder in the Akerflux profile. When Akerflux first opens a folder with an existing script file, it imports the commands and keeps them attached to that folder.</p>
+
+<h2>Shared helper scripts</h2>
+<div class="code-block">$ af alias --scripts-dir
+~/.akerflux/p/example/agent-scripts
+$ af alias path check ~/.akerflux/p/example/agent-scripts/check.sh
+check    ~/.akerflux/p/example/12/check -&gt; ~/.akerflux/p/example/agent-scripts/check.sh    whole project</div>
+<p>The first command prints the absolute path for this project. Agents can share files in that directory without an alias approval and run them through their connector’s usual tools.</p>
+
+<div class="code-block">[Akerflux] This command repeats with different values. Extract those values into script arguments. Use `af alias --scripts-dir` to find where to save the script, then `af alias path check-script &lt;script-path&gt;` to share it.</div>

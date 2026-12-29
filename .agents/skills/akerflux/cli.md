@@ -67,7 +67,7 @@ Use the current `seq` and `instance` from `version`/`events.subscribe` when resu
 
 ## Chat scripts
 
-Akerflux stores named multiline shell commands in global profile scope or an exact canonical folder scope. Each command requires the matching script permission. A chat may need approval for the specific target.
+Akerflux stores named multiline shell commands in the profile, either globally or in the mirror of one exact canonical folder. Each command requires the matching script permission. A chat may need approval for the specific target.
 
 ```sh
 akerflux --json scripts list

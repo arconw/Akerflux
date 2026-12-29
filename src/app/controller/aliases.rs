@@ -90,6 +90,10 @@ impl Controller {
         }
     }
 
+    pub(crate) fn ensure_agent_scripts_dir(&mut self, project: &Path) -> Result<Option<PathBuf>, String> {
+        self.aliases.store.ensure_agent_scripts_dir(project)
+    }
+
     pub(super) fn alias_command_dir(&self) -> Option<&Path> {
         self.aliases.command.as_deref()
     }

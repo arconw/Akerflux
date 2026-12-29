@@ -684,7 +684,7 @@ fn suggest<'a>(
             return Some(Hint::new(
                 id,
                 format!(
-                    "This command repeats with different values. Extract those values into script arguments and use `af alias path {name} <script-path>` to share the script."
+                    "This command repeats with different values. Extract those values into script arguments. Use `af alias --scripts-dir` to find where to save the script, then `af alias path {name} <script-path>` to share it."
                 ),
                 None,
             ));

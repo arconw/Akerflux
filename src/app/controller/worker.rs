@@ -805,6 +805,7 @@ pub(super) fn worker_main(
         commands_hint,
         worktree,
         protect,
+        agent_scripts,
         mcp_servers,
         stop,
         restore,
@@ -819,6 +820,7 @@ pub(super) fn worker_main(
         &extra_env,
         &mcp_servers,
         protect.as_deref(),
+        agent_scripts.as_deref(),
         &stop,
         &commands,
     )) {

@@ -2032,46 +2032,29 @@ fn host_start_failure_cleans_endpoint_and_lock() {
 }
 
 #[test]
-fn workspace_scripts_cli_lists_scopes_and_saves_how_to_run() {
+fn workspace_scripts_cli_migrates_an_exact_folder_store_and_runs_from_that_folder() {
     let scratch = scratch();
     let profile = scratch.path().join("profile");
-    let folder = workspace(scratch.path(), "commands");
-    let folder = folder.to_str().unwrap();
+    let workspace_path = workspace(scratch.path(), "commands");
+    let folder = workspace_path.to_str().unwrap();
+    let other = workspace(scratch.path(), "other");
+    let legacy = workspace_path.join(".akerflux/scripts.json");
+    std::fs::create_dir(legacy.parent().unwrap()).unwrap();
+    let command = "printf 'first\\n'\npwd\nprintf 'second\\n'";
+    std::fs::write(&legacy, serde_json::json!({"version": 1, "scripts": [{
+        "name": "folder-check", "description": "Verify the workspace", "command": command
+    }]}).to_string()).unwrap();
     let _host = Host::start(&profile);
-    let command = "printf 'first\\n'\nprintf 'second\\n'";
-    cli_json(
-        &profile,
-        None,
-        &[
-            "scripts",
-            "add",
-            "--name",
-            "global-check",
-            "--command",
-            "true",
-        ],
-    );
-    cli_json(
-        &profile,
-        None,
-        &[
-            "scripts",
-            "add",
-            "--name",
-            "folder-check",
-            "--scope",
-            "folder",
-            "--folder",
-            folder,
-            "--description",
-            "Verify the workspace",
-            "--command",
-            command,
-        ],
-    );
+    cli_json(&profile, None, &["scripts", "add", "--name", "global-check", "--command", "true"]);
     let listed = cli_json(&profile, None, &["scripts", "list", "--folder", folder]);
     let scripts = listed["scripts"].as_array().unwrap();
     assert_eq!(scripts.len(), 2);
+    #[cfg(unix)]
+    assert!(!legacy.exists());
+    let mirror = profile.join("p/commands/scripts.json");
+    assert!(mirror.is_file());
+    let other = cli_json(&profile, None, &["scripts", "list", "--folder", other.to_str().unwrap()]);
+    assert_eq!(other["scripts"].as_array().unwrap().len(), 1);
     assert!(scripts.iter().all(|entry| entry["run_in_terminal"] == true));
     assert!(scripts.iter().all(|entry| entry.get("command").is_none()));
     let edited = cli_json(
@@ -2103,6 +2086,7 @@ fn workspace_scripts_cli_lists_scopes_and_saves_how_to_run() {
         assert!(Instant::now() < deadline, "the script output never arrived");
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert!(std::fs::read_to_string(&log).unwrap().lines().any(|line| line == folder));
     let removed = cli_json(
         &profile,
         None,
@@ -2111,4 +2095,6 @@ fn workspace_scripts_cli_lists_scopes_and_saves_how_to_run() {
     assert_eq!(removed["removed"], true);
     let listed = cli_json(&profile, None, &["scripts", "list", "--folder", folder]);
     assert_eq!(listed["scripts"].as_array().unwrap().len(), 1);
+    #[cfg(unix)]
+    assert!(!legacy.exists());
 }

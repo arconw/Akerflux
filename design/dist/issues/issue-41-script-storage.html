@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scripts in the project mirror · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Scripts in the project mirror</h1></header>
+    <p>Manage scripts and Run keep the existing global and exact-folder scopes. Folder scripts are saved in the mirror of their folder in the Akerflux profile. When Akerflux first opens a folder with an existing script file, it imports the commands and keeps them attached to that folder.</p>
+
+<h2>Shared helper scripts</h2>
+<div class="code-block">$ af alias --scripts-dir
+~/.akerflux/p/example/agent-scripts
+$ af alias path check ~/.akerflux/p/example/agent-scripts/check.sh
+check    ~/.akerflux/p/example/12/check -&gt; ~/.akerflux/p/example/agent-scripts/check.sh    whole project</div>
+<p>The first command prints the absolute path for this project. Agents can share files in that directory without an alias approval and run them through their connector’s usual tools.</p>
+
+<div class="code-block">[Akerflux] This command repeats with different values. Extract those values into script arguments. Use `af alias --scripts-dir` to find where to save the script, then `af alias path check-script &lt;script-path&gt;` to share it.</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ const MAX_PER_PROJECT: usize = 100;
 const MAX_NAME: usize = 32;
 pub(crate) const MAX_VALUE: usize = 1000;
 const FILE: &str = "aliases.json";
+const AGENT_SCRIPTS_DIR: &str = "agent-scripts";
 /// Words that `af alias` reads as its own.
 const RESERVED: [&str; 9] = ["add", "agent", "cmd", "help", "list", "path", "rm", "save", "show"];
 
@@ -263,6 +264,29 @@ impl AliasStore {
     #[must_use]
     pub fn root(&self) -> Option<&Path> {
         self.folders.as_ref().map(ProjectFolders::root)
+    }
+
+    /// The only part of the mirror that agents can use as a writable root.
+    pub(crate) fn agent_scripts_dir(&self, project: &Path) -> Option<PathBuf> {
+        let mirror = self.folders.as_ref()?.find(project)?;
+        let path = mirror.join(AGENT_SCRIPTS_DIR);
+        if !mirror.symlink_metadata().ok()?.is_dir() || !path.symlink_metadata().ok()?.is_dir() {
+            return None;
+        }
+        path.canonicalize().ok()
+    }
+
+    pub(crate) fn ensure_agent_scripts_dir(&mut self, project: &Path) -> Result<Option<PathBuf>, String> {
+        let Some(folders) = self.folders.as_mut() else { return Ok(None) };
+        let path = folders.ensure(project)?.join(AGENT_SCRIPTS_DIR);
+        match std::fs::create_dir(&path) {
+            Ok(()) => set_mode(&path, 0o700).map_err(|error| error.to_string())?,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+        self.agent_scripts_dir(project)
+            .map(Some)
+            .ok_or_else(|| format!("{} must be a directory without a symbolic link", path.display()))
     }
 
     /// The path that reaches a path alias from one chat.

@@ -95,6 +95,7 @@ pub(super) struct WorkerSetup {
     pub(super) worktree: Option<(crate::worktrees::Worktrees, crate::worktrees::ChatWorktree)>,
     /// The project whose main checkout the agent must not change.
     pub(super) protect: Option<PathBuf>,
+    pub(super) agent_scripts: Option<PathBuf>,
     pub(super) mcp_servers: Vec<crate::acp::wire::McpServer>,
     pub(super) stop: Arc<AtomicBool>,
 }
@@ -142,6 +143,7 @@ pub(super) fn setup_connection(
     extra_env: &[(OsString, OsString)],
     mcp_servers: &[crate::acp::wire::McpServer],
     protect: Option<&Path>,
+    agent_scripts: Option<&Path>,
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
 ) -> Result<SetupOutcome, SetupError> {
@@ -164,6 +166,10 @@ pub(super) fn setup_connection(
     let mut mcp_servers = mcp_servers.to_vec();
     if agent.template_key() == "codex" {
         crate::mcp::configure_codex_launch(&mut launch, &mut mcp_servers)?;
+    }
+    // Antigravity exposes its additional workspace roots on the ACP command line.
+    if agent.template_key() == "antigravity" && let Some(root) = agent_scripts {
+        launch = launch.arg("--add-dir").arg(root);
     }
     let launch_command = launch.command.clone();
     let key = agents::gemini_key(&launch);
@@ -208,6 +214,11 @@ pub(super) fn setup_connection(
     });
     let prompt_capabilities = initialized.agent_capabilities.prompt_capabilities;
     let session_capabilities = initialized.agent_capabilities.session_capabilities;
+    let roots = agent_scripts
+        .filter(|_| session_capabilities.additional_directories.is_some())
+        .map(Path::to_path_buf)
+        .into_iter()
+        .collect::<Vec<_>>();
     if let Some(existing) = existing {
         let session_id = SessionId::new(existing.session_id.as_str());
         let resume = session_capabilities.resume.is_some();
@@ -224,6 +235,7 @@ pub(super) fn setup_connection(
                 session_capabilities,
                 steering,
                 &mcp_servers,
+                &roots,
                 stop,
                 commands,
                 pending,
@@ -240,6 +252,7 @@ pub(super) fn setup_connection(
                 session_capabilities,
                 steering,
                 &mcp_servers,
+                &roots,
                 stop,
                 commands,
                 pending,
@@ -257,6 +270,7 @@ pub(super) fn setup_connection(
                 session_capabilities,
                 steering,
                 &mcp_servers,
+                &roots,
                 stop,
                 commands,
                 pending,
@@ -270,7 +284,7 @@ pub(super) fn setup_connection(
             agent.display_name()
         )));
     }
-    let response = match connection.new_session_with(workspace, mcp_servers, SETUP_TIMEOUT)
+    let response = match connection.new_session_with_roots(workspace, mcp_servers, &roots, SETUP_TIMEOUT)
     {
         Ok(response) => response,
         Err(error) => {
@@ -315,14 +329,16 @@ fn resume_existing(
     session_capabilities: acp::wire::SessionCapabilities,
     steering: acp::wire::Steering,
     mcp_servers: &[crate::acp::wire::McpServer],
+    roots: &[PathBuf],
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
     mut pending: Vec<WorkerCommand>,
 ) -> Result<SetupOutcome, SetupError> {
-    let response: ResumeSessionResponse = match connection.resume_session_with(
+    let response: ResumeSessionResponse = match connection.resume_session_with_roots(
         session_id,
         workspace,
         mcp_servers.to_vec(),
+        roots,
         SETUP_TIMEOUT,
     ) {
         Ok(response) => response,
@@ -360,12 +376,13 @@ fn load_existing(
     session_capabilities: acp::wire::SessionCapabilities,
     steering: acp::wire::Steering,
     mcp_servers: &[crate::acp::wire::McpServer],
+    roots: &[PathBuf],
     stop: &AtomicBool,
     commands: &Receiver<WorkerCommand>,
     mut pending: Vec<WorkerCommand>,
 ) -> Result<SetupOutcome, SetupError> {
     let request_id =
-        match connection.start_load_session_with(session_id, workspace, mcp_servers.to_vec()) {
+        match connection.start_load_session_with_roots(session_id, workspace, mcp_servers.to_vec(), roots) {
             Ok(id) => id,
             Err(error) => {
                 return Err(SetupError::acp(agent, &connection, &error, &[], Some(command), true));

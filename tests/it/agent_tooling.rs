@@ -724,6 +724,36 @@ fn a_role_fills_in_the_setup_of_a_subagent_and_there_are_no_agent_aliases() {
 }
 
 #[test]
+fn a_chat_can_save_and_share_a_helper_from_its_project_mirror() {
+    let mut setup = Setup::with_approvals(true);
+    let project = setup.project.clone();
+    let chat = setup.chat(&project);
+    let directory = PathBuf::from(setup.af(chat, &["alias", "--scripts-dir"]).ok().trim());
+    assert_eq!(directory, setup.profile.join("p/project/agent-scripts"));
+    let requests = setup.root.path().join(format!("env/{chat}.in"));
+    setup.until("the adapter receives the helper directory", |_| {
+        fs::read_to_string(&requests).unwrap_or_default().lines().any(|line| {
+            serde_json::from_str::<Value>(line).is_ok_and(|message| {
+                message["method"] == "session/new"
+                    && message["params"]["cwd"] == json!(project)
+                    && message["params"]["additionalDirectories"] == json!([directory])
+            })
+        })
+    });
+    let script = directory.join("check.sh");
+    setup.run(chat, "sh", &["-c", "cat > \"$1\"", "sh", script.to_str().unwrap()], "printf 'helper\\n'\n").ok();
+    setup.af(chat, &["alias", "path", "check", script.to_str().unwrap()]).ok();
+    let linked = setup.link(chat, "check");
+    assert_eq!(setup.run(chat, "sh", &[linked.to_str().unwrap()], "").ok(), "helper\n");
+
+    let other_project = setup.root.path().join("other-project");
+    fs::create_dir(&other_project).unwrap();
+    let other = setup.chat(&other_project);
+    let denied = setup.af(other, &["alias", "path", "check", script.to_str().unwrap()]);
+    assert_eq!(denied.code, Some(4), "{}{}", denied.out, denied.err);
+}
+
+#[test]
 fn a_path_outside_the_project_needs_approval_of_that_exact_alias() {
     let mut setup = Setup::with_approvals(true);
     let project = setup.project.clone();

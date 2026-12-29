@@ -1,9 +1,9 @@
-//! Human-managed shell scripts stored in the profile and in exact workspace
-//! folders. Each store is a versioned, human-readable JSON file replaced
-//! atomically after validation.
+//! Human-managed shell scripts in the profile, globally or by exact workspace.
+//! Each store is a versioned JSON file replaced atomically after validation.
 
+use crate::project_folders::ProjectFolders;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 pub const SCRIPTS_VERSION: u32 = 1;
 pub const GLOBAL_SCRIPTS_FILE: &str = "scripts.json";
-pub const WORKSPACE_SCRIPTS_DIR: &str = ".akerflux";
-pub const WORKSPACE_SCRIPTS_FILE: &str = "scripts.json";
+const LEGACY_SCRIPTS_DIR: &str = ".akerflux";
+const FOLDER_SCRIPTS_FILE: &str = "scripts.json";
 const SCRIPT_FOLDERS_FILE: &str = "script-folders.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,10 +163,11 @@ impl std::error::Error for ScriptError {}
 
 /// The script stores for one profile. Global scripts live in
 /// `<profile>/scripts.json`; folder scripts live in
-/// `<canonical folder>/.akerflux/scripts.json`.
+/// the profile mirror of their exact canonical folder.
 #[derive(Clone, Debug)]
 pub struct ScriptStore {
     profile: PathBuf,
+    migrate_legacy: bool,
     /// Set in a window: the scripts are the server's.
     remote: Option<crate::desktop_sync::RemoteCalls>,
 }
@@ -185,14 +186,20 @@ impl ScriptStore {
     pub fn new(profile: impl Into<PathBuf>) -> Self {
         Self {
             profile: profile.into(),
+            migrate_legacy: true,
             remote: None,
         }
+    }
+
+    /// Approval preflight can inspect the old store without moving it.
+    pub(crate) fn for_binding(profile: &Path) -> Self {
+        Self { migrate_legacy: false, ..Self::new(profile) }
     }
 
     /// The scripts of a window's server.
     #[must_use]
     pub fn remote(calls: crate::desktop_sync::Calls) -> Self {
-        Self { profile: PathBuf::new(), remote: Some(crate::desktop_sync::RemoteCalls(calls)) }
+        Self { profile: PathBuf::new(), migrate_legacy: false, remote: Some(crate::desktop_sync::RemoteCalls(calls)) }
     }
 
     fn forward(&self, op: RemoteOp) -> Option<Result<ScopedScript, ScriptError>> {
@@ -225,38 +232,67 @@ impl ScriptStore {
         self.profile.join(GLOBAL_SCRIPTS_FILE)
     }
 
-    #[must_use]
-    pub fn folder_path(folder: &Path) -> PathBuf {
-        folder
-            .join(WORKSPACE_SCRIPTS_DIR)
-            .join(WORKSPACE_SCRIPTS_FILE)
-    }
-
-    fn scope_path(&self, scope: &ScriptScope) -> PathBuf {
-        match scope {
-            ScriptScope::Global => self.global_path(),
-            ScriptScope::Folder(folder) => Self::folder_path(folder),
-        }
+    fn project_folders(&self) -> Result<ProjectFolders, ScriptError> {
+        let path = self.profile.join("p");
+        ProjectFolders::read(&path).map_err(|message| ScriptError::Io { path, message })
     }
 
     fn read_scope(&self, scope: &ScriptScope) -> Result<Vec<Script>, ScriptError> {
-        check_folder_store(scope)?;
-        let path = self.scope_path(scope);
-        read_script_file(&path)
+        match scope {
+            ScriptScope::Global => read_script_file(&self.global_path()),
+            ScriptScope::Folder(folder) => self.read_folder(&mut self.project_folders()?, folder),
+        }
+    }
+
+    fn read_folder(
+        &self,
+        projects: &mut ProjectFolders,
+        folder: &Path,
+    ) -> Result<Vec<Script>, ScriptError> {
+        if let Some(mirror) = projects.find(folder) {
+            let path = mirror.join(FOLDER_SCRIPTS_FILE);
+            reject_symlink(&path)?;
+            if let Some(bytes) = read_bytes(&path)? {
+                return parse_script_file(&path, &bytes);
+            }
+        }
+        let legacy = folder.join(LEGACY_SCRIPTS_DIR).join(FOLDER_SCRIPTS_FILE);
+        reject_symlink(&folder.join(LEGACY_SCRIPTS_DIR))?;
+        reject_symlink(&legacy)?;
+        let Some(bytes) = read_bytes(&legacy)? else {
+            return Ok(Vec::new());
+        };
+        let scripts = parse_script_file(&legacy, &bytes)?;
+        if !self.migrate_legacy {
+            return Ok(scripts);
+        }
+
+        let mirror = project_mirror(projects, folder)?;
+        let path = mirror.join(FOLDER_SCRIPTS_FILE);
+        // Publish the validated contents before touching the old file. A
+        // concurrent import or edit always wins over a second import.
+        if !write_atomic(&path, false, |file| {
+            file.write_all(&bytes).map_err(|error| error.to_string())
+        })? {
+            return read_script_file(&path);
+        }
+        if projects.sync_mirror(&mirror).is_ok()
+            && fs::read(&legacy).is_ok_and(|current| current == bytes)
+        {
+            // Some workspaces are read-only. The mirror is already authoritative.
+            let _ = fs::remove_file(&legacy);
+        }
+        Ok(scripts)
     }
 
     fn write_scope(&self, scope: &ScriptScope, scripts: &[Script]) -> Result<(), ScriptError> {
-        check_folder_store(scope)?;
-        let path = self.scope_path(scope);
-        validate_scripts(&path, scripts)?;
-        if let ScriptScope::Folder(folder) = scope
-            && !scripts.is_empty()
-        {
-            let mut folders = self.script_folders()?;
-            if folders.insert(folder.clone()) {
-                write_json_atomic(&self.profile.join(SCRIPT_FOLDERS_FILE), &folders)?;
+        let path = match scope {
+            ScriptScope::Global => self.global_path(),
+            ScriptScope::Folder(folder) => {
+                project_mirror(&mut self.project_folders()?, folder)?.join(FOLDER_SCRIPTS_FILE)
             }
-        }
+        };
+        validate_scripts(&path, scripts)?;
         write_json_atomic(
             &path,
             &ScriptFile {
@@ -266,18 +302,14 @@ impl ScriptStore {
         )
     }
 
-    fn script_folders(&self) -> Result<std::collections::BTreeSet<PathBuf>, ScriptError> {
+    fn script_folders(&self) -> Result<BTreeSet<PathBuf>, ScriptError> {
         let path = self.profile.join(SCRIPT_FOLDERS_FILE);
-        match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| ScriptError::Unreadable {
+        match read_bytes(&path)? {
+            Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| ScriptError::Unreadable {
                 path,
                 message: error.to_string(),
             }),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Default::default()),
-            Err(error) => Err(ScriptError::Io {
-                path,
-                message: error.to_string(),
-            }),
+            None => Ok(BTreeSet::new()),
         }
     }
 
@@ -292,7 +324,19 @@ impl ScriptStore {
             Err(error) => (Default::default(), Some(error)),
         };
         folders.extend(workspaces);
-        let folders: std::collections::BTreeSet<_> = folders
+        let mut projects = match self.project_folders() {
+            Ok(projects) => Some(projects),
+            Err(project_error) => {
+                error.get_or_insert(project_error);
+                None
+            }
+        };
+        if let Some(projects) = &projects {
+            folders.extend(projects.iter().filter_map(|(folder, mirror)| {
+                mirror.join(FOLDER_SCRIPTS_FILE).symlink_metadata().ok().map(|_| folder.to_owned())
+            }));
+        }
+        let folders: BTreeSet<_> = folders
             .into_iter()
             .filter_map(|folder| canonical_folder(&folder).ok())
             .collect();
@@ -300,7 +344,14 @@ impl ScriptStore {
         for scope in
             std::iter::once(ScriptScope::Global).chain(folders.into_iter().map(ScriptScope::Folder))
         {
-            match self.read_scope(&scope) {
+            let scripts = match &scope {
+                ScriptScope::Global => read_script_file(&self.global_path()),
+                ScriptScope::Folder(folder) => {
+                    let Some(projects) = &mut projects else { continue };
+                    self.read_folder(projects, folder)
+                }
+            };
+            match scripts {
                 Ok(scripts) => entries.extend(scripts.into_iter().map(|script| ScopedScript {
                     script,
                     scope: scope.clone(),
@@ -340,7 +391,7 @@ impl ScriptStore {
     }
 
     /// Lists the scripts that apply to a workspace: global scripts plus the
-    /// scripts stored in that exact canonical folder.
+    /// scripts assigned to that exact canonical folder.
     pub fn applicable(&self, workspace: &Path) -> Result<Vec<ScopedScript>, ScriptError> {
         self.list(Some(workspace))
     }
@@ -667,19 +718,24 @@ fn validate_scripts(path: &Path, scripts: &[Script]) -> Result<(), ScriptError> 
     Ok(())
 }
 
+fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, ScriptError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(ScriptError::Io {
+            path: path.to_owned(),
+            message: error.to_string(),
+        }),
+    }
+}
+
 fn read_script_file(path: &Path) -> Result<Vec<Script>, ScriptError> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => {
-            return Err(ScriptError::Io {
-                path: path.to_path_buf(),
-                message: error.to_string(),
-            });
-        }
-    };
+    read_bytes(path)?.map_or_else(|| Ok(Vec::new()), |bytes| parse_script_file(path, &bytes))
+}
+
+fn parse_script_file(path: &Path, bytes: &[u8]) -> Result<Vec<Script>, ScriptError> {
     let value: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|error| ScriptError::Unreadable {
+        serde_json::from_slice(bytes).map_err(|error| ScriptError::Unreadable {
             path: path.to_path_buf(),
             message: error.to_string(),
         })?;
@@ -705,35 +761,40 @@ fn read_script_file(path: &Path) -> Result<Vec<Script>, ScriptError> {
     Ok(file.scripts)
 }
 
-fn check_folder_store(scope: &ScriptScope) -> Result<(), ScriptError> {
-    let ScriptScope::Folder(folder) = scope else {
-        return Ok(());
-    };
-    for path in [
-        folder.join(WORKSPACE_SCRIPTS_DIR),
-        ScriptStore::folder_path(folder),
-    ] {
-        match fs::symlink_metadata(&path) {
-            Ok(metadata) if metadata.is_symlink() => {
-                return Err(ScriptError::Invalid {
-                    path,
-                    message: "the scripts store must stay inside the workspace".into(),
-                });
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(ScriptError::Io {
-                    path,
-                    message: error.to_string(),
-                });
-            }
-        }
+fn reject_symlink(path: &Path) -> Result<(), ScriptError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_symlink() => Err(ScriptError::Invalid {
+            path: path.to_owned(),
+            message: "the scripts store cannot be a symbolic link".into(),
+        }),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(ScriptError::Io { path: path.to_owned(), message: error.to_string() }),
     }
-    Ok(())
+}
+
+fn project_mirror(projects: &mut ProjectFolders, folder: &Path) -> Result<PathBuf, ScriptError> {
+    let mirror = projects.ensure(folder).map_err(|message| ScriptError::Io {
+        path: projects.root().to_owned(),
+        message,
+    })?;
+    reject_symlink(&mirror)?;
+    Ok(mirror)
 }
 
 pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), ScriptError> {
+    write_atomic(path, true, |file| {
+        serde_json::to_writer_pretty(&mut *file, value).map_err(|error| error.to_string())?;
+        file.write_all(b"\n").map_err(|error| error.to_string())
+    })?;
+    Ok(())
+}
+
+fn write_atomic(
+    path: &Path,
+    replace: bool,
+    write: impl FnOnce(&mut tempfile::NamedTempFile) -> Result<(), String>,
+) -> Result<bool, ScriptError> {
     let Some(directory) = path.parent() else {
         return Err(ScriptError::Io {
             path: path.to_path_buf(),
@@ -749,16 +810,7 @@ pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(
             path: path.to_path_buf(),
             message: error.to_string(),
         })?;
-    serde_json::to_writer_pretty(&mut temporary, value).map_err(|error| ScriptError::Io {
-        path: path.to_path_buf(),
-        message: error.to_string(),
-    })?;
-    temporary
-        .write_all(b"\n")
-        .map_err(|error| ScriptError::Io {
-            path: path.to_path_buf(),
-            message: error.to_string(),
-        })?;
+    write(&mut temporary).map_err(|message| ScriptError::Io { path: path.to_owned(), message })?;
     temporary
         .as_file()
         .sync_all()
@@ -766,10 +818,16 @@ pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(
             path: path.to_path_buf(),
             message: error.to_string(),
         })?;
-    temporary.persist(path).map_err(|error| ScriptError::Io {
-        path: path.to_path_buf(),
-        message: error.error.to_string(),
-    })?;
+    let saved = if replace {
+        temporary.persist(path)
+    } else {
+        temporary.persist_noclobber(path)
+    };
+    match saved {
+        Ok(_) => {}
+        Err(error) if !replace && error.error.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(error) => return Err(ScriptError::Io { path: path.to_owned(), message: error.error.to_string() }),
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -778,7 +836,7 @@ pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(
     if let Ok(file) = fs::File::open(directory) {
         let _ = file.sync_all();
     }
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -789,6 +847,32 @@ mod tests {
     fn legacy_scripts_open_the_system_terminal() {
         let saved: Script = serde_json::from_str(r#"{"name":"Build","command":"cargo build"}"#).unwrap();
         assert!(saved.run_in_terminal);
+    }
+
+    #[test]
+    fn preflight_reads_existing_scripts_and_management_migrates_registered_folders() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        fs::create_dir_all(&base).unwrap();
+        let scratch = tempfile::tempdir_in(base).expect("temporary script store");
+        let profile = scratch.path().join("profile");
+        let folder = scratch.path().join("folder");
+        let scope = ScriptScope::Folder(folder.clone());
+        let legacy = folder.join(LEGACY_SCRIPTS_DIR).join(FOLDER_SCRIPTS_FILE);
+        write_json_atomic(&profile.join(SCRIPT_FOLDERS_FILE), &[&folder]).unwrap();
+        write_json_atomic(&legacy, &serde_json::json!({"version": 1, "scripts": [
+            {"name": "Check", "description": "one folder", "command": "true", "run_in_terminal": false}
+        ]})).unwrap();
+
+        let before = ScriptStore::for_binding(&profile).get(&scope, "Check").unwrap();
+        assert!(legacy.is_file());
+        assert!(!profile.join("p").exists());
+
+        let store = ScriptStore::new(&profile);
+        let (managed, error) = store.managed_scripts(std::iter::empty());
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(managed, [before]);
+        store.remove(&scope, "Check").unwrap();
+        assert!(store.get(&scope, "Check").unwrap_err().is_not_found());
     }
 
     #[test]
@@ -851,7 +935,8 @@ mod tests {
                 .all(|entry| entry.script.name != "Second")
         );
 
-        fs::write(ScriptStore::folder_path(&first), b"invalid json").unwrap();
+        let mirror = reopened.project_folders().unwrap().find(&first).unwrap();
+        fs::write(mirror.join(FOLDER_SCRIPTS_FILE), b"invalid json").unwrap();
         let (managed, error) = reopened.managed_scripts(std::iter::empty());
         assert!(error.is_some());
         assert_eq!(

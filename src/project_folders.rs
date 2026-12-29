@@ -19,7 +19,17 @@ impl ProjectFolders {
     /// Finds the folders that already exist in `root`.
     pub fn open(root: &Path) -> Result<Self, String> {
         private_dir(root)?;
-        let entries = std::fs::read_dir(root).map_err(|error| error.to_string())?;
+        Self::read(root)
+    }
+
+    pub(crate) fn read(root: &Path) -> Result<Self, String> {
+        let entries = match std::fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self { root: root.to_owned(), folders: BTreeMap::new() });
+            }
+            Err(error) => return Err(error.to_string()),
+        };
         let folders = entries
             .flatten()
             .filter_map(|entry| Some((project_of(&entry.path())?, entry.path())))
@@ -66,8 +76,14 @@ impl ProjectFolders {
     /// The folder of a project, created on first use. It has the short name of
     /// the project, with a number when another project already took that name.
     pub fn ensure(&mut self, project: &Path) -> Result<PathBuf, String> {
-        if let Some(folder) = self.get(project).filter(|folder| folder.is_dir()) {
-            return Ok(folder.to_owned());
+        if let Some(folder) = self.find(project)
+            .filter(|folder| project_of(folder).as_deref() == Some(project))
+        {
+            self.folders.insert(project.to_owned(), folder.clone());
+            return Ok(folder);
+        }
+        if !self.root.is_dir() {
+            private_dir(&self.root)?;
         }
         let name = short_name(project);
         let folder = (1..)
@@ -84,10 +100,25 @@ impl ProjectFolders {
         self.folders.insert(project.to_owned(), folder.clone());
         Ok(folder)
     }
+
+    /// Makes a new mirror and its project marker durable before legacy data is removed.
+    pub(crate) fn sync_mirror(&self, folder: &Path) -> std::io::Result<()> {
+        std::fs::File::open(folder.join(MARKER))?.sync_all()?;
+        std::fs::File::open(folder)?.sync_all()?;
+        std::fs::File::open(&self.root)?.sync_all()?;
+        if let Some(profile) = self.root.parent() {
+            std::fs::File::open(profile)?.sync_all()?;
+        }
+        Ok(())
+    }
+
 }
 
 /// The project that a folder of the profile belongs to.
 fn project_of(folder: &Path) -> Option<PathBuf> {
+    if !folder.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
     serde_json::from_slice(&std::fs::read(folder.join(MARKER)).ok()?).ok()
 }
 

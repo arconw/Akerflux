@@ -871,7 +871,7 @@ impl ApiServer {
         spec: &OperationSpec,
         params: &Params,
     ) -> Result<(String, String, String), ApiError> {
-        let store = ScriptStore::new(self.profile.dir());
+        let store = ScriptStore::for_binding(self.profile.dir());
         match spec.id {
             "scripts.list" => {
                 let folder = params

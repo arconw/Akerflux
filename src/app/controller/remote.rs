@@ -12,6 +12,7 @@ use crate::desktop_sync::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// What one window was sent, so the next sync sends only the changes.
 #[derive(Default)]
@@ -28,7 +29,7 @@ pub struct MirrorCache {
     global: Option<GlobalView>,
     diffs: Option<Vec<(PathBuf, u64, bool, bool)>>,
     diff_places: Option<(Vec<(ThreadId, PathBuf)>, Option<PathBuf>)>,
-    scripts: Option<(u64, Vec<String>, u64, usize)>,
+    scripts: Option<(u64, Vec<String>, u64, BTreeSet<PathBuf>)>,
     worktrees: Option<WorktreesMirror>,
     show: Option<u64>,
     /// The MCP registry as read at a revision, since reading it means a file.
@@ -208,12 +209,12 @@ impl MirrorCache {
             controller.script_runs.revision(),
             controller.script_failures.iter().cloned().collect::<Vec<_>>(),
             controller.script_revision,
-            controller.chat.threads.len(),
+            controller.chat.threads.iter().map(|thread| thread.workspace.clone()).collect(),
         );
         if self.scripts.as_ref() != Some(&marks) {
             let (entries, load_error) = match controller.profile_dir() {
                 Some(profile) => {
-                    let folders = controller.chat.threads.iter().map(|thread| thread.workspace.clone());
+                    let folders = marks.3.iter().cloned();
                     let (entries, error) = crate::scripts::ScriptStore::new(profile).managed_scripts(folders);
                     (entries, error.map(|error| error.to_string()))
                 }

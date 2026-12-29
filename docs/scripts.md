@@ -1,8 +1,17 @@
 # Chat scripts
 
-Manage scripts stores named multiline commands globally in `<profile>/scripts.json`
-or for an exact workspace in `<workspace>/.akerflux/scripts.json`. Find scripts
-from the chat’s Run button or run one directly from Manage scripts.
+Manage scripts stores named multiline commands in the Akerflux profile. Global
+scripts use `<profile>/scripts.json`. Scripts for an exact workspace use
+`<profile>/p/<project>/scripts.json`, in that workspace’s mirror. Akerflux imports
+an existing `<workspace>/.akerflux/scripts.json` the first time it reads that
+folder’s scripts. The scripts keep their name, command, folder and launch mode.
+Find them from the chat’s Run button or run one directly from Manage scripts.
+
+Agent helper scripts live in `agent-scripts/` in the project mirror. Use
+`af alias --scripts-dir` to find the directory and `af alias path NAME PATH` to
+share a file there. Run helpers with the connector’s shell tools. Akerflux adds
+the directory to sessions that support ACP additional directories and passes it
+to Antigravity via `--add-dir`.
 
 **Run in terminal** is checked for new and existing scripts. The system terminal
 opens in the workspace and stays open when the command ends. File Diff uses the

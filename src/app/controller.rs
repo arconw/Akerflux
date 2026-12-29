@@ -2236,6 +2236,15 @@ impl Controller {
             self.commands.remove(&(thread, segment));
             self.forget_skill_parts(thread);
         }
+        let agent_scripts = thread_id
+            .and_then(|id| self.chat_place_of(id))
+            .and_then(|place| match self.ensure_agent_scripts_dir(&place.project) {
+                Ok(path) => path,
+                Err(error) => {
+                    eprintln!("[aliases] Could not prepare the helper script directory: {error}");
+                    None
+                }
+            });
         let thread = thread_id.and_then(|id| self.chat.thread(id));
         let mut extra_env = self.agent_launch_env(agent).collect::<Vec<_>>();
         let manual_token = extra_env
@@ -2339,6 +2348,7 @@ impl Controller {
             commands_hint,
             worktree,
             protect,
+            agent_scripts,
             mcp_servers: mcp_servers.clone(),
             stop: Arc::clone(&stop),
         };
