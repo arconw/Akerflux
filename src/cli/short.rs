@@ -87,7 +87,10 @@ Heavy commands, such as builds and test suites, take turns:
 Roles, groups, notes and worktrees for subagents: see `af skill show subagents`.
 
 More:
-  af skill show [subagents|NAME]
+  af skill show [PART|NAME]
+                          The rules for all of this, in parts: jobs, issues,
+                          subagents, updates, roles, worktrees, peers, cli, access.
+                          Read a part before the first command it covers
   af help all             Every command. They all work with `af`
 Add --json to get one JSON value.
 ";

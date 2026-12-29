@@ -34,6 +34,7 @@ flowchart LR
 | `src/project_storage.rs`, `src/cli/project.rs` | [Roles, notes and the `.akerflux` folder](project-storage.md) of a project. |
 | `src/worktrees.rs`, `src/main_checkout.rs`, `src/app/controller/worktrees.rs` | [Git worktrees of subagents](worktrees.md), their cleanup and the read-only main checkout. |
 | `src/issues.rs`, `src/ui/issues.rs`, `ui/issues.slint` | [Issues](issues.md) of a project: files, the tab and its dialog. |
+| `src/skill_parts.rs`, `.agents/skills/akerflux` | [The agent skill in parts](agent-skill.md): what `skill show` prints, and which commands wait until their chat has read a part. |
 | `src/aliases.rs`, `src/cli/short.rs` | [Shared project aliases](aliases.md) and the short `af` commands of agents. |
 | `src/model_catalog.rs`, `src/cli/models.rs`, `src/api/server/models.rs` | The [model catalog](model-catalog.md) of the enabled connectors, and the models of a role in priority order for `af new ROLE`. |
 | `src/limits.rs` | [Usage limits](usage-limits.md) that connectors report, read on request for the Agent tab (`src/ui/usage_limits.rs`) and the parent of their chats. |

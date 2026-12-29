@@ -57,6 +57,7 @@ impl HostRuntime {
         controller.refresh_selected_diff();
         // Script runs belong to the server, so they go on without a window.
         controller.enable_desktop_scripts();
+        controller.hand_over_skill_parts();
         if let Some(error) = controller.startup_error() {
             eprintln!("[store] {error}");
         }

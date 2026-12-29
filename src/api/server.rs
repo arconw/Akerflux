@@ -38,6 +38,7 @@ use std::time::{Duration, Instant};
 mod aliases;
 mod issues;
 mod jobs;
+mod skill_parts;
 mod storage;
 mod local_caller;
 mod project_settings;
@@ -3183,6 +3184,7 @@ impl ApiServer {
         let spec = self.authorize(caller, method, controller)?;
         let mut params = Params::new(params)?;
         params.validate(&spec)?;
+        Self::hand_over_skill_part(caller, spec.id, &params, controller)?;
         if spec.group == "projects" {
             let scope = project_settings::checked_scope(caller, &mut params, controller)?;
             self.require_operation_authority(caller, &spec, &params, &Prepared::None, controller)?;
@@ -4156,6 +4158,9 @@ impl ApiServer {
                 Ok(json!({ "skills": skills }))
             }
             "skills.show" => {
+                if let Some(part) = params.optional_str("part")? {
+                    return Self::show_skill_part(caller, part, controller);
+                }
                 let name = params.required_str("name")?;
                 let name = normalize_skill_name(name).map_err(ApiError::invalid_params)?;
                 let scoped = if let Caller::Parent { thread, .. } = caller {

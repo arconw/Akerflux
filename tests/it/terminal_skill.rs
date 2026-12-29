@@ -539,11 +539,20 @@ fn skill_install_writes_the_portable_project_skill() {
     let content = fs::read_to_string(&target).expect("installed SKILL.md");
     assert!(content.starts_with("---\nname: akerflux\n"));
     assert!(content.contains("description: Operate a running Akerflux"));
-    assert!(content.contains("akerflux --json catalog"));
-    assert!(content.contains("permission_denied"));
     assert!(content.contains(".agents/skills"));
-    assert!(content.contains("`--profile <dir>` or `AKERFLUX_PROFILE`"));
-    assert!(!content.contains("resolves the host from `AKERFLUX_ENDPOINT`"));
+    // The page for every chat names the parts, which stay in the program.
+    for (part, has) in [
+        ("cli", "akerflux --json catalog"),
+        ("cli", "`--profile <dir>` or `AKERFLUX_PROFILE`"),
+        ("access", "permission_denied"),
+    ] {
+        assert!(content.contains(&format!("| `{part}` |")), "{content}");
+        let shown = akerflux_command().args(["skill", "show", part]).output().expect("show a part");
+        let shown = String::from_utf8(shown.stdout).expect("part text");
+        assert!(shown.contains(has), "{has} is missing in {part}");
+        assert!(!shown.contains("resolves the host from `AKERFLUX_ENDPOINT`"));
+        assert!(!project.join(format!(".agents/skills/akerflux/{part}.md")).exists());
+    }
 
     let duplicate = akerflux_command()
         .args(["skill", "install"])

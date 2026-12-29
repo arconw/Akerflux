@@ -3,7 +3,7 @@
 `af new CONNECTOR "Title" --worktree NAME` gives a subagent a Git worktree and a
 branch of its own, both called NAME, in `~/.akerflux/p/PROJECT/w/NAME`. The chat
 still belongs to the project; its agent, scripts, Git tab and File Diff use the
-worktree. The [subagent guide](../.agents/skills/akerflux/subagents.md) has the
+worktree. The [`worktrees` part of the agent skill](../.agents/skills/akerflux/worktrees.md) has the
 commands, and the user has the Worktrees tab in the project settings.
 
 ```mermaid

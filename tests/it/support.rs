@@ -10,8 +10,12 @@ use std::process::Command;
 mod temp_dir;
 pub use temp_dir::TempDirWithReadOnlyChildren;
 
+/// A host started with it lets a chat run every command at once: handing the
+/// parts of the agent skill over has its own tests in `agent_tooling`.
 pub fn akerflux_command() -> Command {
-    isolated_command(env!("CARGO_BIN_EXE_akerflux"))
+    let mut command = isolated_command(env!("CARGO_BIN_EXE_akerflux"));
+    command.env("AKERFLUX_NO_SKILL_PARTS", "1");
+    command
 }
 
 /// Let each fixture supply its own host identity and job settings. Clearing

@@ -305,7 +305,8 @@ fn store_round_trip_and_old_settings_without_skills_stay_compatible() {
 fn owner_cli_round_trip_persists_and_offline_builtin_skill_show_still_works() {
     let dir = scratch();
     let profile = dir.path().join("profile");
-    for args in [vec!["skill", "show"], vec!["skill", "show", "subagents"]] {
+    let parts = akerflux::skill_parts::PARTS.iter().map(|part| vec!["skill", "show", part.name]);
+    for args in std::iter::once(vec!["skill", "show"]).chain(parts) {
         let mut command = akerflux_command();
         command.arg("--json").arg("--profile").arg(&profile);
         command.args(&args);

@@ -2092,15 +2092,19 @@ fn command_skill(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
             install_skill(globals, &project, force)
         }
         "show" => {
+            // A part of the bundled skill wins over a stored skill of its name.
             let builtin = match rest.as_slice() {
-                [] => Some(SKILL),
-                [topic] if topic == "subagents" => Some(SUBAGENT_SKILL),
+                [] => Some((None, crate::skill_parts::MAIN)),
+                [topic] => crate::skill_parts::part(topic).map(|part| (Some(part.name), part.text)),
                 _ => None,
             };
-            if let Some(content) = builtin {
+            if let Some((part, content)) = builtin {
                 let mut content = content.to_owned();
-                if !rest.is_empty() {
+                if part == Some("subagents") {
                     content.push_str(&project::overview(globals));
+                }
+                if let Some(part) = part {
+                    note_skill_part(globals, part);
                 }
                 if globals.json {
                     print_value(globals, "skill.show", &json!({ "content": content }));
@@ -2111,10 +2115,10 @@ fn command_skill(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
                 return Ok(0);
             }
             if rest.len() != 1 {
-                return Err(CliError::Usage(
-                    "skill show accepts the optional topic subagents or one stored skill name"
-                        .into(),
-                ));
+                return Err(CliError::Usage(format!(
+                    "skill show accepts one part of the Akerflux skill ({}) or one stored skill name",
+                    crate::skill_parts::names()
+                )));
             }
             let value = call(globals, "skills.show", json!({ "name": rest[0] }))?;
             let content = value
@@ -2265,6 +2269,17 @@ fn parse_switch_value(value: &str, flag: &str) -> Result<bool, CliError> {
     }
 }
 
+/// Tells the host that the calling chat has read a part, so that the host does
+/// not hand it over again. Without a chat or a host there is nobody to tell.
+fn note_skill_part(globals: &Globals, part: &str) {
+    if globals.grant.is_none() && std::env::var_os("AKERFLUX_GRANT").is_none() {
+        return;
+    }
+    if let Ok(mut client) = open_client(globals) {
+        let _ = client.call("skills.show", json!({ "name": "akerflux", "part": part }));
+    }
+}
+
 fn install_skill(globals: &Globals, project: &Path, force: bool) -> Result<i32, CliError> {
     if !project.is_dir() {
         return Err(CliError::Usage(format!(
@@ -2299,7 +2314,7 @@ fn install_skill(globals: &Globals, project: &Path, force: bool) -> Result<i32, 
             parent.display()
         ))
     })?;
-    temporary.write_all(SKILL.as_bytes()).map_err(|error| {
+    temporary.write_all(crate::skill_parts::MAIN.as_bytes()).map_err(|error| {
         CliError::Usage(format!("could not write {}: {error}", target.display()))
     })?;
     temporary.as_file().sync_all().map_err(|error| {
@@ -2889,9 +2904,6 @@ fn current_directory() -> String {
         .unwrap_or_else(|_| ".".into())
 }
 
-const SKILL: &str = include_str!("../../.agents/skills/akerflux/SKILL.md");
-const SUBAGENT_SKILL: &str = include_str!("../../.agents/skills/akerflux/subagents.md");
-
 const HELP: &str = "\
 Akerflux local application API and terminal
 
@@ -2995,7 +3007,8 @@ Commands:
   scripts remove NAME [--scope S] [--folder DIR]
   scripts run NAME [--scope S] [--folder DIR] [--workspace DIR]
   skill install [PROJECT] [--force] Install the agent skill in PROJECT/.agents/skills
-  skill show [subagents|NAME]       Print a bundled skill or expand a stored enabled skill
+  skill show [PART|NAME]            Print the Akerflux skill, one of its parts (they are named
+                                    there), or a stored enabled skill
   skills list|show|add|edit|enable|disable|delete
                                     Manage profile skills (names, descriptions, Markdown bodies)
   skills add NAME --description TEXT --body MARKDOWN [--disabled]

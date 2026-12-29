@@ -30,6 +30,7 @@ mod prompt;
 mod remote;
 mod remote_calls;
 mod session_config;
+mod skill_parts;
 mod storage;
 mod threads;
 mod updates;
@@ -886,6 +887,7 @@ pub struct Controller {
     dirty: bool,
     startup_error: Option<String>,
     desktop_scripts: bool,
+    skill_parts: skill_parts::SkillParts,
     script_runs: crate::script_runs::ScriptRuns,
     script_failures: std::collections::VecDeque<String>,
     script_revision: u64,
@@ -1070,6 +1072,7 @@ impl Controller {
             dirty: false,
             startup_error,
             desktop_scripts: false,
+            skill_parts: Default::default(),
             script_runs: Default::default(),
             script_failures: Default::default(),
             script_revision: 0,
@@ -2198,6 +2201,7 @@ impl Controller {
         // when a stored session is reopened under the same segment.
         if let Some(thread) = thread_id {
             self.commands.remove(&(thread, segment));
+            self.forget_skill_parts(thread);
         }
         let thread = thread_id.and_then(|id| self.chat.thread(id));
         let mut extra_env = self.agent_launch_env(agent).collect::<Vec<_>>();
@@ -2228,6 +2232,7 @@ impl Controller {
                 commands_hint = Some(commands_hint_for(
                     !thread.agent_created && thread.subagent.is_none(),
                     thread.subagent.is_some(),
+                    &self.aliases_hint(thread.id),
                 ));
             } else if let Some(token) = manual_token {
                 extra_env.push(("AKERFLUX_GRANT".into(), token.into()));

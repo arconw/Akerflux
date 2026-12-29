@@ -2,7 +2,7 @@
 
 A project has standing instructions for the subagents that work in it. Akerflux
 keeps them in the profile, so nothing appears in the project by itself. The
-[subagent guide](../.agents/skills/akerflux/subagents.md) has the commands.
+[`roles` part of the agent skill](../.agents/skills/akerflux/roles.md) has the commands.
 
 ```mermaid
 flowchart LR

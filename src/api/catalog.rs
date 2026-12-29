@@ -935,8 +935,8 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "skills.show",
             "skills",
-            "Expand one skill by exact normalized name and return its Markdown body; disabled skills stay hidden from non-owners.",
-            params(json!({ "name": string() }), &["name"]),
+            "Expand one skill by exact normalized name and return its Markdown body; disabled skills stay hidden from non-owners. With name akerflux and part, return that part of the bundled Akerflux skill.",
+            params(json!({ "name": string(), "part": string() }), &["name"]),
             result(
                 json!({
                     "skill": object(),

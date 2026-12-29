@@ -581,6 +581,12 @@ pub(super) fn new_from_role(
         };
         let mut created = match create(client, title, &setup) {
             Ok(created) => created,
+            // The caller has to read first: no other model would start either.
+            Err(CliError::Remote(failure))
+                if failure.data.as_deref().is_some_and(|data| !data[crate::skill_parts::DETAIL].is_null()) =>
+            {
+                return Err(CliError::Remote(failure));
+            }
             Err(failure) => {
                 skipped.push(format!("{entry}: {}", failure.message()));
                 index += 1;

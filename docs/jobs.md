@@ -3,7 +3,7 @@
 Parallel agents that build and test at once run out of memory. `af run COMMAND`
 waits for its turn and then runs the command with a limit of threads. `af jobs`
 shows the queue. Agents read how to use it in the
-[agent skill](../.agents/skills/akerflux/SKILL.md).
+[`jobs` part of the agent skill](../.agents/skills/akerflux/jobs.md).
 
 ```mermaid
 sequenceDiagram

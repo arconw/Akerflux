@@ -509,8 +509,10 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
         setup.until("the prompt", |setup| !setup.prompts(chat).is_empty());
         let prompt = setup.prompts(chat).remove(0);
         assert!(prompt.contains("heavy command with `af run COMMAND`"), "{prompt}");
-        assert!(prompt.contains("save it for the next time: `af skill show`"), "{prompt}");
+        assert!(prompt.contains("save it as an alias before you go on"), "{prompt}");
+        assert!(prompt.contains("read a part before the first command it covers"), "{prompt}");
         assert!(prompt.contains("runs in Akerflux only with `af send`"), "{prompt}");
+        assert!(prompt.contains("no shared aliases yet: add the first one"), "{prompt}");
     }
 
     let general = setup.af(lead, &["skill", "show"]).ok();
@@ -518,13 +520,164 @@ fn every_agent_learns_to_queue_heavy_commands_and_to_save_what_it_repeats() {
         "`af run COMMAND [ARGUMENT...]`",
         "judge it before you run it",
         "wrap it in `eval`",
-        "## Save what you would repeat",
+        "## Aliases first, and save what you repeat",
+        "Parent or subagent, read them before you look for anything",
         "Write to a chat or session that runs in Akerflux only with `af send`",
     ] {
         assert!(general.contains(part), "{part} is missing in {general}");
     }
+    let rules = general.find("## Rules for every chat").unwrap();
+    assert!(general.find("## Aliases first").unwrap() < rules, "aliases come first");
     let guide = setup.af(lead, &["skill", "show", "subagents"]).ok();
     assert!(guide.contains("`af skill show`"), "it names the general skill: {guide}");
+}
+
+#[test]
+fn a_new_session_gets_the_aliases_of_its_project_in_its_first_message() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    setup.af(lead, &["alias", "path", "spec", "docs/spec.md"]).ok();
+    setup.af(lead, &["alias", "cmd", "test", "cargo test --test it"]).ok();
+    setup.af(lead, &["alias", "cmd", "mine", "make lint", "--for", &lead.to_string()]).ok();
+    let long = format!("echo {}", "x".repeat(400));
+    setup.af(lead, &["alias", "cmd", "long", &long]).ok();
+    let child = setup.child(lead, "Parser");
+    setup.af(lead, &["send", &child.to_string(), "Fix the parser"]).ok();
+    setup.until("the prompt", |setup| !setup.prompts(child).is_empty());
+    let prompt = setup.prompts(child).remove(0);
+    let link = setup.link(child, "spec");
+    for part in [
+        "These are the shared aliases of this project.".to_owned(),
+        format!("- spec (path): {} -> {}", link.display(), project.join("docs/spec.md").display()),
+        "- test (command): cargo test --test it".to_owned(),
+        "judge it, then type it out yourself".to_owned(),
+        format!("- long (command): echo {}…\n", "x".repeat(235)),
+    ] {
+        assert!(prompt.contains(&part), "{part} is missing in {prompt}");
+    }
+    assert!(!prompt.contains("make lint"), "an alias for another chat stays out: {prompt}");
+}
+
+#[test]
+fn a_command_runs_only_after_its_chat_has_got_the_part_of_the_skill_for_it() {
+    let mut setup = Setup::new();
+    setup.controller.hand_over_skill_parts();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+
+    // Reading and listing need no part.
+    for args in [&["ls"][..], &["issue"], &["alias"], &["role"], &["worktree"], &["models", "codex"]] {
+        setup.af(lead, args).ok();
+    }
+    let refused = setup.af(lead, &["new", "codex", "Parser", "Fix the parser"]);
+    assert_eq!(refused.code, Some(5), "{}", refused.out);
+    for part in ["Not done yet.", "# Akerflux subagents", "## 1. Interview the user", "run the same command again"] {
+        assert!(refused.err.contains(part), "{part} is missing in {}", refused.err);
+    }
+    assert_eq!(setup.af(lead, &["ls"]).ok(), "", "nobody was created");
+    let made = setup.af(lead, &["new", "codex", "Parser", "Fix the parser"]).ok();
+    let child = made.split('\t').next().unwrap().to_owned();
+
+    // Each part comes once, before the first command it has rules for.
+    let refused = setup.af(lead, &["send", &child, "And the printer"]);
+    assert_eq!(refused.code, Some(5));
+    assert!(refused.err.contains("# Akerflux: updates from subagents"), "{}", refused.err);
+    assert!(!setup.af(lead, &["read", &child, "--list"]).ok().contains("And the printer"));
+    setup.af(lead, &["send", &child, "And the printer"]).ok();
+    setup.af(lead, &["stop", &child]).ok();
+    // A new child gets its assignment without that part.
+    let other = setup.chat(&project);
+    setup.af(other, &["skill", "show", "subagents"]).ok();
+    let fresh = setup.child(other, "Fresh").to_string();
+    setup.af(other, &["send", &fresh, "Fix the lexer"]).ok();
+    setup.af(other, &["rm", &fresh]).ok();
+    let refused = setup.af(lead, &["new", "codex", "Printer", "--worktree", "printer"]);
+    assert!(refused.err.contains("# Akerflux: worktrees for subagents"), "{}", refused.err);
+    let refused = setup.af(lead, &["role", "set", "dev", "codex", "Never push."]);
+    assert!(refused.err.contains("Never choose models for a role or group yourself"), "{}", refused.err);
+    setup.af(lead, &["role", "set", "dev", "codex", "Never push."]).ok();
+    let refused = setup.af(lead, &["issue", "new", "One"]);
+    assert!(refused.err.contains("# Akerflux: issues"), "{}", refused.err);
+    assert!(setup.af(lead, &["issue"]).ok().contains("were never used"), "no issue was created");
+    setup.af(lead, &["issue", "new", "One"]).ok();
+    let peer = setup.chat(&project);
+    let refused = setup.af(lead, &["send", &peer.to_string(), "Hello"]);
+    assert!(refused.err.contains("# Akerflux: other chats"), "{}", refused.err);
+    // The part came; whether the message may go is the host's usual decision.
+    let again = setup.af(lead, &["send", &peer.to_string(), "Hello"]);
+    assert!(!again.err.contains("# Akerflux: other chats"), "{}", again.err);
+
+    // A chat that read a part by itself is not held up.
+    for part in ["subagents", "updates"] {
+        setup.af(peer, &["skill", "show", part]).ok();
+    }
+    let made = setup.af(peer, &["new", "codex", "Reviewer"]).ok();
+    let reviewer = made.split('\t').next().unwrap().to_owned();
+    setup.af(peer, &["send", &reviewer, "Review the parser"]).ok();
+
+    // A subagent gets the part for the commands it has.
+    let child = child.parse::<u64>().unwrap();
+    setup.af(lead, &["issue", "move", "1", "--chat", &child.to_string()]).ok();
+    let refused = setup.af(child, &["issue", "reply", "1", "Done"]);
+    assert!(refused.err.contains("The text of an issue belongs to the user"), "{}", refused.err);
+    setup.af(child, &["issue", "reply", "1", "Done"]).ok();
+    // It cannot create anybody, so it is told that and not the guide.
+    let refused = setup.af(child, &["new", "codex", "Deeper"]);
+    assert!(!refused.err.contains("# Akerflux subagents"), "{}", refused.err);
+
+    // A new session of the chat has not read anything.
+    fs::remove_file(setup.env_file(peer)).unwrap();
+    setup.restart();
+    setup.controller.hand_over_skill_parts();
+    setup.controller.connect(ThreadId::new(peer)).unwrap();
+    let refused = setup.af(peer, &["new", "codex", "Second"]);
+    assert!(refused.err.contains("# Akerflux subagents"), "{}", refused.err);
+}
+
+#[test]
+fn a_role_keeps_its_first_model_when_the_guide_is_handed_over_first() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let role = ["role", "set", "dev", "--setup", "codex, claude-haiku, low", "--setup", "opencode, gpt-5"];
+    setup.af(lead, &role).ok();
+    setup.controller.hand_over_skill_parts();
+    let refused = setup.af(lead, &["new", "dev", "Parser", "Fix the parser"]);
+    assert_eq!(refused.code, Some(5), "{}", refused.out);
+    assert!(refused.err.contains("# Akerflux subagents"), "{}", refused.err);
+    assert!(!refused.err.contains("No model of"), "the next model was not tried: {}", refused.err);
+    let made = setup.af(lead, &["new", "dev", "Parser", "Fix the parser"]).ok();
+    assert!(made.contains("\tcodex\tclaude-haiku\tlow\tParser"), "{made}");
+    assert!(made.contains("Took model 1 of the role dev."), "{made}");
+}
+
+#[test]
+fn every_part_of_the_skill_is_printed_by_its_name() {
+    let mut setup = Setup::new();
+    let project = setup.project.clone();
+    let lead = setup.chat(&project);
+    let general = setup.af(lead, &["skill", "show"]).ok();
+    let help = setup.af(lead, &["help"]).ok();
+    for (part, has) in [
+        ("jobs", "Exit code 75 means that the command has not started"),
+        ("issues", "\"To do\" is not an order"),
+        ("subagents", "Developers never review their own work"),
+        ("updates", "`waiting for a decision`"),
+        ("roles", "models cost the user money"),
+        ("worktrees", "Do not run `git worktree remove`"),
+        ("peers", "`af threads subscribe ID`"),
+        ("cli", "akerflux --json catalog"),
+        ("access", "Never pass `--owner`"),
+    ] {
+        let text = setup.af(lead, &["skill", "show", part]).ok();
+        assert!(text.contains(has), "{has} is missing in {part}: {text}");
+        assert!(text.len() < 9000 || part == "subagents", "{part} is one portion: {}", text.len());
+        assert!(help.contains(part), "`af help` names {part}");
+    }
+    assert!(general.len() < 8000, "the page for every chat stays short: {}", general.len());
+    let unknown = setup.af(lead, &["skill", "show", "nothing"]);
+    assert_ne!(unknown.code, Some(0));
 }
 
 #[test]

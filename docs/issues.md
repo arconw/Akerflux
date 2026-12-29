@@ -117,5 +117,6 @@ or attachments.
 An own list of an issue would replace what the user chose for its category, so
 that needs the same approval.
 
-The [agent skill](../.agents/skills/akerflux/SKILL.md) tells agents how to
-work with issues.
+The [`issues` part of the agent skill](../.agents/skills/akerflux/issues.md)
+tells agents how to work with issues. A chat gets it before its first command
+that changes an issue.

@@ -1714,6 +1714,7 @@ fn run_in_process() -> Result<(), slint::PlatformError> {
         .borrow_mut()
         .enable_adapter_updates(crate::managed::releases::http_fetch());
     controller.borrow_mut().enable_model_refresh();
+    controller.borrow_mut().hand_over_skill_parts();
     let initial_ui = controller.borrow().ui_settings().clone();
     let max_subagents = controller.borrow().max_subagents();
     apply_ui_settings(&ui, &initial_ui, max_subagents);

@@ -89,7 +89,7 @@ akerflux --json threads send 42 "Review the latest changes. Leave the code uncha
 akerflux --json queue list 42
 ```
 
-The message starts a turn or joins the queue if the agent is busy. Read the reply with `akerflux --json threads read 42`. Agents inside Akerflux use the shorter [`af` commands and shared aliases](docs/aliases.md). The [agent CLI guide](.agents/skills/akerflux/SKILL.md) covers event streams, workspace diffs and approvals.
+The message starts a turn or joins the queue if the agent is busy. Read the reply with `akerflux --json threads read 42`. Agents inside Akerflux use the shorter [`af` commands and shared aliases](docs/aliases.md). The [agent skill](.agents/skills/akerflux/SKILL.md) has the rules for agents; its parts [`cli`](.agents/skills/akerflux/cli.md) and [`access`](.agents/skills/akerflux/access.md) cover event streams, workspace diffs and approvals.
 
 Agents started by Akerflux can use the short command `af`. Run `af help` for the available commands, `af issue` for the board and `af jobs` for running and queued commands. The Agent tab shows usage limits when the connector reports them.
 

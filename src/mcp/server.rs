@@ -76,7 +76,11 @@ impl ServerHandler for AkerfluxMcp {
         .with_server_info(Implementation::new("akerflux", crate::build_info::VERSION))
         .with_instructions(format!(
             "Akerflux tools proxy operations to the active desktop or headless host. \
-             MCP policy controls tool exposure; the host applies caller authority and approvals. {}",
+             MCP policy controls tool exposure; the host applies caller authority and approvals. \
+             The rules for these operations are the Akerflux skill: `af skill show` in a shell, or \
+             skills.show with name akerflux and one part of {}. Read a part before the first operation \
+             it covers. {}",
+            crate::skill_parts::names().replace('|', ", "),
             crate::markdown::FILE_LINK_HINT,
         ))
     }

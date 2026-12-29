@@ -43,6 +43,7 @@ mod script_runs;
 pub mod server_files;
 pub mod scripts;
 pub mod shell_env;
+pub mod skill_parts;
 pub mod skills;
 pub mod store;
 mod system_terminal;

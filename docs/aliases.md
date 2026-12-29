@@ -6,10 +6,11 @@ Agents call Akerflux as `af`. The host keeps a link to its own binary in
 `af new`, `ls`, `send`, `read`, `wait`, `stop` and `rm` combine catalog
 operations and print compact lines. They have no authority of their own.
 
-Agents of one project share short names for paths and command texts. The [agent skill](../.agents/skills/akerflux/SKILL.md) has the commands. It also tells
-agents to save on their own what they would repeat, as an alias, a script or a
-proposed line for the project instructions. The first message of a session
-points there.
+Agents of one project share short names for paths and command texts. The [agent skill](../.agents/skills/akerflux/SKILL.md) starts with them. It tells
+agents to read them before they search for anything, and to save on their own
+what they would repeat, as an alias, a script or a proposed line for the project
+instructions. The first message of a session lists the aliases that its chat
+sees (see [agent-skill.md](agent-skill.md)).
 
 ```mermaid
 flowchart LR

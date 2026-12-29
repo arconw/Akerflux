@@ -1119,7 +1119,7 @@ fn running_host_auth_guard_and_owner_credential_failure_guidance() {
 #[test]
 fn bundled_skill_and_cli_help_distinguish_transport_from_authorization() {
     let skill_output = output_of(
-        bare_command(&["--json", "skill", "show"]),
+        bare_command(&["--json", "skill", "show", "access"]),
         "bundled skill show",
     );
     assert!(
