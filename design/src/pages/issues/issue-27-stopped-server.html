@@ -1,0 +1,25 @@
+<!-- @title: A stopped server stays stopped -->
+<style>
+  .srv { max-width: 560px; margin-bottom: 8px; }
+  .srv__note { max-width: 64ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .srv--lost { max-width: 640px; }
+  .srv--lost .dialog__body { min-height: 180px; display: flex; flex-direction: column; gap: 10px; }
+  .srv__found { padding: 10px 12px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); color: var(--c-text); font-size: var(--fs-md); }
+  .srv__found code { display: block; margin-top: 4px; color: var(--c-muted); font-size: 11px; }
+  .srv__logs { display: flex; gap: 10px; align-items: center; margin-top: auto; }
+  .srv__logs code { color: var(--c-faint); font-size: 11px; }
+</style>
+<p class="lead">A window over SSH started its server again two seconds after <code>systemctl --user stop</code>, outside the unit. Now only opening a window and <strong>Start the server</strong> start a server; a reconnect never does.</p>
+<p class="srv__note">After the 3-second notice the window shows the dialog it already has. The check finds the machine and Akerflux, but no server, and says so. The window keeps reconnecting every 3 seconds in the background, so a server that the unit or the user starts again is picked up, and the dialog waits for the button otherwise. The same goes for a server ended with <strong>Exit Akerflux</strong> on its own machine.</p>
+<div class="dialog srv srv--lost">
+  <div class="dialog__head"><div><h3>Lost the connection to laptop</h3><p>laptop may be off, asleep or off the network, or its Akerflux server stopped. This window cannot work without it.</p></div></div>
+  <div class="dialog__body">
+    <div class="srv__found">Akerflux is installed on laptop, but its server is not running there.<code>Error: ssh laptop: akerflux: no Akerflux server runs for /home/you/.akerflux: Connection refused (os error 111)</code></div>
+    <div class="srv__logs"><button class="btn" type="button">Copy logs</button><code>/home/you/.akerflux/local/connection-laptop.log</code></div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Close window</button>
+    <button class="btn btn--primary" type="button">Start the server</button>
+  </div>
+</div>
+<p class="srv__note"><strong>Start the server</strong> starts it through its systemd user unit when the server is installed as one, so <code>systemctl --user stop</code> and <code>status</code> keep working. Without a unit it starts the server directly, as before. The dialog and its text do not change.</p>

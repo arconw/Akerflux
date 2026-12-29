@@ -1,7 +1,8 @@
 //! A window's connection to its server: the profile socket on this machine, or
 //! SSH to `akerflux host relay` on another one. One reader thread keeps the
 //! order of everything the server sends, because each sync reply is a delta
-//! on top of the previous one.
+//! on top of the previous one. Only the first connection and Start the server
+//! start a server that does not run; a reconnect leaves a stopped one alone.
 
 use crate::api::Profile;
 use crate::app::{CommandReply, LinkEvent, RemoteLink};
@@ -135,6 +136,8 @@ pub struct Link {
     /// A reconnect runs on a thread of its own, so a server that does not
     /// answer never holds up the window.
     pending: Option<Receiver<Result<Connection, String>>>,
+    /// The user asked to start the server: the next attempt starts it.
+    start: bool,
 }
 
 impl Link {
@@ -152,6 +155,7 @@ impl Link {
             queued: VecDeque::new(),
             stderr: Arc::new(Mutex::new(String::new())),
             pending: None,
+            start: false,
         }
     }
 
@@ -160,11 +164,12 @@ impl Link {
         &self.route
     }
 
-    /// Connects now and returns the server's greeting.
+    /// Connects now, starting a server over SSH that does not run, and returns
+    /// the server's greeting.
     pub fn connect(&mut self) -> Result<Hello, String> {
         self.connection = None;
         self.sync_in_flight = None;
-        let connection = open(&self.route, &self.stderr)?;
+        let connection = open(&self.route, &self.stderr, true)?;
         self.greet(connection)
     }
 
@@ -172,10 +177,11 @@ impl Link {
     fn connect_in_background(&mut self) {
         let (tx, rx) = mpsc::channel();
         let (route, stderr) = (self.route.clone(), self.stderr.clone());
+        let start = std::mem::take(&mut self.start);
         std::thread::Builder::new()
             .name("akerflux-connect".into())
             .spawn(move || {
-                let _ = tx.send(open(&route, &stderr));
+                let _ = tx.send(open(&route, &stderr, start));
             })
             .expect("start the link connector");
         self.pending = Some(rx);
@@ -193,6 +199,7 @@ impl Link {
             Ok(hello) => {
                 self.reported_lost = false;
                 self.last_sync = None;
+                self.start = false;
                 // The controller learns of every connection, also the first.
                 self.queued.push_back(LinkEvent::Connected(Box::new(hello.clone())));
                 Ok(hello)
@@ -331,8 +338,13 @@ impl RemoteLink for Link {
         self.retry_at = Instant::now();
     }
 
+    fn start_now(&mut self) {
+        self.start = true;
+        self.retry_at = Instant::now();
+    }
+
     fn reconnecting(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || (self.start && self.connection.is_none())
     }
 
     fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>) {
@@ -380,7 +392,8 @@ impl RemoteLink for Link {
                 Ok(_) => events.extend(self.queued.drain(..)),
                 Err(error) => {
                     events.extend(self.queued.drain(..));
-                    self.retry_at = Instant::now() + RETRY_EVERY;
+                    // Start the server came during an attempt that does not start it.
+                    self.retry_at = if self.start { Instant::now() } else { Instant::now() + RETRY_EVERY };
                     if !self.reported_lost || self.lost_reason != error {
                         self.reported_lost = true;
                         self.lost_reason.clone_from(&error);
@@ -461,7 +474,7 @@ impl ServerCalls for LinkCalls {
             if failed_at.is_some_and(|at| at.elapsed() < RETRY_EVERY) {
                 return Err("not connected to the server".into());
             }
-            let connected = open(&self.route, &self.stderr);
+            let connected = open(&self.route, &self.stderr, false);
             *failed_at = connected.is_err().then(Instant::now);
             *connection = Some(connected?);
         }
@@ -540,10 +553,11 @@ fn spawn_reader(reader: impl Read + Send + 'static) -> Receiver<Option<Value>> {
     rx
 }
 
-fn open(route: &Route, stderr: &Arc<Mutex<String>>) -> Result<Connection, String> {
+/// `start`: over SSH, the relay starts the server when it does not run.
+fn open(route: &Route, stderr: &Arc<Mutex<String>>, start: bool) -> Result<Connection, String> {
     match route {
         Route::Local(profile) => connect_local(profile),
-        Route::Ssh(target) => connect_ssh(target, stderr),
+        Route::Ssh(target) => connect_ssh(target, stderr, start),
     }
 }
 
@@ -569,13 +583,14 @@ fn connect_local(profile: &Profile) -> Result<Connection, String> {
     }
 }
 
-fn connect_ssh(target: &SshTarget, stderr_text: &Arc<Mutex<String>>) -> Result<Connection, String> {
+fn connect_ssh(target: &SshTarget, stderr_text: &Arc<Mutex<String>>, start: bool) -> Result<Connection, String> {
+    let relay: &[&str] = if start { &["host", "relay", "--start"] } else { &["host", "relay"] };
     let mut command = target.ssh_command();
     command
         // A machine that is off fails within ConnectTimeout, not the system's minutes.
         .args(["-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=10"])
         .arg(&target.host)
-        .arg(target.remote_command(&["host", "relay", "--start"]))
+        .arg(target.remote_command(relay))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

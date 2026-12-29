@@ -139,7 +139,9 @@ pub fn stopped(profile: &Profile) -> bool {
 }
 
 /// Starts the server of `profile` in the background unless one runs, then
-/// waits for its socket. Returns whether it had to be started.
+/// waits for its socket. Returns whether it had to be started. A server
+/// installed as a systemd user unit starts through it, so that `systemctl
+/// --user stop` stops it again.
 pub fn ensure_running(profile: &Profile, tray: bool) -> Result<bool, String> {
     if reachable(profile) {
         return Ok(false);
@@ -147,20 +149,29 @@ pub fn ensure_running(profile: &Profile, tray: bool) -> Result<bool, String> {
     profile
         .ensure_dir()
         .map_err(|error| format!("could not create the profile directory: {error}"))?;
-    let program = crate::build_info::program()
-        .map_err(|error| format!("could not find the Akerflux executable: {error}"))?;
-    let mut args: Vec<&OsStr> = vec![
-        OsStr::new("--profile"),
-        profile.dir().as_os_str(),
-        OsStr::new("host"),
-        OsStr::new("start"),
-    ];
-    if tray {
-        args.push(OsStr::new("--tray"));
-    }
     let log = profile.host_log_path();
-    spawn_detached(&program, &args, Some(&log))
-        .map_err(|error| format!("could not start the server: {error}"))?;
+    let mut see = log.display().to_string();
+    match crate::server_startup::start_unit(profile.dir()) {
+        Some(Ok(unit)) => see = format!("journalctl --user -u {unit}"),
+        unit => {
+            if let Some(Err(error)) = unit {
+                eprintln!("akerflux: {error}; starting the server directly");
+            }
+            let program = crate::build_info::program()
+                .map_err(|error| format!("could not find the Akerflux executable: {error}"))?;
+            let mut args: Vec<&OsStr> = vec![
+                OsStr::new("--profile"),
+                profile.dir().as_os_str(),
+                OsStr::new("host"),
+                OsStr::new("start"),
+            ];
+            if tray {
+                args.push(OsStr::new("--tray"));
+            }
+            spawn_detached(&program, &args, Some(&log))
+                .map_err(|error| format!("could not start the server: {error}"))?;
+        }
+    }
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if reachable(profile) {
@@ -168,10 +179,7 @@ pub fn ensure_running(profile: &Profile, tray: bool) -> Result<bool, String> {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Err(format!(
-        "the server did not start within 30 seconds; see {}",
-        log.display()
-    ))
+    Err(format!("the server did not start within 30 seconds; see {see}"))
 }
 
 /// Joins the server's socket as the owner and passes standard input and

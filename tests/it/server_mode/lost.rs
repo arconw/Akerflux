@@ -1,6 +1,7 @@
 //! A window that loses its server: Exit Akerflux closes it, any other loss
 //! keeps it open with the reason, and it reconnects without waiting on a
-//! machine that does not answer.
+//! machine that does not answer. A reconnect never starts a stopped server;
+//! Start the server does, through its systemd unit when it has one.
 
 use super::*;
 use std::os::unix::fs::PermissionsExt;
@@ -115,4 +116,87 @@ fn the_app_icon_only_starts_the_server_for_a_waiting_window() {
     assert!(stderr.contains("the window that waited for it reconnects"), "{stderr}");
     assert!(started, "the server runs");
     assert!(!server.waiting_window_path(i32::MAX as u32).exists(), "a dead window's mark goes");
+}
+
+#[test]
+fn a_reconnect_leaves_a_stopped_server_alone_and_start_uses_its_unit() {
+    let dir = scratch();
+    let profile = dir.path().join("remote");
+    let (home, tools, config) = (dir.path().join("home"), dir.path().join("tools"), dir.path().join("config"));
+    let calls = dir.path().join("calls");
+    for folder in [&home, &tools] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let script = |path: &Path, body: String| {
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // systemd as far as this server goes: `start` starts the server, without
+    // a tray and away from the session bus of this desktop.
+    let quote = |path: &Path| format!("'{}'", path.display());
+    script(
+        &tools.join("systemctl"),
+        format!(
+            "echo \"$*\" >> {calls}\nif [ \"$2\" = start ]; then\n  env -u XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
+             {program} --profile {profile} host start </dev/null >/dev/null 2>&1 &\nfi",
+            calls = quote(&calls),
+            program = quote(Path::new(AKERFLUX)),
+            profile = quote(&profile)
+        ),
+    );
+    let tray = akerflux::build_info::BuildInfo::current().kind == "desktop";
+    let unit = akerflux::server_startup::unit_name(&profile);
+    let units = config.join("systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    let mut words = vec![AKERFLUX.to_owned(), "--profile".into(), profile.display().to_string(), "host".into(), "start".into()];
+    if tray {
+        words.push("--tray".into());
+    }
+    let line = words.iter().map(|word| format!("\"{word}\"")).collect::<Vec<_>>().join(" ");
+    std::fs::write(units.join(format!("{unit}.service")), format!("[Service]\nExecStart={line}\n")).unwrap();
+    // An SSH that runs the command here, as a non-interactive session would.
+    let ssh = dir.path().join("ssh");
+    script(
+        &ssh,
+        format!(
+            "for word; do last=$word; done\nexec env -i HOME={} PATH={}:/usr/bin:/bin XDG_CONFIG_HOME={} AKERFLUX_NO_SHELL_ENV=1 sh -c \"$last\"",
+            quote(&home),
+            quote(&tools),
+            quote(&config)
+        ),
+    );
+    let target = SshTarget {
+        host: "laptop".into(),
+        program: AKERFLUX.into(),
+        profile: profile.display().to_string(),
+        ssh: vec![ssh.display().to_string()],
+    };
+    let mut host = Host::start(&profile);
+    let mut client = window(Route::Ssh(target));
+    pump(&mut client, "the hello over SSH", |c| c.remote_hello().is_some());
+
+    let stopped = akerflux_command().arg("--profile").arg(&profile).args(["--owner", "host", "stop", "--wait"]).output().unwrap();
+    assert!(stopped.status.success(), "{}", String::from_utf8_lossy(&stopped.stderr));
+    wait("the server to stop", || host.child.try_wait().ok().flatten().is_some());
+    pump(&mut client, "the lost server", |c| c.remote_lost().is_some());
+    // Reconnects every 3 seconds find no server and start none.
+    let server = Profile::new(&profile);
+    let until = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < until {
+        client.poll();
+        assert!(!akerflux::host::reachable(&server), "a reconnect started the stopped server");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(client.remote_lost().is_some());
+    assert!(!calls.exists(), "nothing asked systemd to start it");
+
+    client.start_server_now();
+    pump(&mut client, "the server started by Start the server", |c| c.remote_lost().is_none());
+    let asked = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(asked.lines().any(|line| line == format!("--user start {unit}.service")), "{asked}");
+    let id = client.create_thread(AgentId::OpenCode, dir.path());
+    assert!(client.rename(id, "after Start the server"));
+    drop(client);
+    let stopped = akerflux_command().arg("--profile").arg(&profile).args(["--owner", "host", "stop", "--wait"]).output().unwrap();
+    assert!(stopped.status.success(), "{}", String::from_utf8_lossy(&stopped.stderr));
 }

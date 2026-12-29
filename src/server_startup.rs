@@ -68,6 +68,13 @@ pub fn apply_saved(profile: &Path) -> Result<Startup, String> {
     System::here()?.apply_saved(profile)
 }
 
+/// Starts the server of `profile` through its systemd user unit when the unit
+/// starts this build the same way, so `systemctl --user stop` stops it again.
+/// Returns the unit, or `None` when there is no such unit.
+pub fn start_unit(profile: &Path) -> Option<Result<String, String>> {
+    System::here().ok()?.start_unit(profile)
+}
+
 const ON_DEMAND: &str = "Starts when a window connects.";
 
 /// The tools and folders of a machine. Tests bring their own.
@@ -129,6 +136,11 @@ impl System {
             words.push("--tray".into());
         }
         words
+    }
+
+    fn exec_line(&self, profile: &Path) -> String {
+        let exec = self.words(profile).iter().map(|word| systemd_quote(word)).collect::<Vec<_>>().join(" ");
+        format!("ExecStart={exec}")
     }
 
     fn run(&self, program: &Path, args: &[&str]) -> Result<(bool, String, String), String> {
@@ -223,11 +235,11 @@ impl System {
                 ),
             )?;
         } else if system {
-            let exec = self.words(profile).iter().map(|word| systemd_quote(word)).collect::<Vec<_>>().join(" ");
+            let exec = self.exec_line(profile);
             write(
                 &self.unit_path(&name),
                 &format!(
-                    "[Unit]\nDescription=Akerflux server\n\n[Service]\nExecStart={exec}\nRestart=on-failure\n\
+                    "[Unit]\nDescription=Akerflux server\n\n[Service]\n{exec}\nRestart=on-failure\n\
                      # 3: another server holds the profile already.\nRestartPreventExitStatus=3\n\n\
                      [Install]\nWantedBy=default.target\n"
                 ),
@@ -257,6 +269,22 @@ impl System {
             }
         }
         Ok(self.status(profile))
+    }
+
+    /// See [`start_unit`]. A unit of another build or profile is left alone.
+    pub fn start_unit(&self, profile: &Path) -> Option<Result<String, String>> {
+        let name = self.name(profile);
+        let text = std::fs::read_to_string(self.unit_path(&name)).ok()?;
+        let exec = self.exec_line(profile);
+        if !text.lines().any(|line| line == exec) {
+            return None;
+        }
+        let unit = format!("{name}.service");
+        Some(match self.systemctl(&["start", &unit]) {
+            Ok((true, _, _)) => Ok(unit),
+            Ok((false, _, error)) => Err(format!("could not start {unit}: {error}")),
+            Err(error) => Err(error),
+        })
     }
 }
 
@@ -366,6 +394,24 @@ mod tests {
         assert!(entry.contains("\"start\" \"--tray\"\n"), "{entry}");
         assert!(!system.choose(&profile, false).unwrap().system);
         assert!(!dir.path().join(format!("config/autostart/{name}.desktop")).exists());
+    }
+
+    #[test]
+    fn a_server_starts_through_its_unit_only_when_the_unit_starts_this_build() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = fake_system(dir.path(), false);
+        let profile = dir.path().join("default");
+        std::fs::create_dir_all(&profile).unwrap();
+        assert!(system.start_unit(&profile).is_none(), "no unit");
+        system.apply_saved(&profile).unwrap();
+        // Off at boot, the unit still starts the server.
+        system.choose(&profile, false).unwrap();
+        assert_eq!(system.start_unit(&profile), Some(Ok("akerflux-server.service".into())));
+        let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+        assert!(calls.lines().any(|line| line == "--user start akerflux-server.service"), "{calls}");
+        let other = System { program: PathBuf::from("/elsewhere/akerflux"), ..fake_system(dir.path(), false) };
+        assert!(other.start_unit(&profile).is_none(), "a unit of another build");
+        assert!(system.start_unit(&dir.path().join("other")).is_none(), "the unit of another profile");
     }
 
     #[test]

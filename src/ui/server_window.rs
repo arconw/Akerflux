@@ -286,9 +286,10 @@ fn wire_callbacks(ui: &AppWindow, controller: &Shared<Controller>, state: &Rc<Re
                     state.lost.starting = Some(receiver);
                     model.set_lost("starting".into());
                 }
-                // The relay starts the server there when the machine answers.
+                // The relay starts the server there when the machine answers;
+                // other reconnects leave a stopped server alone.
                 Route::Ssh(_) => {
-                    controller.borrow_mut().reconnect_now();
+                    controller.borrow_mut().start_server_now();
                     state.lost.connecting = Some(Instant::now());
                     model.set_lost("connecting".into());
                 }

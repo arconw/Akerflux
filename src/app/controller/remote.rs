@@ -242,6 +242,11 @@ pub trait RemoteLink {
     }
     /// While the connection is down: try again at the next poll.
     fn retry_now(&mut self) {}
+    /// Start the server: try again at the next poll and start the server
+    /// there if it does not run. Other attempts only connect.
+    fn start_now(&mut self) {
+        self.retry_now();
+    }
     /// A connection attempt is under way.
     fn reconnecting(&self) -> bool {
         false
@@ -506,6 +511,13 @@ impl Controller {
     pub fn reconnect_now(&mut self) {
         if let Some(remote) = self.remote.as_mut() {
             remote.link.retry_now();
+        }
+    }
+
+    /// Reconnects and starts the server over SSH if it does not run there.
+    pub fn start_server_now(&mut self) {
+        if let Some(remote) = self.remote.as_mut() {
+            remote.link.start_now();
         }
     }
 

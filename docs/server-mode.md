@@ -65,7 +65,8 @@ flowchart LR
   `akerflux host stop --exit`) closes the windows of that server and stops it.
 - `akerflux window --ssh HOST` opens a window for a remote server. SSH carries
   the API to `akerflux host relay --start` there, which starts the server when
-  needed and joins its socket as the owner. Settings → Servers keeps the
+  needed and joins its socket as the owner. Later connections of the window
+  run `host relay` without `--start`. Settings → Servers keeps the
   connections the user added by hand (`connections.json` beside the window
   settings; nothing is added by itself, a failing one stays). Connect opens
   such a window and keeps the current one, so windows of different servers can
@@ -103,13 +104,17 @@ flowchart LR
   settings, with tokens, passwords and keys removed. **Copy logs** copies it;
   only this dialog has the button. If the machine does not answer, the report
   holds what this side knows and the dialog says the logs could not be fetched.
+- Reconnects never start a server: a server stopped on purpose (`host stop`,
+  `systemctl --user stop`) stays stopped, and the dialog says it is not
+  running and waits for **Start the server**.
 - **Start the server**: on this computer `ensure_running` and reconnect; over
-  SSH a reconnect, where `host relay --start` starts the server.
+  SSH one reconnect through `host relay --start`. `ensure_running` starts a
+  server installed as a systemd user unit with `systemctl --user start`, when
+  the unit runs this build for this profile, so `systemctl --user stop` keeps
+  working; otherwise it starts `host start` directly.
 - A local window in the dialog writes `window-waiting-<pid>` in the profile.
   The app icon (`akerflux` without arguments) then starts only the server and
   exits; the waiting window reconnects, and no second window opens.
-- An SSH window from another machine that missed the 0.7 s notice reconnects
-  through `relay --start` and starts that server again.
 
 ## How the window becomes a client
 
