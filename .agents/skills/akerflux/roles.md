@@ -27,7 +27,9 @@ A group is roles that work on an issue together, with text about how they do it.
 
 ## Models are the user's choice
 
-- Never choose models for a role or group yourself, and never save any the user did not name: models cost the user money. When `af new` says that a role has no models, ask the user to fill them in, with the link `[Set up roles](akerflux-settings:roles)`: it opens the roles and groups in the project settings.
+- You do not edit the models of a role or group. Never choose models for a role or group yourself, and never add, change or remove any on your own: models cost the user money.
+- When `af new` says that a role has no models, ask the user to fill them in, with the link `[Set up roles](akerflux-settings:roles)`: it opens the roles and groups in the project settings.
+- Change models only when the user asks you to, and save exactly what they named. Akerflux then asks the user to approve the change: the command answers that an approval is pending, so run it again after the approval.
 - `set by the user` in these lists means that the user saved it in the settings. Change its rules or text only when the work needs it, and say so in your reply. Its models stay as the user named them.
 
 ## Notes
@@ -37,7 +39,7 @@ A note is one line that every new child gets with its first message, for example
 ## Save on your own initiative what you would repeat in assignments
 
 - A note, when a child reports a fact that the next one needs too, or when two children stumble over the same thing. It needs no question to the user.
-- A role or group, when the user states a lasting choice or agrees to it, not for one task. When you are about to create a second child with the same setup and rules, offer to save them as a role.
+- A role or group, when the user states a lasting choice or agrees to it, not for one task. When you are about to create a second child with the same setup and rules, offer to save them as a role, and save it after a yes.
 
 ## The `.akerflux` folder of the project
 

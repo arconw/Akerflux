@@ -39,7 +39,7 @@ af new ROLE "Title" "Assignment"        # a role of the project fills in the set
 ```
 
 - `CONNECTOR` is a connector ID, its unique beginning, a name, or a project role. Text is one quoted argument, `-f FILE`, or `-` for standard input. Add `--json` for JSON.
-- Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. When several children share a setup, save it once as a project role and create them with `af new NAME "Role" "Assignment"`. A setup for subagents is a role, not an alias.
+- Always pass `--model` with `--effort` when the model offers effort and `--model` alone when it does not. When several children share a setup that the user named, offer to save it as a project role (`af skill show roles`); they are then created with `af new NAME "Role" "Assignment"`. A setup for subagents is a role, not an alias.
 - `af new` waits until the session took the model and effort, sends the assignment and prints ID, state, connector, model, effort and title. Check the printed model and effort. If the setup fails, it says why and leaves no subagent behind. If a model is rejected, the error lists the available IDs; confirm any change with the user.
 - An assignment is self-contained; send only the context that role needs. Children get the aliases, notes and rules of the project by themselves, so share long paths and commands as aliases instead of repeating them. `--for children` shows an alias only to your own subagents, at any time.
 - Depth is at most 1: children cannot create their own subagents (enforced in `create_subagent`). The parent keeps orchestration; never delegate orchestration to a child.
