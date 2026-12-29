@@ -448,6 +448,47 @@ for name in sys.argv[4:]:
     print(f"{name}: build account check passed", flush=True)
 PY
 
+prepare_release_readme() {
+    python3 - "$work/README.stable.md" "$repo" "$deb_name" "$rpm_name" "$zip_name" "$appimage_name" <<'PY'
+from pathlib import Path
+import sys
+
+output, repo, deb, rpm, windows, appimage = sys.argv[1:]
+readme = Path("README.md").read_text(encoding="utf-8")
+before, heading, rest = readme.partition("## Download and install\n")
+downloads, next_heading, after = rest.partition("\n## ")
+base = f"https://github.com/{repo}/releases"
+preview = "v0.1.0-preview.2"
+preview_assets = f"{base}/download/{preview}/"
+if preview_assets not in downloads:
+    sys.exit(0)
+
+replacements = [
+    ("akerflux_0.1.0-2_amd64.deb", deb),
+    ("akerflux-0.1.0-2.x86_64.rpm", rpm),
+    ("akerflux-0.1.0-windows-x64.zip", windows),
+    ("akerflux-0.1.0-x86_64.AppImage", appimage),
+    (preview_assets, f"{base}/latest/download/"),
+    (f"[Preview 2 release notes]({base}/tag/{preview})", f"[Latest release notes]({base}/latest)"),
+]
+for old, new in replacements:
+    if old not in downloads:
+        sys.exit(f"Cannot switch README downloads. Missing {old}.")
+    downloads = downloads.replace(old, new)
+
+windows_row = "| Windows x64 | Extract the archive and run `akerflux.exe`. |"
+server_row = "| Linux x64 server (glibc 2.31+) | Run `akerflux server install HOST --from release`. |"
+if server_row not in downloads:
+    if windows_row not in downloads:
+        sys.exit("Cannot add the server installation row to the README.")
+    downloads = downloads.replace(windows_row, f"{windows_row}\n{server_row}", 1)
+
+Path(output).write_text(before + heading + downloads + next_heading + after, encoding="utf-8")
+PY
+}
+
+prepare_release_readme
+
 out=$(mktemp -d "$root/dist/$tag.XXXXXX")
 mv -T -- "$assets" "$out"
 printf 'Verified release files in %s\n' "$out"
@@ -463,6 +504,18 @@ if ! git show-ref --verify --quiet "refs/tags/$tag"; then
     git tag -a "$tag" -m "Akerflux $version" "$commit"
 fi
 git push --no-follow-tags origin "refs/tags/$tag"
-cd "$out"
-gh release create "$tag" "${files[@]}" --repo "$repo" --verify-tag --latest \
-    --title "Akerflux $version" --notes-file NOTES.txt --generate-notes
+(
+    cd "$out"
+    gh release create "$tag" "${files[@]}" --repo "$repo" --verify-tag --latest \
+        --title "Akerflux $version" --notes-file NOTES.txt --generate-notes
+)
+
+if [[ -f $work/README.stable.md ]]; then
+    [[ $(git branch --show-current) == main && $(git rev-parse HEAD) == "$commit" && -z $(git status --porcelain) ]] ||
+        fail 'The release is published. The checkout changed before the README could be updated.'
+    cp -- "$work/README.stable.md" README.md
+    git add -- README.md
+    git commit -m 'Point README downloads at the stable release (Akerflux issue 22)'
+    git push --no-follow-tags origin HEAD:refs/heads/main ||
+        fail 'The release is published. Push the README commit from main after resolving the push failure.'
+fi

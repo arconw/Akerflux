@@ -18,5 +18,6 @@ home path and user name. The verified files go to `dist/v1.1.0.*/`.
 
 For the real release, push main first and run
 `af run packaging/build-release.sh v1.1.0`. This repeats verification, tags
-the tested commit and publishes the files to GitHub. The README uses latest
-release links with stable download names.
+the tested commit and publishes the files to GitHub. Once the first stable
+release is published, the script commits and pushes the README download switch
+to `main`. Those links follow the latest stable release.
