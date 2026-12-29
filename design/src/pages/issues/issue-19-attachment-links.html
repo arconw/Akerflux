@@ -22,7 +22,7 @@
   <section>
     <h2>Chat</h2>
     <div class="composer" data-example>
-      <p class="example-draft" contenteditable="true" aria-label="Message draft">Review <span class="example-link" data-preview="picture">[image 1]</span> and <span class="example-link" data-preview="file">[file 2: notes.txt]</span> before sending.</p>
+      <p class="example-draft" contenteditable="true" aria-label="Message draft">Review <span class="example-link" contenteditable="false" data-preview="picture">[image 1]</span> and <span class="example-link" contenteditable="false" data-preview="file">[file 2: notes.txt]</span> before sending.</p>
     </div>
   </section>
   <section>
@@ -38,7 +38,8 @@
     </div>
   </section>
 </div>
-<p>Dragging or Shift-clicking selects text, including part of a link. Arrow keys move the caret through a link so its text can be edited. Copy uses the draft text, including link syntax.</p>
+<p>In chat, the caret skips over an attachment marker and selection includes the whole marker. Backspace or Delete next to it removes the marker and its attachment. Undo restores both.</p>
+<p>In issue descriptions and replies, the caret moves through the Markdown link and selection can include part of it. Copy retains the draft text, including the link syntax.</p>
 <template id="example-strip">
   <div class="example-strip" aria-label="Attachments">
     <div class="example-card">

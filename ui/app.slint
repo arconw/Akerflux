@@ -251,6 +251,8 @@ export component AppWindow inherits Window {
     pure callback has-dropped-files(data-transfer) -> bool;
     callback drop-files(data-transfer, DraftSelection) -> int;
     callback remove-draft-attachment(string, DraftSelection) -> DraftSelection;
+    callback normalize-draft-selection(DraftSelection, int) -> DraftSelection;
+    callback adjacent-draft-marker-selection(DraftSelection, bool) -> DraftSelection;
     callback marker-preview(string, string);
     callback thumbnail-preview(string, int);
     callback attachment-preview-close;
@@ -510,6 +512,12 @@ export component AppWindow inherits Window {
                 attach-files(anchor, cursor) => { return root.attach-files(anchor, cursor); }
                 drop-files(data, selection) => { return root.drop-files(data, selection); }
                 remove-draft-attachment(marker, selection) => { return root.remove-draft-attachment(marker, selection); }
+                normalize-draft-selection(selection, previous) => {
+                    return root.normalize-draft-selection(selection, previous);
+                }
+                adjacent-draft-marker-selection(selection, backspace) => {
+                    return root.adjacent-draft-marker-selection(selection, backspace);
+                }
                 preview-draft(marker) => { root.marker-preview("", marker); }
                 preview-thumbnail(id, thumbnail) => {
                     root.thumbnail-preview(id, thumbnail);

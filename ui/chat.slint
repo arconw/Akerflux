@@ -190,6 +190,8 @@ export component ChatPane inherits Rectangle {
     callback attach-files(int, int) -> int;
     callback drop-files(data-transfer, DraftSelection) -> int;
     callback remove-draft-attachment(string, DraftSelection) -> DraftSelection;
+    callback normalize-draft-selection(DraftSelection, int) -> DraftSelection;
+    callback adjacent-draft-marker-selection(DraftSelection, bool) -> DraftSelection;
     callback preview-draft(string);
     callback preview-thumbnail(string, int);
     callback draft-edited;
@@ -264,6 +266,22 @@ export component ChatPane inherits Rectangle {
         }
     }
     property <bool> has-draft: input.text != "";
+
+    property <int> previous-draft-cursor;
+
+    function normalize-draft-caret() -> bool {
+        let before = {
+            anchor: input.anchor-position-byte-offset,
+            cursor: input.cursor-position-byte-offset,
+        };
+        let selection = root.normalize-draft-selection(before, root.previous-draft-cursor);
+        root.previous-draft-cursor = selection.cursor;
+        if selection.anchor != before.anchor || selection.cursor != before.cursor {
+            input.set-selection-offsets(selection.anchor, selection.cursor);
+            return true;
+        }
+        return false;
+    }
 
     function select-draft(anchor: int, cursor: int) {
         input.focus();
@@ -1195,6 +1213,7 @@ export component ChatPane inherits Rectangle {
                                     input := AttachmentEditor {
                                         text <=> root.draft-text;
                                         attachment-cards: root.draft-attachments;
+                                        atomic-attachments: true;
                                         preview-attachment(index) => { root.preview-draft(root.draft-attachments[index].marker); }
                                         x: 0;
                                         y: 0;
@@ -1215,9 +1234,22 @@ export component ChatPane inherits Rectangle {
                                         property <length> line-height: (self.font-metrics.ascent
                                             - self.font-metrics.descent) * self.line-height-factor;
                                         cursor-position-changed(position) => {
-                                            input-scroll.reveal(position.y, position.y + self.line-height);
+                                            if !root.normalize-draft-caret() {
+                                                input-scroll.reveal(position.y, position.y + self.line-height);
+                                            }
                                         }
                                         key-pressed(event) => {
+                                            root.normalize-draft-caret();
+                                            if (event.text == Key.Backspace || event.text == Key.Delete)
+                                                && self.anchor-position-byte-offset == self.cursor-position-byte-offset {
+                                                let selection = root.adjacent-draft-marker-selection({
+                                                    anchor: self.anchor-position-byte-offset,
+                                                    cursor: self.cursor-position-byte-offset,
+                                                }, event.text == Key.Backspace);
+                                                if selection.anchor != selection.cursor {
+                                                    self.set-selection-offsets(selection.anchor, selection.cursor);
+                                                }
+                                            }
                                             if (event.modifiers.control || event.modifiers.meta)
                                                 && event.modifiers.shift && event.text == " " {
                                                 root.voice-shortcut();

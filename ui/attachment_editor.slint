@@ -16,6 +16,7 @@ export global AttachmentEditorLayout {
 export component AttachmentEditor inherits TextInput {
     in property <[DraftAttachment]> attachment-cards;
     in property <bool> markdown-attachments;
+    in property <bool> atomic-attachments;
     in property <string> editor-label;
     callback preview-attachment(int);
 
@@ -80,7 +81,10 @@ export component AttachmentEditor inherits TextInput {
                     if abs(dx) > 3px || abs(dy) > 3px { self.dragged = true; }
                 }
 
-                if event.kind != PointerEventKind.move || self.pressed {
+                // In chat, the press snaps the caret to the edge of the
+                // marker. A stationary pointer must not extend that selection.
+                if event.kind != PointerEventKind.move
+                    || (self.pressed && (!root.atomic-attachments || self.dragged)) {
                     AttachmentEditorLayout.editor-pointer(root.editor-label, event, {
                         x: link.x + self.mouse-x,
                         y: link.y + self.mouse-y,

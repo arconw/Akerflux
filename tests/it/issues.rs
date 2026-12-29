@@ -558,8 +558,10 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
     use akerflux::ui::{DraftSelection, Theme};
     use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
     use i_slint_backend_testing::testing_backend::TestingWindow;
+    use i_slint_core::accessibility::AccessibleStringProperty;
     use i_slint_core::cursor::MouseCursorInner;
-    use i_slint_core::items::BuiltInMouseCursor;
+    use i_slint_core::item_tree::ItemRc;
+    use i_slint_core::items::{BuiltInMouseCursor, TextInput};
     use i_slint_core::platform::Clipboard;
     use i_slint_core::window::WindowInner;
     use slint::LogicalPosition;
@@ -599,7 +601,8 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
     ui.show().unwrap();
 
     let mut link_colors = Vec::new();
-    let mut check_editor = |label: &str, strip: &str, markers: [String; 2]| {
+    let mut check_editor = |label: &str, strip: &str, screenshot: &str, markers: [String; 2]| {
+        let atomic = label == "Message input";
         let input = window.element(label).unwrap();
         let card_area = ElementHandle::find_by_element_id(ui, strip).next().unwrap();
         let text = input.accessible_value().unwrap().to_string();
@@ -608,6 +611,23 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
         let snapshot = ui.window().take_snapshot().unwrap();
         let accent = ui.global::<Theme>().get_accent().to_argb_u8();
         let scale = ui.window().scale_factor();
+        if let Some(directory) = std::env::var_os("AKERFLUX_TEST_ATTACHMENT_SCREENSHOTS") {
+            let directory = PathBuf::from(directory);
+            fs::create_dir_all(&directory).unwrap();
+            let frame = image::RgbaImage::from_raw(
+                snapshot.width(), snapshot.height(), snapshot.as_bytes().to_vec(),
+            ).unwrap();
+            let origin = card_area.absolute_position();
+            let size = card_area.size();
+            let left = (origin.x * scale - 12.0).max(0.0) as u32;
+            let top = (origin.y * scale - 12.0).max(0.0) as u32;
+            let right = (((origin.x + size.width) * scale + 12.0) as u32).min(frame.width());
+            let bottom = (((origin.y + size.height) * scale + 12.0) as u32).min(frame.height());
+            image::imageops::crop_imm(&frame, left, top, right - left, bottom - top)
+                .to_image()
+                .save(directory.join(screenshot))
+                .unwrap();
+        }
         let button = PointerEventButton::Left;
         let move_pointer = |position| ui.window().dispatch_event(WindowEvent::PointerMoved { position });
         let press = |position| ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
@@ -644,12 +664,13 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
             check_preview(kind, label, "link");
         }
 
-        // Start on a link and drag inside it. Copy yields the selected source text.
+        // Drag through part of a link. Chat selects the whole marker.
         let file_link = &links[1];
         let origin = file_link.absolute_position();
         let size = file_link.size();
         let y = origin.y + size.height * 0.5;
-        let from = LogicalPosition::new(origin.x + size.width * 0.25, y);
+        let start = if atomic { origin.x - 3.0 } else { origin.x + size.width * 0.25 };
+        let from = LogicalPosition::new(start, y);
         let to = LogicalPosition::new(origin.x + size.width * 0.70, y);
         move_pointer(from);
         press(from);
@@ -667,20 +688,62 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
         };
         control("c");
         let copied = clipboard.clipboard_text(Clipboard::DefaultClipboard).unwrap();
-        let file_link = if label == "Message input" {
-            &markers[1]
-        } else {
-            &text[akerflux::issues::file_links(&text)[1].range.clone()]
+        let key = |text: slint::SharedString| {
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            ui.window().dispatch_event(WindowEvent::KeyReleased { text });
         };
-        assert!(!copied.is_empty() && file_link.contains(copied.as_str()), "{label} copied {copied:?}");
-        ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::LeftArrow.into() });
-        ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::LeftArrow.into() });
-        ui.window().dispatch_event(WindowEvent::KeyPressed { text: "#".into() });
-        let changed = input.accessible_value().unwrap();
-        assert_ne!(changed, text, "{label}");
-        assert!(changed.starts_with("Review ") && changed.contains('#'), "{label} {changed:?}");
-        control("z");
-        assert_eq!(input.accessible_value().unwrap(), text, "{label}");
+        if atomic {
+            let marker = &markers[1];
+            assert_eq!(copied.trim(), marker, "chat copies the whole marker");
+            let editor_item = ItemRc::new_root(WindowInner::from_pub(ui.window()).component())
+                .visit_descendants(|item| {
+                    if item.downcast::<TextInput>().is_some()
+                        && item.accessible_string_property(AccessibleStringProperty::Label).as_deref()
+                            == Some(label)
+                    {
+                        std::ops::ControlFlow::Break(item.clone())
+                    } else {
+                        std::ops::ControlFlow::Continue(())
+                    }
+                })
+                .unwrap();
+            let editor = editor_item.downcast::<TextInput>().unwrap();
+            let cursor = || editor.as_pin_ref().cursor_position_byte_offset();
+            let start = text.find(marker).unwrap() as i32;
+            let end = start + marker.len() as i32;
+
+            editor.as_pin_ref().set_selection_offsets(&adapter, &editor_item, start, start);
+            key(Key::RightArrow.into());
+            assert_eq!(cursor(), end, "right skips the chat marker");
+            key(Key::LeftArrow.into());
+            assert_eq!(cursor(), start, "left skips the chat marker");
+            key(Key::RightArrow.into());
+            key(Key::Backspace.into());
+            assert_eq!(input.accessible_value().unwrap(), &text[..start as usize]);
+            assert_eq!(ui.get_draft_attachments().row_count(), 1);
+            assert!(notes.exists(), "an attached user file stays on disk");
+            control("z");
+            assert_eq!(input.accessible_value().unwrap(), text);
+            assert_eq!(ui.get_draft_attachments().row_count(), 2);
+
+            editor.as_pin_ref().set_selection_offsets(&adapter, &editor_item, start, start);
+            key(Key::Delete.into());
+            assert_eq!(input.accessible_value().unwrap(), &text[..start as usize]);
+            assert_eq!(ui.get_draft_attachments().row_count(), 1);
+            control("z");
+            assert_eq!(input.accessible_value().unwrap(), text);
+        } else {
+            let file_link = &text[akerflux::issues::file_links(&text)[1].range.clone()];
+            assert!(!copied.is_empty() && copied.len() < file_link.len()
+                && file_link.contains(copied.as_str()), "{label} copied {copied:?}");
+            key(Key::LeftArrow.into());
+            key("#".into());
+            let changed = input.accessible_value().unwrap();
+            assert_ne!(changed, text, "{label}");
+            assert!(changed.starts_with("Review ") && changed.contains('#'), "{label} {changed:?}");
+            control("z");
+            assert_eq!(input.accessible_value().unwrap(), text, "{label}");
+        }
         let links = input.query_descendants().match_id("AttachmentEditor::link-touch").find_all();
         assert_eq!(links.len(), 2, "{label} links return after undo");
 
@@ -699,7 +762,7 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
     assert!(ui.invoke_drop_files(drop_data(), DraftSelection { anchor: offset, cursor: offset }) > 0);
     let chat_cards = ui.get_draft_attachments();
     assert!(chat_cards.row_data(0).unwrap().is_image);
-    check_editor("Message input", "ChatPane::composer", [
+    check_editor("Message input", "ChatPane::composer", "chat-draft.png", [
         chat_cards.row_data(0).unwrap().marker.to_string(),
         chat_cards.row_data(1).unwrap().marker.to_string(),
     ]);
@@ -708,7 +771,7 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
     model.invoke_open_issue(1);
     assert!(model.invoke_drop_files(drop_data()));
     let cards = model.get_cards();
-    check_editor("Issue description", "IssueDialog::description", [
+    check_editor("Issue description", "IssueDialog::description", "issue-description.png", [
         cards.row_data(0).unwrap().marker.to_string(),
         cards.row_data(1).unwrap().marker.to_string(),
     ]);
@@ -718,7 +781,7 @@ fn attachment_previews_and_text_editing_work_in_all_three_inputs() {
     model.set_answer_cursor(6);
     assert!(model.invoke_drop_answer_files(drop_data()));
     let cards = model.get_answer_cards();
-    check_editor("Issue reply", "IssueDialog::answer-composer", [
+    check_editor("Issue reply", "IssueDialog::answer-composer", "issue-reply.png", [
         cards.row_data(0).unwrap().marker.to_string(),
         cards.row_data(1).unwrap().marker.to_string(),
     ]);
