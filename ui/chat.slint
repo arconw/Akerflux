@@ -815,8 +815,12 @@ export component ChatPane inherits Rectangle {
                     moved(offset) => { TranscriptScroll.top(offset); }
                     column := VerticalLayout {
                         x: 0px;
-                        y: !root.indexed ? 0px : transcript.following
-                            ? max(0px, transcript.content-height - self.height) : root.rows.top;
+                        // Messages that do not fill the view sit at its bottom.
+                        y: !root.indexed ? max(0px, transcript.visible-height - self.height)
+                            // Negative while the row heights are still estimates.
+                            : transcript.following
+                            ? max(transcript.content-height, transcript.visible-height) - self.height
+                            : max(0px, transcript.visible-height - transcript.content-height) + root.rows.top;
                         width: transcript.visible-width;
                         height: self.preferred-height;
                         for it[i] in (root.indexed ? TranscriptScroll.slots : root.items): TranscriptRow {
@@ -906,20 +910,29 @@ export component ChatPane inherits Rectangle {
                     }
                 }
             }
-            if root.transcript-loading && root.item-count == 0 && root.activity == "": transcript-loader := HorizontalLayout {
-                width: parent.width;
-                height: 30px;
-                y: (parent.height - self.height) / 2;
-                alignment: center;
-                spacing: 8px;
+            // Lies over the messages, so that showing it moves none of them.
+            if root.transcript-loading && root.activity == "": transcript-loader := Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 8px;
+                width: loader-content.preferred-width;
+                height: 26px;
+                border-radius: 6px;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
                 accessible-role: text;
                 accessible-label: "Loading messages…";
-                PixelActivity { y: (parent.height - self.height) / 2; }
-                Text {
-                    text: "Loading messages…";
-                    color: Theme.muted;
-                    font-size: Theme.font-size-md;
-                    vertical-alignment: center;
+                loader-content := HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    PixelActivity { y: (parent.height - self.height) / 2; }
+                    Text {
+                        text: "Loading messages…";
+                        color: Theme.muted;
+                        font-size: Theme.font-size-md;
+                        vertical-alignment: center;
+                    }
                 }
             }
             if root.activity != "": chat-progress := Rectangle {

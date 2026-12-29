@@ -603,7 +603,6 @@ impl Controller {
             .into_iter()
             .filter(|id| !remote.restart.contains(id))
             .collect::<Vec<_>>();
-        remote.full.retain(|id| open.contains(id));
         if std::mem::take(&mut remote.ui_dirty) {
             let settings = self.ui.clone();
             let _ = self.forward_value(Command::SetUiSettings { settings });
@@ -670,6 +669,8 @@ impl Controller {
             let id = thread.id;
             if !thread.messages.is_empty() {
                 // The server sent a tail, so it no longer counts the chat open.
+                // Without one it never saw the chat closed and sends it no more.
+                remote.full.remove(&id);
                 remote.restart.remove(&id);
                 remote.partial_transcripts.remove(&id);
             }
@@ -1261,7 +1262,7 @@ impl Controller {
 mod tests {
     use super::*;
     use crate::domain::{MessageId, MessageKind};
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     /// The server and its sync in one process, without a socket.
@@ -1270,6 +1271,8 @@ mod tests {
         mirror: MirrorCache,
         open: Vec<ThreadId>,
         connected: bool,
+        /// A sync is in flight, so a poll sends none, as with the real link.
+        busy: Rc<Cell<bool>>,
     }
 
     impl RemoteLink for MemoryLink {
@@ -1286,6 +1289,9 @@ mod tests {
                 self.connected = true;
                 events.push(LinkEvent::Connected(Box::new(hello_for_test())));
             }
+            if self.busy.get() {
+                return events;
+            }
             self.open = open.to_vec();
             let reply = self.mirror.sync(&self.server.borrow(), open, &Value::Null);
             if !reply.is_empty() {
@@ -1296,6 +1302,10 @@ mod tests {
     }
 
     fn pair() -> (Rc<RefCell<Controller>>, Controller) {
+        pair_with_busy_link(Rc::default())
+    }
+
+    fn pair_with_busy_link(busy: Rc<Cell<bool>>) -> (Rc<RefCell<Controller>>, Controller) {
         let launch: LaunchProvider = Arc::new(|_| Err(LaunchError::Disabled));
         let server = Rc::new(RefCell::new(Controller::new(
             None,
@@ -1303,7 +1313,7 @@ mod tests {
             None,
             launch,
         )));
-        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false };
+        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false, busy };
         let mut window = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
         window.poll();
         (server, window)
@@ -1345,16 +1355,15 @@ mod tests {
         assert!(server.borrow().thread(second).is_none());
     }
 
+    /// A chat whose history takes two syncs, and another chat that is selected.
     #[cfg(feature = "desktop")]
-    #[test]
-    fn opening_a_remote_chat_keeps_the_cached_tail_until_history_arrives() {
+    fn long_history(
+        server: &Rc<RefCell<Controller>>,
+        window: &mut Controller,
+        last: String,
+    ) -> ThreadId {
         use crate::domain::{ToolState, ToolStatus};
-        use crate::ui::{AppBridge, AppWindow};
-        use i_slint_backend_testing::ElementHandle;
-        use slint::{ComponentHandle, Model, VecModel};
 
-        i_slint_backend_testing::init_no_event_loop();
-        let (server, mut window) = pair();
         let long = window.create_thread(AgentId::OpenCode, ".");
         {
             let mut server = server.borrow_mut();
@@ -1367,64 +1376,118 @@ mod tests {
             });
             let mut messages = vec![tool];
             messages.extend((2..=5).map(|id| {
-                Message::new(
-                    MessageId::new(id),
-                    None,
-                    MessageKind::Agent,
-                    format!("Reply {id}"),
-                )
+                let text = if id == 5 { last.clone() } else { format!("Reply {id}") };
+                Message::new(MessageId::new(id), None, MessageKind::Agent, text)
             }));
             server.test_seed_transcript(long, messages);
             server.touch();
         }
         window.create_thread(AgentId::OpenCode, ".");
         window.poll();
+        long
+    }
 
-        let ui = AppWindow::new().unwrap();
-        let bridge = AppBridge::attach(
-            &ui,
-            Rc::new(RefCell::new(window)),
-            Rc::new(VecModel::default()),
-        );
-        ui.show().unwrap();
-        let long = long.to_string();
-        let index = ui
-            .get_threads()
-            .iter()
-            .position(|row| row.id.as_str() == long.as_str())
-            .unwrap();
-        let messages = || {
-            ui.get_items()
-                .iter()
-                .map(|item| item.id.to_string())
-                .collect::<Vec<_>>()
-        };
-        let loader_visible = || {
-            ElementHandle::find_by_accessible_label(&ui, "Loading messages…")
-                .next()
-                .is_some()
-        };
-        let tail = ["message-3", "message-4", "message-5"];
+    /// Runs frames, in which the window's poll timer brings the history, and
+    /// checks after each one that the latest message ends at the bottom of the
+    /// message area. The loader shows above it until the chat has loaded.
+    #[cfg(feature = "desktop")]
+    fn load_with_the_latest_message_at_the_bottom(ui: &crate::ui::AppWindow) {
+        use i_slint_backend_testing::ElementHandle;
+        use slint::Model;
 
-        ui.invoke_select_thread(index as i32);
         assert!(ui.get_transcript_loading());
-        assert_eq!(messages(), tail);
-        assert!(!loader_visible());
-
-        assert!(bridge.pump(&ui));
-        assert!(
-            ui.get_transcript_loading(),
-            "the first batch fills the sync budget"
-        );
-        assert_eq!(messages(), tail);
-        assert!(!loader_visible());
-
-        assert!(bridge.pump(&ui));
+        for frame in 0..40 {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(8));
+            let view = ElementHandle::find_by_element_id(ui, "ChatPane::transcript")
+                .next()
+                .unwrap();
+            let bottom = view.absolute_position().y + view.size().height;
+            let end = view
+                .query_descendants()
+                .match_type_name("TranscriptRow")
+                .find_all()
+                .iter()
+                .map(|row| row.absolute_position().y + row.size().height)
+                .fold(f32::MIN, f32::max);
+            assert!((end - bottom).abs() < 1., "frame {frame}: ends at {end}, view at {bottom}");
+            let loading = ui.get_transcript_loading();
+            let items = ui.get_items().iter().map(|item| item.id.to_string()).collect::<Vec<_>>();
+            let first = if loading { 3 } else { 1 };
+            assert_eq!(items, (first..=5).map(|id| format!("message-{id}")).collect::<Vec<_>>());
+            let loader = ElementHandle::find_by_accessible_label(ui, "Loading messages…").next();
+            assert_eq!(loader.is_some(), loading, "frame {frame}");
+            if let Some(loader) = loader {
+                let top = loader.absolute_position().y - view.absolute_position().y;
+                assert!((0. ..20.).contains(&top), "frame {frame}: loader {top} below the top");
+            }
+        }
         assert!(!ui.get_transcript_loading());
-        assert_eq!(
-            messages(),
-            ["message-1", "message-2", "message-3", "message-4", "message-5"]
-        );
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn opening_a_remote_chat_keeps_the_cached_tail_at_the_bottom_until_history_arrives() {
+        use crate::ui::{AppBridge, AppWindow};
+        use slint::{ComponentHandle, Model, VecModel};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let tall = (1..=80).map(|line| format!("Line {line}")).collect::<Vec<_>>().join("\n\n");
+        for last in ["Reply 5".to_owned(), tall] {
+            let (server, mut window) = pair();
+            let long = long_history(&server, &mut window, last.clone()).to_string();
+            let second = long_history(&server, &mut window, last).to_string();
+
+            let ui = AppWindow::new().unwrap();
+            let _bridge = AppBridge::attach(
+                &ui,
+                Rc::new(RefCell::new(window)),
+                Rc::new(VecModel::default()),
+            );
+            ui.set_right_visible(false);
+            ui.window().set_size(slint::LogicalSize::new(900., 600.));
+            ui.show().unwrap();
+            let row = |id: &str| {
+                ui.get_threads().iter().position(|row| row.id.as_str() == id).unwrap() as i32
+            };
+
+            ui.invoke_select_thread(row(&long));
+            load_with_the_latest_message_at_the_bottom(&ui);
+            ui.invoke_select_thread(row(&second));
+            load_with_the_latest_message_at_the_bottom(&ui);
+
+            // The server replaced the chat left behind with its tail. Leave it
+            // halfway through its history, which ends while the next one loads.
+            ui.invoke_select_thread(row(&long));
+            for _ in 0..6 {
+                i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(8));
+            }
+            assert!(ui.get_transcript_loading());
+            ui.invoke_select_thread(row(&second));
+            load_with_the_latest_message_at_the_bottom(&ui);
+        }
+    }
+
+    /// The server only drops a chat that it saw closed, so a chat left and
+    /// reopened between two syncs gets no transcript again.
+    #[test]
+    fn reopening_a_chat_before_the_next_sync_does_not_wait_for_its_history() {
+        let busy = Rc::new(Cell::new(false));
+        let (server, mut window) = pair_with_busy_link(busy.clone());
+        let first = window.create_thread(AgentId::OpenCode, "/tmp/first");
+        add_messages(&server, first, 10);
+        let second = window.create_thread(AgentId::OpenCode, "/tmp/second");
+        assert!(window.select(first));
+        window.poll();
+        assert!(!window.transcript_loading(first));
+
+        busy.set(true);
+        assert!(window.select(second));
+        window.poll();
+        assert!(window.select(first));
+        busy.set(false);
+        window.poll();
+        assert!(!window.transcript_loading(first));
+        assert_eq!(window.thread(first).unwrap().messages.len(), 10);
     }
 
     #[test]
@@ -1433,7 +1496,7 @@ mod tests {
         let thread = window.create_thread(AgentId::OpenCode, "/tmp/chat");
         add_messages(&server, thread, 5);
         drop(window);
-        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false };
+        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false, busy: Rc::default() };
         let mut later = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
         later.poll();
         later.poll();

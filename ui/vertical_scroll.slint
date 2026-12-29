@@ -238,7 +238,12 @@ export component VerticalScrollView inherits Rectangle {
         }
     }
     changed visible-height => {
-        if root.following { tail.running = true; }
+        if root.following {
+            // At once, so that no frame shows the end out of place; again when
+            // the layout has settled.
+            if !root.dragging { root.content-y = root.minimum-offset; }
+            tail.running = true;
+        }
         else if root.content-y < root.minimum-offset { root.content-y = root.minimum-offset; }
     }
     changed content-y => {

@@ -1,0 +1,68 @@
+<!-- @title: Messages at the bottom while a chat loads -->
+<style>
+  .bottom__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .bottom__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .bottom__row { display: flex; flex-wrap: wrap; gap: 16px; max-width: 980px; }
+  .bottom__row .app { flex: 1 1 380px; height: 330px; }
+  .bottom__messages { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; overflow: hidden; }
+  .bottom__messages > .transcript__inner { flex: none; width: 100%; padding-bottom: 16px; }
+  .bottom__loader { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; white-space: nowrap; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-md); }
+</style>
+
+<p class="bottom__note">Messages that fit the view sit at its bottom, next to the composer. The cached latest messages are there from the first frame. “Loading messages…” stays at the top of the message area until the history arrives, and neither its appearance nor its removal moves a message.</p>
+
+<h2 class="bottom__state">Short chat</h2>
+<div class="bottom__row">
+  <div class="app">
+    <section class="app__main" aria-label="Short chat, loading">
+      <header class="chat-head"><span class="chat-head__title">While the history loads</span></header>
+      <div class="bottom__messages">
+        <div class="bottom__loader" role="status"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span>Loading messages…</div>
+        <div class="transcript__inner">
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+  <div class="app">
+    <section class="app__main" aria-label="Short chat, loaded">
+      <header class="chat-head"><span class="chat-head__title">History arrived</span></header>
+      <div class="bottom__messages">
+        <div class="transcript__inner">
+          <div class="msg-user">Check the keyboard controls.</div>
+          <div class="msg-agent"><p>Tab follows the labels.</p></div>
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+</div>
+
+<h2 class="bottom__state">Latest message taller than the view</h2>
+<div class="bottom__row">
+  <div class="app">
+    <section class="app__main" aria-label="Tall message, loading">
+      <header class="chat-head"><span class="chat-head__title">While the history loads</span></header>
+      <div class="bottom__messages">
+        <div class="bottom__loader" role="status"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span>Loading messages…</div>
+        <div class="transcript__inner">
+          <div class="msg-agent">
+            <p>I reviewed how the filter panel opens and closes, then checked what happens to the results when a filter changes.</p>
+            <p>Tab moves through the filter fields in the same order as the labels. Escape closes the panel and returns focus to the button that opened it.</p>
+            <p>The results update when a filter is applied. Clearing the last filter restores the complete list and keeps the search term in the field.</p>
+            <p>I also checked the empty results state. It shows the active filters and gives the reader a way to clear them from the results pane.</p>
+            <p>The keyboard and pointer checks passed.</p>
+          </div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+</div>
+<p class="bottom__note">The end of the message is at the bottom and the loader lies over its upper part. When the history arrives, earlier messages are added above and the visible text stays where it is.</p>
+
+<p class="bottom__note">A chat with nothing cached shows the loader in the same place, so it does not move when the first messages appear. In a short chat, an expanded block grows upward.</p>
