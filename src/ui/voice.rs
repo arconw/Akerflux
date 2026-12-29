@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+const EMPTY_DICTATION_NOTICE_DURATION: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum State {
@@ -92,6 +94,7 @@ pub struct VoiceUi {
     seconds: i32,
     last_seconds: i32,
     error: String,
+    error_deadline: Option<Instant>,
     notice: String,
     settings_error: String,
     available: bool,
@@ -125,6 +128,7 @@ impl VoiceUi {
             seconds: 0,
             last_seconds: -1,
             error: String::new(),
+            error_deadline: None,
             notice: String::new(),
             settings_error: String::new(),
             available: false,
@@ -186,18 +190,32 @@ impl VoiceUi {
         }
     }
 
+    fn set_error(&mut self, error: String) {
+        self.error_deadline = matches!(
+            error.as_str(),
+            voice::NO_AUDIO_CAPTURED | voice::NO_SPEECH_RECOGNIZED
+        )
+        .then(|| Instant::now() + EMPTY_DICTATION_NOTICE_DURATION);
+        self.error = error;
+        self.state = State::Error;
+        self.seconds = 0;
+    }
+
+    fn clear_error(&mut self) {
+        self.error.clear();
+        self.error_deadline = None;
+    }
+
     fn start(&mut self, settings: &VoiceSettings, roots: VoiceRoots<'_>) {
         self.space.clear_target();
-        self.error.clear();
+        self.clear_error();
         self.settings_error.clear();
         let Some(provider) = settings.default_provider() else {
-            self.error = "Choose a default provider in Settings → Voice input.".into();
-            self.state = State::Error;
+            self.set_error("Choose a default provider in Settings → Voice input.".into());
             return;
         };
         if !voice::provider_ready(provider, roots) {
-            self.error = voice::provider_detail(provider, roots);
-            self.state = State::Error;
+            self.set_error(voice::provider_detail(provider, roots));
             return;
         }
         // A key file problem must not cost the user a finished recording. The
@@ -208,8 +226,7 @@ impl VoiceUi {
         } = &provider.kind
             && let Err(error) = key::load(&provider.id, Some(key_file), false)
         {
-            self.error = error;
-            self.state = State::Error;
+            self.set_error(error);
             return;
         }
         if self.test.is_some() {
@@ -219,8 +236,7 @@ impl VoiceUi {
             match audio::Recording::start() {
                 Ok(recording) => self.recording = Some(recording),
                 Err(error) => {
-                    self.error = error;
-                    self.state = State::Error;
+                    self.set_error(error);
                     return;
                 }
             }
@@ -234,10 +250,10 @@ impl VoiceUi {
         if let Some(editor) = &self.space.target {
             editor.clear_preview();
         }
+        self.test_started = None;
         let captured = if let Some(recording) = self.recording.take() {
             if let Some(error) = recording.take_error() {
-                self.error = error;
-                self.state = State::Error;
+                self.set_error(error);
                 return;
             }
             recording.stop()
@@ -248,19 +264,15 @@ impl VoiceUi {
                 channels: test.channels,
             }
         } else {
-            self.error = "No audio was captured.".into();
-            self.state = State::Error;
+            self.set_error(voice::NO_AUDIO_CAPTURED.into());
             return;
         };
-        self.test_started = None;
         if captured.samples.is_empty() {
-            self.error = "No audio was captured.".into();
-            self.state = State::Error;
+            self.set_error(voice::NO_AUDIO_CAPTURED.into());
             return;
         }
         let Some(provider) = settings.default_provider().cloned() else {
-            self.error = "The default voice provider was removed.".into();
-            self.state = State::Error;
+            self.set_error("The default voice provider was removed.".into());
             return;
         };
         let language = settings.language.clone();
@@ -296,8 +308,7 @@ impl VoiceUi {
                 self.state = State::Transcribing;
             }
             Err(error) => {
-                self.error = format!("Could not start the transcription thread: {error}");
-                self.state = State::Error;
+                self.set_error(format!("Could not start the transcription thread: {error}"));
             }
         }
     }
@@ -317,7 +328,7 @@ impl VoiceUi {
         self.recording = None;
         self.test_started = None;
         self.transcript = None;
-        self.error.clear();
+        self.clear_error();
         self.state = State::Idle;
         self.seconds = 0;
     }
@@ -333,14 +344,20 @@ impl VoiceUi {
         while let Ok(event) = self.events_rx.try_recv() {
             changed |= self.apply(event);
         }
+        if self
+            .error_deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.clear_error();
+            self.state = State::Idle;
+            changed = true;
+        }
         if self.state == State::Recording {
             let seconds = if let Some(recording) = &self.recording {
                 if let Some(error) = recording.take_error() {
-                    self.error = error;
                     self.recording = None;
-                    self.state = State::Error;
-                    changed = true;
-                    return changed;
+                    self.set_error(error);
+                    return true;
                 }
                 recording.elapsed_seconds() as i32
             } else if let Some(started) = self.test_started {
@@ -445,17 +462,15 @@ impl VoiceUi {
                     return false;
                 }
                 match result {
+                    Ok(text) if text.trim().is_empty() => {
+                        self.set_error(voice::NO_SPEECH_RECOGNIZED.into());
+                    }
                     Ok(text) => {
-                        self.error.clear();
                         self.transcript = Some(text);
                         self.state = State::Idle;
                         self.seconds = 0;
                     }
-                    Err(error) => {
-                        self.error = error;
-                        self.state = State::Error;
-                        self.seconds = 0;
-                    }
+                    Err(error) => self.set_error(error),
                 }
                 true
             }
@@ -1135,4 +1150,80 @@ pub(super) fn tick(ui: &AppWindow, controller: &Controller, view: &Shared<ViewSt
             .sync(ui, &settings, roots.borrowed());
     }
     changed || had_text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn api_settings() -> VoiceSettings {
+        VoiceSettings {
+            providers: vec![VoiceProvider {
+                id: "voice-1".into(),
+                name: "Test provider".into(),
+                kind: VoiceProviderKind::Api {
+                    base_url: "http://127.0.0.1:9".into(),
+                    model: "test".into(),
+                    key_file: None,
+                    keyring: false,
+                },
+            }],
+            default: Some("voice-1".into()),
+            ..VoiceSettings::default()
+        }
+    }
+
+    #[test]
+    fn dictation_without_speech_stops_and_the_notice_expires() {
+        let settings = api_settings();
+        let roots = VoiceRoots::default();
+        let mut voice = VoiceUi::new();
+        voice.set_test_voice(vec![0.0; 160], 16_000, 1, String::new());
+
+        voice.toggle(&settings, roots);
+        assert_eq!(voice.state, State::Recording);
+        voice.toggle(&settings, roots);
+        assert_eq!(voice.state, State::Transcribing);
+        assert!(voice.recording.is_none());
+        assert!(voice.test_started.is_none());
+
+        let job = voice.transcribing.as_mut().unwrap();
+        job.join.take().unwrap().join().unwrap();
+        assert!(voice.tick(&settings, roots));
+        assert_eq!(voice.error, voice::NO_SPEECH_RECOGNIZED);
+        assert!(!voice.animating());
+        assert!(voice.transcribing.is_none());
+        assert!(voice.take_transcript().is_none());
+        assert!(voice.error_deadline.is_some());
+
+        voice.error_deadline = Some(Instant::now());
+        assert!(voice.tick(&settings, roots));
+        assert!(voice.error.is_empty());
+        assert_eq!(voice.state, State::Idle);
+    }
+
+    #[test]
+    fn empty_capture_can_be_dismissed_and_setup_errors_do_not_expire() {
+        let settings = api_settings();
+        let roots = VoiceRoots::default();
+        let mut voice = VoiceUi::new();
+        voice.set_test_voice(Vec::new(), 16_000, 1, String::new());
+
+        voice.toggle(&settings, roots);
+        voice.toggle(&settings, roots);
+        assert_eq!(voice.error, voice::NO_AUDIO_CAPTURED);
+        assert!(voice.error_deadline.is_some());
+        voice.cancel();
+        assert!(voice.error.is_empty());
+        assert!(voice.error_deadline.is_none());
+
+        let missing_provider = VoiceSettings::default();
+        voice.toggle(&missing_provider, roots);
+        assert!(!voice.error.is_empty());
+        assert!(voice.error_deadline.is_none());
+        assert!(!voice.tick(&missing_provider, roots));
+        assert_eq!(voice.state, State::Error);
+        voice.cancel();
+        assert_eq!(voice.state, State::Idle);
+    }
 }

@@ -156,7 +156,17 @@
   border: 1px solid color-mix(in srgb, var(--c-danger) 35%, transparent);
   color: var(--c-danger);
   font-size: var(--fs-sm);
-  cursor: pointer;
+}
+.voice-error--dismissible {
+  height: auto;
+  min-height: 28px;
+  padding: 2px 6px 2px 10px;
+  gap: 8px;
+  justify-content: space-between;
+}
+.voice-error__close {
+  flex: none;
+  color: var(--c-danger);
 }
 .rec {
   height: 30px;

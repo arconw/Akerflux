@@ -188,8 +188,7 @@ export component VoiceButton inherits Rectangle {
     if root.state != "recording": Icon {
         source: @image-url("icons/mic.svg");
         size: 15px;
-        colorize: root.state == "error" ? Theme.danger
-            : root.state == "transcribing" ? Theme.faint
+        colorize: root.state == "transcribing" ? Theme.faint
             : voice-ta.has-hover ? Theme.text : Theme.muted;
     }
     voice-ta := TouchArea {

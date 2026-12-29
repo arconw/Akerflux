@@ -13,10 +13,11 @@ pub fn transcribe(
     samples: &[f32],
     language: Option<&str>,
 ) -> Result<String, String> {
+    use super::{NO_AUDIO_CAPTURED, NO_SPEECH_RECOGNIZED};
     use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
     if samples.is_empty() {
-        return Err("No audio was captured.".into());
+        return Err(NO_AUDIO_CAPTURED.into());
     }
     let context = WhisperContext::new_with_params(model_path, WhisperContextParameters::default())
         .map_err(|error| {
@@ -56,7 +57,7 @@ pub fn transcribe(
     }
     let text = text.trim().to_owned();
     if text.is_empty() {
-        return Err("No speech was recognized.".into());
+        return Err(NO_SPEECH_RECOGNIZED.into());
     }
     Ok(text)
 }

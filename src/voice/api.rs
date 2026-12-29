@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::io::Read;
 use std::time::Duration;
 
-use super::wav;
+use super::{NO_AUDIO_CAPTURED, NO_SPEECH_RECOGNIZED, wav};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const READ_TIMEOUT: Duration = Duration::from_secs(300);
@@ -41,7 +41,7 @@ pub fn endpoint(base_url: &str) -> Result<String, String> {
 /// Sends 16 kHz mono samples as a WAV file and returns the trimmed transcript.
 pub fn transcribe(config: &ApiConfig, samples: &[f32]) -> Result<String, String> {
     if samples.is_empty() {
-        return Err("No audio was captured.".into());
+        return Err(NO_AUDIO_CAPTURED.into());
     }
     let endpoint = endpoint(&config.base_url)?;
     let boundary = format!(
@@ -100,7 +100,7 @@ pub fn transcribe(config: &ApiConfig, samples: &[f32]) -> Result<String, String>
         .trim()
         .to_owned();
     if transcript.is_empty() {
-        return Err("No speech was recognized.".into());
+        return Err(NO_SPEECH_RECOGNIZED.into());
     }
     Ok(transcript)
 }

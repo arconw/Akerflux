@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 pub use settings::{VoiceProvider, VoiceProviderKind, VoiceSettings};
 
+pub(crate) const NO_AUDIO_CAPTURED: &str = "No audio was captured.";
+pub(crate) const NO_SPEECH_RECOGNIZED: &str = "No speech was recognized.";
+
 /// App-owned directories used by voice input. Both are absent when the
 /// controller runs without a store.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

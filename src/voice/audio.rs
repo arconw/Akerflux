@@ -314,7 +314,7 @@ pub fn prepare_capture(captured: CapturedAudio) -> Result<Vec<f32>, String> {
         return Err("The microphone did not report a channel count.".into());
     }
     if captured.samples.is_empty() {
-        return Err("No audio was captured.".into());
+        return Err(super::NO_AUDIO_CAPTURED.into());
     }
     let mono = if captured.channels == 1 {
         captured.samples
@@ -327,7 +327,7 @@ pub fn prepare_capture(captured: CapturedAudio) -> Result<Vec<f32>, String> {
             .collect()
     };
     if mono.is_empty() {
-        return Err("No audio was captured.".into());
+        return Err(super::NO_AUDIO_CAPTURED.into());
     }
     Ok(resample_linear(&mono, captured.sample_rate, TARGET_RATE))
 }

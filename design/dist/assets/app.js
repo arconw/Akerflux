@@ -483,17 +483,26 @@
     const time = composer.querySelector('[data-rec-time]');
     const error = composer.querySelector('[data-voice-error]');
     let timer = null;
+    let errorTimer = null;
     let seconds = 0;
     const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const dismissError = () => {
+      clearTimeout(errorTimer);
+      errorTimer = null;
+      error.hidden = true;
+    };
     const stop = (fail) => {
       clearInterval(timer);
       timer = null;
       rec.hidden = true;
       mic.hidden = false;
-      if (fail) error.hidden = false;
+      if (fail) {
+        error.hidden = false;
+        errorTimer = setTimeout(dismissError, 5000);
+      }
     };
     mic.addEventListener('click', () => {
-      error.hidden = true;
+      dismissError();
       seconds = 0;
       time.textContent = fmt(seconds);
       rec.hidden = false;
@@ -501,7 +510,7 @@
       timer = setInterval(() => { seconds += 1; time.textContent = fmt(seconds); }, 1000);
     });
     rec.addEventListener('click', () => stop(true));
-    error.addEventListener('click', () => { error.hidden = true; });
+    composer.querySelector('[data-close-voice-error]').addEventListener('click', dismissError);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && timer) stop(false);
     });

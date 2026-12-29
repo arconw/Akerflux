@@ -1145,27 +1145,36 @@ export component ChatPane inherits Rectangle {
                 }
             }
 
-            // Dictation errors stay in the composer flow instead of covering
-            // the buttons or the transcript. Clicking the toast dismisses it.
             if root.voice-state == "error" && root.voice-error != "": Rectangle {
-                height: 28px;
+                height: max(28px, voice-error-text.preferred-height + 4px);
                 border-radius: 8px;
                 background: Theme.danger.with-alpha(12%);
                 border-width: 1px;
                 border-color: Theme.danger.with-alpha(35%);
-                Text {
-                    x: 10px;
-                    width: parent.width - 20px;
-                    height: parent.height;
-                    text: root.voice-error;
-                    font-size: Theme.font-size-sm;
-                    color: Theme.danger;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.voice-cancel(); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    voice-error-text := Text {
+                        horizontal-stretch: 1;
+                        text: root.voice-error;
+                        font-size: Theme.font-size-sm;
+                        color: Theme.danger;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    IconButton {
+                        y: (parent.height - self.height) / 2;
+                        size: 24px;
+                        icon-size: 14px;
+                        icon: @image-url("icons/close.svg");
+                        tint: Theme.danger;
+                        accessible-role: button;
+                        accessible-label: "Close notice";
+                        accessible-action-default => { root.voice-cancel(); }
+                        clicked => { root.voice-cancel(); }
+                        Tooltip { text: @markdown("Close notice"); }
+                    }
                 }
             }
 
