@@ -22,12 +22,19 @@ use std::path::PathBuf;
 pub const TAIL_MESSAGES: usize = 3;
 /// About this many bytes of transcript go into one sync reply.
 pub const TRANSCRIPT_BUDGET: usize = 4 * 1024 * 1024;
+/// About this many bytes of the latest messages go first when a chat opens, so
+/// that it can be read while the older ones follow.
+pub const NEWEST_TRANSCRIPT_BUDGET: usize = 256 * 1024;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SyncRequest {
     /// Chats whose whole transcript the window shows.
     #[serde(default)]
     pub open: Vec<ThreadId>,
+    /// The window can take a transcript from its latest messages back to the
+    /// first. Servers from before it ignore it and send from the first one.
+    #[serde(default)]
+    pub newest_first: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -112,7 +119,8 @@ pub struct WorktreesMirror {
 }
 
 /// Messages from `from` on replace the window's copy; `len` is the length on
-/// the server, so a shorter transcript is cut.
+/// the server, so a shorter transcript is cut. With a `part`, the copy may
+/// start after the first message, and `from` still counts from that one.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TranscriptDelta {
     pub thread: ThreadId,
@@ -121,6 +129,20 @@ pub struct TranscriptDelta {
     pub len: usize,
     /// The window has the whole transcript after this delta.
     pub complete: bool,
+    /// Set for a window that asks for the newest messages first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<TranscriptPart>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptPart {
+    /// The messages are the whole new copy.
+    Newest,
+    /// The messages go before the copy.
+    Older,
+    /// The messages replace the copy from `from` on.
+    Change,
 }
 
 /// What a window shows about a chat that only the server can tell, because it
@@ -776,6 +798,18 @@ mod tests {
         assert!(connectors.is_empty());
     }
 
+    /// Newest first is a new field on each side, so a window and a server of
+    /// which one is older send and read the transcript from the first message.
+    #[test]
+    fn newest_first_is_left_out_between_builds_that_do_not_know_it() {
+        let request: SyncRequest = serde_json::from_value(serde_json::json!({ "open": [] })).unwrap();
+        assert!(!request.newest_first);
+        let old = serde_json::json!({ "thread": 1, "from": 0, "messages": [], "len": 0, "complete": true });
+        let delta: TranscriptDelta = serde_json::from_value(old).unwrap();
+        assert_eq!(delta.part, None);
+        assert!(!serde_json::to_value(delta).unwrap().as_object().unwrap().contains_key("part"));
+    }
+
     #[test]
     fn the_window_protocol_changes_only_on_purpose() {
         let types = wire_types();
@@ -783,7 +817,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (6, "f0abb3cb86223927"),
+            (6, "a17f91901e4bf164"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

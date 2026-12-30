@@ -138,6 +138,7 @@ component ChatActionMenuItem inherits Rectangle {
 
 export component ChatPane inherits Rectangle {
     in property <bool> transcript-loading;
+    in property <bool> transcript-partial;
     in property <Thread> thread;
     in property <[ChatItem]> items;
     in property <[Queued]> queue;
@@ -335,6 +336,7 @@ export component ChatPane inherits Rectangle {
         measuring: true;
         index: row;
         item: root.items[row];
+        more-above: root.transcript-partial;
         width: transcript.visible-width;
         height: self.preferred-height;
         last: row == root.items.length - 1;
@@ -840,6 +842,7 @@ export component ChatPane inherits Rectangle {
                             viewport-height: transcript.visible-height;
                             index: root.indexed ? it.row-index : i;
                             item: it;
+                            more-above: root.transcript-partial;
                             last: self.index == root.items.length - 1;
                             streaming: self.last && root.running && root.activity == "" && !root.reply-pending;
                             last-padding: (root.thread.running || root.job-wait != "") && root.activity == "" ? 30px : 22px;

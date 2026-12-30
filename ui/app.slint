@@ -185,6 +185,8 @@ export component AppWindow inherits Window {
     in property <string> chat-working;
     in property <string> chat-job-wait;
     in property <bool> transcript-loading;
+    // Messages before the first shown one have not arrived yet.
+    in property <bool> transcript-partial;
     in property <string> workspace;
     in property <string> workspace-error;
     in property <bool> permission-open;
@@ -495,6 +497,7 @@ export component AppWindow inherits Window {
                 working: root.chat-working;
                 job-wait: root.chat-job-wait;
                 transcript-loading: root.transcript-loading;
+                transcript-partial: root.transcript-partial;
                 voice-available: root.voice-available;
                 voice-state: root.voice-state;
                 voice-held: root.voice-held;

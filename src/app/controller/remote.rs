@@ -7,8 +7,8 @@
 
 use super::*;
 use crate::desktop_sync::{
-    Calls, Command, DiffMirror, GlobalView, Hello, ScriptsMirror, SettingsMirror, SyncReply, TAIL_MESSAGES,
-    TRANSCRIPT_BUDGET, ThreadView, TranscriptDelta, WorktreesMirror,
+    Calls, Command, DiffMirror, GlobalView, Hello, NEWEST_TRANSCRIPT_BUDGET, ScriptsMirror, SettingsMirror, SyncReply,
+    TAIL_MESSAGES, TRANSCRIPT_BUDGET, ThreadView, TranscriptDelta, TranscriptPart, WorktreesMirror,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -23,7 +23,9 @@ pub struct MirrorCache {
     selection: Option<ThreadId>,
     meta: HashMap<ThreadId, Thread>,
     open: Vec<ThreadId>,
-    transcripts: HashMap<ThreadId, Vec<Message>>,
+    /// The window takes a transcript from its latest messages back.
+    pub newest_first: bool,
+    transcripts: HashMap<ThreadId, SentTranscript>,
     views: HashMap<ThreadId, ThreadView>,
     settings: Option<SettingsMirror>,
     global: Option<GlobalView>,
@@ -36,7 +38,111 @@ pub struct MirrorCache {
     mcp: Option<(u64, Result<crate::mcp::connections::Connections, String>)>,
 }
 
+/// The run of a chat's messages that a window has, from message `start` on.
+#[derive(Default)]
+struct SentTranscript {
+    start: usize,
+    messages: Vec<Message>,
+}
+
+/// Where the run of messages before `end` starts that fits into `budget`
+/// bytes, and its size. It holds at least one message. A large one before the
+/// latest replies waits, so that they show first.
+fn run_start(messages: &[Message], end: usize, budget: usize) -> (usize, usize) {
+    let mut start = end;
+    let mut bytes = 0;
+    while start > 0 {
+        let size = wire_size(&messages[start - 1]);
+        if start < end && bytes + size > budget {
+            break;
+        }
+        start -= 1;
+        bytes += size;
+    }
+    (start, bytes)
+}
+
+fn wire_size(message: &Message) -> usize {
+    serde_json::to_vec(message).map_or(0, |encoded| encoded.len())
+}
+
 impl MirrorCache {
+    /// What brings the window's copy of an open chat up to date, within
+    /// `budget` bytes. Returns whether more waits.
+    fn sync_transcript(
+        &mut self,
+        id: ThreadId,
+        host: &[Message],
+        budget: &mut usize,
+        deltas: &mut Vec<TranscriptDelta>,
+    ) -> bool {
+        // A chat just opened gets its transcript once even when it is empty,
+        // or the window waits for messages that do not exist.
+        let first = self.transcripts.get(&id).is_none_or(|sent| sent.start > host.len());
+        let newest_first = self.newest_first;
+        let sent = self.transcripts.entry(id).or_default();
+        if first && newest_first {
+            let (start, bytes) = run_start(host, host.len(), NEWEST_TRANSCRIPT_BUDGET.min(*budget));
+            *budget = budget.saturating_sub(bytes);
+            *sent = SentTranscript { start, messages: host[start..].to_vec() };
+            deltas.push(TranscriptDelta {
+                thread: id,
+                from: start,
+                messages: sent.messages.clone(),
+                len: host.len(),
+                complete: start == 0,
+                part: Some(TranscriptPart::Newest),
+            });
+            return start > 0;
+        }
+        let known = &host[sent.start..];
+        let common = sent.messages.len().min(known.len());
+        let same = sent
+            .messages
+            .iter()
+            .zip(known)
+            .position(|(sent, host)| sent != host)
+            .unwrap_or(common);
+        if first || same != sent.messages.len() || sent.messages.len() != known.len() {
+            let from = sent.start + same;
+            let mut end = from;
+            let mut bytes = 0;
+            while end < host.len() && (end == from || bytes < *budget) {
+                bytes += wire_size(&host[end]);
+                end += 1;
+            }
+            *budget = budget.saturating_sub(bytes);
+            sent.messages.truncate(same);
+            sent.messages.extend_from_slice(&host[from..end]);
+            deltas.push(TranscriptDelta {
+                thread: id,
+                from,
+                messages: host[from..end].to_vec(),
+                len: host.len(),
+                complete: sent.start == 0 && end == host.len(),
+                part: newest_first.then_some(TranscriptPart::Change),
+            });
+        }
+        // Older messages follow once the window has the latest ones.
+        let latest = sent.start + sent.messages.len() == host.len();
+        if latest && sent.start > 0 && *budget > 0 {
+            let (start, bytes) = run_start(host, sent.start, *budget);
+            *budget = budget.saturating_sub(bytes);
+            let older = host[start..sent.start].to_vec();
+            sent.messages.splice(0..0, older.iter().cloned());
+            sent.start = start;
+            deltas.push(TranscriptDelta {
+                thread: id,
+                from: start,
+                messages: older,
+                len: host.len(),
+                complete: start == 0,
+                part: Some(TranscriptPart::Older),
+            });
+        }
+        sent.start > 0 || sent.start + sent.messages.len() < host.len()
+    }
+
     pub fn sync(&mut self, controller: &Controller, open: &[ThreadId], approvals: &Value) -> SyncReply {
         let mut reply = SyncReply {
             full: !self.started,
@@ -123,37 +229,7 @@ impl MirrorCache {
             let Some(thread) = controller.chat.thread(*id) else {
                 continue;
             };
-            let host = &thread.messages;
-            // A chat just opened gets its transcript once even when it is
-            // empty, or the window waits for messages that do not exist.
-            let first = !self.transcripts.contains_key(id);
-            let sent = self.transcripts.entry(*id).or_default();
-            let common = sent.len().min(host.len());
-            let from = sent
-                .iter()
-                .zip(host.iter())
-                .position(|(sent, host)| sent != host)
-                .unwrap_or(common);
-            if !first && from == sent.len() && sent.len() == host.len() {
-                continue;
-            }
-            let mut end = from;
-            let mut bytes = 0;
-            while end < host.len() && (end == from || bytes < budget) {
-                bytes += serde_json::to_vec(&host[end]).map_or(0, |encoded| encoded.len());
-                end += 1;
-            }
-            budget = budget.saturating_sub(bytes);
-            sent.truncate(from);
-            sent.extend_from_slice(&host[from..end]);
-            reply.more |= end < host.len();
-            reply.transcripts.push(TranscriptDelta {
-                thread: *id,
-                from,
-                messages: host[from..end].to_vec(),
-                len: host.len(),
-                complete: end == host.len(),
-            });
+            reply.more |= self.sync_transcript(*id, &thread.messages, &mut budget, &mut reply.transcripts);
         }
         self.open = open.to_vec();
         let registry = self.mcp.as_ref().and_then(|(_, registry)| registry.as_ref().ok());
@@ -276,6 +352,9 @@ pub(super) struct Remote {
     global: GlobalView,
     /// Chats whose whole transcript this window has.
     full: HashSet<ThreadId>,
+    /// Chats whose transcript comes newest first: the message of the server's
+    /// copy that the window's one starts with.
+    starts: HashMap<ThreadId, usize>,
     /// History being assembled while the window continues to show its cached messages.
     partial_transcripts: HashMap<ThreadId, Vec<Message>>,
     hello: Option<Hello>,
@@ -375,6 +454,7 @@ impl Controller {
             views: HashMap::new(),
             global: GlobalView::default(),
             full: HashSet::new(),
+            starts: HashMap::new(),
             partial_transcripts: HashMap::new(),
             hello: None,
             lost: None,
@@ -584,7 +664,7 @@ impl Controller {
     }
 
     /// Whether the selected chat still waits for its whole transcript.
-    pub(super) fn remote_transcript_pending(&self, id: ThreadId) -> bool {
+    pub(crate) fn remote_transcript_pending(&self, id: ThreadId) -> bool {
         self.remote.as_ref().is_some_and(|remote| {
             !remote.full.contains(&id)
                 && (remote.partial_transcripts.contains_key(&id)
@@ -662,6 +742,7 @@ impl Controller {
             self.chat.threads.clear();
             self.transcript_revisions.clear();
             remote.full.clear();
+            remote.starts.clear();
             remote.partial_transcripts.clear();
             remote.views.clear();
             remote.restart.clear();
@@ -673,6 +754,7 @@ impl Controller {
                 // The server sent a tail, so it no longer counts the chat open.
                 // Without one it never saw the chat closed and sends it no more.
                 remote.full.remove(&id);
+                remote.starts.remove(&id);
                 remote.restart.remove(&id);
                 remote.partial_transcripts.remove(&id);
             }
@@ -683,6 +765,7 @@ impl Controller {
                     // while a separate transcript is still being assembled.
                     let open = thread.messages.is_empty()
                         && (self.chat.selection == Some(id)
+                            || remote.starts.contains_key(&id)
                             || remote.partial_transcripts.contains_key(&id));
                     let messages = if remote.full.contains(&id) || open {
                         std::mem::take(&mut slot.messages)
@@ -700,6 +783,7 @@ impl Controller {
                 self.chat.threads.remove(index);
             }
             remote.full.remove(id);
+            remote.starts.remove(id);
             remote.partial_transcripts.remove(id);
             remote.views.remove(id);
             self.transcript_revisions.remove(id);
@@ -734,32 +818,73 @@ impl Controller {
                 continue;
             };
             let partial = remote.partial_transcripts.remove(&delta.thread);
-            if delta.from > partial.as_ref().unwrap_or(&thread.messages).len() {
+            let count = delta.messages.len();
+            // The server's message that the window's copy starts with.
+            let start = match delta.part {
+                None => Some(0),
+                Some(TranscriptPart::Newest) => Some(delta.from),
+                Some(TranscriptPart::Older | TranscriptPart::Change) => {
+                    remote.starts.get(&delta.thread).copied()
+                }
+            };
+            let held = partial.as_ref().unwrap_or(&thread.messages).len();
+            let fits = start.is_some_and(|start| match delta.part {
+                Some(TranscriptPart::Newest) => true,
+                Some(TranscriptPart::Older) => partial.is_none() && delta.from + count == start,
+                None | Some(TranscriptPart::Change) => delta.from >= start && delta.from - start <= held,
+            });
+            let (true, Some(start)) = (fits, start) else {
                 remote.full.remove(&delta.thread);
                 remote.restart.insert(delta.thread);
                 continue;
-            }
-            if !delta.complete {
-                let mut messages = partial
-                    .unwrap_or_else(|| thread.messages[..delta.from].to_vec());
-                messages.truncate(delta.from);
-                messages.extend(delta.messages);
-                remote.partial_transcripts.insert(delta.thread, messages);
-                remote.full.remove(&delta.thread);
-                continue;
-            }
-            let changed_from = if let Some(partial) = partial {
-                thread.messages = partial;
-                0
-            } else {
-                delta.from
             };
-            thread.messages.truncate(delta.from);
-            thread.messages.extend(delta.messages);
+            let mut new_rows = 0..0;
+            match delta.part {
+                Some(TranscriptPart::Newest) => {
+                    thread.messages = delta.messages;
+                    remote.starts.insert(delta.thread, start);
+                    new_rows = 0..count;
+                }
+                Some(TranscriptPart::Older) => {
+                    thread.messages.splice(0..0, delta.messages);
+                    remote.starts.insert(delta.thread, delta.from);
+                    new_rows = 0..count;
+                }
+                None | Some(TranscriptPart::Change) => {
+                    let at = delta.from - start;
+                    // A change that does not reach the end waits for the rest,
+                    // so the end of the chat stays on screen.
+                    let waits = match delta.part {
+                        None => !delta.complete,
+                        _ => delta.from + count < delta.len,
+                    };
+                    if waits {
+                        let mut messages = partial.unwrap_or_else(|| thread.messages[..at].to_vec());
+                        messages.truncate(at);
+                        messages.extend(delta.messages);
+                        remote.partial_transcripts.insert(delta.thread, messages);
+                        remote.full.remove(&delta.thread);
+                        continue;
+                    }
+                    let changed_from = if let Some(partial) = partial {
+                        thread.messages = partial;
+                        0
+                    } else {
+                        at
+                    };
+                    thread.messages.truncate(at);
+                    thread.messages.extend(delta.messages);
+                    new_rows = changed_from..thread.messages.len();
+                }
+            }
             changed_rows.extend(
-                thread.messages[changed_from..].iter().map(|message| (delta.thread, message.id)),
+                thread.messages[new_rows].iter().map(|message| (delta.thread, message.id)),
             );
-            remote.full.insert(delta.thread);
+            if delta.complete {
+                remote.full.insert(delta.thread);
+            } else {
+                remote.full.remove(&delta.thread);
+            }
         }
         for (id, view) in reply.views {
             remote.views.insert(id, view);
@@ -1298,7 +1423,11 @@ mod tests {
         fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>) {
             let mut server = self.server.borrow_mut();
             let result = server.execute_remote(command.clone());
-            let sync = self.mirror.sync(&server, &self.open, &Value::Null);
+            // While a sync is in flight, a command reply brings no changes.
+            let sync = match self.busy.get() {
+                true => SyncReply::default(),
+                false => self.mirror.sync(&server, &self.open, &Value::Null),
+            };
             (Vec::new(), Ok(CommandReply { result, sync }))
         }
 
@@ -1320,6 +1449,11 @@ mod tests {
         }
     }
 
+    /// What the server keeps for a window of this build.
+    fn newest_first_mirror() -> MirrorCache {
+        MirrorCache { newest_first: true, ..MirrorCache::default() }
+    }
+
     fn pair() -> (Rc<RefCell<Controller>>, Controller) {
         pair_with_busy_link(Rc::default())
     }
@@ -1332,7 +1466,7 @@ mod tests {
             None,
             launch,
         )));
-        let link = MemoryLink { server: server.clone(), mirror: MirrorCache::default(), open: Vec::new(), connected: false, busy };
+        let link = MemoryLink { server: server.clone(), mirror: newest_first_mirror(), open: Vec::new(), connected: false, busy };
         let mut window = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
         window.poll();
         (server, window)
@@ -1462,7 +1596,8 @@ mod tests {
             assert!((end - bottom).abs() < 1., "frame {frame}: ends at {end}, view at {bottom}");
             let loading = ui.get_transcript_loading();
             let items = ui.get_items().iter().map(|item| item.id.to_string()).collect::<Vec<_>>();
-            let first = if loading { 3 } else { 1 };
+            // The cached tail, then the newest part, then the older one.
+            let first = if !loading { 1 } else if items.len() > 3 { 2 } else { 3 };
             assert_eq!(items, (first..=5).map(|id| format!("message-{id}")).collect::<Vec<_>>());
             let loader = ElementHandle::find_by_accessible_label(ui, "Loading messages…").next();
             assert_eq!(loader.is_some(), loading, "frame {frame}");
@@ -1508,12 +1643,228 @@ mod tests {
             // The server replaced the chat left behind with its tail. Leave it
             // halfway through its history, which ends while the next one loads.
             ui.invoke_select_thread(row(&long));
-            for _ in 0..6 {
+            while ui.get_items().row_count() == TAIL_MESSAGES {
                 i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(8));
             }
             assert!(ui.get_transcript_loading());
             ui.invoke_select_thread(row(&second));
             load_with_the_latest_message_at_the_bottom(&ui);
+        }
+    }
+
+    /// Replies with a thought of 100 KB before every sixth, so that the history
+    /// comes in several parts.
+    fn several_parts(server: &Rc<RefCell<Controller>>, window: &mut Controller, count: u64) -> ThreadId {
+        let long = window.create_thread(AgentId::OpenCode, ".");
+        {
+            let mut server = server.borrow_mut();
+            let messages = (1..=count)
+                .map(|id| {
+                    let (kind, text) = if id % 6 == 0 {
+                        (MessageKind::Thinking, format!("Thought {id}\n{}", "x".repeat(100_000)))
+                    } else {
+                        (MessageKind::Agent, format!("Reply {id}\n\nwith a second paragraph"))
+                    };
+                    Message::new(MessageId::new(id), None, kind, text)
+                })
+                .collect();
+            server.test_seed_transcript(long, messages);
+            server.touch();
+        }
+        window.create_thread(AgentId::OpenCode, ".");
+        window.poll();
+        long
+    }
+
+    fn messages_of(controller: &Controller, id: ThreadId) -> Vec<Message> {
+        controller.thread(id).unwrap().messages.clone()
+    }
+
+    #[test]
+    fn a_long_chat_arrives_from_the_newest_messages_back() {
+        let (server, mut window) = pair();
+        let long = several_parts(&server, &mut window, 300);
+        let whole = messages_of(&server.borrow(), long);
+        assert!(window.select(long));
+        // The window shows what it has; the next sync brings the newest part.
+        window.poll();
+        let mut held = messages_of(&window, long);
+        assert!(window.transcript_loading(long));
+        assert!(held.len() > TAIL_MESSAGES && held.len() < whole.len(), "{}", held.len());
+        assert!(whole.ends_with(&held), "the newest part ends with the latest message");
+
+        let mut parts = 1;
+        while window.transcript_loading(long) {
+            window.poll();
+            let next = messages_of(&window, long);
+            assert!(next.ends_with(&held), "older messages are added above");
+            assert!(next.len() > held.len());
+            held = next;
+            parts += 1;
+        }
+        assert!(parts > 2, "{parts}");
+        assert_eq!(held, whole);
+    }
+
+    /// Changes on the server while older parts are still to come: at the end,
+    /// in the part the window has, and before it.
+    #[test]
+    fn a_chat_that_changes_while_older_messages_arrive_ends_up_whole() {
+        type Change = fn(&mut Vec<Message>);
+        let changes: [Change; 5] = [
+            |messages| messages.push(Message::new(MessageId::new(1000), None, MessageKind::Agent, "New reply".into())),
+            |messages| messages[298].text = "Edited".into(),
+            |messages| messages[1].text = "Edited before it was sent".into(),
+            |messages| {
+                messages.remove(1);
+            },
+            |messages| messages.truncate(100),
+        ];
+        for (number, change) in changes.into_iter().enumerate() {
+            let (server, mut window) = pair();
+            let long = several_parts(&server, &mut window, 300);
+            assert!(window.select(long));
+            window.poll();
+            assert!(window.transcript_loading(long));
+            {
+                let mut server = server.borrow_mut();
+                change(&mut server.chat.thread_mut(long).unwrap().messages);
+                server.touch();
+            }
+            for _ in 0..10 {
+                window.poll();
+            }
+            assert!(!window.transcript_loading(long), "change {number}");
+            assert_eq!(messages_of(&window, long), messages_of(&server.borrow(), long), "change {number}");
+        }
+    }
+
+    #[test]
+    fn a_chat_left_while_older_messages_arrive_loads_again() {
+        let (server, mut window) = pair();
+        let long = several_parts(&server, &mut window, 300);
+        let other = window.selection().unwrap();
+        assert!(window.select(long));
+        window.poll();
+        assert!(window.select(other));
+        window.poll();
+        assert_eq!(messages_of(&window, long).len(), TAIL_MESSAGES);
+        assert!(window.select(long));
+        for _ in 0..10 {
+            window.poll();
+        }
+        assert!(!window.transcript_loading(long));
+        assert_eq!(messages_of(&window, long), messages_of(&server.borrow(), long));
+    }
+
+    /// A server from before newest first sends from the first message, and the
+    /// window keeps showing its cached tail until the history is complete. An
+    /// older window asks a newer server for the same.
+    #[test]
+    fn a_long_chat_from_the_first_message_on_still_loads() {
+        let (server, mut window) = pair();
+        window.remote.as_mut().unwrap().link = Box::new(MemoryLink {
+            server: server.clone(),
+            mirror: MirrorCache::default(),
+            open: Vec::new(),
+            connected: true,
+            busy: Rc::default(),
+        });
+        let long = several_parts(&server, &mut window, 300);
+        assert!(window.select(long));
+        window.poll();
+        assert!(window.transcript_loading(long));
+        assert_eq!(messages_of(&window, long).len(), TAIL_MESSAGES);
+        for _ in 0..10 {
+            window.poll();
+        }
+        assert!(!window.transcript_loading(long));
+        assert_eq!(messages_of(&window, long), messages_of(&server.borrow(), long));
+    }
+
+    /// Where the row of a message starts on screen, if it is laid out.
+    #[cfg(feature = "desktop")]
+    fn row_top(ui: &crate::ui::AppWindow, id: &str) -> Option<f32> {
+        use i_slint_core::{item_tree::ItemRc, items::SimpleText, window::WindowInner};
+        use slint::ComponentHandle;
+
+        let suffix = format!(":{id}");
+        let mut found = None;
+        ItemRc::new_root(WindowInner::from_pub(ui.window()).component()).visit_descendants::<()>(|item| {
+            if let Some(text) = item.downcast::<SimpleText>() {
+                let text = text.as_pin_ref().text();
+                if text.starts_with("akerflux-transcript-row:") && text.ends_with(&suffix) {
+                    found = Some(item.map_to_window(item.geometry().origin).y);
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        found
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn what_is_read_stays_still_while_older_messages_arrive() {
+        use crate::ui::{AppBridge, AppWindow};
+        use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+        use slint::platform::WindowEvent;
+        use slint::{ComponentHandle, Model, VecModel};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let frames = |count: usize| {
+            for _ in 0..count {
+                mock_elapsed_time(std::time::Duration::from_millis(8));
+            }
+        };
+        // Somewhere in the newest part, and at its very top.
+        for wheel in [300., 100_000.] {
+            let busy = Rc::new(Cell::new(false));
+            let (server, mut window) = pair_with_busy_link(busy.clone());
+            let long = several_parts(&server, &mut window, 300).to_string();
+            let ui = AppWindow::new().unwrap();
+            let _bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(window)), Rc::new(VecModel::default()));
+            ui.set_right_visible(false);
+            ui.window().set_size(slint::LogicalSize::new(900., 600.));
+            ui.show().unwrap();
+            let row = ui.get_threads().iter().position(|row| row.id.as_str() == long).unwrap();
+            ui.invoke_select_thread(row as i32);
+            while ui.get_items().row_count() <= TAIL_MESSAGES {
+                frames(1);
+            }
+            busy.set(true);
+            frames(100);
+            let view = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript").next().unwrap();
+            let top = view.absolute_position().y;
+            let position = slint::LogicalPosition::new(view.absolute_position().x + 100., top + 100.);
+            let mut scrolled = 0.;
+            while scrolled < wheel && scrolled < 6000. {
+                ui.window().dispatch_event(WindowEvent::PointerScrolled { position, delta_x: 0., delta_y: 300. });
+                scrolled += 300.;
+                frames(60);
+            }
+            let loaded = ui.get_items().row_count();
+            let (read, at) = ui
+                .get_items()
+                .iter()
+                .filter_map(|item| row_top(&ui, &item.id).map(|y| (item.id.to_string(), y)))
+                .find(|(_, y)| *y >= top)
+                .expect("a row starts in view");
+            let at = at - top;
+            if wheel > 6000. {
+                let first = ui.get_items().row_data(0).unwrap().id;
+                assert_eq!(read, first.as_str(), "at the top of the loaded part");
+            }
+
+            busy.set(false);
+            for frame in 0..200 {
+                frames(1);
+                // Positions count from the top of the view: a notice above it moves both.
+                let now = row_top(&ui, &read).map(|y| y - view.absolute_position().y);
+                assert!(now.is_some_and(|now| (now - at).abs() < 1.), "wheel {wheel}, frame {frame}: {read} moved from {at} to {now:?}");
+            }
+            assert!(!ui.get_transcript_loading());
+            assert_eq!(ui.get_items().row_count(), 300);
+            assert!(loaded < 300);
         }
     }
 

@@ -3,7 +3,7 @@ mod panels;
 
 use super::*;
 use akerflux::app::{CommandReply, LinkEvent};
-use akerflux::desktop_sync::{Command as WindowCommand, TAIL_MESSAGES};
+use akerflux::desktop_sync::Command as WindowCommand;
 use akerflux::domain::{Message, MessageKind, Thread};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -134,9 +134,12 @@ fn check_history(route: Route, profile: &Path, id: ThreadId, messages: &[Message
     pump(&mut client, "the chat summary", |c| c.thread(id).is_some());
     assert!(client.select(id));
     pump(&mut client, "the first chunk", |_| first_batch.get());
-    let tail = &messages[messages.len() - TAIL_MESSAGES..];
-    assert!(client.thread(id).unwrap().messages == tail, "the cached tail stays visible");
-    // Changing the metadata between chunks must preserve the prefix already read.
+    let held = &client.thread(id).unwrap().messages;
+    assert!(
+        !held.is_empty() && held.len() < messages.len() && messages.ends_with(held),
+        "the latest messages show first"
+    );
+    // Changing the metadata between chunks must preserve the part already read.
     assert!(client.rename(id, "Renamed during sync"));
     pump(&mut client, "the last chunk", |c| {
         c.thread(id).unwrap().messages.len() == messages.len()

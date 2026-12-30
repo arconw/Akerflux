@@ -786,6 +786,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     if transcript_loaded {
         view.pending_transcript = None;
     }
+    ui.set_transcript_partial(selected.is_some_and(|id| controller.remote_transcript_pending(id)));
     ui.set_transcript_loading(view.pending_transcript.is_some() || selected.is_some_and(|id| {
         controller.transcript_loading(id)
             || (view.pending_connection.is_some_and(|(pending, _)| pending == id)

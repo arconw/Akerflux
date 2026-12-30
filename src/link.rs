@@ -420,7 +420,7 @@ impl RemoteLink for Link {
         }
         let due = self.last_sync.is_none_or(|last| last.elapsed() >= SYNC_EVERY);
         if self.sync_in_flight.is_none() && due {
-            let request = SyncRequest { open: open.to_vec() };
+            let request = SyncRequest { open: open.to_vec(), newest_first: true };
             match self.send("desktop.sync", json!(request)) {
                 Ok(id) => {
                     self.sync_in_flight = Some(id);

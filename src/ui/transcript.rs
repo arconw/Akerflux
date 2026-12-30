@@ -565,8 +565,17 @@ impl TranscriptModel {
     // Reading items[index] directly in every delegate invalidates the whole
     // viewport when the model changes, even for an offscreen stream delta.
     fn refresh_visible(&self) {
+        // Older messages arrive above the rows on screen. Their delegates
+        // stay with their messages, so what is read is not built again.
+        let shift = self.visible.row_data(0).map_or(0, |first| {
+            let id = first.id.strip_prefix("message-").and_then(|id| id.parse().ok()).map(MessageId::new);
+            let rows = self.rows.borrow();
+            rows.iter()
+                .position(|row| Some(row.id) == id)
+                .map_or(0, |index| index as i32 - first.row_index)
+        });
         for (i, old) in self.visible.iter().enumerate() {
-            let item = self.visible_item(old.row_index);
+            let item = self.visible_item(old.row_index + shift);
             if item != old {
                 self.visible.set_row_data(i, item);
             }

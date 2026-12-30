@@ -1,0 +1,95 @@
+<!-- @title: A long chat loads from the newest messages -->
+<style>
+  .parts__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .parts__note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .parts__row { display: flex; flex-wrap: wrap; gap: 16px; max-width: 980px; }
+  .parts__row .app { flex: 1 1 380px; height: 360px; }
+  .parts__messages { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; overflow: hidden; }
+  .parts__messages > .transcript__inner { flex: none; width: 100%; padding: 0 28px 16px; }
+  .parts__loader { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; white-space: nowrap; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-md); }
+  .parts__bar { position: absolute; right: 2px; bottom: 0; width: 8px; border-radius: 4px; background: var(--c-border-strong); }
+  .parts__read { outline: 1px dashed var(--c-accent); outline-offset: 4px; }
+</style>
+
+<p class="parts__note">The newest part of a long chat shows as soon as it arrives and can be read and scrolled at once. Older parts are then added above it. “Loading messages…” stays at the top until the first message of the chat is there.</p>
+
+<h2 class="parts__state">Opening</h2>
+<div class="parts__row">
+  <div class="app">
+    <section class="app__main" aria-label="Chat just opened">
+      <header class="chat-head"><span class="chat-head__title">Cached latest messages</span></header>
+      <div class="parts__messages">
+        <div class="parts__loader" role="status"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span>Loading messages…</div>
+        <div class="transcript__inner">
+          <div class="msg-agent"><p>The keyboard and pointer checks passed.</p></div>
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+  <div class="app">
+    <section class="app__main" aria-label="Newest part arrived">
+      <header class="chat-head"><span class="chat-head__title">Newest part</span></header>
+      <div class="parts__messages">
+        <div class="parts__loader" role="status"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span>Loading messages…</div>
+        <div class="parts__bar" style="height:42%"></div>
+        <div class="transcript__inner">
+          <div class="msg-user">Check the keyboard controls.</div>
+          <div class="msg-agent"><p>Tab moves through the filter fields in the same order as the labels. Escape closes the panel and returns focus to the button that opened it.</p></div>
+          <div class="msg-user">And the empty results?</div>
+          <div class="msg-agent"><p>They show the active filters and a way to clear them.</p></div>
+          <div class="msg-agent"><p>The keyboard and pointer checks passed.</p></div>
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+</div>
+
+<h2 class="parts__state">Reading while older parts arrive</h2>
+<div class="parts__row">
+  <div class="app">
+    <section class="app__main" aria-label="Scrolled up in the newest part">
+      <header class="chat-head"><span class="chat-head__title">At the top of the loaded part</span></header>
+      <div class="parts__messages">
+        <div class="parts__loader" role="status"><span class="dot-loader" style="--tint:var(--c-accent)">{{cells:4}}</span>Loading messages…</div>
+        <div class="parts__bar" style="height:42%;bottom:auto;top:0"></div>
+        <div class="transcript__inner" style="margin-bottom:-90px">
+          <div class="msg-user parts__read">Check the keyboard controls.</div>
+          <div class="msg-agent"><p>Tab moves through the filter fields in the same order as the labels. Escape closes the panel and returns focus to the button that opened it.</p></div>
+          <div class="msg-user">And the empty results?</div>
+          <div class="msg-agent"><p>They show the active filters and a way to clear them.</p></div>
+          <div class="msg-agent"><p>The keyboard and pointer checks passed.</p></div>
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+  <div class="app">
+    <section class="app__main" aria-label="Older messages arrived above">
+      <header class="chat-head"><span class="chat-head__title">An older part arrived above</span></header>
+      <div class="parts__messages">
+        <div class="parts__bar" style="height:18%;bottom:auto;top:52%"></div>
+        <div class="transcript__inner" style="margin-bottom:-90px">
+          <div class="msg-user parts__read">Check the keyboard controls.</div>
+          <div class="msg-agent"><p>Tab moves through the filter fields in the same order as the labels. Escape closes the panel and returns focus to the button that opened it.</p></div>
+          <div class="msg-user">And the empty results?</div>
+          <div class="msg-agent"><p>They show the active filters and a way to clear them.</p></div>
+          <div class="msg-agent"><p>The keyboard and pointer checks passed.</p></div>
+          <div class="msg-user">Does the filter keep the search term?</div>
+          <div class="msg-agent"><p>Yes. Clearing the last filter restores the list and keeps the term.</p></div>
+        </div>
+      </div>
+      <div class="composer-area"><div class="composer"><div class="composer__input">Message Codex</div></div></div>
+    </section>
+  </div>
+</div>
+<p class="parts__note">The outlined message is what is being read: it stays where it is. Only the scroll thumb changes, because more of the chat is above. At the end of the chat the view stays at the end.</p>
+
+<p class="parts__note">Until loading ends, scrolling, selecting and copying reach only the loaded part. A window with an older server, and an older window with a newer server, load the chat from the start as before.</p>

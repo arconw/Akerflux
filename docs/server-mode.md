@@ -124,11 +124,17 @@ The window keeps its `Controller` type but runs it as a replica: no store, no
 workers. Changing methods forward to the server as one owner-only
 `desktop.command`; reads stay local. `desktop.sync` returns what changed since
 the last sync of that connection: chat metadata for all chats (with the last 3
-messages), full transcripts only for open chats in 4 MB chunks, and the runtime
+messages), full transcripts only for open chats, and the runtime
 views (session options, permission prompts, notices, diffs, import, approvals,
 script runs and script lists). A command reply carries a sync, so the window
 reads its own writes. Reconnecting is a new connection and starts with a full
 sync.
+
+A transcript comes from its latest messages back to the first: about 256 KB of
+the newest, shown at once, then 4 MB chunks of older ones added above. Changes
+to what the window already has go along. A window asks for this with
+`newest_first`; if it or the server predates that, the chat loads from the first
+message in 4 MB chunks and shows when complete.
 
 ```mermaid
 sequenceDiagram

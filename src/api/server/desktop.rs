@@ -43,7 +43,7 @@ impl ApiServer {
             "desktop.sync" => {
                 let request: SyncRequest = serde_json::from_value(params)
                     .map_err(|error| ApiError::invalid_params(error.to_string()))?;
-                let reply = self.desktop_sync(index, Some(request.open), controller);
+                let reply = self.desktop_sync(index, Some(request), controller);
                 serde_json::to_value(reply).map_err(|error| ApiError::internal(error.to_string()))
             }
             "desktop.command" => {
@@ -204,7 +204,7 @@ impl ApiServer {
     fn desktop_sync(
         &mut self,
         index: usize,
-        open: Option<Vec<ThreadId>>,
+        request: Option<SyncRequest>,
         controller: &mut Controller,
     ) -> SyncReply {
         let mut peer = self
@@ -212,8 +212,9 @@ impl ApiServer {
             .get_mut(index)
             .and_then(|peer| peer.desktop.take())
             .unwrap_or_default();
-        if let Some(open) = open {
-            peer.open = open;
+        if let Some(request) = request {
+            peer.open = request.open;
+            peer.mirror.newest_first = request.newest_first;
         }
         let count = self.approvals.event_count();
         if peer.approvals_count != Some(count) {

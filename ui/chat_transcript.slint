@@ -1039,6 +1039,9 @@ export component TranscriptRow inherits VerticalLayout {
     in property <int> index;
     in property <bool> last;
     in property <bool> streaming;
+    // Older messages are still to come: the first row is not the chat's first,
+    // and must keep its height when they arrive.
+    in property <bool> more-above;
     in property <length> last-padding: 22px;
     callback focus-row;
     callback toggle-expanded(string, bool);
@@ -1046,7 +1049,7 @@ export component TranscriptRow inherits VerticalLayout {
     callback preview-thumbnail(string, int);
 
     property <bool> empty-notice: root.item.kind == ItemKind.notice && root.item.text == "";
-    padding-top: root.empty-notice ? 0px : (root.index == 0 ? 22px : 0px);
+    padding-top: root.empty-notice ? 0px : (root.index == 0 && !root.more-above ? 22px : 0px);
     padding-bottom: root.empty-notice ? 0px : (root.last ? root.last-padding : 16px * Settings.text-spacing);
 
     row-marker := Text {
