@@ -7,8 +7,11 @@
 A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built with Rust and Slint. Delegate work across agents, keep them running on a server, track issues and review Git changes beside the chat.
 
 <p align="center">
-  <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="49%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
-  <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="49%" alt="Claude Code traces an out-of-order receipt beside the project’s Issues panel"></a>
+  <a href="docs/images/read-receipts.png"><img src="docs/images/read-receipts.png" width="100%" alt="Codex coordinates 14 subagents alongside a Rust diff"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/receipt-review.png"><img src="docs/images/receipt-review.png" width="100%" alt="Claude Code traces an out-of-order receipt beside the project’s Issues panel"></a>
 </p>
 
 <p align="center">
