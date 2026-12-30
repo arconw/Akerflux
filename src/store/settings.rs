@@ -397,7 +397,7 @@ impl PolicySettings {
 
 /// Launch configuration for one stable adapter identity. Derived paths and
 /// status are not persisted.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AgentSetting {
     pub id: String,
@@ -411,8 +411,8 @@ pub struct AgentSetting {
     pub env: String,
     #[serde(default)]
     pub peer_send: PeerSendPolicy,
-    /// Per-connector opt-in for `_session/steering`. Defaults off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Whether messages may go into a running turn with `_session/steering`.
+    /// On unless the user turns it off.
     pub steering: bool,
     /// ID of the mode that new sessions start in. Empty leaves it to the adapter.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -420,6 +420,24 @@ pub struct AgentSetting {
     /// The modes that the last session of this connector offered.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub modes: Vec<AgentMode>,
+}
+
+impl Default for AgentSetting {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            archived: false,
+            enabled: false,
+            command: String::new(),
+            args: String::new(),
+            env: String::new(),
+            peer_send: PeerSendPolicy::default(),
+            steering: true,
+            default_mode: String::new(),
+            modes: Vec::new(),
+        }
+    }
 }
 
 /// One session mode that an adapter offers.
@@ -511,5 +529,18 @@ impl AgentSettings {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod steering_tests {
+    use super::AgentSetting;
+
+    #[test]
+    fn steering_is_on_until_the_user_turns_it_off() {
+        let read = |json: &str| serde_json::from_str::<AgentSetting>(json).unwrap();
+        assert!(read(r#"{"id":"codex"}"#).steering);
+        let off = AgentSetting { steering: false, ..Default::default() };
+        assert!(!read(&serde_json::to_string(&off).unwrap()).steering);
     }
 }

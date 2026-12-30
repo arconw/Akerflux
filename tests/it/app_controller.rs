@@ -330,10 +330,11 @@ fn enable_steering(controller: &mut Controller, agent: AgentId, enabled: bool) {
 }
 
 #[test]
-fn steering_requires_opt_in_and_advertised_capability_then_injects_once() {
+fn steering_follows_the_connector_setting_and_injects_once() {
     let dir = temp_dir();
     let marker = dir.path().join("steer-marker");
     let mut controller = Controller::load(None, fixture_with_marker("steer", marker.clone()));
+    enable_steering(&mut controller, AgentId::Codex, false);
     let thread = controller.create_thread(AgentId::Codex, workspace(&dir, "steer-inject"));
     assert!(controller.send(thread, "first task"));
     pump_until(&mut controller, TIMEOUT, |controller| {
@@ -344,7 +345,7 @@ fn steering_requires_opt_in_and_advertised_capability_then_injects_once() {
 
     assert!(
         !controller.can_steer(thread, entry),
-        "steering is off by default"
+        "the user turned steering off"
     );
     assert!(!controller.steer(thread, entry));
     enable_steering(&mut controller, AgentId::Codex, true);
@@ -390,6 +391,44 @@ fn steering_requires_opt_in_and_advertised_capability_then_injects_once() {
     );
     assert!(log.lines().any(|line| line == "steer-blocks:text"), "{log}");
     assert!(!log.contains("prompt:adjust plan"), "{log}");
+}
+
+#[test]
+fn waiting_messages_go_in_when_a_tool_call_ends() {
+    let dir = temp_dir();
+    let marker = dir.path().join("steer-tool-marker");
+    let mut controller = Controller::load(None, fixture_with_marker("steer-tool", marker.clone()));
+    // Steering is on unless the user turns it off.
+    let mut setting = controller.agent_setting(AgentId::Codex).expect("connector setting");
+    assert!(setting.steering);
+    setting.enabled = true;
+    setting.archived = false;
+    controller.upsert_agent_setting(setting);
+    let thread = controller.create_thread(AgentId::Codex, workspace(&dir, "steer-tool"));
+    assert!(controller.send(thread, "first task"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        joined(controller, thread, MessageKind::Agent).contains("working:first task")
+    });
+    for text in ["one", "two"] {
+        assert!(controller.send(thread, text));
+    }
+    assert_eq!(controller.thread(thread).expect("thread").queue.len(), 2);
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread(thread).is_some_and(|thread| thread.queue.is_empty())
+    });
+    let state = controller.thread(thread).expect("thread");
+    assert_eq!(state.status, akerflux::domain::ThreadStatus::Running);
+    assert!(controller.stop(thread));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(thread) == "idle"
+    });
+    controller.shutdown();
+    let log = std::fs::read_to_string(&marker).expect("fixture marker");
+    let steered = log
+        .lines()
+        .filter(|line| line.starts_with("steer:"))
+        .collect::<Vec<_>>();
+    assert_eq!(steered, ["steer:one", "steer:two"], "{log}");
 }
 
 #[test]

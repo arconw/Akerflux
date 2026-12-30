@@ -552,11 +552,20 @@ struct ManagedEvent {
 }
 
 #[derive(Clone)]
+struct PromptMessage {
+    text: String,
+    screenshots: Vec<Screenshot>,
+    attachments: Vec<Attachment>,
+}
+
+#[derive(Clone)]
 struct WorkerPrompt {
     ticket: TurnTicket,
     text: String,
     screenshots: Vec<Screenshot>,
     attachments: Vec<Attachment>,
+    /// Further messages of the user that go with this prompt.
+    more: Vec<PromptMessage>,
     handoff: Option<HandoffPrompt>,
     skills_hint: Option<String>,
     mcp_hint: Option<String>,
@@ -874,6 +883,8 @@ pub struct Controller {
     commands: HashMap<(ThreadId, SegmentId), SessionCommands>,
     compactions: HashMap<ThreadId, CompactRun>,
     steer_runs: HashMap<ThreadId, steer_run::SteerRun>,
+    /// The queued message that each window edits, by the window of a server.
+    queue_holds: HashMap<Option<u64>, (ThreadId, QueueEntryId)>,
     reported_compactions: HashMap<(SegmentId, u64, String), compaction::ReportedCompaction>,
     activities: activity::Activities,
     agent_turns: HashMap<ThreadId, AgentTurnWatch>,
@@ -1079,6 +1090,7 @@ impl Controller {
             commands: HashMap::new(),
             compactions: HashMap::new(),
             steer_runs: HashMap::new(),
+            queue_holds: HashMap::new(),
             reported_compactions: HashMap::new(),
             activities: activity::Activities::default(),
             agent_turns: HashMap::new(),

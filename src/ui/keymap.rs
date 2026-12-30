@@ -27,7 +27,7 @@ struct Action {
 
 const ACTIONS: [Action; 5] = [
     Action { id: "send", name: "Send or queue", default: "Enter", place: Place::Composer },
-    Action { id: "steer", name: "Steer", default: "Ctrl+Enter", place: Place::Composer },
+    Action { id: "steer", name: "Interrupt and send", default: "Ctrl+Enter", place: Place::Composer },
     Action { id: "dictate", name: "Start or stop dictation", default: "Ctrl+Shift+Space", place: Place::Anywhere },
     Action { id: "save-issue", name: "Save an issue or reply", default: "Ctrl+Enter", place: Place::Issues },
     Action { id: "commit", name: "Commit", default: "Ctrl+Enter", place: Place::Git },
@@ -213,7 +213,7 @@ pub(super) fn apply(ui: &AppWindow, changed: &BTreeMap<String, String>) {
         let shown = chord.shown(Chord::parse(action.default) != Some(chord));
         match action.id {
             "send" => keymap.set_send(shown),
-            "steer" => keymap.set_steer(shown),
+            "steer" => keymap.set_send_all(shown),
             "dictate" => keymap.set_dictate(shown),
             "save-issue" => keymap.set_save_issue(shown),
             _ => keymap.set_commit(shown),

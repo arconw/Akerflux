@@ -61,7 +61,7 @@ Stopping the parent cancels only the parent's current turn. Its children keep ru
 - `af ls` lists them: ID, state, connector, model, effort, title. `af send ID TEXT` delegates and prints `started`, or `queued` with the queue entry.
 - `af edit ID ENTRY TEXT` replaces a message you sent to your own child while it is still queued. A delivered message cannot be edited.
 - `af send ID TEXT --replace` drops your own messages still queued in that child. Use it when a newer instruction makes them outdated.
-- `af send ID TEXT --urgent` delivers the message into the running turn without stopping the child (`steering`). If the turn ends first, it runs next. When the connector does not allow steering, the call fails and queues nothing; only the user can turn on "Steer running turns" for the connector.
+- `af send ID TEXT --urgent` delivers the message into the running turn without stopping the child (`steering`). If the turn ends first, it runs next. When the connector does not allow steering, the call fails and queues nothing; "Steer running turns" is on unless the user turned it off, and only the user can change it.
 - `af read ID` prints the last reply. `af read ID --list` prints the last 20 messages (number, type, author, first line), `--all` adds older ones and tool calls. `af read ID NUMBER` prints one message in full.
 - `af limits` shows how much of its subscription each connector of your children has used and when a limit resets.
 - `af stop ID...` cancels the active turn of each child and stops the processes that child started, including detached ones on Linux. Stopping an idle child ends what its earlier turns left running. Children keep their session and transcript, and a later message continues them.

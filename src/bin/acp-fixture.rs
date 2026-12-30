@@ -541,6 +541,11 @@ fn main() {
                     if prompt_count == 1 {
                         send_update(&mut writer, &format!("working:{prompt}"));
                         pending_prompt = id;
+                        if mode == "steer-tool" {
+                            // The tool call ends once the test has queued its messages.
+                            std::thread::sleep(std::time::Duration::from_secs(1));
+                            end_tool_call(&mut writer);
+                        }
                         continue;
                     }
                     send_update(&mut writer, &format!("reply:{prompt}"));
@@ -1481,7 +1486,7 @@ fn main() {
                     return;
                 }
                 match mode.as_str() {
-                    "steer" => {
+                    "steer" | "steer-tool" => {
                         send_update(&mut writer, &format!("steer-applied:{text}"));
                         respond(&mut writer, id, json!({ "outcome": "injected" }));
                     }
@@ -2763,6 +2768,18 @@ fn update(text: &str) -> Value {
             }
         }
     })
+}
+
+fn end_tool_call(writer: &mut impl Write) {
+    let mut value = update("");
+    value["params"]["update"] = json!({
+        "sessionUpdate": "tool_call",
+        "toolCallId": "boundary",
+        "title": "Run",
+        "kind": "execute",
+        "status": "completed"
+    });
+    write_value(writer, &value);
 }
 
 fn send_update(writer: &mut impl Write, text: &str) {

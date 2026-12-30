@@ -202,8 +202,8 @@ fn queue_snapshots_compare_stable_ids_and_text() {
     };
     let model = VecModel::default();
     assert!(queue_matches(&model, &[]));
-    let first = queue_row(&queue, None, false, false);
-    let second = queue_row(&other, None, false, false);
+    let first = queue_row(&queue, None, false);
+    let second = queue_row(&other, None, false);
     model.set_vec(vec![first.clone(), second.clone()]);
     assert!(queue_matches(&model, &[first.clone(), second.clone()]));
     assert!(!queue_matches(&model, &[second.clone(), first.clone()]));
@@ -217,7 +217,6 @@ fn queue_snapshots_compare_stable_ids_and_text() {
                     ..other
                 },
                 None,
-                false,
                 false
             ),
         ]
@@ -334,7 +333,7 @@ fn peer_origin_renders_distinct_from_user_and_keeps_plain_clipboard() {
         peer_hops: Some(1),
         peer_chain: vec![ThreadId::new(9), ThreadId::new(14)],
     };
-    let peer_row = queue_row(&queued, Some(&queued_peer), false, false);
+    let peer_row = queue_row(&queued, Some(&queued_peer), false);
     assert!(peer_row.peer);
     assert!(!peer_row.host);
     assert_eq!(peer_row.text, "queued payload");
@@ -342,7 +341,7 @@ fn peer_origin_renders_distinct_from_user_and_keeps_plain_clipboard() {
     assert_eq!(peer_row.peer_thread, "#9");
     assert_eq!(peer_row.peer_role, "");
     assert_eq!(peer_row.peer_agent, "Claude Code");
-    let user_row = queue_row(&queued, None, false, false);
+    let user_row = queue_row(&queued, None, false);
     assert!(!user_row.peer);
     assert_eq!(user_row.peer_title, "");
     assert_ne!(peer_row, user_row);
@@ -821,7 +820,7 @@ fn composer_keys_follow_the_shortcuts_chosen_in_settings() {
             false
         }
     });
-    ui.on_send_steer({
+    ui.on_send_all({
         let sent = sent.clone();
         move |text| {
             sent.borrow_mut().push(format!("steer:{text}"));
@@ -866,14 +865,14 @@ fn composer_keys_follow_the_shortcuts_chosen_in_settings() {
     ui.set_settings_page(8);
     ui.set_settings_open(true);
     scroll_frame();
-    button("Change the keys of Steer");
+    button("Change the keys of Interrupt and send");
     assert_eq!(keymap.get_recording(), "steer");
     chord(&[], enter.clone());
     assert_eq!(keymap.get_error(), "Enter is already used by Send or queue.");
     chord(&[Key::Control], "j".into());
     assert_eq!(keymap.get_recording(), "");
-    assert_eq!(keymap.get_steer().label, "Ctrl+J");
-    assert!(keymap.get_steer().changed);
+    assert_eq!(keymap.get_send_all().label, "Ctrl+J");
+    assert!(keymap.get_send_all().changed);
     assert_eq!(bridge.controller.borrow().ui_settings().shortcuts["steer"], "Ctrl+J");
     assert!(ui.get_settings_open());
 
@@ -892,8 +891,8 @@ fn composer_keys_follow_the_shortcuts_chosen_in_settings() {
 
     ui.set_settings_open(true);
     scroll_frame();
-    button("Restore the default keys of Steer");
-    assert_eq!(keymap.get_steer().label, "Ctrl+Enter");
+    button("Restore the default keys of Interrupt and send");
+    assert_eq!(keymap.get_send_all().label, "Ctrl+Enter");
     assert!(bridge.controller.borrow().ui_settings().shortcuts.is_empty());
 }
 
@@ -5566,4 +5565,112 @@ fn a_window_of_this_computer_marks_that_it_waits_and_closes_after_exit_akerflux(
     let (ui, _controller, _up) = start(true);
     assert!(ui.global::<ServerModel>().get_lost().is_empty());
     assert!(!waiting.exists());
+}
+
+/// A shown chat with a running turn and the messages left in its queue.
+fn busy_window(queued: &[&str]) -> (AppWindow, AppBridge, ThreadId) {
+    let (ui, bridge) = scroll_window(Vec::new());
+    let thread = bridge.controller.borrow().selection().unwrap();
+    bridge.controller.borrow_mut().test_mark_running(thread);
+    for text in queued {
+        assert!(bridge.controller.borrow_mut().send(thread, *text));
+    }
+    bridge.refresh(&ui);
+    scroll_frame();
+    (ui, bridge, thread)
+}
+
+fn click_nth(ui: &AppWindow, id: &str, index: usize) {
+    i_slint_backend_testing::ElementHandle::find_by_element_id(ui, id)
+        .nth(index)
+        .unwrap_or_else(|| panic!("{id}"))
+        .mock_single_click(slint::platform::PointerEventButton::Left);
+    scroll_frame();
+}
+
+#[test]
+fn escape_cancels_what_is_open_before_it_stops_the_agent() {
+    use slint::platform::Key;
+
+    let (ui, bridge, thread) = busy_window(&["queued"]);
+    let controller = bridge.controller.clone();
+    let state = || controller.borrow().thread_state(thread).to_owned();
+    let escape = || {
+        press_keys(&ui, &[Key::Escape.into()]);
+        bridge.refresh(&ui);
+        scroll_frame();
+    };
+
+    click_nth(&ui, "ChatPane::input", 0);
+    click_nth(&ui, "ChatPane::actions-menu-button", 0);
+    escape();
+    assert_eq!(state(), "running", "Esc only closes the popup");
+
+    ui.set_settings_open(true);
+    scroll_frame();
+    escape();
+    assert!(!ui.get_settings_open());
+    assert_eq!(state(), "running", "Esc only closes the dialog");
+
+    click_nth(&ui, "QueueRow::edit-queue-button", 0);
+    assert!(!ui.get_editing_queue().is_empty());
+    assert_eq!(controller.borrow().thread(thread).unwrap().held.len(), 1);
+    escape();
+    assert!(ui.get_editing_queue().is_empty());
+    assert!(controller.borrow().thread(thread).unwrap().held.is_empty());
+    assert_eq!(state(), "running", "Esc only gives up the edit");
+
+    click_nth(&ui, "ChatPane::select-button", 0);
+    escape();
+    assert!(!ui.global::<TranscriptSelection>().get_active());
+    assert_eq!(state(), "running", "Esc only leaves the selection");
+
+    escape();
+    assert_eq!(state(), "cancelling");
+}
+
+#[test]
+fn escape_stops_the_agent_after_a_dialog_took_the_focus() {
+    use slint::platform::Key;
+
+    let (ui, bridge, thread) = busy_window(&[]);
+    ui.set_settings_open(true);
+    scroll_frame();
+    ui.set_settings_open(false);
+    // The focus comes back after the dialog is gone.
+    scroll_frame();
+    scroll_frame();
+    press_keys(&ui, &[Key::Escape.into()]);
+    assert_eq!(bridge.controller.borrow().thread_state(thread), "cancelling");
+}
+
+#[test]
+fn ctrl_enter_sends_the_edited_message_with_the_queue_and_the_typed_text() {
+    use slint::platform::{Key, WindowEvent};
+
+    let (ui, bridge, thread) = busy_window(&["one", "two"]);
+    let controller = bridge.controller.clone();
+    let ids: Vec<_> = controller.borrow().thread(thread).unwrap().queue.iter().map(|entry| entry.id).collect();
+    ui.set_draft_text("typed".into());
+    click_nth(&ui, "QueueRow::edit-queue-button", 1);
+    press_keys(&ui, &typed("second"));
+    // The row above leaves the queue while this one is edited.
+    assert!(controller.borrow_mut().remove_queue(thread, ids[0]));
+    bridge.refresh(&ui);
+    scroll_frame();
+    press_keys(&ui, &typed(" edited"));
+
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    press_keys(&ui, &[Key::Return.into()]);
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+
+    let controller = controller.borrow();
+    let thread = controller.thread(thread).unwrap();
+    let queue: Vec<_> = thread.queue.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(queue, ["second edited", "typed"]);
+    assert_eq!(thread.send_together.len(), 2);
+    assert!(thread.held.is_empty());
+    assert_eq!(thread.status, crate::domain::ThreadStatus::Cancelling);
+    assert!(ui.get_editing_queue().is_empty());
+    assert!(ui.get_draft_text().is_empty());
 }

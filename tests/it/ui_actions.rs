@@ -187,7 +187,7 @@ fn slint_callbacks_cover_persistence_queue_edit_handoff_fork_and_diff() {
     dragging_chats_in_the_sidebar();
     persistence_and_rename();
     queue_edit_send_now_cancel_and_stop();
-    queue_steer_button_respects_opt_in_and_capability();
+    queued_messages_show_steering_without_a_button();
     the_connector_card_sets_the_default_mode();
     context_handoff_through_the_edit_dialog();
     historical_fork_through_the_fork_dialog();
@@ -3364,7 +3364,7 @@ fn the_connector_card_sets_the_default_mode() {
     bridge.controller.borrow_mut().shutdown();
 }
 
-fn queue_steer_button_respects_opt_in_and_capability() {
+fn queued_messages_show_steering_without_a_button() {
     let dir = scratch();
     let workspace = dir.path().join("steer");
     std::fs::create_dir_all(&workspace).expect("workspace");
@@ -3398,27 +3398,18 @@ fn queue_steer_button_respects_opt_in_and_capability() {
         .expect("thread")
         .queue[0]
         .id;
-    assert!(!ui.get_queue().row_data(0).expect("queued row").can_steer);
     assert!(
         ElementHandle::find_by_element_id(&ui, "QueueRow::steer-button")
             .next()
             .is_none(),
-        "off by default"
+        "queued messages have no Steer button"
     );
-
-    ui.invoke_agent_edited(1, "steering".into(), "1".into());
     pump_until(&bridge, &ui, |controller| {
         controller.can_steer(thread, entry)
     });
+    assert!(bridge.controller.borrow_mut().steer(thread, entry));
     bridge.refresh(&ui);
-    assert!(ui.get_queue().row_data(0).expect("queued row").can_steer);
-    let steer = ElementHandle::find_by_element_id(&ui, "QueueRow::steer-button")
-        .next()
-        .expect("steer button");
-    steer.mock_single_click(PointerEventButton::Left);
-    let row = ui.get_queue().row_data(0).expect("steering row");
-    assert!(row.steering);
-    assert!(!row.can_steer);
+    assert!(ui.get_queue().row_data(0).expect("steering row").steering);
     pump_until(&bridge, &ui, |controller| {
         controller.thread(thread).is_some_and(|thread| {
             thread.queue.is_empty()

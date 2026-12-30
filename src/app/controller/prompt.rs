@@ -1063,7 +1063,7 @@ impl Controller {
         changed
     }
 
-    fn dispatch_next_queued(&mut self, thread_id: ThreadId) {
+    pub(super) fn dispatch_next_queued(&mut self, thread_id: ThreadId) {
         let next = self.chat.dispatch_next(thread_id);
         if let Some(effect) = next {
             self.dispatch(effect);
@@ -1084,7 +1084,7 @@ impl Controller {
         self.note_turn_start(thread_id, ticket.turn);
         self.stopped_processes.remove(&thread_id);
         self.agent_turn_tails.remove(&thread_id);
-        let Some((agent, workspace, session_id, transcript_known, (screenshots, attachments))) =
+        let Some((agent, workspace, session_id, transcript_known, mut messages)) =
             self.chat.thread(thread_id).and_then(|thread| {
                 thread.segment(ticket.segment).map(|segment| {
                     (
@@ -1095,15 +1095,16 @@ impl Controller {
                         thread
                             .messages
                             .iter()
-                            .rev()
-                            .find(|message| {
+                            .filter(|message| {
                                 message.turn == Some(ticket.turn)
                                     && message.kind == MessageKind::User
                             })
-                            .map(|message| {
-                                (message.screenshots.clone(), message.attachments.clone())
+                            .map(|message| PromptMessage {
+                                text: message.text.clone(),
+                                screenshots: message.screenshots.clone(),
+                                attachments: message.attachments.clone(),
                             })
-                            .unwrap_or_default(),
+                            .collect::<Vec<_>>(),
                     )
                 })
             })
@@ -1126,12 +1127,19 @@ impl Controller {
         if self.mcp_connections().is_ok_and(|registry| self.mcp_changes_pending(thread_id, &registry)) {
             self.stop_worker(ticket.segment);
         }
+        let (screenshots, attachments) = if messages.is_empty() {
+            Default::default()
+        } else {
+            let first = messages.remove(0);
+            (first.screenshots, first.attachments)
+        };
         let mut prompt = WorkerPrompt {
             alias_hint: self.alias_hint_for_prompt(thread_id, &text),
             ticket,
             text,
             screenshots,
             attachments,
+            more: messages,
             handoff,
             skills_hint: self.skills_for_scope(&super::SettingsScope::Agent(thread_id)).agent_hint(),
             mcp_hint: self.mcp_description_hint(thread_id),

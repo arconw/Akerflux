@@ -634,14 +634,26 @@ fn insert_attachments(
     }
 }
 
-/// Sends the typed message; with `steer`, it and the queue go into the running
-/// turn. Returns whether the input may be cleared.
+/// Saves the text of the queued message that is being edited.
+fn save_queue_edit(ui: &AppWindow, controller: &Shared<Controller>, id: ThreadId) {
+    let editing = ui.get_editing_queue();
+    let entry = controller.borrow().thread(id).and_then(|thread| {
+        thread.queue.iter().find(|entry| entry.id.to_string() == editing.as_str()).map(|entry| entry.id)
+    });
+    if let Some(entry) = entry {
+        // An empty text is refused, which keeps the old one.
+        controller.borrow_mut().edit_queue(id, entry, ui.get_editing_text().to_string());
+    }
+}
+
+/// Sends the typed message; with `all`, it and the queue go to the agent at
+/// once, interrupting its turn. Returns whether the input may be cleared.
 fn submit(
     ui: &AppWindow,
     controller: &Shared<Controller>,
     view: &Shared<ViewState>,
     text: &str,
-    steer: bool,
+    all: bool,
 ) -> bool {
     let Some(id) = current_thread(ui, &view.borrow()) else {
         return false;
@@ -667,9 +679,17 @@ fn submit(
             .drafts
             .get(&id)
             .is_some_and(|draft| draft.attachments.iter().any(|(item, _)| item.is_in(text)));
-    if steer && empty {
-        // Nothing typed: only the queue goes into the turn.
-        controller.borrow_mut().steer_queue(id);
+    if all {
+        save_queue_edit(ui, controller, id);
+    }
+    if all && empty {
+        // Nothing typed: only the queue is sent.
+        let result = controller.borrow_mut().send_all(id, None, false);
+        match result {
+            // The edit is saved, also when nothing of the queue is to be sent.
+            Ok(_) => ui.set_editing_queue("".into()),
+            Err(error) => ui.set_startup_notice(error.to_string().into()),
+        }
         refresh(ui, &controller.borrow(), &mut view.borrow_mut());
         return false;
     }
@@ -680,7 +700,7 @@ fn submit(
         view.borrow_mut().child_confirm = Some(super::PendingChildSend {
             thread: id,
             text: text.to_string(),
-            steer,
+            all,
         });
         ui.set_startup_notice("".into());
         refresh(ui, &controller.borrow(), &mut view.borrow_mut());
@@ -694,8 +714,8 @@ fn submit(
         .unwrap_or_default();
     let result = {
         let mut controller = controller.borrow_mut();
-        if steer {
-            controller.send_and_steer(id, text.to_string(), attachments, false)
+        if all {
+            controller.send_all(id, Some((text.to_string(), attachments)), false)
         } else {
             controller.send_with_attachments(id, text.to_string(), attachments)
         }
@@ -703,6 +723,9 @@ fn submit(
     match result {
         Ok(true) => {
             ui.set_startup_notice("".into());
+            if all {
+                ui.set_editing_queue("".into());
+            }
             let mut view = view.borrow_mut();
             if let Some(mut draft) = view.drafts.remove(&id) {
                 let removed = draft.prune(text);
@@ -883,7 +906,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
 
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
-        ui.on_send_steer(move |text| -> bool {
+        ui.on_send_all(move |text| -> bool {
             weak.upgrade()
                 .is_some_and(|ui| submit(&ui, &controller, &view, &text, true))
         });
@@ -913,8 +936,8 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 .unwrap_or_default();
             let result = {
                 let mut controller = controller.borrow_mut();
-                if pending.steer {
-                    controller.send_and_steer(id, pending.text, attachments, true)
+                if pending.all {
+                    controller.send_all(id, Some((pending.text, attachments)), true)
                 } else {
                     controller.send_child_from_user_with_attachments(id, pending.text, attachments)
                 }
@@ -923,6 +946,9 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 Ok(true) => {
                     ui.set_startup_notice("".into());
                     ui.set_draft_text("".into());
+                    if pending.all {
+                        ui.set_editing_queue("".into());
+                    }
                     let mut view = view.borrow_mut();
                     discard(&mut view, id);
                     refresh_attachments(&ui, &view, Some(id));

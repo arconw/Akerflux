@@ -193,6 +193,15 @@ impl ChatState {
         Some(self.threads[index].send_now(&mut self.ids, entry))
     }
 
+    pub fn send_together(
+        &mut self,
+        id: ThreadId,
+        entries: std::collections::BTreeSet<QueueEntryId>,
+    ) -> Option<SendNowOutcome> {
+        let index = self.index_of(id)?;
+        Some(self.threads[index].send_together(&mut self.ids, entries))
+    }
+
     pub fn edit_queue(
         &mut self,
         id: ThreadId,

@@ -450,6 +450,13 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
     let parent = controller.create_thread(AgentId::OpenCode, std::env::temp_dir());
     controller.chat.thread_mut(parent).expect("parent").dispatch_paused = true;
     let (child, segment, commands) = attached_child(&mut controller, parent);
+    let agent = controller.thread(child).expect("child").agent;
+    let set_steering = |controller: &mut Controller, steering| {
+        let mut setting = controller.agents.get(agent).expect("setting").clone();
+        setting.steering = steering;
+        controller.upsert_agent_setting(setting);
+    };
+    set_steering(&mut controller, false);
     let send = |controller: &mut Controller, text: &str, urgent| {
         let options = ChildSendOptions {
             urgent,
@@ -463,10 +470,7 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
     assert!(refused.to_string().contains("Steer running turns"), "{refused}");
     assert_eq!(queue_texts(&controller, child), ["later"]);
 
-    let agent = controller.thread(child).expect("child").agent;
-    let mut setting = controller.agents.get(agent).expect("setting").clone();
-    setting.steering = true;
-    controller.upsert_agent_setting(setting);
+    set_steering(&mut controller, true);
     let refused = send(&mut controller, "now", true).expect_err("not advertised");
     assert!(refused.to_string().contains("adapter does not support"), "{refused}");
     controller.workers.get_mut(&segment).expect("worker").supports_steering = true;
@@ -515,7 +519,7 @@ fn steered(controller: &Controller, thread: ThreadId, commands: &Receiver<Worker
 }
 
 #[test]
-fn the_users_queue_is_steered_in_order_with_the_typed_message_last() {
+fn the_users_queue_is_steered_in_order() {
     let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
     let parent = controller.create_thread(AgentId::OpenCode, std::env::temp_dir());
     controller.chat.thread_mut(parent).expect("parent").dispatch_paused = true;
@@ -525,7 +529,8 @@ fn the_users_queue_is_steered_in_order_with_the_typed_message_last() {
         assert!(controller.send_child_from_user(child, text).expect("user send"));
     };
     let send_and_steer = |controller: &mut Controller, text: &str| {
-        assert!(controller.send_and_steer(child, text.into(), Vec::new(), true).expect("user send"));
+        assert!(controller.send_child_from_user(child, text).expect("user send"));
+        controller.steer_queue(child);
     };
     send_and_steer(&mut controller, "task");
     assert!(queue_texts(&controller, child).is_empty(), "an idle chat only starts");
@@ -542,10 +547,6 @@ fn the_users_queue_is_steered_in_order_with_the_typed_message_last() {
     send_and_steer(&mut controller, "no adapter support yet");
     assert!(steered(&controller, child, &commands).is_empty(), "it stays queued");
 
-    let agent = controller.thread(child).expect("child").agent;
-    let mut setting = controller.agents.get(agent).expect("setting").clone();
-    setting.steering = true;
-    controller.upsert_agent_setting(setting);
     controller.workers.get_mut(&segment).expect("worker").supports_steering = true;
     send_and_steer(&mut controller, "typed");
 
@@ -591,6 +592,210 @@ fn the_users_queue_is_steered_in_order_with_the_typed_message_last() {
         .map(|message| message.text.as_str())
         .collect::<Vec<_>>();
     assert_eq!(taken, ["task", "first", "no adapter support yet", "typed"]);
+    controller.shutdown();
+}
+
+/// A running chat whose adapter can be steered and is replaced by the returned
+/// receiver.
+pub(super) fn steerable_chat(
+    controller: &mut Controller,
+) -> (ThreadId, TurnTicket, Receiver<WorkerCommand>) {
+    let connector = controller
+        .create_connector(crate::agents::ConnectorTemplate::Codex, "Fixture".into())
+        .expect("connector");
+    let chat = controller.create_thread(connector, std::env::temp_dir());
+    let segment = bound_segment(controller, chat);
+    let commands = attach_worker(controller, segment);
+    controller.workers.get_mut(&segment).expect("worker").supports_steering = true;
+    assert!(controller.send_checked(chat, "task").expect("send"));
+    let ticket = controller.thread(chat).expect("chat").active_ticket().expect("turn");
+    (chat, ticket, commands)
+}
+
+fn worker_event(controller: &mut Controller, ticket: TurnTicket, kind: WorkerEventKind) {
+    let generation = controller
+        .thread(ticket.thread)
+        .and_then(|thread| thread.segment(ticket.segment))
+        .expect("segment")
+        .generation;
+    controller.apply(WorkerEvent { worker: 1, segment: ticket.segment, generation, kind });
+}
+
+fn end_tool(controller: &mut Controller, ticket: TurnTicket, call: &str) {
+    let tool = acp::wire::ToolCall::new(call.to_owned(), "Run").status(acp::wire::ToolCallStatus::Completed);
+    let kind = WorkerEventKind::Update {
+        session: SessionId::new("session-peer"),
+        ticket: Some(ticket),
+        update: Box::new(SessionUpdate::ToolCall(tool)),
+    };
+    worker_event(controller, ticket, kind);
+}
+
+fn end_turn(controller: &mut Controller, ticket: TurnTicket, reason: acp::wire::StopReason) {
+    worker_event(controller, ticket, WorkerEventKind::PromptFinished { ticket, result: Ok(reason) });
+}
+
+fn entry(controller: &Controller, thread: ThreadId, text: &str) -> QueueEntryId {
+    let queue = &controller.thread(thread).expect("thread").queue;
+    queue.iter().find(|queued| queued.text == text).expect("queued").id
+}
+
+fn take_steer(controller: &mut Controller, ticket: TurnTicket, text: &str) {
+    let id = entry(controller, ticket.thread, text);
+    let session = SessionId::new("session-peer");
+    assert!(controller.finish_steer(ticket.segment, ticket, id, session, SteerResult::Injected));
+}
+
+#[test]
+fn the_queue_goes_in_after_a_tool_call_and_waits_from_the_edited_message_on() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    for text in ["first", "second", "third"] {
+        assert!(controller.send_checked(chat, text).expect("queued"));
+    }
+    assert!(steered(&controller, chat, &commands).is_empty(), "no tool call has ended");
+
+    let second = entry(&controller, chat, "second");
+    controller.hold_queue(None, Some((chat, second)));
+    end_tool(&mut controller, ticket, "one");
+    assert_eq!(steered(&controller, chat, &commands), ["first"]);
+    take_steer(&mut controller, ticket, "first");
+    assert!(steered(&controller, chat, &commands).is_empty(), "the edited one waits");
+    end_tool(&mut controller, ticket, "two");
+    assert!(steered(&controller, chat, &commands).is_empty(), "and the one after it");
+
+    controller.hold_queue(None, None);
+    assert!(steered(&controller, chat, &commands).is_empty(), "until the next tool call ends");
+    end_tool(&mut controller, ticket, "three");
+    assert_eq!(steered(&controller, chat, &commands), ["second"]);
+    take_steer(&mut controller, ticket, "second");
+    assert_eq!(steered(&controller, chat, &commands), ["third"]);
+    controller.shutdown();
+}
+
+#[test]
+fn a_slash_command_and_what_follows_it_are_not_steered() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    for text in ["/tmp/log is full", "/compact", "after it"] {
+        assert!(controller.send_checked(chat, text).expect("queued"));
+    }
+    end_tool(&mut controller, ticket, "one");
+    assert_eq!(steered(&controller, chat, &commands), ["/tmp/log is full"]);
+    take_steer(&mut controller, ticket, "/tmp/log is full");
+    end_tool(&mut controller, ticket, "two");
+    assert!(steered(&controller, chat, &commands).is_empty());
+    assert_eq!(queue_texts(&controller, chat), ["/compact", "after it"]);
+    controller.shutdown();
+}
+
+#[test]
+fn an_edited_message_is_not_the_next_prompt_until_the_edit_ends() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    assert!(controller.send_checked(chat, "follow up").expect("queued"));
+    let edited = entry(&controller, chat, "follow up");
+    controller.hold_queue(Some(7), Some((chat, edited)));
+    commands.try_iter().count();
+
+    end_turn(&mut controller, ticket, acp::wire::StopReason::EndTurn);
+    assert!(adapter_commands(&commands).is_empty());
+    assert_eq!(queue_texts(&controller, chat), ["follow up"]);
+    assert!(controller.edit_queue(chat, edited, "follow up, edited"));
+    // The window that edited it is gone.
+    controller.release_queue_holds(|_| false);
+    assert_eq!(adapter_commands(&commands), ["prompt:follow up, edited"]);
+    controller.shutdown();
+}
+
+#[test]
+fn stop_hands_over_an_edited_message_once_the_edit_ends() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    assert!(controller.send_checked(chat, "follow up").expect("queued"));
+    let edited = entry(&controller, chat, "follow up");
+    controller.hold_queue(None, Some((chat, edited)));
+    assert!(controller.stop_checked(chat).expect("stop"));
+    commands.try_iter().count();
+    end_turn(&mut controller, ticket, acp::wire::StopReason::Cancelled);
+    assert!(adapter_commands(&commands).is_empty());
+    controller.hold_queue(None, None);
+    assert_eq!(adapter_commands(&commands), ["prompt:follow up"]);
+    controller.shutdown();
+}
+
+#[test]
+fn send_all_interrupts_and_sends_the_users_messages_as_one_prompt() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let peer = controller.create_thread(AgentId::Codex, std::env::temp_dir());
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    let cancels = |commands: &Receiver<WorkerCommand>| {
+        commands.try_iter().filter(|command| matches!(command, WorkerCommand::Cancel)).count()
+    };
+    admit_peer(&mut controller, peer, chat, "peer-one", "from peer").expect("peer");
+    commands.try_iter().count();
+    assert!(!controller.send_all(chat, None, false).expect("nothing to send"));
+    assert_eq!(cancels(&commands), 0, "nothing is interrupted");
+
+    for text in ["first", "second"] {
+        assert!(controller.send_checked(chat, text).expect("queued"));
+    }
+    let second = entry(&controller, chat, "second");
+    controller.hold_queue(None, Some((chat, second)));
+    assert!(controller.edit_queue(chat, second, "second, edited"));
+    assert!(controller.send_all(chat, Some(("typed".into(), Vec::new())), false).expect("sent"));
+    assert_eq!(cancels(&commands), 1);
+
+    end_turn(&mut controller, ticket, acp::wire::StopReason::Cancelled);
+    let prompt = commands
+        .try_iter()
+        .find_map(|command| match command {
+            WorkerCommand::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .expect("one prompt");
+    assert_eq!(prompt.text, "first");
+    let more: Vec<_> = prompt.more.iter().map(|message| message.text.as_str()).collect();
+    assert_eq!(more, ["second, edited", "typed"]);
+    assert_eq!(queue_texts(&controller, chat), ["from peer"], "other agents' messages stay");
+    let turn = prompt.ticket.turn;
+    let sent: Vec<_> = controller
+        .thread(chat)
+        .expect("chat")
+        .messages
+        .iter()
+        .filter(|message| message.kind == MessageKind::User && message.turn == Some(turn))
+        .map(|message| message.text.as_str())
+        .collect();
+    assert_eq!(sent, ["first", "second, edited", "typed"]);
+    controller.shutdown();
+}
+
+#[test]
+fn send_all_keeps_a_stopped_subagents_order() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let parent = controller.create_thread(AgentId::OpenCode, std::env::temp_dir());
+    controller.chat.thread_mut(parent).expect("parent").dispatch_paused = true;
+    let (child, _, commands) = attached_child(&mut controller, parent);
+    assert!(controller.send_child_from_user(child, "task").expect("send"));
+    assert!(controller.send_child_from_user(child, "held back").expect("queued"));
+    let ticket = controller.thread(child).expect("child").active_ticket().expect("turn");
+    assert!(controller.stop_checked(child).expect("stop"));
+    end_turn(&mut controller, ticket, acp::wire::StopReason::Cancelled);
+    assert!(controller.thread(child).expect("child").dispatch_paused);
+    commands.try_iter().count();
+
+    assert!(controller.send_all(child, Some(("typed".into(), Vec::new())), true).expect("sent"));
+    let prompt = commands
+        .try_iter()
+        .find_map(|command| match command {
+            WorkerCommand::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .expect("one prompt");
+    assert_eq!(prompt.text, "held back");
+    assert_eq!(prompt.more.len(), 1);
+    assert!(queue_texts(&controller, child).is_empty());
     controller.shutdown();
 }
 

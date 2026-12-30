@@ -14,7 +14,7 @@ export struct Shortcut {
 // src/ui/keymap.rs, which sets the chosen ones.
 export global Keymap {
     in property <Shortcut> send: { key: Key.Return, upper: Key.Return, label: "Enter" };
-    in property <Shortcut> steer: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
+    in property <Shortcut> send-all: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
     in property <Shortcut> dictate: { primary: true, shift: true, key: " ", upper: " ", label: "Ctrl+Shift+Space" };
     in property <Shortcut> save-issue: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
     in property <Shortcut> commit: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };

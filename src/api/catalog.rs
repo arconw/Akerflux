@@ -827,7 +827,7 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "agents.config",
             "agents",
-            "Update one adapter's enabled state, steering opt-in, default mode and launch fields. An empty default mode leaves the choice to the adapter.",
+            "Update one adapter's enabled state, steering switch, default mode and launch fields. An empty default mode leaves the choice to the adapter.",
             params(
                 json!({
                     "agent": string(),

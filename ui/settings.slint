@@ -278,15 +278,15 @@ component ShortcutsPage inherits VerticalLayout {
     KeyRow {
         action: "send";
         label: "Send or queue";
-        hint: "While the agent works, the message waits in the queue";
+        hint: "While the agent works, the message goes in after its current tool call";
         shortcut: Keymap.send;
         finished => { root.finished(); }
     }
     KeyRow {
         action: "steer";
-        label: "Steer";
-        hint: "Your queued messages and this one go into the running turn";
-        shortcut: Keymap.steer;
+        label: "Interrupt and send";
+        hint: "Stops the turn and sends your queued messages and this one";
+        shortcut: Keymap.send-all;
         finished => { root.finished(); }
     }
     Section { text: "DICTATION"; }
@@ -321,6 +321,7 @@ component ShortcutsPage inherits VerticalLayout {
     FixedRow { label: "New line"; keys: "Shift+Enter"; }
     FixedRow { label: "Dictate while held"; keys: "Space"; }
     FixedRow { label: "Close or cancel"; keys: "Esc"; }
+    FixedRow { label: "Stop the agent"; keys: "Esc"; }
     FixedRow { label: "Confirm a dialog, pick from a list"; keys: "Enter, ↑ ↓"; }
     FixedRow { label: "Select all, copy, cut, paste"; keys: Keymap.primary-label + "+A C X V"; }
     FixedRow { label: "Undo, redo"; keys: Keymap.primary-label + "+Z, " + Keymap.primary-label + "+Y"; }
@@ -1119,7 +1120,7 @@ component AgentCard inherits Rectangle {
                         color: Theme.text;
                     }
                     Text {
-                        text: "Allow queued input to reach an active turn on this connector.";
+                        text: "Your messages go into the running turn after its current tool call.";
                         font-size: Theme.font-size-sm;
                         color: Theme.faint;
                     }

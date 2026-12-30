@@ -1,8 +1,9 @@
-//! Sends the user's waiting messages into the running turn, one after another.
+//! How the user's waiting messages reach the agent: into the running turn one
+//! after another when a tool call ends, or all at once after an interrupt.
 
 use super::{Controller, SendRejection};
-use crate::desktop_sync::{Command, STEER_QUEUE_PROTOCOL};
-use crate::domain::{Attachment, QueueEntryId, ThreadId, TurnTicket};
+use crate::desktop_sync::{Command, SEND_ALL_PROTOCOL, STEER_QUEUE_PROTOCOL};
+use crate::domain::{Attachment, QueueEntryId, SendNowOutcome, ThreadId, ThreadStatus, TurnTicket};
 use std::collections::BTreeSet;
 
 /// The messages still to be steered. Each is requested after the previous one
@@ -13,33 +14,149 @@ pub(super) struct SteerRun {
 }
 
 impl Controller {
-    /// Sends a user prompt and, when a turn is running that can take it, steers
-    /// the user's queue into that turn with the new prompt last.
-    pub(crate) fn send_and_steer(
+    /// Interrupts the running turn and sends everything the user wrote as one
+    /// prompt: the waiting messages, then `typed`. With neither, nothing is
+    /// interrupted and `false` is returned.
+    pub(crate) fn send_all(
+        &mut self,
+        id: ThreadId,
+        typed: Option<(String, Vec<Attachment>)>,
+        child: bool,
+    ) -> Result<bool, SendRejection> {
+        if self.is_remote() {
+            let sends_all = self.remote_hello().is_some_and(|hello| hello.protocol >= SEND_ALL_PROTOCOL);
+            // An older server only queues.
+            if !sends_all {
+                return typed.map_or(Ok(false), |(text, attachments)| self.send_typed(id, text, attachments, child));
+            }
+            let (text, attachments) = match typed {
+                Some((text, attachments)) => (Some(text), self.remote_attachments(attachments)?),
+                None => (None, Vec::new()),
+            };
+            return self
+                .fwd(Command::SendAll { thread: id, text, attachments, child })
+                .map_err(SendRejection::StoreFailed);
+        }
+        let Some(thread) = self.chat.thread(id) else {
+            return Ok(false);
+        };
+        if self.agents.is_missing(thread.agent) {
+            return Err(SendRejection::MissingConnector);
+        }
+        if let Some((text, attachments)) = typed {
+            if thread.status == ThreadStatus::Idle && thread.queue.is_empty() {
+                return self.send_typed(id, text, attachments, child);
+            }
+            self.set_collecting(id, true);
+            let sent = self.send_typed(id, text, attachments, child);
+            self.set_collecting(id, false);
+            if !sent? {
+                return Ok(false);
+            }
+        }
+        let Some(thread) = self.chat.thread(id) else {
+            return Ok(false);
+        };
+        let entries: BTreeSet<_> = thread
+            .queue
+            .iter()
+            .filter(|entry| thread.queued_by_user(entry))
+            .map(|entry| entry.id)
+            .collect();
+        let agent_turn = self.agent_turn(id).is_some();
+        match self.chat.send_together(id, entries) {
+            None | Some(SendNowOutcome::NotFound | SendNowOutcome::NotAllowed) => return Ok(false),
+            Some(SendNowOutcome::Started(effect)) => self.dispatch(effect),
+            Some(SendNowOutcome::Cancelling(effect)) => {
+                self.dispatch(effect);
+                if agent_turn {
+                    self.cancel_agent_turn(id);
+                }
+            }
+            Some(SendNowOutcome::Deferred) => {}
+        }
+        self.steer_runs.remove(&id);
+        // The message that was edited is sent as it is now.
+        self.queue_holds.retain(|_, (thread, _)| *thread != id);
+        self.touch();
+        Ok(true)
+    }
+
+    fn send_typed(
         &mut self,
         id: ThreadId,
         text: String,
         attachments: Vec<Attachment>,
         child: bool,
     ) -> Result<bool, SendRejection> {
-        if self.is_remote() {
-            let attachments = self.remote_attachments(attachments)?;
-            let steer = self.server_steers_queue();
-            return self
-                .fwd(Command::SendWithAttachments { thread: id, text, attachments, child, steer })
-                .map_err(SendRejection::StoreFailed);
-        }
-        // A send into an idle chat only starts it.
-        let into_turn = self.steering_blocker(id).is_none();
-        let sent = if child {
-            self.send_child_from_user_with_attachments(id, text, attachments)?
+        if child {
+            self.send_child_from_user_with_attachments(id, text, attachments)
         } else {
-            self.send_with_attachments(id, text, attachments)?
+            self.send_with_attachments(id, text, attachments)
+        }
+    }
+
+    fn set_collecting(&mut self, id: ThreadId, collecting: bool) {
+        if let Some(thread) = self.chat.thread_mut(id) {
+            thread.collecting = collecting;
+        }
+    }
+
+    /// Keeps the message that a window edits, and the ones after it, from being
+    /// sent. `owner` names the window of a server; `None` releases what it held.
+    pub(crate) fn hold_queue(&mut self, owner: Option<u64>, hold: Option<(ThreadId, QueueEntryId)>) {
+        if self.is_remote() {
+            if self.remote_hello().is_some_and(|hello| hello.protocol >= SEND_ALL_PROTOCOL) {
+                let _ = self.fwd_unit(Command::HoldQueue { hold });
+            }
+            return;
+        }
+        let previous = match hold {
+            Some(hold) => self.queue_holds.insert(owner, hold),
+            None => self.queue_holds.remove(&owner),
         };
-        if sent && into_turn {
+        if previous == hold {
+            return;
+        }
+        for (thread, _) in previous.into_iter().chain(hold) {
+            self.apply_holds(thread);
+        }
+    }
+
+    /// Releases the holds of windows that are gone.
+    pub(crate) fn release_queue_holds(&mut self, open: impl Fn(u64) -> bool) {
+        let gone: Vec<_> = self
+            .queue_holds
+            .keys()
+            .copied()
+            .filter(|owner| owner.is_some_and(|owner| !open(owner)))
+            .collect();
+        for owner in gone {
+            self.hold_queue(owner, None);
+        }
+    }
+
+    fn apply_holds(&mut self, id: ThreadId) {
+        let held = self
+            .queue_holds
+            .values()
+            .filter(|(thread, _)| *thread == id)
+            .map(|(_, entry)| *entry)
+            .collect();
+        if let Some(thread) = self.chat.thread_mut(id) {
+            thread.held = held;
+        }
+        // The turn may have ended while the message was edited.
+        self.dispatch_next_queued(id);
+        self.touch();
+    }
+
+    /// Steers the user's waiting messages now that a tool call has ended,
+    /// unless the queue is paused.
+    pub(super) fn steer_at_tool_boundary(&mut self, id: ThreadId) {
+        if self.chat.thread(id).is_some_and(|thread| !thread.dispatch_paused && !thread.queue.is_empty()) {
             self.steer_queue(id);
         }
-        Ok(sent)
     }
 
     /// Steers every waiting message that the user wrote into the running turn.
@@ -57,10 +174,12 @@ impl Controller {
         let Some(ticket) = thread.active_turn().map(|turn| turn.ticket(id)) else {
             return false;
         };
+        // A slash command and what follows it wait for their own prompt.
         let waiting: BTreeSet<_> = thread
-            .queue
-            .iter()
-            .filter(|entry| thread.queued_by_user(entry) && self.can_steer(id, entry.id))
+            .before_held()
+            .filter(|entry| thread.queued_by_user(entry))
+            .take_while(|entry| !is_command(&entry.text))
+            .filter(|entry| self.can_steer(id, entry.id))
             .map(|entry| entry.id)
             .collect();
         if waiting.is_empty() {
@@ -91,8 +210,7 @@ impl Controller {
         let next = (thread.active_turn().map(|turn| turn.ticket(id)) == Some(run.ticket))
             .then(|| {
                 thread
-                    .queue
-                    .iter()
+                    .before_held()
                     .map(|entry| entry.id)
                     .find(|entry| run.waiting.contains(entry) && self.can_steer(id, *entry))
             })
@@ -128,4 +246,13 @@ impl Controller {
     fn server_steers_queue(&self) -> bool {
         self.remote_hello().is_some_and(|hello| hello.protocol >= STEER_QUEUE_PROTOCOL)
     }
+}
+
+/// Whether a message is a slash command, which an agent only runs when it is
+/// the whole prompt. A path at the start of a message is not one.
+fn is_command(text: &str) -> bool {
+    text.split_whitespace()
+        .next()
+        .and_then(|word| word.strip_prefix('/'))
+        .is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }

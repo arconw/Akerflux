@@ -83,6 +83,7 @@ impl Worker {
             text,
             screenshots,
             attachments,
+            more,
             handoff,
             skills_hint,
             mcp_hint,
@@ -96,7 +97,11 @@ impl Worker {
             });
             return;
         }
-        if (!screenshots.is_empty() || attachments.iter().any(|item| item.image().is_some()))
+        let has_images = |screenshots: &[Screenshot], attachments: &[Attachment]| {
+            !screenshots.is_empty() || attachments.iter().any(|item| item.image().is_some())
+        };
+        if (has_images(&screenshots, &attachments)
+            || more.iter().any(|message| has_images(&message.screenshots, &message.attachments)))
             && !self.prompt_capabilities.image
         {
             self.send(WorkerEventKind::PromptFinished {
@@ -107,6 +112,12 @@ impl Worker {
         }
         let slash_command = text.trim_start().starts_with('/');
         let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, handoff.as_ref());
+        // Each message keeps its own blocks: their attachment markers may repeat.
+        let mut words = text.clone();
+        for message in &more {
+            blocks.extend(self.prompt_blocks(&message.text, &message.screenshots, &message.attachments, None));
+            words = format!("{words} {}", message.text);
+        }
         // What goes after the user's words, kept to recognize a title that
         // repeats the whole prompt.
         let mut hints = Vec::new();
@@ -147,7 +158,7 @@ impl Worker {
             hint(git_hint.clone());
         }
         if !hints.is_empty() {
-            self.prompt_echo = Some(PromptEcho { user: text.clone(), sent: format!("{text} {}", hints.join(" ")) });
+            self.prompt_echo = Some(PromptEcho { user: text.clone(), sent: format!("{words} {}", hints.join(" ")) });
         }
         match self.connection.start_prompt(&self.session, blocks) {
             Ok(id) => {

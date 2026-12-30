@@ -58,6 +58,12 @@ impl ApiServer {
                         }
                         Ok(Value::Bool(self.watch_diffs(controller)))
                     }
+                    Command::HoldQueue { hold } => {
+                        // Held by this window, so that its end releases it.
+                        let owner = self.peers.get(index).map(|peer| peer.id);
+                        controller.hold_queue(owner, hold);
+                        Ok(Value::Null)
+                    }
                     Command::ApprovalDecide { id, scope, approve } => self
                         .desktop_approval_decide(&id, &scope, approve, controller)
                         .map(|()| Value::Null)

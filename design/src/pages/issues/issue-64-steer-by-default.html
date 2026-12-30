@@ -1,0 +1,60 @@
+<!-- @title: Steer by default, Ctrl+Enter sends now, Esc stops -->
+<style>
+  .st__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .st__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .st__chat { max-width: 760px; padding-top: 8px; border: 1px solid var(--c-border); border-radius: 8px; }
+  .st__chat .queue-row > em { font-style: normal; font-size: var(--fs-sm); color: var(--c-text); }
+  .st__chat .queue-row > i { font-style: normal; font-size: var(--fs-sm); font-weight: 700; color: var(--c-faint); }
+  .st__chat .queue-row > span:not(.st__from) { flex: 1; min-width: 0; }
+  .st__chat .queue-row > span.st__edit { border: 1px solid var(--c-accent); border-radius: 6px; padding: 1px 6px; }
+  .st__from { font-size: var(--fs-sm); color: var(--c-accent); }
+  .st__chat .composer__input--typed { color: var(--c-text); }
+  .st__table { max-width: 760px; }
+</style>
+
+<p class="st__note">Changes issues 54 and 55. A message sent while the agent works waits in the queue and goes into the running turn when the agent's current tool call ends. The <strong>Steer</strong> button is gone, <strong>Send now</strong> stays.</p>
+
+<h2 class="st__state">The agent works, messages wait for its tool call to end</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span>Use the staging database</span><em>Send now</em><em>✎</em><em>×</em></div>
+  <div class="queue-row"><i>2</i><span class="st__from">Docs 12</span><span>The README is updated</span></div>
+  <div class="queue-row"><i>3</i><span>Also run the linter</span><em>Send now</em><em>✎</em><em>×</em></div>
+  <div class="composer">
+    <div class="composer__input">Agent is working — Enter queues, Ctrl+Enter sends now</div>
+    <div class="composer__bar"><span class="composer__spacer"></span><button class="composer__stop" type="button" aria-label="Stop this chat">{{icon:stop}}</button></div>
+  </div>
+</div>
+<p class="st__note">Your messages go in one at a time, in their order. A slash command waits for its own prompt, with what follows it. Messages of other agents and Akerflux reports stay queued. If the turn ends before a tool call does, the first message is the next prompt.</p>
+
+<h2 class="st__state">A message is being edited: it and the ones after it wait</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span class="st__edit">Use the staging database, read only</span><em>Send now</em><em>✎</em><em>×</em></div>
+  <div class="queue-row"><i>2</i><span>Also run the linter</span><em>Send now</em><em>✎</em><em>×</em></div>
+</div>
+<p class="st__note">Saving with <strong>Enter</strong> or leaving with <strong>Esc</strong> lets them go again.</p>
+
+<h2 class="st__state">Ctrl+Enter: stop the turn and send everything</h2>
+<p class="st__note">The turn is interrupted. All your queued messages, the edited one in its new form, and then the typed text go to the agent as one prompt; the chat shows each as its own message. With nothing to send nothing is interrupted. It works also where steering does not.</p>
+
+<h2 class="st__state">Esc: stop this agent</h2>
+<p class="st__note">The same as the <strong>Stop</strong> button: this agent only, never its subagents. What Esc already closes or cancels comes first: a dialog, popup, dictation, message selection, shortcut capture, editing of a queued message.</p>
+
+<h2 class="st__state">Settings → Shortcuts</h2>
+<div class="st__chat">
+  <div class="s-row"><div><div class="s-row__label">Send or queue</div><div class="s-row__hint">While the agent works, the message goes in after its current tool call</div></div><div class="s-row__control"><button class="btn" type="button">Enter</button></div></div>
+  <div class="s-row"><div><div class="s-row__label">Interrupt and send</div><div class="s-row__hint">Stops the turn and sends your queued messages and this one</div></div><div class="s-row__control"><button class="btn" type="button">Ctrl+Enter</button></div></div>
+  <div class="s-row"><div class="s-row__label">Stop the agent</div><span class="hint">Esc</span></div>
+</div>
+
+<h2 class="st__state">Settings → Agents, a connector</h2>
+<div class="st__chat">
+  <div class="s-row"><div><div class="s-row__label">Steer running turns</div><div class="s-row__hint">Your messages go into the running turn after its current tool call.</div></div><div class="s-row__control"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Steer running turns"></button></div></div>
+</div>
+<p class="st__note">On unless you turn it off.</p>
+
+<h2 class="st__state">Other cases</h2>
+<div class="row-list st__table">
+  <div class="row-list__row"><span class="row-list__main">Steering is off or not supported</span><span class="row-list__meta">Messages queue for the next turn</span></div>
+  <div class="row-list__row"><span class="row-list__main">A subagent chat</span><span class="row-list__meta">A typed message is confirmed first</span></div>
+  <div class="row-list__row"><span class="row-list__main">A window of an older server</span><span class="row-list__meta">Ctrl+Enter queues</span></div>
+</div>

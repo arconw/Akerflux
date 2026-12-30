@@ -187,10 +187,14 @@ export component ChatPane inherits Rectangle {
     in-out property <string> scripts-filter;
     // Stable QueueEntryId being edited, or "".
     in-out property <string> editing-queue;
+    // Its text as typed so far.
+    in-out property <string> editing-text;
 
     callback send(string) -> bool;
-    // Sends the text, if any, and steers the queue into the running turn.
-    callback send-steer(string) -> bool;
+    // Interrupts the turn and sends the queue and the text, if any.
+    callback send-all(string) -> bool;
+    // `editing-queue` changed.
+    callback queue-editing;
     callback child-confirm-send;
     callback child-confirm-cancel;
     callback paste-attachment(int, int) -> int;
@@ -211,7 +215,6 @@ export component ChatPane inherits Rectangle {
     callback fork;
     callback compact;
     callback toggle-right-panel;
-    callback queue-steer(int);
     callback queue-send-now(int);
     callback queue-cancel(int);
     callback queue-edit(int, string);
@@ -272,10 +275,19 @@ export component ChatPane inherits Rectangle {
             input.text = "";
         }
     }
-    function submit-steer() {
-        if root.has-thread && root.send-steer(input.text) {
+    function submit-all() {
+        let editing = root.editing-queue != "";
+        if root.has-thread && root.send-all(input.text) {
             input.text = "";
         }
+        if editing && root.editing-queue == "" {
+            input.focus();
+        }
+    }
+    public function end-queue-edit() {
+        root.editing-queue = "";
+        root.queue-editing();
+        input.focus();
     }
     property <bool> has-draft: input.text != "";
 
@@ -1144,17 +1156,23 @@ export component ChatPane inherits Rectangle {
                                     entry: q;
                                     position: i;
                                     editing: root.editing-queue == q.id;
-                                    steer => { root.queue-steer(i); }
+                                    edit-text: root.editing-text;
+                                    edit-changed(text) => { root.editing-text = text; }
+                                    send-all => { root.submit-all(); }
                                     send-now => { root.queue-send-now(i); }
-                                    edit-start => { root.editing-queue = q.id; }
-                                    edit-cancel => { root.editing-queue = ""; }
+                                    edit-start => {
+                                        root.editing-text = q.text;
+                                        root.editing-queue = q.id;
+                                        root.queue-editing();
+                                    }
+                                    edit-cancel => { root.end-queue-edit(); }
                                     edit(text) => {
                                         root.queue-edit(i, text);
-                                        root.editing-queue = "";
+                                        root.end-queue-edit();
                                     }
                                     cancel => {
+                                        if root.editing-queue == q.id { root.end-queue-edit(); }
                                         root.queue-cancel(i);
-                                        if root.editing-queue == q.id { root.editing-queue = ""; }
                                     }
                                 }
                             }
@@ -1308,8 +1326,8 @@ export component ChatPane inherits Rectangle {
                                                 TranscriptSelection.cancel();
                                                 return accept;
                                             }
-                                            if Keymap.matches(Keymap.steer, event) {
-                                                root.submit-steer();
+                                            if Keymap.matches(Keymap.send-all, event) {
+                                                root.submit-all();
                                                 return accept;
                                             }
                                             if Keymap.matches(Keymap.send, event) {
@@ -1380,7 +1398,7 @@ export component ChatPane inherits Rectangle {
                                         ? "Message " + root.thread.title
                                         : root.thread.state == "disconnected"
                                             ? "Disconnected — create a new thread to continue"
-                                            : root.thread.running ? "Agent is working — " + Keymap.send.label + " queues, " + Keymap.steer.label + " steers"
+                                            : root.thread.running ? "Agent is working — " + Keymap.send.label + " queues, " + Keymap.send-all.label + " sends now"
                                             : "Ask " + root.thread.agent + " anything…  (" + Keymap.send.label + " to send, Shift+Enter for newline)";
                                     font-size: Settings.input-font;
                                     color: Theme.faint;

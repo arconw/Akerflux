@@ -288,7 +288,7 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
@@ -305,6 +305,9 @@ pub const PROJECT_GIT_PROTOCOL: u32 = 5;
 pub const STEER_QUEUE_PROTOCOL: u32 = 6;
 /// The first protocol whose servers keep and fill the fields of a script.
 pub const SCRIPT_FIELDS_PROTOCOL: u32 = 7;
+/// The first protocol whose servers interrupt and send a whole queue, and hold
+/// the message that a window edits.
+pub const SEND_ALL_PROTOCOL: u32 = 8;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -656,6 +659,11 @@ pub enum Command {
     Steer { thread: ThreadId, entry: QueueEntryId },
     /// Since [`STEER_QUEUE_PROTOCOL`].
     SteerQueue { thread: ThreadId },
+    /// Interrupts and sends the user's queue, then `text`, as one prompt. Since
+    /// [`SEND_ALL_PROTOCOL`].
+    SendAll { thread: ThreadId, text: Option<String>, attachments: Vec<Attachment>, child: bool },
+    /// The queued message that the window edits. Since [`SEND_ALL_PROTOCOL`].
+    HoldQueue { hold: Option<(ThreadId, QueueEntryId)> },
     ToggleImportSelection { index: usize },
     ToggleAllImportSelection,
     ImportSelected,
@@ -824,7 +832,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (7, "1fb2de2c9db387cd"),
+            (8, "b86363bb16618987"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

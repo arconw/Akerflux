@@ -1142,14 +1142,18 @@ impl Controller {
             Command::Delete { thread } => ok(self.delete_checked(thread)?),
             Command::MoveThread { thread, spot } => ok(self.move_thread(thread, spot)?),
             Command::SendWithAttachments { thread, text, attachments, child, steer } => {
-                let sent = if steer {
-                    self.send_and_steer(thread, text, attachments, child)
-                } else if child {
+                // Only an older window asks to steer: its Ctrl+Enter.
+                let into_turn = steer && self.steering_blocker(thread).is_none();
+                let sent = if child {
                     self.send_child_from_user_with_attachments(thread, text, attachments)
                 } else {
                     self.send_with_attachments(thread, text, attachments)
                 };
-                ok(sent.map_err(|error| error.to_string())?)
+                let sent = sent.map_err(|error| error.to_string())?;
+                if sent && into_turn {
+                    self.steer_queue(thread);
+                }
+                ok(sent)
             }
             Command::Send { thread, text } => ok(self.send(thread, text)),
             Command::Stop { thread } => ok(self.stop_checked(thread)?),
@@ -1158,6 +1162,13 @@ impl Controller {
             Command::RemoveQueue { thread, entry } => ok(self.remove_queue(thread, entry)),
             Command::Steer { thread, entry } => ok(self.steer(thread, entry)),
             Command::SteerQueue { thread } => ok(self.steer_queue(thread)),
+            Command::SendAll { thread, text, attachments, child } => ok(self
+                .send_all(thread, text.map(|text| (text, attachments)), child)
+                .map_err(|error| error.to_string())?),
+            Command::HoldQueue { hold } => {
+                self.hold_queue(None, hold);
+                ok(())
+            }
             Command::ToggleImportSelection { index } => ok(self.toggle_import_selection(index)),
             Command::ToggleAllImportSelection => {
                 self.toggle_all_import_selection();
@@ -1474,7 +1485,7 @@ mod tests {
     }
 
     #[test]
-    fn a_window_steers_through_its_server() {
+    fn a_window_holds_and_sends_the_queue_through_its_server() {
         let (server, mut window) = pair();
         let agent = server
             .borrow_mut()
@@ -1484,24 +1495,22 @@ mod tests {
         let chat = window.create_thread(agent, "/tmp/steer");
         let commands = {
             let mut server = server.borrow_mut();
-            let mut setting = server.agents.get(agent).unwrap().clone();
-            setting.steering = true;
-            server.upsert_agent_setting(setting);
             let segment = crate::app::controller::tests::bound_segment(&mut server, chat);
             let commands = crate::app::controller::tests::attach_worker(&mut server, segment);
-            server.workers.get_mut(&segment).unwrap().supports_steering = true;
             assert!(server.send_checked(chat, "task").unwrap());
             commands
         };
         assert!(window.send(chat, "queued"));
-        assert!(window.send_and_steer(chat, "typed".into(), Vec::new(), false).unwrap());
-        let thread = window.thread(chat).unwrap();
-        let ids = thread.queue.iter().map(|entry| entry.id).collect::<Vec<_>>();
-        assert_eq!(ids.len(), 2);
-        assert!(thread.queue[0].steer.is_some(), "the first is on its way");
-        assert!(window.steer_waiting(chat, ids[1]), "the next one waits for it");
-        let steers = commands.try_iter().filter(|command| matches!(command, WorkerCommand::Steer(_)));
-        assert_eq!(steers.count(), 1);
+        let entry = window.thread(chat).unwrap().queue[0].id;
+        window.hold_queue(None, Some((chat, entry)));
+        assert!(server.borrow().thread(chat).unwrap().held.contains(&entry));
+        window.hold_queue(None, None);
+        assert!(server.borrow().thread(chat).unwrap().held.is_empty());
+
+        assert!(window.send_all(chat, Some(("typed".into(), Vec::new())), false).unwrap());
+        assert_eq!(server.borrow().thread(chat).unwrap().send_together.len(), 2);
+        let cancels = commands.try_iter().filter(|command| matches!(command, WorkerCommand::Cancel));
+        assert_eq!(cancels.count(), 1);
     }
 
     fn add_messages(server: &Rc<RefCell<Controller>>, thread: ThreadId, count: u64) {

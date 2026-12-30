@@ -204,6 +204,11 @@ export component AppWindow inherits Window {
     in property <string> child-confirm-parent-title;
     // Stable QueueEntryId being edited, or "".
     in-out property <string> editing-queue;
+    in-out property <string> editing-text;
+    callback queue-editing();
+    // Whether a popup is open that Esc closes.
+    callback popup-open() -> bool;
+    callback restore-focus();
     in-out property <bool> import-open;
     in-out property <int> import-scope: 2;
     in-out property <string> import-folder;
@@ -264,7 +269,7 @@ export component AppWindow inherits Window {
     callback import-retry;
     callback import-scope-changed;
     callback send(string) -> bool;
-    callback send-steer(string) -> bool;
+    callback send-all(string) -> bool;
     callback child-confirm-send;
     callback child-confirm-cancel;
     callback paste-attachment(int, int) -> int;
@@ -285,7 +290,6 @@ export component AppWindow inherits Window {
     callback fork-close;
     callback fork-submit;
     callback compact;
-    callback queue-steer(int);
     callback queue-send-now(int);
     callback queue-cancel(int);
     callback queue-edit(int, string);
@@ -439,7 +443,47 @@ export component AppWindow inherits Window {
     init => { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
     changed dark => { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
 
-    content := Rectangle {
+    property <bool> overlay-open: root.thread-dialog-open || ChatPermissionsModel.open || ProjectSettingsModel.open
+        || ModelPickerModel.open || McpConnectionsModel.editor || root.scripts-editor-open
+        || root.sign-in-title != "" || FolderBrowserModel.open;
+    changed overlay-open => {
+        if !self.overlay-open { root.restore-focus(); }
+    }
+    public function focus-content() {
+        content.focus();
+    }
+    // Esc that nothing else took: it cancels what is in progress, and else
+    // stops the agent of the shown chat.
+    function escape() -> bool {
+        if root.overlay-open || root.popup-open() {
+            return false;
+        }
+        if root.voice-state != "idle" {
+            root.voice-cancel();
+        } else if TranscriptSelection.active {
+            TranscriptSelection.cancel();
+        } else if root.editing-queue != "" {
+            chat.end-queue-edit();
+        } else if root.active-thread.running && root.active-thread.state == "running" {
+            root.stop();
+        } else {
+            return false;
+        }
+        return true;
+    }
+    forward-focus: content;
+
+    content := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && !event.repeat
+                && !(event.modifiers.control || event.modifiers.alt || event.modifiers.shift || event.modifiers.meta)
+                && root.escape() {
+                return accept;
+            }
+            return reject;
+        }
         x: 0;
         y: 0;
         width: root.width / Settings.content-zoom;
@@ -529,8 +573,10 @@ export component AppWindow inherits Window {
                 scripts-run-open: root.scripts-run-open;
                 scripts-filter <=> root.scripts-filter;
                 editing-queue <=> root.editing-queue;
+                editing-text <=> root.editing-text;
+                queue-editing => { root.queue-editing(); }
                 send(t) => { return root.send(t); }
-                send-steer(t) => { return root.send-steer(t); }
+                send-all(t) => { return root.send-all(t); }
                 child-confirm-send => { root.child-confirm-send(); }
                 child-confirm-cancel => { root.child-confirm-cancel(); }
                 paste-attachment(anchor, cursor) => { return root.paste-attachment(anchor, cursor); }
@@ -557,7 +603,6 @@ export component AppWindow inherits Window {
                 fork => { root.fork(); }
                 compact => { root.compact(); }
                 toggle-right-panel => { root.right-visible = !root.right-visible; }
-                queue-steer(i) => { root.queue-steer(i); }
                 queue-send-now(i) => { root.queue-send-now(i); }
                 queue-cancel(i) => { root.queue-cancel(i); }
                 queue-edit(i, t) => { root.queue-edit(i, t); }

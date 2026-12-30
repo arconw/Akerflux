@@ -4,7 +4,7 @@ use crate::app::{
     ConfigControl, ConfigSelection, Controller, DiffSnapshot, DropSpot, ImportRowMark, PermissionId,
     SessionConfigState, WorkspaceTarget,
 };
-use crate::domain::{MessageKind, MessageOrigin, QueueEntry, QueuedPeerMetadata, ThreadId, TurnId};
+use crate::domain::{MessageKind, MessageOrigin, QueueEntry, QueueEntryId, QueuedPeerMetadata, ThreadId, TurnId};
 use crate::store::{
     MAX_MAX_SUBAGENTS, MIN_MAX_SUBAGENTS, ThreadListSettings, ThreadSortBy,
     UiSettings,
@@ -112,6 +112,8 @@ pub struct ViewState {
     transcript: Rc<TranscriptModel>,
     message_select: Rc<RefCell<message_select::MessageSelect>>,
     queue: Rc<VecModel<Queued>>,
+    /// The queued message being edited, which the controller holds back.
+    held: Option<(ThreadId, QueueEntryId)>,
     drafts: HashMap<ThreadId, draft::Draft>,
     paste_dir: Option<std::path::PathBuf>,
     draft_attachments: Rc<VecModel<DraftAttachment>>,
@@ -125,7 +127,7 @@ pub struct ViewState {
 pub(super) struct PendingChildSend {
     pub thread: ThreadId,
     pub text: String,
-    pub steer: bool,
+    pub all: bool,
 }
 
 impl ViewState {
@@ -166,6 +168,7 @@ impl ViewState {
             pending_connection: None,
             pending_transcript: None,
             child_confirm: None,
+            held: None,
             pending_move: None,
             permission: None,
             shown_permission: None,
@@ -508,7 +511,46 @@ fn queue_matches(model: &VecModel<Queued>, rows: &[Queued]) -> bool {
             .all(|(index, row)| model.row_data(index).is_some_and(|current| current == *row))
 }
 
-fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_steer: bool, waiting: bool) -> Queued {
+/// Tells the controller which queued message the chat is editing.
+fn sync_queue_hold(ui: &AppWindow, controller: &mut Controller, view: &mut ViewState) {
+    let editing = ui.get_editing_queue();
+    let wanted = view.current.and_then(|id| {
+        let entry = controller.thread(id)?.queue.iter().find(|entry| entry.id.to_string() == editing.as_str())?;
+        Some((id, entry.id))
+    });
+    if wanted != view.held {
+        view.held = wanted;
+        controller.hold_queue(None, wanted);
+    }
+}
+
+/// Changes the rows one by one, so that a row being edited stays.
+fn sync_queue(model: &VecModel<Queued>, rows: Vec<Queued>) {
+    for index in (0..model.row_count()).rev() {
+        if model.row_data(index).is_some_and(|old| rows.iter().all(|row| row.id != old.id)) {
+            model.remove(index);
+        }
+    }
+    for (index, row) in rows.into_iter().enumerate() {
+        match model.row_data(index) {
+            Some(old) if old.id == row.id => {
+                if old != row {
+                    model.set_row_data(index, row);
+                }
+            }
+            _ => {
+                let moved = (index..model.row_count())
+                    .find(|at| model.row_data(*at).is_some_and(|old| old.id == row.id));
+                if let Some(at) = moved {
+                    model.remove(at);
+                }
+                model.insert(index, row);
+            }
+        }
+    }
+}
+
+fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, waiting: bool) -> Queued {
     let agent_origin = metadata.and_then(|metadata| match metadata.origin.as_ref() {
         Some(MessageOrigin::Agent {
             thread,
@@ -535,7 +577,6 @@ fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_stee
         peer_thread: peer_thread.into(),
         peer_role: peer_role.into(),
         peer_agent: peer_agent.into(),
-        can_steer,
         steering: waiting || entry.steer.is_some(),
         steer_error: entry.steer_error.clone().unwrap_or_default().into(),
     }
@@ -551,7 +592,6 @@ fn queue_rows(controller: &Controller, thread: &crate::domain::Thread) -> Vec<Qu
         .map(|entry| queue_row(
             entry,
             thread.queued_peer.get(&entry.id),
-            controller.can_steer(thread.id, entry.id),
             controller.steer_waiting(thread.id, entry.id),
         ))
         .collect()
@@ -901,8 +941,10 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     ui.set_queue_paused(thread.dispatch_paused);
     ui.set_reply_pending(thread.messages.last().is_some_and(|message| message.is_host_prompt()));
     let queue_rows = queue_rows(controller, thread);
-    if switched || !queue_matches(&view.queue, &queue_rows) {
+    if switched {
         view.queue.set_vec(queue_rows);
+    } else if !queue_matches(&view.queue, &queue_rows) {
+        sync_queue(&view.queue, queue_rows);
     }
     // Chats of one folder share its diff, so it stays on screen between them.
     let workspace_changed = view
@@ -2752,14 +2794,41 @@ impl AppBridge {
 
         {
             let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
-            ui.on_queue_steer(move |row| {
+            ui.on_queue_editing(move || {
                 let Some(ui) = weak.upgrade() else { return };
-                let id = current_thread(&ui, &view.borrow());
-                let entry = id.and_then(|id| queue_entry(&controller.borrow(), &view.borrow(), id, row));
-                if let (Some(id), Some(entry)) = (id, entry) {
-                    controller.borrow_mut().steer(id, entry);
-                    refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
-                }
+                sync_queue_hold(&ui, &mut controller.borrow_mut(), &mut view.borrow_mut());
+                refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
+            });
+        }
+
+        {
+            let weak = ui.as_weak();
+            ui.on_popup_open(move || {
+                weak.upgrade().is_some_and(|ui| {
+                    i_slint_core::window::WindowInner::from_pub(ui.window())
+                        .active_popups()
+                        .iter()
+                        .any(|popup| popup.close_policy != i_slint_core::items::PopupClosePolicy::NoAutoClose)
+                })
+            });
+        }
+
+        {
+            let weak = ui.as_weak();
+            ui.on_restore_focus(move || {
+                // The closed dialog took the focus with it, so that Esc would
+                // reach nothing.
+                let weak = weak.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    let focused = i_slint_core::window::WindowInner::from_pub(ui.window())
+                        .focus_item
+                        .borrow()
+                        .upgrade();
+                    if focused.is_none() {
+                        ui.invoke_focus_content();
+                    }
+                });
             });
         }
 
@@ -2991,8 +3060,10 @@ impl AppBridge {
                 let mut changed = {
                     let mut controller = controller.borrow_mut();
                     let mut view = view.borrow_mut();
-                    weak.upgrade().is_some_and(|ui| sync_diff_contents(&ui, &mut controller))
-                        | view.connect_selected(&mut controller)
+                    weak.upgrade().is_some_and(|ui| {
+                        sync_queue_hold(&ui, &mut controller, &mut view);
+                        sync_diff_contents(&ui, &mut controller)
+                    }) | view.connect_selected(&mut controller)
                         | view.transcript_due()
                         | view.git.refresh_workspace(&mut controller)
                         | controller.poll()
@@ -3069,6 +3140,7 @@ impl AppBridge {
         let mut changed = {
             let mut controller = self.controller.borrow_mut();
             let mut view = self.view.borrow_mut();
+            sync_queue_hold(ui, &mut controller, &mut view);
             sync_diff_contents(ui, &mut controller)
                 | view.connect_selected(&mut controller)
                 | view.transcript_due()

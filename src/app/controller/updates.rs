@@ -346,6 +346,7 @@ impl Controller {
                         }
                         self.observe_alias_call(ticket, &update);
                         self.observe_activity(ticket, &update);
+                        let tool_ended = tool_ended(&update);
                         let changed = {
                             let ChatState { threads, ids, .. } = &mut self.chat;
                             let Some(thread) =
@@ -365,6 +366,9 @@ impl Controller {
                         }
                         if let Some(message) = changed {
                             self.note_transcript_change(thread_id, message);
+                            if tool_ended {
+                                self.steer_at_tool_boundary(thread_id);
+                            }
                         }
                         changed.is_some() || started
                     }
@@ -1787,6 +1791,16 @@ fn session_matches(thread: &Thread, segment: SegmentId, session: &SessionId) -> 
         .segment(segment)
         .and_then(|segment| segment.session_id.as_deref())
         == Some(session.to_string().as_str())
+}
+
+fn tool_ended(update: &SessionUpdate) -> bool {
+    use acp::wire::ToolCallStatus::{Completed, Failed};
+    let status = match update {
+        SessionUpdate::ToolCall(tool) => Some(tool.status),
+        SessionUpdate::ToolCallUpdate(update) => update.fields.status,
+        _ => None,
+    };
+    matches!(status, Some(Completed | Failed))
 }
 
 fn transcript_update(update: &SessionUpdate) -> bool {

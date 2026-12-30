@@ -1,12 +1,17 @@
 import { Theme, Settings, Queued } from "theme.slint";
 import { Badge, Icon, IconButton, Button, SingleLineInput } from "widgets.slint";
+import { Keymap } from "shortcuts.slint";
 import { AgentColors } from "sidebar.slint";
 
 export component QueueRow inherits Rectangle {
     in property <Queued> entry;
     in property <int> position;
     in property <bool> editing;
-    callback steer;
+    // The unsaved text of the edited row; it outlasts the row.
+    in property <string> edit-text;
+    callback edit-changed(string);
+    // Saves nothing by itself: the chat sends the edited text with the rest.
+    callback send-all;
     callback send-now;
     callback edit-start;
     callback edit-cancel;
@@ -27,18 +32,15 @@ export component QueueRow inherits Rectangle {
     ta := TouchArea { }
 
     // Keep the editor usable when the queue model resets for an unrelated row.
-    init => {
+    function start-editing() {
         if root.editing && !root.entry.peer {
+            row-input.text = root.edit-text;
             row-input.focus();
             row-input.select-all();
         }
     }
-    changed editing => {
-        if root.editing && !root.entry.peer {
-            row-input.focus();
-            row-input.select-all();
-        }
-    }
+    init => { root.start-editing(); }
+    changed editing => { root.start-editing(); }
 
     HorizontalLayout {
         padding-left: 8px;
@@ -89,7 +91,7 @@ export component QueueRow inherits Rectangle {
                 width: parent.width;
                 height: 24px;
                 font-size: Theme.font-size-lg;
-                text: root.editing ? root.entry.text : "";
+                edited => { root.edit-changed(self.text); }
                 accepted => {
                     if self.text != "" || root.entry.screenshot-count > 0 { root.edit(self.text); }
                     else { root.edit-cancel(); }
@@ -97,6 +99,13 @@ export component QueueRow inherits Rectangle {
                 key-pressed(event) => {
                     if event.text == Key.Escape {
                         root.edit-cancel();
+                        return accept;
+                    }
+                    // Plain Enter saves the row, whatever it is bound to.
+                    if Keymap.matches(Keymap.send-all, event)
+                        && (event.text != Key.Return || event.modifiers.control
+                            || event.modifiers.meta || event.modifiers.alt) {
+                        root.send-all();
                         return accept;
                     }
                     return reject;
@@ -107,17 +116,6 @@ export component QueueRow inherits Rectangle {
             height: 24px;
             width: self.preferred-width;
             spacing: 8px;
-            if root.entry.can-steer || root.entry.steering: steer-button := Button {
-                height: 24px;
-                subtle: true;
-                text: root.entry.steering ? "Steering…" : "Steer";
-                enabled: root.entry.can-steer && !root.entry.steering;
-                accessible-role: button;
-                accessible-label: root.entry.steering ? "Steering…" : "Steer";
-                Tooltip { text: @markdown("Steer the running turn"); }
-                font-size: Theme.font-size-sm;
-                clicked => { root.steer(); }
-            }
             send-now-button := Button {
                 height: 24px;
                 subtle: true;
@@ -138,7 +136,7 @@ export component QueueRow inherits Rectangle {
                 enabled: !root.locked;
                 accessible-role: button;
                 accessible-label: "Edit queued message";
-                clicked => { root.edit-start(); row-input.focus(); row-input.select-all(); }
+                clicked => { root.edit-start(); row-input.focus(); }
             }
             cancel-queue-button := IconButton {
                 size: 24px;

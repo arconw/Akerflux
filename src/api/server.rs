@@ -2351,6 +2351,7 @@ impl ApiServer {
             index += 1;
         }
         self.flush_all();
+        controller.release_queue_holds(|owner| self.peers.iter().any(|peer| peer.id == owner));
         changed |= self.watch_diffs(controller);
         changed |= self.poll_jobs(controller);
         changed | self.deliver_turn_subscriptions(controller)

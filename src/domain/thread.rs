@@ -385,6 +385,17 @@ pub struct Thread {
     pub pending_send_now: Option<QueueEntryId>,
     #[serde(default)]
     pub dispatch_paused: bool,
+    /// Queued messages that a window is editing. They and the ones after them
+    /// wait.
+    #[serde(skip)]
+    pub held: std::collections::BTreeSet<QueueEntryId>,
+    /// Queued messages that the next turn takes as one prompt.
+    #[serde(skip)]
+    pub send_together: std::collections::BTreeSet<QueueEntryId>,
+    /// A new message joins the queue without starting it, because it is about
+    /// to be sent with the others.
+    #[serde(skip)]
+    pub collecting: bool,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) alias_hint_history: std::collections::BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -448,6 +459,9 @@ impl Thread {
             active_turn: self.active_turn.clone(),
             pending_send_now: self.pending_send_now,
             dispatch_paused: self.dispatch_paused,
+            held: std::collections::BTreeSet::new(),
+            send_together: std::collections::BTreeSet::new(),
+            collecting: false,
             alias_hint_history: std::collections::BTreeSet::new(),
             last_alias_hint: None,
             alias_hint_calls: 0,
@@ -493,6 +507,9 @@ impl Thread {
             active_turn: None,
             pending_send_now: None,
             dispatch_paused: false,
+            held: std::collections::BTreeSet::new(),
+            send_together: std::collections::BTreeSet::new(),
+            collecting: false,
             alias_hint_history: std::collections::BTreeSet::new(),
             last_alias_hint: None,
             alias_hint_calls: 0,
@@ -1068,7 +1085,10 @@ impl Thread {
                 .queue
                 .iter()
                 .all(|queued| queued.steer.is_none() && queued.steer_error.is_none());
-        if self.status == ThreadStatus::Idle && (self.queue.is_empty() || resumes_child) {
+        if !self.collecting
+            && self.status == ThreadStatus::Idle
+            && (self.queue.is_empty() || resumes_child)
+        {
             self.dispatch_paused = false;
             return SendOutcome::Started(self.begin_turn_with_provenance(
                 ids,
@@ -1108,7 +1128,8 @@ impl Thread {
                 },
             );
         }
-        if self.status == ThreadStatus::Cancelling
+        if !self.collecting
+            && self.status == ThreadStatus::Cancelling
             && resumes_child
             && self.pending_send_now.is_none()
         {
@@ -1396,6 +1417,7 @@ impl Thread {
             .flatten();
         self.dispatch_paused = deliver.is_none();
         self.pending_send_now = deliver;
+        self.send_together.clear();
         let Some(active) = self.active_turn.as_mut() else {
             return StopOutcome::Idle;
         };
@@ -1421,6 +1443,8 @@ impl Thread {
             return SendNowOutcome::NotAllowed;
         }
         self.queue[index].steer_error = None;
+        self.held.remove(&entry);
+        self.send_together.clear();
         if index > 0 {
             let queued = self.queue.remove(index);
             self.queue.insert(0, queued);
@@ -1458,6 +1482,46 @@ impl Thread {
                 self.pending_send_now = Some(entry);
                 SendNowOutcome::Deferred
             }
+        }
+    }
+
+    /// Interrupts the running turn, if any, and starts one prompt out of
+    /// `entries`, in queue order. Sending resumes automatic dispatch.
+    pub fn send_together(
+        &mut self,
+        ids: &mut IdGenerator,
+        entries: std::collections::BTreeSet<QueueEntryId>,
+    ) -> SendNowOutcome {
+        // A message that is being steered is on its way already.
+        let mut waiting = self.queue.iter().filter(|queued| queued.steer.is_none());
+        if !waiting.any(|queued| entries.contains(&queued.id)) {
+            return SendNowOutcome::NotFound;
+        }
+        for queued in &mut self.queue {
+            if entries.contains(&queued.id) {
+                queued.steer_error = None;
+                self.held.remove(&queued.id);
+            }
+        }
+        self.send_together = entries;
+        self.pending_send_now = None;
+        self.dispatch_paused = false;
+        match self.status {
+            ThreadStatus::Idle => self
+                .take_next_entry(ids)
+                .map_or(SendNowOutcome::Deferred, SendNowOutcome::Started),
+            ThreadStatus::Running => {
+                self.status = ThreadStatus::Cancelling;
+                let active = self
+                    .active_turn
+                    .as_mut()
+                    .expect("a running thread has an active turn");
+                active.cancel_requested = true;
+                SendNowOutcome::Cancelling(TurnEffect::Cancel {
+                    ticket: active.ticket(self.id),
+                })
+            }
+            ThreadStatus::Cancelling => SendNowOutcome::Deferred,
         }
     }
 
@@ -1676,17 +1740,22 @@ impl Thread {
         if self.pending_send_now == Some(entry) {
             self.pending_send_now = None;
         }
+        Some(self.add_to_turn(ids, ticket.turn, queued))
+    }
+
+    /// Moves a queued message into a turn as one more message of the user.
+    fn add_to_turn(&mut self, ids: &mut IdGenerator, turn: TurnId, queued: QueueEntry) -> MessageId {
         let id = ids.message();
-        let mut message = Message::user(id, ticket.turn, queued.text);
+        let mut message = Message::user(id, turn, queued.text);
         message.screenshots = queued.screenshots;
         message.attachments = queued.attachments;
-        if let Some(metadata) = self.queued_peer.remove(&entry) {
+        if let Some(metadata) = self.queued_peer.remove(&queued.id) {
             message.origin = metadata.origin;
             message.peer_hops = metadata.peer_hops;
             message.peer_chain = metadata.peer_chain;
         }
         self.messages.push(message);
-        Some(id)
+        id
     }
 
     /// Confirms that the adapter did not consume a steer, so the same queue
@@ -1747,6 +1816,7 @@ impl Thread {
         if changed {
             self.dispatch_paused = true;
             self.pending_send_now = None;
+            self.send_together.clear();
         }
         changed
     }
@@ -2259,8 +2329,33 @@ impl Thread {
     fn take_next_entry(&mut self, ids: &mut IdGenerator) -> Option<TurnEffect> {
         // An in-flight steer owns its queue row until the adapter confirms the
         // result. Never start a regular prompt while that outcome is unknown.
-        if self.queue.iter().any(|queued| queued.steer.is_some()) {
+        if self.collecting || self.queue.iter().any(|queued| queued.steer.is_some()) {
             return None;
+        }
+        let together = std::mem::take(&mut self.send_together);
+        if !together.is_empty() {
+            let (mut batch, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.queue)
+                .into_iter()
+                .partition(|queued| together.contains(&queued.id) && queued.steer_error.is_none());
+            self.queue = rest;
+            if !batch.is_empty() {
+                self.pending_send_now = None;
+                let effect = self.begin_entry(ids, batch.remove(0));
+                if let TurnEffect::Start { ticket, .. } = &effect {
+                    for queued in batch {
+                        self.add_to_turn(ids, ticket.turn, queued);
+                    }
+                }
+                return Some(effect);
+            }
+        }
+        // A message that Stop hands over waits at the front while it is edited.
+        if let Some(held) = self.pending_send_now.filter(|id| self.held.contains(id)) {
+            self.pending_send_now = None;
+            if let Some(index) = self.queue.iter().position(|queued| queued.id == held) {
+                let queued = self.queue.remove(index);
+                self.queue.insert(0, queued);
+            }
         }
         let pending = self.pending_send_now.take().and_then(|id| {
             self.queue
@@ -2270,30 +2365,36 @@ impl Thread {
         });
         let next = pending.or_else(|| {
             if !self.dispatch_paused
-                && self
-                    .queue
-                    .first()
-                    .is_some_and(|queued| queued.steer_error.is_none())
+                && self.queue.first().is_some_and(|queued| {
+                    queued.steer_error.is_none() && !self.held.contains(&queued.id)
+                })
             {
                 Some(self.queue.remove(0))
             } else {
                 None
             }
         });
-        next.map(|queued| {
-            let metadata = self.queued_peer.remove(&queued.id).unwrap_or_default();
-            self.begin_turn_with_provenance(
-                ids,
-                queued.text,
-                queued.screenshots,
-                queued.attachments,
-                queued.host,
-                metadata.origin,
-                metadata.peer,
-                metadata.peer_hops,
-                metadata.peer_chain,
-            )
-        })
+        next.map(|queued| self.begin_entry(ids, queued))
+    }
+
+    fn begin_entry(&mut self, ids: &mut IdGenerator, queued: QueueEntry) -> TurnEffect {
+        let metadata = self.queued_peer.remove(&queued.id).unwrap_or_default();
+        self.begin_turn_with_provenance(
+            ids,
+            queued.text,
+            queued.screenshots,
+            queued.attachments,
+            queued.host,
+            metadata.origin,
+            metadata.peer,
+            metadata.peer_hops,
+            metadata.peer_chain,
+        )
+    }
+
+    /// The waiting messages ahead of the first one that is being edited.
+    pub(crate) fn before_held(&self) -> impl Iterator<Item = &QueueEntry> {
+        self.queue.iter().take_while(|queued| !self.held.contains(&queued.id))
     }
 
     /// Checks invariants that must hold before saving or after loading. IDs are
