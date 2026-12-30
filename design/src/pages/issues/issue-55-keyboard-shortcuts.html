@@ -1,0 +1,83 @@
+<!-- @title: Keyboard shortcuts in Settings -->
+<style>
+  .keys__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .keys__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .keys__page { max-width: 600px; padding: 0 22px 20px; border: 1px solid var(--c-border-strong); border-radius: 14px; background: var(--c-surface); }
+  .keys__end { display: flex; align-items: center; gap: 6px; }
+  .keys__key { min-width: 130px; height: 28px; padding: 0 10px; border: 1px solid var(--c-border-strong); border-radius: 6px; font-family: var(--font-mono); font-size: var(--fs-md); }
+  .keys__key--wait { border-color: var(--c-accent); color: var(--c-muted); }
+  .keys__fixed { min-width: 130px; text-align: center; font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--c-muted); }
+  .keys__reset { width: 28px; height: 28px; border-radius: 6px; color: var(--c-muted); }
+  .keys__reset--none { visibility: hidden; }
+  .keys__error { margin: -2px 0 6px; font-size: var(--fs-sm); color: var(--c-danger); text-align: right; }
+  .keys__table { max-width: 760px; }
+</style>
+
+<p class="keys__note">A new Settings page, <strong>Shortcuts</strong> (keyboard icon), listed after <strong>Appearance</strong> in the left nav. It lists the app's keyboard shortcuts. The five that start an action can be changed; editing keys and dialog keys are listed as they are. Changes apply at once and are saved with the interface settings.</p>
+
+<h2 class="keys__state">The page</h2>
+<div class="keys__page">
+  <div class="section-label">Message</div>
+  <div class="s-row">
+    <div><div class="s-row__label">Send or queue</div><div class="s-row__hint">While the agent works, the message waits in the queue</div></div>
+    <div class="keys__end"><button class="keys__reset keys__reset--none" type="button">↺</button><button class="keys__key" type="button">Enter</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Steer</div><div class="s-row__hint">Your queued messages and this one go into the running turn</div></div>
+    <div class="keys__end"><button class="keys__reset keys__reset--none" type="button">↺</button><button class="keys__key" type="button">Ctrl+Enter</button></div>
+  </div>
+  <div class="section-label">Dictation</div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start or stop dictation</div></div>
+    <div class="keys__end"><button class="keys__reset keys__reset--none" type="button">↺</button><button class="keys__key" type="button">Ctrl+Shift+Space</button></div>
+  </div>
+  <div class="section-label">Issues and Git</div>
+  <div class="s-row">
+    <div><div class="s-row__label">Save an issue or reply</div></div>
+    <div class="keys__end"><button class="keys__reset keys__reset--none" type="button">↺</button><button class="keys__key" type="button">Ctrl+Enter</button></div>
+  </div>
+  <div class="s-row">
+    <div><div class="s-row__label">Commit</div></div>
+    <div class="keys__end"><button class="keys__reset keys__reset--none" type="button">↺</button><button class="keys__key" type="button">Ctrl+Enter</button></div>
+  </div>
+  <p class="hint">Click a shortcut, then press the new one. Esc cancels.</p>
+  <div class="section-label">Fixed</div>
+  <div class="s-row"><div class="s-row__label">New line</div><span class="keys__fixed">Shift+Enter</span></div>
+  <div class="s-row"><div class="s-row__label">Dictate while held</div><span class="keys__fixed">Space</span></div>
+  <div class="s-row"><div class="s-row__label">Close or cancel</div><span class="keys__fixed">Esc</span></div>
+  <div class="s-row"><div class="s-row__label">Confirm a dialog, pick from a list</div><span class="keys__fixed">Enter, ↑ ↓</span></div>
+  <div class="s-row"><div class="s-row__label">Select all, copy, cut, paste</div><span class="keys__fixed">Ctrl+A C X V</span></div>
+  <div class="s-row"><div class="s-row__label">Undo, redo</div><span class="keys__fixed">Ctrl+Z, Ctrl+Y</span></div>
+  <div class="s-row"><div class="s-row__label">Scroll the message input</div><span class="keys__fixed">Page Up, Page Down</span></div>
+</div>
+
+<h2 class="keys__state">Waiting for the new keys</h2>
+<div class="keys__page">
+  <div class="s-row">
+    <div><div class="s-row__label">Steer</div></div>
+    <div class="keys__end"><button class="keys__key keys__key--wait" type="button">Press keys…</button></div>
+  </div>
+</div>
+
+<h2 class="keys__state">Refused, and changed</h2>
+<div class="keys__page">
+  <div class="s-row">
+    <div><div class="s-row__label">Steer</div></div>
+    <div class="keys__end"><button class="keys__key keys__key--wait" type="button">Press keys…</button></div>
+  </div>
+  <div class="keys__error">Enter is already used by Send or queue.</div>
+  <div class="s-row">
+    <div><div class="s-row__label">Start or stop dictation</div></div>
+    <div class="keys__end"><button class="keys__reset" type="button" title="Restore Ctrl+Shift+Space">↺</button><button class="keys__key" type="button">F9</button></div>
+  </div>
+</div>
+
+<h2 class="keys__state">What can be chosen</h2>
+<div class="row-list keys__table">
+  <div class="row-list__row"><span class="row-list__main">Ctrl with a letter, a digit or Space, with or without Shift</span><span class="row-list__meta">Letters follow the key, so they work on every layout</span></div>
+  <div class="row-list__row"><span class="row-list__main">Enter with Ctrl or Alt, and F1–F12</span><span class="row-list__meta">Allowed</span></div>
+  <div class="row-list__row"><span class="row-list__main">Plain Enter</span><span class="row-list__meta">Only Send and Steer; elsewhere it is a new line</span></div>
+  <div class="row-list__row"><span class="row-list__main">Shift+Enter, editing keys, keys that type text</span><span class="row-list__meta">Refused</span></div>
+  <div class="row-list__row"><span class="row-list__main">Keys of another action in the same place</span><span class="row-list__meta">Refused; Send, Steer and dictation share the message input</span></div>
+</div>
+<p class="keys__note">The hints that name a key follow the setting: the input placeholder, the microphone tooltip and the note beside <strong>Commit</strong>. On macOS <strong>Ctrl</strong> reads <strong>⌘</strong>.</p>

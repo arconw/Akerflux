@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steer with Ctrl+Enter · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Steer with Ctrl+Enter</h1></header>
+    <style>
+  .st__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .st__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .st__chat { max-width: 760px; padding-top: 8px; border: 1px solid var(--c-border); border-radius: 8px; }
+  .st__chat .queue-row > em { font-style: normal; font-size: var(--fs-sm); color: var(--c-text); }
+  .st__chat .queue-row > i { font-style: normal; font-size: var(--fs-sm); font-weight: 700; color: var(--c-faint); }
+  .st__note a { color: var(--c-accent); }
+  .st__chat .queue-row > span:not(.st__from) { flex: 1; min-width: 0; }
+  .st__from { font-size: var(--fs-sm); color: var(--c-accent); }
+  .st__chat .composer__input--typed { color: var(--c-text); }
+  .st__table { max-width: 760px; }
+</style>
+
+<p class="st__note"><strong>Ctrl+Enter</strong> (<strong>⌘+Enter</strong> on macOS) sends your messages into the running turn: first the ones you left in the queue, in their order, then the typed one. <strong>Enter</strong> keeps queueing. The key can be changed in <a href="issue-55-keyboard-shortcuts.html">Settings → Shortcuts</a>.</p>
+
+<h2 class="st__state">The agent works, messages wait in the queue</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span>Use the staging database</span><em>Steer</em><em>Send now</em></div>
+  <div class="queue-row"><i>2</i><span class="st__from">Docs 12</span><span>The README is updated</span></div>
+  <div class="queue-row"><i>3</i><span>Also run the linter</span><em>Steer</em><em>Send now</em></div>
+  <div class="composer">
+    <div class="composer__input composer__input--typed">And keep the old column</div>
+    <div class="composer__bar"><span class="composer__spacer"></span><button class="composer__send" type="button" aria-label="Add to queue"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div>
+  </div>
+</div>
+
+<h2 class="st__state">After Ctrl+Enter</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span>Steering…</span><em>Steering…</em></div>
+  <div class="queue-row"><i>2</i><span class="st__from">Docs 12</span><span>The README is updated</span></div>
+  <div class="queue-row"><i>3</i><span>Steering…</span><em>Steering…</em></div>
+  <div class="queue-row"><i>4</i><span>Steering…</span><em>Steering…</em></div>
+  <div class="composer">
+    <div class="composer__input">Agent is working — Enter queues, Ctrl+Enter steers</div>
+    <div class="composer__bar"><span class="composer__spacer"></span><button class="composer__stop" type="button" aria-label="Stop this chat"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button></div>
+  </div>
+</div>
+<p class="st__note">The messages go one at a time, so they arrive in this order; each leaves the queue when the agent takes it. The message of another agent stays queued, as do Akerflux reports: the <strong>Steer</strong> button is not offered for them either. The placeholder names the keys that are set.</p>
+
+<h2 class="st__state">Other cases</h2>
+<div class="row-list st__table">
+  <div class="row-list__row"><span class="row-list__main">The input is empty</span><span class="row-list__meta">Only your queued messages are steered</span></div>
+  <div class="row-list__row"><span class="row-list__main">Nothing is running</span><span class="row-list__meta">The typed message is sent, as with Enter</span></div>
+  <div class="row-list__row"><span class="row-list__main">The agent cannot be steered, or steering is off</span><span class="row-list__meta">The message stays queued</span></div>
+  <div class="row-list__row"><span class="row-list__main">The turn ends or a steer fails on the way</span><span class="row-list__meta">The rest stays queued, in order</span></div>
+  <div class="row-list__row"><span class="row-list__main">A subagent chat</span><span class="row-list__meta">A typed message is confirmed first, then steered</span></div>
+  <div class="row-list__row"><span class="row-list__main">A window of an older server</span><span class="row-list__meta">The message is queued</span></div>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
