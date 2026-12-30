@@ -478,7 +478,7 @@ export component ScriptEditorDialog inherits Rectangle {
                             x: 9px;
                             y: 6px;
                             width: max(40px, command-scroll.visible-width - 18px);
-                            height: self.preferred-height;
+                            height: max(self.preferred-height, command-scroll.height - 12px);
                             text <=> root.command;
                             font-family: Theme.font-mono;
                             font-size: Theme.font-size-md;

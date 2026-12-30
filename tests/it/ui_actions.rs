@@ -754,6 +754,64 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     bridge.controller.borrow_mut().shutdown();
 }
 
+// The empty part under the text belongs to the editor too.
+#[test]
+fn issue_56_a_click_anywhere_in_a_text_area_places_the_caret() {
+    i_slint_backend_testing::init_no_event_loop();
+    let dir = scratch();
+    let workspace = git_workspace(dir.path());
+    let mut controller = Controller::load(Some(Store::new(dir.path().join("state.json"))), fixture());
+    let thread = controller.create_thread(AgentId::OpenCode, workspace);
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1360.0, 900.0));
+    ui.show().expect("show window");
+    let panel = ui.global::<GitPanelModel>();
+    pump_until(&bridge, &ui, |controller| {
+        controller.diff_snapshot(thread).is_some_and(|snapshot| !snapshot.loading) && panel.get_available()
+    });
+
+    // Apart from the right edge, so that two clicks are not a double click.
+    let click_low = |id: &str, inset: f32| {
+        let area = ElementHandle::find_by_element_id(&ui, id)
+            .next()
+            .unwrap_or_else(|| panic!("missing {id}"));
+        let position = LogicalPosition::new(
+            area.absolute_position().x + area.size().width - inset,
+            // Low in the box, but inside its padding.
+            area.absolute_position().y + area.size().height - 10.0,
+        );
+        let button = PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let home = || {
+        key_event(&ui, Key::Home.into(), true);
+        key_event(&ui, Key::Home.into(), false);
+    };
+
+    // Typing at the end after Home shows that the click moved the caret.
+    click_low("ChatPane::input", 60.0);
+    type_text(&ui, "ab");
+    home();
+    click_low("ChatPane::input-area", 20.0);
+    type_text(&ui, "c");
+    assert_eq!(ui.get_draft_text(), "abc", "composer");
+
+    click_low("GitPane::message-scroll", 20.0);
+    type_text(&ui, "commit");
+    assert_eq!(panel.get_message(), "commit", "commit message");
+
+    ui.invoke_scripts_add_clicked();
+    click_low("ScriptEditorDialog::command-scroll", 60.0);
+    type_text(&ui, "ab");
+    assert_eq!(ui.get_scripts_editor_command(), "ab", "script command");
+    home();
+    click_low("ScriptEditorDialog::command-scroll", 20.0);
+    type_text(&ui, "c");
+    assert_eq!(ui.get_scripts_editor_command(), "abc", "script command");
+    bridge.controller.borrow_mut().shutdown();
+}
+
 #[cfg(unix)]
 #[test]
 fn background_scripts_show_output_status_and_prepare_a_draft() {

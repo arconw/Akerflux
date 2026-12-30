@@ -1252,7 +1252,7 @@ export component ChatPane inherits Rectangle {
                                         x: 0;
                                         y: 0;
                                         width: max(40px, input-area.width - 10px);
-                                        height: self.preferred-height;
+                                        height: max(self.preferred-height, input-area.height);
                                         font-size: Settings.input-font;
                                         color: Theme.text;
                                         selection-background-color: Theme.selection-bg;
