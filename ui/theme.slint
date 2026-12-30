@@ -176,6 +176,26 @@ export struct ScriptRow {
     last-status: string,
 }
 
+export struct ScriptValueRow {
+    text: string,
+    // The default in the editor, the tick in the run form.
+    on: bool,
+}
+
+// A script field, in the editor and in the run form.
+export struct ScriptFieldRow {
+    id: string,
+    name: string,
+    // 0 text, 1 select, 2 checkbox.
+    kind: int,
+    values: [ScriptValueRow],
+    // What the run form holds for a text, a select and a single switch.
+    text: string,
+    options: [string],
+    selected: int,
+    on: bool,
+}
+
 // One adapter session offered by the sidebar import picker.
 export struct ImportRow {
     id: string,

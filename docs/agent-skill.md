@@ -5,7 +5,7 @@ Agents learn Akerflux from one skill, kept in
 the program. `SKILL.md` is a short page for every chat: aliases first, then the
 rules that always hold, then a table of parts. A part has the rules for some
 commands: `jobs`, `issues`, `subagents`, `updates`, `roles`, `worktrees`,
-`peers`, `cli`, `access`. `af skill show` prints the page and
+`peers`, `scripts`, `cli`, `access`. `af skill show` prints the page and
 `af skill show PART` one part, also without a host.
 
 Text can only ask an agent to read first. Three things do not depend on that:
@@ -20,7 +20,8 @@ flowchart LR
     Text -->|same command again| Run
 ```
 
-- **The first message** of a session carries the core rules and the list of
+- **The first message** of a session carries the core rules, among them that
+  the user's scripts can be listed, written and run, and the list of
   aliases that its chat sees, at most 30 with long values cut, or says that the
   project has none yet.
 - **The host hands a part over.** A chat that starts a command without having
@@ -29,7 +30,8 @@ flowchart LR
   commands that change something are held: creating a subagent (`subagents`,
   with `--worktree` also `worktrees`), writing to or stopping a child that has
   worked already (`updates`), roles, groups and notes (`roles`), worktrees (`worktrees`),
-  issues (`issues`), and a message or subscription to a chat that is not a
+  issues (`issues`), adding, changing, removing or running a chat script
+  (`scripts`), and a message or subscription to a chat that is not a
   child (`peers`). The table is `required` in `src/skill_parts.rs`.
 - **MCP** callers get the same refusal, and read a part with `skills.show`,
   `name` `akerflux` and `part`.

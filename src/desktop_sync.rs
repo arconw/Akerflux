@@ -288,7 +288,7 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 6;
+pub const PROTOCOL: u32 = 7;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
@@ -303,6 +303,8 @@ pub const CONNECTOR_SIGN_IN_PROTOCOL: u32 = 4;
 pub const PROJECT_GIT_PROTOCOL: u32 = 5;
 /// The first protocol whose servers steer a whole queue.
 pub const STEER_QUEUE_PROTOCOL: u32 = 6;
+/// The first protocol whose servers keep and fill the fields of a script.
+pub const SCRIPT_FIELDS_PROTOCOL: u32 = 7;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -683,7 +685,12 @@ pub enum Command {
     ApprovalDecide { id: String, scope: String, approve: bool },
     ApprovalRevoke { id: String },
     /// A background run on the server; terminal runs open on the window's machine.
-    RunScript { workspace: PathBuf, entry: crate::scripts::ScopedScript },
+    RunScript {
+        workspace: PathBuf,
+        entry: crate::scripts::ScopedScript,
+        #[serde(default)]
+        values: crate::script_fields::FieldValues,
+    },
     StopScriptRun { id: String },
     DismissScriptFailure { id: String },
     SetUiSettings { settings: crate::store::UiSettings },
@@ -817,7 +824,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (6, "a17f91901e4bf164"),
+            (7, "1fb2de2c9db387cd"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

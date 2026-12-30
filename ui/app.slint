@@ -36,7 +36,8 @@ import { AttachmentPreviewDialog } from "attachment_preview.slint";
 import { WorkspaceRelocateDialog } from "workspace_relocate.slint";
 import { IssuesModel, IssuesPane, IssueDialog } from "issues.slint";
 export { IssuesModel, IssueRow, IssueReply, IssueStatus, ExecutorRow, CategoryExecutors } from "issues.slint";
-import { ScriptsManageDialog, ScriptEditorDialog } from "scripts.slint";
+import { ScriptsManageDialog, ScriptEditorDialog, ScriptRunForm, ScriptFieldsModel } from "scripts.slint";
+export { ScriptFieldsModel }
 export { ScriptOutputModel } from "scripts.slint";
 import { Divider, NativePicker, FolderBrowserModel, Segmented } from "widgets.slint";
 import { FolderBrowserDialog } from "folders.slint";
@@ -118,7 +119,7 @@ export component AppWindow inherits Window {
     property <bool> thread-dialog-open: root.settings-open || root.import-open || root.new-thread-open
         || root.edit-open || root.fork-open
         || root.attachment-preview-open || root.workspace-relocate-open
-        || root.scripts-manage-open || root.scripts-run-open
+        || root.scripts-manage-open || root.scripts-run-open || ScriptFieldsModel.run-open
         || root.child-confirm-open || AdapterUpdatesModel.open || IssuesModel.open || ServerModel.dialog != "" || ServerModel.lost != ""
         || GitPanelModel.dialog-title != "" || ThreadDrag.confirm-title != "";
     out property <string> file-drop-target: IssuesModel.open && !root.attachment-preview-open ? "issue"
@@ -405,7 +406,7 @@ export component AppWindow inherits Window {
 
     public function scroll-chat-wheel(x: length, y: length, delta: length) -> bool {
         return !root.thread-dialog-open && !root.settings-open && !ChatPermissionsModel.open
-            && !root.scripts-manage-open && !root.scripts-editor-open
+            && !root.scripts-manage-open && !root.scripts-editor-open && !ScriptFieldsModel.run-open
             && !McpConnectionsModel.editor && !ProjectSettingsModel.open && !IssuesModel.open
             && root.active-thread.id != "" && chat.scroll-wheel(x, y, delta);
     }
@@ -726,6 +727,11 @@ export component AppWindow inherits Window {
             error: root.scripts-editor-error;
             close => { root.scripts-editor-closed(); }
             save => { root.scripts-editor-save(); }
+        }
+
+        if ScriptFieldsModel.run-open: ScriptRunForm {
+            width: 100%;
+            height: 100%;
         }
 
         if ChatPermissionsModel.open: ChatPermissionsDialog {

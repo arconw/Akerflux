@@ -19,6 +19,8 @@ use crate::domain::{
     ThreadStatus, TurnId,
 };
 use crate::skills::{SkillError, normalize_skill_name};
+use crate::script_fields::{FieldValues, ScriptField};
+use sha2::Digest as _;
 use crate::scripts::{ScriptError, ScriptScope, ScriptStore, ScriptUpdate, ScopedScript};
 use crate::store::{PermissionRule, PermissionRules};
 use serde::{Deserialize, Serialize};
@@ -940,11 +942,12 @@ impl ApiServer {
                 let workspace = script_run_workspace(params, &target_script)?;
                 let target = script_target_id(&target_script.scope, &target_script.script.name);
                 let scope = workspace_scope(&workspace)?;
+                let (target, with) = script_values_binding(&store, params, &target_script, target)?;
                 Ok((
                     target,
                     scope,
                     format!(
-                        "Run script “{}” in {}.",
+                        "Run script “{}” in {}{with}.",
                         target_script.script.name,
                         workspace.display()
                     ),
@@ -4776,9 +4779,14 @@ impl ApiServer {
                 let scope = script_scope_required(&store, &params)?;
                 let command = params.required_str("command")?;
                 let description = params.optional_str("description")?.unwrap_or("");
-                let entry = store
-                    .add(&scope, &name, description, command, params.optional_bool("run_in_terminal")?.unwrap_or(true))
-                    .map_err(script_api_error)?;
+                let script = crate::scripts::Script {
+                    name,
+                    description: description.to_owned(),
+                    command: command.to_owned(),
+                    run_in_terminal: params.optional_bool("run_in_terminal")?.unwrap_or(true),
+                    fields: script_fields_param(&params)?.unwrap_or_default(),
+                };
+                let entry = store.add_script(&scope, script).map_err(script_api_error)?;
                 controller.note_script_change();
                 Ok(json!({ "script": script_json(&entry) }))
             }
@@ -4797,6 +4805,7 @@ impl ApiServer {
                     command: params.optional_str("command")?.map(ToOwned::to_owned),
                     run_in_terminal: params.optional_bool("run_in_terminal")?,
                     new_scope,
+                    fields: script_fields_param(&params)?,
                 };
                 let entry = store
                     .edit(&target.scope, &target.script.name, update)
@@ -4834,8 +4843,11 @@ impl ApiServer {
                         "folder scripts only run in their exact folder",
                     ));
                 }
+                let values = script_values_param(&params)?;
+                crate::script_fields::resolve(&target.script.fields, &values)
+                    .map_err(ApiError::invalid_params)?;
                 let log = controller
-                    .run_script(&workspace, &target)
+                    .run_script(&workspace, &target, &values)
                     .map_err(ApiError::invalid_state)?;
                 let mut result = json!({
                     "ran": true,
@@ -5310,6 +5322,7 @@ fn resolve_script_binding(
             description: String::new(),
             command: String::new(),
             run_in_terminal: true,
+            fields: Vec::new(),
         },
         scope,
     };
@@ -5447,14 +5460,94 @@ fn script_workspace_in_scope(
     paths.all(|path| canonical_workspace(Path::new(path)).as_ref() == Some(&workspace))
 }
 
+/// The `fields` of `scripts.add` and `scripts.edit`.
+fn script_fields_param(params: &Params) -> Result<Option<Vec<ScriptField>>, ApiError> {
+    let Some(value) = params.get("fields").filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    const KEYS: [&str; 5] = ["id", "name", "type", "values", "defaults"];
+    let unknown = value.as_array().into_iter().flatten().filter_map(Value::as_object)
+        .flat_map(|field| field.keys())
+        .find(|key| !KEYS.contains(&key.as_str()));
+    if let Some(key) = unknown {
+        return Err(ApiError::invalid_params(format!(
+            "a field has no “{key}”; it has {}", KEYS.join(", ")
+        )));
+    }
+    serde_json::from_value(value.clone())
+        .map(Some)
+        .map_err(|error| ApiError::invalid_params(format!("fields: {error}")))
+}
+
+/// The `values` of `scripts.run`: a text, a switch or a list for each field.
+fn script_values_param(params: &Params) -> Result<FieldValues, ApiError> {
+    let Some(value) = params.get("values").filter(|value| !value.is_null()) else {
+        return Ok(FieldValues::new());
+    };
+    let text = |value: &Value| match value {
+        Value::String(text) => Ok(text.clone()),
+        Value::Bool(_) | Value::Number(_) => Ok(value.to_string()),
+        _ => Err(ApiError::invalid_params("a field value must be a text, true, false or a list of texts")),
+    };
+    value
+        .as_object()
+        .ok_or_else(|| ApiError::invalid_params("values must be an object of field IDs and values"))?
+        .iter()
+        .map(|(id, value)| {
+            let values = match value {
+                Value::Array(list) => list.iter().map(text).collect::<Result<Vec<_>, _>>()?,
+                value => vec![text(value)?],
+            };
+            Ok((id.clone(), values))
+        })
+        .collect()
+}
+
+/// An approval to run a script with fields is for exactly its values: the
+/// target holds their digest, and the request shows them.
+fn script_values_binding(
+    store: &ScriptStore,
+    params: &Params,
+    entry: &ScopedScript,
+    target: String,
+) -> Result<(String, String), ApiError> {
+    const SHOWN: usize = 80;
+    let fields = match store.get(&entry.scope, &entry.script.name) {
+        Ok(stored) if !stored.script.fields.is_empty() => stored.script.fields,
+        _ => return Ok((target, String::new())),
+    };
+    let values = crate::script_fields::resolve(&fields, &script_values_param(params)?)
+        .map_err(ApiError::invalid_params)?;
+    let bytes = serde_json::to_vec(&values).map_err(|_| ApiError::permission_denied())?;
+    let digest = format!("{:x}", sha2::Sha256::digest(bytes));
+    let target = format!("script:values:{}:{}", &digest[..32], target.trim_start_matches("script:"));
+    // Each value is cut by itself, so that a long one cannot push the next out of sight.
+    let shown = values
+        .iter()
+        .map(|(id, values)| {
+            let value = values.join(" ");
+            match value.char_indices().nth(SHOWN) {
+                Some((end, _)) => format!("{id}={}… ({} characters)", &value[..end], value.chars().count()),
+                None => format!("{id}={value}"),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok((target, format!(" with {shown}")))
+}
+
 fn script_summary_json(entry: &ScopedScript) -> Value {
-    json!({
+    let mut value = json!({
         "name": entry.script.name,
         "description": entry.script.description,
         "run_in_terminal": entry.script.run_in_terminal,
         "scope": entry.scope.label(),
         "folder": entry.scope.folder().map(|folder| folder.display().to_string())
-    })
+    });
+    if !entry.script.fields.is_empty() {
+        value["fields"] = json!(entry.script.fields);
+    }
+    value
 }
 
 fn script_json(entry: &ScopedScript) -> Value {
@@ -6873,6 +6966,67 @@ mod tests {
             let error = server.dispatch(&caller, op, json!({"thread":thread}), &mut controller).unwrap_err();
             assert_eq!(error.machine, code, "{op}");
         }
+        controller.shutdown();
+    }
+
+    #[test]
+    fn an_approval_to_run_a_script_with_fields_is_for_its_values() {
+        use crate::app::SettingsScope;
+        let directory = tempfile::tempdir().unwrap();
+        let workspace = directory.path().join("workspace");
+        std::fs::create_dir_all(&workspace).unwrap();
+        let workspace = std::fs::canonicalize(workspace).unwrap();
+        let mut server = ApiServer::start(&Profile::new(directory.path().join("profile"))).unwrap();
+        let mut controller = Controller::load(
+            None,
+            std::sync::Arc::new(|_| Err(agents::LaunchError::MissingCommand)),
+        );
+        controller.require_approvals();
+        server.apply_launch_environment(&mut controller);
+        let chat = controller.create_thread(AgentId::OpenCode, &workspace);
+        let caller = chat_caller(&server, chat, AgentId::OpenCode);
+        ScriptStore::new(server.profile.dir())
+            .add_script(&ScriptScope::Global, crate::scripts::Script {
+                name: "power".into(),
+                description: String::new(),
+                command: "printf %s {mode} {note}".into(),
+                run_in_terminal: false,
+                fields: serde_json::from_value(json!([
+                    {"id": "mode", "type": "select", "values": ["slow", "fast"], "defaults": ["slow"]},
+                    {"id": "note", "type": "text"}
+                ])).unwrap(),
+            })
+            .unwrap();
+        controller.update_settings(&SettingsScope::Global, |settings| {
+            settings.access.rules.insert("scripts.run".into(), PermissionRule::Ask);
+            Ok(())
+        }).unwrap();
+        let params = |mode: &str, note: &str| json!({
+            "name": "power", "workspace": workspace, "values": {"mode": mode, "note": note}
+        });
+        let mut ask = |controller: &mut Controller, params: Value| {
+            server.dispatch(&caller, "scripts.run", params, controller).unwrap_err()
+        };
+
+        // Values that the fields do not take are refused before anybody is asked.
+        let refused = ask(&mut controller, params("warp", "x"));
+        assert_eq!(refused.machine, "invalid_argument", "{refused:?}");
+
+        let long = "a".repeat(200);
+        let first = ask(&mut controller, params("fast", &long));
+        assert_eq!(first.machine, "permission_request_pending", "{first:?}");
+        let again = ask(&mut controller, params("fast", &long));
+        assert_eq!(again.details["request_id"], first.details["request_id"], "the same values are one request");
+        let other = ask(&mut controller, params("slow", &long));
+        assert_ne!(other.details["request_id"], first.details["request_id"]);
+        // A default that is left out is the same run.
+        let implied = ask(&mut controller, json!({"name": "power", "workspace": workspace, "values": {"note": long}}));
+        assert_eq!(implied.details["request_id"], other.details["request_id"]);
+
+        let request = server.approvals().request_record(first.details["request_id"].as_str().unwrap()).unwrap();
+        assert!(request.reason.contains("mode=fast, note=aaaa"), "{}", request.reason);
+        assert!(request.reason.contains("(200 characters)"), "{}", request.reason);
+        assert!(request.target.starts_with("script:values:"), "{}", request.target);
         controller.shutdown();
     }
 

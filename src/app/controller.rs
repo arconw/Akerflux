@@ -76,6 +76,7 @@ use crate::api::approvals::{
     ApprovalGrant, ApprovalRequest, NATIVE_PERMISSION_CAPABILITY,
 };
 use crate::domain::attachment::{PromptPart, prompt_parts};
+use crate::script_fields::{FieldValues, Shell, fill, quote};
 use crate::domain::{
     Attachment, AttachmentContent, ChatState, FinishOutcome, HistoryEntry,
     HostPromptOutcome, IdGenerator, Message, MessageKind, MessageOrigin, PeerDirection,
@@ -1163,27 +1164,30 @@ impl Controller {
         &self.script_runs
     }
 
+    /// Runs a script with the values that its fields were given.
     pub(crate) fn run_script(
         &mut self,
         workspace: &Path,
         entry: &crate::scripts::ScopedScript,
+        values: &FieldValues,
     ) -> Result<Option<PathBuf>, String> {
         if self.is_remote() {
             if entry.script.run_in_terminal {
-                return self.run_remote_terminal_script(workspace, entry);
+                return self.run_remote_terminal_script(workspace, entry, values);
             }
             return self
-                .forward(Command::RunScript { workspace: workspace.to_owned(), entry: entry.clone() })
+                .forward(Command::RunScript { workspace: workspace.to_owned(), entry: entry.clone(), values: values.clone() })
                 .unwrap_or(Ok(None));
         }
         if !self.desktop_scripts {
             return Err("Script runs require the Akerflux desktop app.".into());
         }
+        let filled = fill(&entry.script.command, &entry.script.fields, values, Shell::local())?;
         let log = if entry.script.run_in_terminal {
-            crate::system_terminal::open(workspace, Some(&entry.script.command))?;
+            crate::system_terminal::run(workspace, &filled)?;
             None
         } else {
-            Some(self.script_runs.start(workspace, entry)?)
+            Some(self.script_runs.start(workspace, entry, &filled)?)
         };
         if self.selected_diff_covers(workspace) {
             self.expect_outside_changes();

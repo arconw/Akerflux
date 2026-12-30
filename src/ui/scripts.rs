@@ -3,12 +3,14 @@
 
 use super::{AppWindow, ScriptRow, Shared, ViewState};
 use crate::app::Controller;
+use crate::desktop_sync::SCRIPT_FIELDS_PROTOCOL;
 use crate::domain::ThreadId;
-use crate::scripts::{ScopedScript, ScriptScope, ScriptStore, ScriptUpdate, filter_scripts};
+use crate::scripts::{Script, ScopedScript, ScriptScope, ScriptStore, ScriptUpdate, filter_scripts};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+mod fields;
 mod output;
 
 #[derive(Default)]
@@ -28,6 +30,7 @@ pub(super) struct ScriptUi {
     load_error: Option<String>,
     editor_error: String,
     output: output::OutputView,
+    form: fields::Form,
     runs_revision: u64,
     last_runs: HashMap<String, (String, String)>,
 }
@@ -163,9 +166,12 @@ fn reload(ui: &AppWindow, controller: &Controller, state: &mut ScriptUi, force: 
     }
     // The popup backdrop covers only the chat pane, so the chat can change
     // underneath an open popup. Close after reload to publish current rows.
-    if context_changed && ui.get_scripts_run_open() {
-        state.action_error = None;
-        close_run(ui, state);
+    if context_changed {
+        fields::close(ui, &mut state.form);
+        if ui.get_scripts_run_open() {
+            state.action_error = None;
+            close_run(ui, state);
+        }
     }
 }
 
@@ -195,6 +201,7 @@ pub(super) fn select_chat(ui: &AppWindow, controller: &Controller, state: &mut S
         state.selected_chat = selected;
         update_runnable(state, workspace_for_scripts(controller).as_deref());
         state.action_error = None;
+        fields::close(ui, &mut state.form);
         close_run(ui, state);
     }
 }
@@ -217,6 +224,16 @@ fn close_run(ui: &AppWindow, state: &mut ScriptUi) {
     push_models(ui, state);
 }
 
+/// Closes what a run was started from, or shows why it did not start.
+fn finish_run(ui: &AppWindow, state: &mut ScriptUi, result: Result<(), String>) {
+    if result.is_ok() && ui.get_scripts_manage_open() {
+        ui.set_scripts_manage_open(false);
+        state.selected.clear();
+    }
+    state.action_error = result.err();
+    close_run(ui, state);
+}
+
 fn close_editor(ui: &AppWindow, state: &mut ScriptUi) {
     state.editor_original = None;
     state.editor_error.clear();
@@ -226,6 +243,7 @@ fn close_editor(ui: &AppWindow, state: &mut ScriptUi) {
 
 pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
     output::bind(ui, controller, view);
+    fields::bind(ui, controller, view);
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         ui.on_scripts_manage_clicked(move || {
@@ -278,6 +296,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             ui.set_scripts_editor_run_in_terminal(true);
             ui.set_scripts_editor_scope(0);
             ui.set_scripts_editor_folder(current.into());
+            fields::edit(&ui, &[]);
             ui.set_scripts_editor_error("".into());
             ui.set_scripts_editor_open(true);
         });
@@ -326,6 +345,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 .map(|folder| folder.display().to_string())
                 .unwrap_or_else(|| current.clone());
             ui.set_scripts_editor_folder(folder.into());
+            fields::edit(&ui, &entry.script.fields);
             ui.set_scripts_editor_error("".into());
             ui.set_scripts_editor_open(true);
         });
@@ -442,6 +462,7 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
             let description = ui.get_scripts_editor_description().to_string();
             let command = ui.get_scripts_editor_command().to_string();
             let run_in_terminal = ui.get_scripts_editor_run_in_terminal();
+            let fields = fields::edited(&ui);
             let scope = if ui.get_scripts_editor_scope() == 1 {
                 let folder = ui.get_scripts_editor_folder().to_string();
                 if folder.trim().is_empty() {
@@ -455,7 +476,15 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 ScriptScope::Global
             };
             let controller = controller.borrow();
-            let store = match store_for(&controller) {
+            // An older server would save the script without its fields.
+            let dropped = !fields.is_empty()
+                && controller.remote_hello().is_some_and(|hello| hello.protocol < SCRIPT_FIELDS_PROTOCOL);
+            let store = if dropped {
+                Err("The server is older and keeps no fields. Update the server first.".to_owned())
+            } else {
+                store_for(&controller)
+            };
+            let store = match store {
                 Ok(store) => store,
                 Err(error) => {
                     let mut view = view.borrow_mut();
@@ -476,9 +505,10 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                         command: Some(command),
                         run_in_terminal: Some(run_in_terminal),
                         new_scope: Some(scope),
+                        fields: Some(fields),
                     },
                 ),
-                None => store.add(&scope, &name, &description, &command, run_in_terminal),
+                None => store.add_script(&scope, Script { name, description, command, run_in_terminal, fields }),
             };
             match result {
                 Ok(_) => {
@@ -564,17 +594,21 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 return;
             };
             let result = match workspace {
-                Some(workspace) => controller.borrow_mut().run_script(&workspace, &entry),
+                // The form asks for the values first; the manage dialog stays under it.
+                Some(workspace) if !entry.script.fields.is_empty() => {
+                    let mut view = view.borrow_mut();
+                    let state = &mut view.scripts;
+                    state.action_error = None;
+                    close_run(&ui, state);
+                    fields::open(&ui, &mut state.form, entry, workspace);
+                    return;
+                }
+                Some(workspace) => controller.borrow_mut()
+                    .run_script(&workspace, &entry, &Default::default())
+                    .map(drop),
                 None => Err("Open a chat with a workspace to run a script.".into()),
             };
-            let mut view = view.borrow_mut();
-            let state = &mut view.scripts;
-            if result.is_ok() && ui.get_scripts_manage_open() {
-                ui.set_scripts_manage_open(false);
-                state.selected.clear();
-            }
-            state.action_error = result.err();
-            close_run(&ui, state);
+            finish_run(&ui, &mut view.borrow_mut().scripts, result);
         });
     }
 }

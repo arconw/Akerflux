@@ -1799,13 +1799,14 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "scripts.add",
             "scripts",
-            "Add a named human-managed shell script to the global profile or one exact canonical folder.",
+            "Add a named human-managed shell script to the global profile or one exact canonical folder. `fields` are what a run asks for, named as {id} in the command: id, name, type (text, select or checkbox), values and defaults.",
             params(
                 json!({
                     "name": string(),
                     "description": string(),
                     "command": string(),
                     "run_in_terminal": boolean(),
+                    "fields": json!({ "type": "array" }),
                     "scope": string(),
                     "folder": string()
                 }),
@@ -1828,6 +1829,7 @@ pub fn operations() -> Vec<OperationSpec> {
                     "description": string(),
                     "command": string(),
                     "run_in_terminal": boolean(),
+                    "fields": json!({ "type": "array" }),
                     "new_scope": string(),
                     "new_folder": string()
                 }),
@@ -1859,13 +1861,14 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "scripts.run",
             "scripts",
-            "Start the selected script in the canonical workspace. It opens the system terminal by default. Background runs return their log path. A headless host returns invalid_state.",
+            "Start the selected script in the canonical workspace. `values` gives its fields by ID. It opens the system terminal by default. Background runs return their log path. A headless host returns invalid_state.",
             params(
                 json!({
                     "name": string(),
                     "scope": string(),
                     "folder": string(),
-                    "workspace": string()
+                    "workspace": string(),
+                    "values": object()
                 }),
                 &["name"],
             ),

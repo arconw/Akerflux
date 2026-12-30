@@ -1144,6 +1144,112 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   margin: 0;
 }
 
+.script-editor {
+  width: 640px;
+}
+.script-editor__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+.script-editor__row > span {
+  width: 84px;
+  flex: none;
+  color: var(--c-faint);
+  font-weight: 600;
+}
+.script-editor__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-md);
+}
+.script-editor__head span {
+  flex: 1;
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+.script-editor .btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.script-field {
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.script-field__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.script-field__row .input {
+  flex: 1;
+}
+.script-field__row .input--mono {
+  flex: 0 1 130px;
+}
+.script-field__values {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.script-field__value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+.script-field__value .input {
+  flex: 1;
+}
+.script-field__label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-faint);
+}
+.script-field__hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-muted);
+}
+
+.script-run__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: var(--fs-md);
+}
+.script-run__field > span {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-faint);
+}
+.script-run__field .input {
+  align-self: stretch;
+}
+.script-run__field label, .script-run__bool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-md);
+}
+.script-run__mode {
+  margin-right: auto;
+  align-self: center;
+  font-size: var(--fs-sm);
+  color: var(--c-faint);
+}
+
 .app {
   position: relative;
   display: flex;

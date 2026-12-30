@@ -58,5 +58,6 @@ af alias rm spec.md         # --all: all of yours
 | `issues` | create, start, move or answer an issue |
 | `subagents` | plan or create subagents; it names its own parts `updates`, `roles` and `worktrees` |
 | `peers` | write to or follow a chat that is not your subagent |
-| `cli` | need a command that `af help` does not have: threads, sessions, queues, diffs, events, chat scripts, MCP connections, project settings |
+| `scripts` | list, write or run the user's scripts |
+| `cli` | need a command that `af help` does not have: threads, sessions, queues, diffs, events, MCP connections, project settings |
 | `access` | meet a permission, approval or connection error |

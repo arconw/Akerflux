@@ -22,8 +22,9 @@ macro_rules! parts {
     };
 }
 
-pub const PARTS: [Part; 9] =
-    parts!["jobs", "issues", "subagents", "updates", "roles", "worktrees", "peers", "cli", "access"];
+pub const PARTS: [Part; 10] = parts![
+    "jobs", "issues", "subagents", "updates", "roles", "worktrees", "peers", "scripts", "cli", "access"
+];
 
 #[must_use]
 pub fn part(name: &str) -> Option<&'static Part> {
@@ -64,6 +65,7 @@ pub fn required(operation: &str, params: &Value, target: Target) -> &'static [&'
         "storage.set_role" | "storage.remove_role" | "storage.set_group" | "storage.remove_group"
         | "storage.add_note" | "storage.remove_note" => &["roles"],
         "worktrees.remove" | "worktrees.clean" | "worktrees.protect" => &["worktrees"],
+        "scripts.add" | "scripts.edit" | "scripts.remove" | "scripts.run" => &["scripts"],
         _ => &[],
     }
 }
@@ -113,7 +115,9 @@ mod tests {
         assert_eq!(required("threads.send", &none, Target::Peer), ["peers"]);
         assert_eq!(required("issues.reply", &none, Target::None), ["issues"]);
         assert_eq!(required("storage.set_role", &none, Target::None), ["roles"]);
-        for reading in ["subagents.list", "subagents.read", "issues.list", "issues.read", "aliases.set", "jobs.run"] {
+        assert_eq!(required("scripts.add", &none, Target::None), ["scripts"]);
+        assert_eq!(required("scripts.run", &none, Target::None), ["scripts"]);
+        for reading in ["subagents.list", "subagents.read", "issues.list", "issues.read", "aliases.set", "jobs.run", "scripts.list"] {
             assert!(required(reading, &none, Target::Child).is_empty(), "{reading}");
         }
         assert_eq!(required("subagents.stop", &none, Target::Child), ["updates"]);

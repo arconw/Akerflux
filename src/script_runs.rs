@@ -1,3 +1,4 @@
+use crate::script_fields::Filled;
 use crate::scripts::ScopedScript;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -133,7 +134,7 @@ impl ScriptRuns {
         self.entries.iter().filter(|run| run.process.is_some()).map(|run| run.report.workspace.as_path())
     }
 
-    pub fn start(&mut self, workspace: &Path, entry: &ScopedScript) -> Result<PathBuf, String> {
+    pub fn start(&mut self, workspace: &Path, entry: &ScopedScript, filled: &Filled) -> Result<PathBuf, String> {
         let key = entry.key();
         let script = &entry.script;
         if self.last_run(&key).is_some_and(|report| report.status.running()) {
@@ -141,7 +142,7 @@ impl ScriptRuns {
         }
         let profile = self.index.as_ref().and_then(|path| path.parent())
             .ok_or("The profile store is not configured for scripts.")?;
-        let (log, process) = start_process(profile, workspace, &script.command)
+        let (log, process) = start_process(profile, workspace, filled)
             .map_err(|error| format!("Could not start “{}”: {error}", script.name))?;
         let id = log.file_name().unwrap().to_string_lossy().into_owned();
         self.entries.retain(|run| run.report.key != key);
@@ -150,7 +151,7 @@ impl ScriptRuns {
                 id: id.clone(),
                 key,
                 name: script.name.clone(),
-                command: script.command.clone(),
+                command: filled.shown(),
                 workspace: workspace.to_owned(),
                 started: Utc::now(),
                 finished: None,
@@ -240,7 +241,8 @@ impl Drop for ScriptRuns {
     }
 }
 
-fn start_process(profile: &Path, workspace: &Path, script: &str) -> io::Result<(PathBuf, Process)> {
+fn start_process(profile: &Path, workspace: &Path, filled: &Filled) -> io::Result<(PathBuf, Process)> {
+    let script = filled.script();
     let log_dir = profile.join("script-logs");
     std::fs::create_dir_all(&log_dir)?;
     let log = tempfile::Builder::new().prefix("run-").suffix(".log").tempfile_in(log_dir)?;
@@ -268,7 +270,7 @@ fn start_process(profile: &Path, workspace: &Path, script: &str) -> io::Result<(
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-        let (mut command, file) = crate::system_terminal::windows_script(Some(script), false)?;
+        let (mut command, file) = crate::system_terminal::windows_script(Some(&script), false, &filled.env)?;
         command.creation_flags(CREATE_NO_WINDOW);
         (command, file)
     };

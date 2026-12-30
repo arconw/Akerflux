@@ -1,0 +1,22 @@
+<div class="dialog script-run">
+  <div class="dialog__head"><div><h3>Run power-mode</h3><p>Switch the power mode of the laptop</p></div></div>
+  <div class="dialog__body">
+    <div class="script-run__field"><span>Power mode</span>
+      <div class="dropdown" data-dropdown>
+        <button class="dropdown__btn" type="button" data-toggle="#script-run-mode">balanced {{icon:chevron-down}}</button>
+        <div class="dropdown__menu" id="script-run-mode" data-popover hidden>
+          <button class="dropdown__item" type="button">performance</button>
+          <button class="dropdown__item is-active" type="button">balanced</button>
+          <button class="dropdown__item" type="button">power-saver</button>
+        </div>
+      </div>
+    </div>
+    <div class="script-run__field"><span>Reason</span><input class="input" placeholder="reason"></div>
+    <div class="script-run__field"><span>Also apply to</span>
+      <label><button class="switch" type="button" role="switch" aria-checked="true"></button> screen</label>
+      <label><button class="switch" type="button" role="switch" aria-checked="false"></button> keyboard</label>
+    </div>
+    <label class="script-run__bool"><button class="switch" type="button" role="switch" aria-checked="false"></button> Verbose</label>
+  </div>
+  <div class="dialog__foot"><span class="script-run__mode">Runs in the background</span><button class="btn btn--subtle" type="button">Cancel</button><button class="btn btn--primary" type="button">Run</button></div>
+</div>

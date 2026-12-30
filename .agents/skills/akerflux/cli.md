@@ -65,24 +65,6 @@ akerflux --json events watch --scope thread:3 --last-seq 0
 
 Use the current `seq` and `instance` from `version`/`events.subscribe` when resuming. If a subscription returns `"resync": true`, use its `state` snapshot, discard stale assumptions and restart from the returned sequence. Run a blocking watch with a bounded timeout and close it when the task finishes.
 
-## Chat scripts
-
-Akerflux stores named multiline shell commands in the profile, either globally or in the mirror of one exact canonical folder. Each command requires the matching script permission. A chat may need approval for the specific target.
-
-```sh
-akerflux --json scripts list
-akerflux --json scripts list --folder /absolute/canonical/workspace
-akerflux --json scripts add --name build --scope global --command "cargo build"
-akerflux --json scripts add --name test --scope folder --folder /abs/workspace --command "cargo test"
-akerflux --json scripts edit build --command "cargo fmt"
-akerflux --json scripts remove build
-akerflux --json scripts run test --folder /abs/workspace
-```
-
-- Folder paths must be canonical absolute directories. Names are unique case-insensitively per scope; an ambiguous name across global and folder scope needs `--scope`.
-- `scripts.run` starts the command in the canonical workspace on the host. It opens the system terminal by default. Use `--no-run-in-terminal` with `scripts add` or `scripts edit` to run a script in the background; the run result then includes the log path.
-- A host without a desktop, such as a server, runs background scripts only: a script that opens a terminal fails there with `invalid_state`.
-
 ## MCP connections, project settings, profile skills
 
 - `akerflux --json mcp list` shows the MCP connections available to this chat, `mcp show ID` describes one, and `mcp search QUERY` finds another when asked. `mcp add FILE`, `mcp edit ID FILE` and `mcp remove ID` change shared entries. Global Allow all or an explicit shared MCP permission lets a chat manage active connections and change the global switch.

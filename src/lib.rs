@@ -40,6 +40,7 @@ pub mod project_folders;
 pub mod main_checkout;
 pub(crate) mod main_push;
 pub mod project_storage;
+pub mod script_fields;
 mod script_runs;
 pub mod server_files;
 pub mod scripts;

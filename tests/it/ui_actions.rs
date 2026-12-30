@@ -814,6 +814,90 @@ fn issue_56_a_click_anywhere_in_a_text_area_places_the_caret() {
 
 #[cfg(unix)]
 #[test]
+fn script_fields_are_edited_and_asked_for_before_a_run() {
+    use akerflux::scripts::{ScriptScope, ScriptStore};
+    use akerflux::ui::{ScriptFieldsModel, ScriptOutputModel};
+
+    i_slint_backend_testing::init_no_event_loop();
+    let dir = scratch();
+    let scripts = ScriptStore::new(dir.path());
+    let mut controller = Controller::load(Some(Store::new(dir.path().join("state.json"))), fixture());
+    controller.create_thread(AgentId::OpenCode, dir.path());
+    let (ui, bridge) = window(controller);
+    ui.window().set_size(LogicalSize::new(1360.0, 900.0));
+    ui.show().expect("show scripts window");
+    let fields = ui.global::<ScriptFieldsModel>();
+    let output = ui.global::<ScriptOutputModel>();
+    let click_label = |label: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .next()
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .mock_single_click(PointerEventButton::Left);
+    };
+
+    ui.invoke_scripts_manage_clicked();
+    ui.invoke_scripts_add_clicked();
+    ui.set_scripts_editor_name("show".into());
+    ui.set_scripts_editor_command("printf '<%s>' {mode} {note} {force}".into());
+    ui.set_scripts_editor_run_in_terminal(false);
+    click_label("Add field");
+    click_label("Add field");
+    click_label("Add field");
+    fields.invoke_set_id(0, "mode".into());
+    fields.invoke_set_kind(0, 1);
+    fields.invoke_add_value(0);
+    fields.invoke_add_value(0);
+    fields.invoke_set_value(0, 0, "slow".into());
+    fields.invoke_set_value(0, 1, "fast".into());
+    // A select keeps one default.
+    fields.invoke_set_default(0, 0, true);
+    click_label("Default fast");
+    fields.invoke_set_id(1, "note".into());
+    fields.invoke_set_id(2, "force".into());
+    fields.invoke_set_kind(2, 2);
+    ui.invoke_scripts_editor_save();
+    assert_eq!(ui.get_scripts_editor_error(), "");
+    let saved = scripts.get(&ScriptScope::Global, "show").expect("saved script").script;
+    assert_eq!(saved.fields.iter().map(|field| field.id.as_str()).collect::<Vec<_>>(), ["mode", "note", "force"]);
+    assert_eq!(saved.fields[0].defaults, ["fast"]);
+
+    // The editor shows what was saved, and keeps the script open while a field is wrong.
+    ui.invoke_scripts_row_edit("global::show".into());
+    assert_eq!(fields.get_fields().row_count(), 3);
+    fields.invoke_remove(1);
+    fields.invoke_set_id(1, "mode".into());
+    ui.invoke_scripts_editor_save();
+    assert!(ui.get_scripts_editor_error().contains("used twice"), "{}", ui.get_scripts_editor_error());
+    ui.invoke_scripts_editor_closed();
+
+    ui.invoke_scripts_run_script("global".into(), "".into(), "show".into());
+    assert!(fields.get_run_open());
+    let form = fields.get_run_fields();
+    assert_eq!(form.row_data(0).unwrap().selected, 1, "the default is chosen");
+    fields.invoke_run_text(1, "$HOME `id` 'x'".into());
+    click_label("force");
+    click_label("Run with these values");
+    assert!(!fields.get_run_open(), "{}", fields.get_run_error());
+    assert!(!ui.get_scripts_manage_open());
+    pump_until(&bridge, &ui, |_| output.get_status() == "Succeeded" && !output.get_text().is_empty());
+    assert_eq!(output.get_text(), "<fast><$HOME `id` 'x'><true>");
+
+    // A refused value keeps the form and says why.
+    let script = akerflux::scripts::ScriptUpdate { command: Some("echo $(( {note} ))".into()), ..Default::default() };
+    scripts.edit(&ScriptScope::Global, "show", script).unwrap();
+    ui.invoke_scripts_manage_clicked();
+    ui.invoke_scripts_run_script("global".into(), "".into(), "show".into());
+    fields.invoke_run_text(1, "many".into());
+    click_label("Run with these values");
+    assert!(fields.get_run_open());
+    assert!(fields.get_run_error().contains("whole number"), "{}", fields.get_run_error());
+    click_label("Cancel");
+    assert!(!fields.get_run_open());
+    bridge.controller.borrow_mut().shutdown();
+}
+
+#[cfg(unix)]
+#[test]
 fn background_scripts_show_output_status_and_prepare_a_draft() {
     use akerflux::scripts::{ScriptScope, ScriptStore};
     use akerflux::ui::ScriptOutputModel;

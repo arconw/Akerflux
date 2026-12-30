@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scripts with fields · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Scripts with fields</h1></header>
+    <p class="lead">A script can have fields: text, select or checkbox. The command names a field as <code>{id}</code>. Run then asks for the values first.</p>
+
+<h2 class="section-label">Script editor</h2>
+<p>A new part between the description and the command. Add works like the models of a role: a button, one block per field, a cross to remove it. The dialog grows with them; what does not fit the window scrolls.</p>
+<div class="specimen"><div class="dialog script-editor">
+  <div class="dialog__head"><div><h3>Edit script</h3><p>Name and command are required.</p></div></div>
+  <div class="dialog__body">
+    <label class="script-editor__row"><span>Name</span><input class="input" value="power-mode"></label>
+    <label class="script-editor__row"><span>Description</span><input class="input" value="Switch the power mode of the laptop"></label>
+
+    <div class="script-editor__head"><b>Fields</b><span>Put {id} in the command to use a value.</span><button class="btn" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Add</button></div>
+
+    <div class="script-field">
+      <div class="script-field__row">
+        <input class="input input--mono" value="mode" aria-label="Field id">
+        <input class="input" value="Power mode" aria-label="Field name">
+        <span class="segmented"><button type="button">text</button><button class="is-active" type="button">select</button><button type="button">checkbox</button></span>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove field"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="script-field__values">
+        <span class="script-field__label">Values</span>
+        <div class="script-field__value"><input class="input input--mono" value="performance"><button class="switch" type="button" role="switch" aria-checked="false"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="script-field__value"><input class="input input--mono" value="balanced"><button class="switch" type="button" role="switch" aria-checked="true"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="script-field__value"><input class="input input--mono" value="power-saver"><button class="switch" type="button" role="switch" aria-checked="false"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <button class="btn btn--subtle script-field__add" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Add value</button>
+      </div>
+    </div>
+
+    <div class="script-field">
+      <div class="script-field__row">
+        <input class="input input--mono" value="verbose" aria-label="Field id">
+        <input class="input" value="Verbose" aria-label="Field name">
+        <span class="segmented"><button type="button">text</button><button type="button">select</button><button class="is-active" type="button">checkbox</button></span>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove field"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div class="script-field__values">
+        <span class="script-field__label">Values</span>
+        <p class="script-field__hint">No values: one switch that gives true or false.</p>
+        <button class="btn btn--subtle script-field__add" type="button"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Add value</button>
+      </div>
+    </div>
+
+    <label>Command <textarea class="textarea">power-mode {mode}</textarea></label>
+    <fieldset>
+      <legend>Scope</legend>
+      <label><input type="radio" name="script-editor-scope" checked> Global</label>
+      <label><input type="radio" name="script-editor-scope"> Current Folder</label>
+    </fieldset>
+    <label><button class="switch" type="button" role="switch" aria-checked="false"></button> Run in terminal</label>
+  </div>
+  <div class="dialog__foot"><button class="btn btn--subtle" type="button">Cancel</button><button class="btn btn--primary" type="button">Save</button></div>
+</div>
+</div>
+
+<h2 class="section-label">Run form</h2>
+<p>Run, in the chat’s list or in Manage scripts, opens this form for a script with fields. A script without fields runs at once, as before. Defaults are chosen when the form opens. Enter runs, Escape cancels.</p>
+<div class="specimen"><div class="dialog script-run">
+  <div class="dialog__head"><div><h3>Run power-mode</h3><p>Switch the power mode of the laptop</p></div></div>
+  <div class="dialog__body">
+    <div class="script-run__field"><span>Power mode</span>
+      <div class="dropdown" data-dropdown>
+        <button class="dropdown__btn" type="button" data-toggle="#script-run-mode">balanced <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="dropdown__menu" id="script-run-mode" data-popover hidden>
+          <button class="dropdown__item" type="button">performance</button>
+          <button class="dropdown__item is-active" type="button">balanced</button>
+          <button class="dropdown__item" type="button">power-saver</button>
+        </div>
+      </div>
+    </div>
+    <div class="script-run__field"><span>Reason</span><input class="input" placeholder="reason"></div>
+    <div class="script-run__field"><span>Also apply to</span>
+      <label><button class="switch" type="button" role="switch" aria-checked="true"></button> screen</label>
+      <label><button class="switch" type="button" role="switch" aria-checked="false"></button> keyboard</label>
+    </div>
+    <label class="script-run__bool"><button class="switch" type="button" role="switch" aria-checked="false"></button> Verbose</label>
+  </div>
+  <div class="dialog__foot"><span class="script-run__mode">Runs in the background</span><button class="btn btn--subtle" type="button">Cancel</button><button class="btn btn--primary" type="button">Run</button></div>
+</div>
+</div>
+
+<ul class="open-questions">
+  <li><b>Values:</b> select and checkbox values have a Default switch. A select has at most one default and starts with its first value without one. A checkbox can have several. Text starts empty.</li>
+  <li><b>Checkbox:</b> shown as switches. With values, each one switched on is a separate word, in the order of the list. Without values it gives <code>true</code> or <code>false</code> and starts off.</li>
+  <li><b>Literal text:</b> a value is never read as shell code. Only the ids of the script’s fields are replaced; <code>${VAR}</code>, <code>\{id}</code>, comments and other braces stay as they are.</li>
+  <li><b>Refused:</b> a field in a heredoc with a quoted delimiter, and a text value that is not a whole number inside <code>$(( ))</code>. The form says why.</li>
+  <li><b>Output panel:</b> “Ask about output” shows the command that ran, with the values at its top.</li>
+</ul>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

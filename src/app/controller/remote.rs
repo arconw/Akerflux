@@ -644,20 +644,40 @@ impl Controller {
         &self,
         workspace: &Path,
         entry: &crate::scripts::ScopedScript,
+        values: &FieldValues,
     ) -> Result<Option<PathBuf>, String> {
         let ssh = self.remote.as_ref().and_then(|remote| remote.ssh.clone());
+        let script = &entry.script;
         match ssh {
-            None => crate::system_terminal::open(workspace, Some(&entry.script.command))?,
+            None => {
+                let filled = fill(&script.command, &script.fields, values, Shell::local())?;
+                crate::system_terminal::run(workspace, &filled)?;
+            }
             Some(mut words) => {
+                // cmd.exe would read a value in the line that starts ssh.
+                if cfg!(windows) && !script.fields.is_empty() {
+                    return Err("From Windows, a script with fields runs on the server in the background only. \
+                                Turn off Run in terminal."
+                        .into());
+                }
+                let filled = fill(&script.command, &script.fields, values, Shell::Posix)?;
+                let setup = if filled.setup.is_empty() { String::new() } else { format!("{}\n", filled.setup) };
                 let remote = format!(
-                    "cd {} && {}; exec \"${{SHELL:-/bin/sh}}\" -l",
+                    "{setup}cd {} && {}; exec \"${{SHELL:-/bin/sh}}\" -l",
                     shell_words::quote(&workspace.display().to_string()),
-                    entry.script.command
+                    filled.command
                 );
                 words.insert(1, "-t".into());
                 words.push(remote);
                 let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
-                crate::system_terminal::open(&home, Some(&shell_words::join(&words)))?;
+                // The local shell may be fish, which reads `\` within quotes
+                // where `shell_words` leaves it.
+                let line = if script.fields.is_empty() {
+                    shell_words::join(&words)
+                } else {
+                    words.iter().map(|word| quote(word)).collect::<Vec<_>>().join(" ")
+                };
+                crate::system_terminal::open(&home, Some(&line))?;
             }
         }
         Ok(None)
@@ -1230,10 +1250,10 @@ impl Controller {
             Command::ApprovalDecide { .. } | Command::ApprovalRevoke { .. } => {
                 Err("approvals are decided by the server's API".into())
             }
-            Command::RunScript { workspace, mut entry } => {
+            Command::RunScript { workspace, mut entry, values } => {
                 // The window opens terminal runs on its own machine.
                 entry.script.run_in_terminal = false;
-                ok(self.run_script(&workspace, &entry)?)
+                ok(self.run_script(&workspace, &entry, &values)?)
             }
             Command::StopScriptRun { id } => ok(self.stop_script_run(&id)?),
             Command::DismissScriptFailure { id } => {

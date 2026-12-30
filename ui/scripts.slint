@@ -1,6 +1,6 @@
 import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
-import { Theme, Settings, ScriptRow } from "theme.slint";
-import { Badge, Button, Divider, Field, Icon, IconButton, Segmented, Switch } from "widgets.slint";
+import { Theme, Settings, ScriptRow, ScriptFieldRow } from "theme.slint";
+import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Segmented, Switch } from "widgets.slint";
 
 export component ScriptSquareButton inherits Rectangle {
     in property <image> icon;
@@ -330,6 +330,159 @@ export component ScriptsManageDialog inherits Rectangle {
     }
 }
 
+// The fields of the script in the editor, and the form that asks for their
+// values before a run.
+export global ScriptFieldsModel {
+    in property <[ScriptFieldRow]> fields;
+    callback add();
+    callback remove(int);
+    callback add-value(int);
+    callback remove-value(int, int);
+    callback set-id(int, string);
+    callback set-name(int, string);
+    callback set-kind(int, int);
+    callback set-value(int, int, string);
+    callback set-default(int, int, bool);
+
+    in property <bool> run-open;
+    in property <string> run-title;
+    in property <string> run-description;
+    in property <bool> run-in-terminal;
+    in property <string> run-error;
+    in property <[ScriptFieldRow]> run-fields;
+    callback run-text(int, string);
+    callback run-select(int, int);
+    // The value is -1 for a checkbox without values.
+    callback run-switch(int, int, bool);
+    callback run-cancel();
+    callback run-submit();
+}
+
+component ScriptSwitch inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> on;
+    in property <string> name: root.label;
+    callback toggled(bool);
+
+    spacing: 8px;
+    alignment: start;
+    Switch {
+        y: (parent.height - self.height) / 2;
+        checked: root.on;
+        accessible-role: switch;
+        accessible-label: root.name;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        accessible-action-default => { self.toggled(!root.on); }
+        toggled(on) => { root.toggled(on); }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.font-size-md;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component ScriptFieldEditor inherits Rectangle {
+    in property <ScriptFieldRow> field;
+    in property <int> index;
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 30px;
+            spacing: 6px;
+            Field {
+                width: 130px;
+                mono: true;
+                placeholder: "id";
+                text: root.field.id;
+                edited(text) => { ScriptFieldsModel.set-id(root.index, text); }
+            }
+            Field {
+                horizontal-stretch: 1;
+                placeholder: "Name";
+                text: root.field.name;
+                edited(text) => { ScriptFieldsModel.set-name(root.index, text); }
+            }
+            Segmented {
+                options: ["text", "select", "checkbox"];
+                index: root.field.kind;
+                selected(kind) => { ScriptFieldsModel.set-kind(root.index, kind); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/close.svg");
+                size: 26px;
+                icon-size: 14px;
+                tooltip: "Remove field";
+                accessible-role: button;
+                accessible-label: "Remove field " + (root.index + 1);
+                clicked => { ScriptFieldsModel.remove(root.index); }
+            }
+        }
+        if root.field.kind != 0: Text {
+            text: "Values";
+            font-size: Theme.font-size-sm;
+            font-weight: 600;
+            color: Theme.faint;
+        }
+        if root.field.kind == 2 && root.field.values.length == 0: Text {
+            text: "No values: one switch that gives true or false.";
+            font-size: Theme.font-size-sm;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+        if root.field.kind != 0: VerticalLayout {
+            spacing: 6px;
+            for value[at] in root.field.values: HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                Field {
+                    horizontal-stretch: 1;
+                    mono: true;
+                    placeholder: "Value";
+                    text: value.text;
+                    edited(text) => { ScriptFieldsModel.set-value(root.index, at, text); }
+                }
+                ScriptSwitch {
+                    label: "Default";
+                    name: "Default " + value.text;
+                    on: value.on;
+                    toggled(on) => { ScriptFieldsModel.set-default(root.index, at, on); }
+                }
+                IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("icons/close.svg");
+                    size: 26px;
+                    icon-size: 14px;
+                    tooltip: "Remove value";
+                    accessible-role: button;
+                    accessible-label: "Remove value " + (at + 1);
+                    clicked => { ScriptFieldsModel.remove-value(root.index, at); }
+                }
+            }
+        }
+        if root.field.kind != 0: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Add value";
+                icon: @image-url("icons/plus.svg");
+                has-icon: true;
+                subtle: true;
+                clicked => { ScriptFieldsModel.add-value(root.index); }
+            }
+        }
+    }
+}
+
 export component ScriptEditorDialog inherits Rectangle {
     in-out property <string> script-name;
     in-out property <string> description;
@@ -358,7 +511,7 @@ export component ScriptEditorDialog inherits Rectangle {
 
     Rectangle {
         width: min(root.width - 80px, 640px);
-        height: min(root.height - 80px, 610px);
+        height: min(root.height - 80px, frame.preferred-height);
         border-radius: 14px;
         background: Theme.surface;
         border-width: 1px;
@@ -370,7 +523,7 @@ export component ScriptEditorDialog inherits Rectangle {
 
         TouchArea { }
 
-        VerticalLayout {
+        frame := VerticalLayout {
             HorizontalLayout {
                 height: 54px;
                 padding-left: 22px;
@@ -410,145 +563,188 @@ export component ScriptEditorDialog inherits Rectangle {
                 }
             }
             Divider { }
-            VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                horizontal-stretch: 1;
+            ScrollColumn {
+                vertical-stretch: 1;
+                preferred-height: body.preferred-height;
+                body := VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
 
-                HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
-                    Text {
-                        width: 84px;
-                        text: "Name";
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 30px;
+                        Text {
+                            width: 84px;
+                            text: "Name";
+                            font-size: Theme.font-size-sm;
+                            font-weight: 600;
+                            color: Theme.faint;
+                            vertical-alignment: center;
+                        }
+                        Field {
+                            horizontal-stretch: 1;
+                            text <=> root.script-name;
+                            placeholder: "Script name";
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 30px;
+                        Text {
+                            width: 84px;
+                            text: "Description";
+                            font-size: Theme.font-size-sm;
+                            font-weight: 600;
+                            color: Theme.faint;
+                            vertical-alignment: center;
+                        }
+                        Field {
+                            horizontal-stretch: 1;
+                            text <=> root.description;
+                            placeholder: "What does it do?";
+                        }
+                    }
+                    HorizontalLayout {
+                        height: 26px;
+                        spacing: 8px;
+                        Text {
+                            text: "Fields";
+                            font-size: Theme.font-size-sm;
+                            font-weight: 600;
+                            color: Theme.faint;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Put {id} in the command to use a value.";
+                            font-size: Theme.font-size-sm;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Button {
+                            text: "Add";
+                            icon: @image-url("icons/plus.svg");
+                            has-icon: true;
+                            accessible-role: button;
+                            accessible-label: "Add field";
+                            accessible-action-default => { self.clicked(); }
+                            clicked => { ScriptFieldsModel.add(); }
+                        }
+                    }
+                    if ScriptFieldsModel.fields.length > 0: VerticalLayout {
+                        spacing: 8px;
+                        for entry[index] in ScriptFieldsModel.fields: ScriptFieldEditor {
+                            field: entry;
+                            index: index;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 30px;
+                        Text {
+                            width: 84px;
+                            text: "Command";
+                            font-size: Theme.font-size-sm;
+                            font-weight: 600;
+                            color: Theme.faint;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Rectangle {
+                        height: 126px;
+                        border-radius: 6px;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: command-input.has-focus ? Theme.accent : Theme.border;
+                        clip: true;
+                        command-scroll := VerticalScrollView {
+                            width: 100%;
+                            height: 100%;
+                            bar-inset: 0px;
+                            content-height: command-input.height + 12px;
+                            command-input := TextInput {
+                                x: 9px;
+                                y: 6px;
+                                width: max(40px, command-scroll.visible-width - 18px);
+                                height: max(self.preferred-height, command-scroll.height - 12px);
+                                text <=> root.command;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-size-md;
+                                color: Theme.text;
+                                selection-background-color: Theme.selection-bg;
+                                selection-foreground-color: Theme.selection-fg;
+                                wrap: word-wrap;
+                                single-line: false;
+                                page-height: command-scroll.height;
+                                accessible-label: "Command";
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 30px;
+                        Text {
+                            width: 84px;
+                            text: "Scope";
+                            font-size: Theme.font-size-sm;
+                            font-weight: 600;
+                            color: Theme.faint;
+                            vertical-alignment: center;
+                        }
+                        Segmented {
+                            options: ["Global", "Current Folder"];
+                            index <=> root.scope-index;
+                        }
+                    }
+                    if root.scope-index == 1: Text {
+                        text: root.folder == "" ? "No current folder" : root.folder;
+                        font-family: Theme.font-mono;
                         font-size: Theme.font-size-sm;
-                        font-weight: 600;
-                        color: Theme.faint;
-                        vertical-alignment: center;
+                        color: Theme.muted;
+                        wrap: word-wrap;
                     }
-                    Field {
-                        horizontal-stretch: 1;
-                        text <=> root.script-name;
-                        placeholder: "Script name";
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
-                    Text {
-                        width: 84px;
-                        text: "Description";
-                        font-size: Theme.font-size-sm;
-                        font-weight: 600;
-                        color: Theme.faint;
-                        vertical-alignment: center;
-                    }
-                    Field {
-                        horizontal-stretch: 1;
-                        text <=> root.description;
-                        placeholder: "What does it do?";
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
-                    Text {
-                        width: 84px;
-                        text: "Command";
-                        font-size: Theme.font-size-sm;
-                        font-weight: 600;
-                        color: Theme.faint;
-                        vertical-alignment: center;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                Rectangle {
-                    height: 126px;
-                    border-radius: 6px;
-                    background: Theme.bg;
-                    border-width: 1px;
-                    border-color: command-input.has-focus ? Theme.accent : Theme.border;
-                    clip: true;
-                    command-scroll := VerticalScrollView {
-                        width: 100%;
-                        height: 100%;
-                        bar-inset: 0px;
-                        content-height: command-input.height + 12px;
-                        command-input := TextInput {
-                            x: 9px;
-                            y: 6px;
-                            width: max(40px, command-scroll.visible-width - 18px);
-                            height: max(self.preferred-height, command-scroll.height - 12px);
-                            text <=> root.command;
-                            font-family: Theme.font-mono;
-                            font-size: Theme.font-size-md;
+                    HorizontalLayout {
+                        height: 28px;
+                        spacing: 8px;
+                        alignment: start;
+                        run-in-terminal-check := Switch {
+                            y: (parent.height - self.height) / 2;
+                            checked: root.run-in-terminal;
+                            accessible-role: checkbox;
+                            accessible-label: "Run in terminal";
+                            toggled(checked) => { root.run-in-terminal = checked; }
+                        }
+                        Text {
+                            text: "Run in terminal";
                             color: Theme.text;
-                            selection-background-color: Theme.selection-bg;
-                            selection-foreground-color: Theme.selection-fg;
-                            wrap: word-wrap;
-                            single-line: false;
-                            page-height: command-scroll.height;
-                            accessible-label: "Command";
+                            font-size: Theme.font-size-md;
+                            vertical-alignment: center;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.run-in-terminal = !root.run-in-terminal; }
+                            }
                         }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
-                    Text {
-                        width: 84px;
-                        text: "Scope";
+                    if !root.run-in-terminal: Text {
+                        text: "Runs in the background and saves output to a log.";
+                        color: Theme.muted;
                         font-size: Theme.font-size-sm;
-                        font-weight: 600;
-                        color: Theme.faint;
-                        vertical-alignment: center;
-                    }
-                    Segmented {
-                        options: ["Global", "Current Folder"];
-                        index <=> root.scope-index;
                     }
                 }
-                if root.scope-index == 1: Text {
-                    text: root.folder == "" ? "No current folder" : root.folder;
-                    font-family: Theme.font-mono;
-                    font-size: Theme.font-size-sm;
-                    color: Theme.muted;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    height: 28px;
-                    spacing: 8px;
-                    alignment: start;
-                    run-in-terminal-check := Switch {
-                        y: (parent.height - self.height) / 2;
-                        checked: root.run-in-terminal;
-                        accessible-role: checkbox;
-                        accessible-label: "Run in terminal";
-                        toggled(checked) => { root.run-in-terminal = checked; }
-                    }
-                    Text {
-                        text: "Run in terminal";
-                        color: Theme.text;
-                        font-size: Theme.font-size-md;
-                        vertical-alignment: center;
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.run-in-terminal = !root.run-in-terminal; }
-                        }
-                    }
-                }
-                if !root.run-in-terminal: Text {
-                    text: "Runs in the background and saves output to a log.";
-                    color: Theme.muted;
-                    font-size: Theme.font-size-sm;
-                }
-                if root.error != "": Text {
+            }
+            // Outside the scroll area, so that Save never fails out of sight.
+            if root.error != "": VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: 10px;
+                Text {
                     text: root.error;
                     font-size: Theme.font-size-sm;
                     color: Theme.danger;
                     wrap: word-wrap;
                 }
-                Rectangle { vertical-stretch: 1; }
             }
             Divider { }
             HorizontalLayout {
@@ -567,6 +763,153 @@ export component ScriptEditorDialog inherits Rectangle {
                     text: "Save";
                     primary: true;
                     clicked => { root.save(); }
+                }
+            }
+        }
+    }
+}
+
+export component ScriptRunForm inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { clicked => { ScriptFieldsModel.run-cancel(); } }
+
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ScriptFieldsModel.run-cancel();
+                return accept;
+            }
+            if event.text == Key.Return {
+                ScriptFieldsModel.run-submit();
+                return accept;
+            }
+            return reject;
+        }
+
+        Rectangle {
+            width: min(root.width - 80px, 460px);
+            height: min(root.height - 80px, form.preferred-height);
+            border-radius: 14px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 12px;
+            drop-shadow-color: #00000080;
+            clip: true;
+
+            TouchArea { }
+
+            form := VerticalLayout {
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 2px;
+                    Text {
+                        text: ScriptFieldsModel.run-title;
+                        font-size: Theme.font-size-xl;
+                        font-weight: 700;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    if ScriptFieldsModel.run-description != "": Text {
+                        text: ScriptFieldsModel.run-description;
+                        font-size: Theme.font-size-sm;
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                }
+                Divider { }
+                ScrollColumn {
+                    vertical-stretch: 1;
+                    min-height: 60px;
+                    preferred-height: list.preferred-height;
+                    list := VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+                        for field[index] in ScriptFieldsModel.run-fields: VerticalLayout {
+                            spacing: 6px;
+                            if field.kind != 2 || field.values.length > 0: Text {
+                                text: field.name;
+                                font-size: Theme.font-size-sm;
+                                font-weight: 600;
+                                color: Theme.faint;
+                                overflow: elide;
+                            }
+                            if field.kind == 0: Field {
+                                placeholder: field.id;
+                                text: field.text;
+                                init => { if index == 0 { self.focus-field(); } }
+                                edited(text) => { ScriptFieldsModel.run-text(index, text); }
+                                accepted => { ScriptFieldsModel.run-submit(); }
+                            }
+                            if field.kind == 1: HorizontalLayout {
+                                alignment: start;
+                                Dropdown {
+                                    opens-down: true;
+                                    options: field.options;
+                                    index: field.selected;
+                                    accessible-role: combobox;
+                                    accessible-label: field.name;
+                                    accessible-value: field.options[field.selected];
+                                    selected(option) => { ScriptFieldsModel.run-select(index, option); }
+                                }
+                            }
+                            if field.kind == 2 && field.values.length == 0: ScriptSwitch {
+                                height: 24px;
+                                label: field.name;
+                                on: field.on;
+                                toggled(on) => { ScriptFieldsModel.run-switch(index, -1, on); }
+                            }
+                            for value[at] in field.values: ScriptSwitch {
+                                height: 24px;
+                                label: value.text;
+                                on: value.on;
+                                toggled(on) => { ScriptFieldsModel.run-switch(index, at, on); }
+                            }
+                        }
+                        if ScriptFieldsModel.run-error != "": Text {
+                            text: ScriptFieldsModel.run-error;
+                            font-size: Theme.font-size-sm;
+                            color: Theme.danger;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                Divider { }
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: ScriptFieldsModel.run-in-terminal ? "Opens the system terminal" : "Runs in the background";
+                        font-size: Theme.font-size-sm;
+                        color: Theme.faint;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Button {
+                        text: "Cancel";
+                        subtle: true;
+                        accessible-role: button;
+                        accessible-label: self.text;
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { ScriptFieldsModel.run-cancel(); }
+                    }
+                    Button {
+                        text: "Run";
+                        primary: true;
+                        accessible-role: button;
+                        accessible-label: "Run with these values";
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { ScriptFieldsModel.run-submit(); }
+                    }
                 }
             }
         }

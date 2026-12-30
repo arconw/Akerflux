@@ -1,0 +1,18 @@
+<!-- @title: Scripts with fields -->
+<p class="lead">A script can have fields: text, select or checkbox. The command names a field as <code>{id}</code>. Run then asks for the values first.</p>
+
+<h2 class="section-label">Script editor</h2>
+<p>A new part between the description and the command. Add works like the models of a role: a button, one block per field, a cross to remove it. The dialog grows with them; what does not fit the window scrolls.</p>
+<div class="specimen"><!-- @include partials/dialogs/script-editor.html --></div>
+
+<h2 class="section-label">Run form</h2>
+<p>Run, in the chat’s list or in Manage scripts, opens this form for a script with fields. A script without fields runs at once, as before. Defaults are chosen when the form opens. Enter runs, Escape cancels.</p>
+<div class="specimen"><!-- @include partials/dialogs/script-run.html --></div>
+
+<ul class="open-questions">
+  <li><b>Values:</b> select and checkbox values have a Default switch. A select has at most one default and starts with its first value without one. A checkbox can have several. Text starts empty.</li>
+  <li><b>Checkbox:</b> shown as switches. With values, each one switched on is a separate word, in the order of the list. Without values it gives <code>true</code> or <code>false</code> and starts off.</li>
+  <li><b>Literal text:</b> a value is never read as shell code. Only the ids of the script’s fields are replaced; <code>${VAR}</code>, <code>\{id}</code>, comments and other braces stay as they are.</li>
+  <li><b>Refused:</b> a field in a heredoc with a quoted delimiter, and a text value that is not a whole number inside <code>$(( ))</code>. The form says why.</li>
+  <li><b>Output panel:</b> “Ask about output” shows the command that ran, with the values at its top.</li>
+</ul>

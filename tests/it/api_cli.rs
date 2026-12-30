@@ -2031,6 +2031,48 @@ fn host_start_failure_cleans_endpoint_and_lock() {
     assert!(profile.join("host.lock").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn script_fields_are_saved_listed_and_passed_as_literal_text() {
+    let scratch = scratch();
+    let profile = scratch.path().join("profile");
+    let workspace_path = workspace(scratch.path(), "fields");
+    let folder = workspace_path.to_str().unwrap();
+    let _host = Host::start(&profile);
+    let fields = serde_json::json!([
+        {"id": "note", "name": "Note", "type": "text"},
+        {"id": "parts", "type": "checkbox", "values": ["a b", "c"], "defaults": ["c"]}
+    ])
+    .to_string();
+    let command = r#"printf '<%s>\n' {note} "{note}" {parts}; echo "${HOME:+kept}""#;
+    let added = cli_json(&profile, None, &[
+        "scripts", "add", "--name", "show", "--command", command, "--fields", &fields, "--no-run-in-terminal",
+    ]);
+    assert_eq!(added["script"]["fields"][0]["id"], "note", "{added}");
+    let listed = cli_json(&profile, None, &["scripts", "list", "--folder", folder]);
+    assert_eq!(listed["scripts"][0]["fields"][1]["values"][0], "a b", "{listed}");
+
+    let note = "$(touch PWNED); '\\\"";
+    let set = format!("note={note}");
+    let ran = cli_json(&profile, None, &[
+        "scripts", "run", "show", "--folder", folder, "--set", &set, "--set", "parts=c", "--set", "parts=a b",
+    ]);
+    let log = PathBuf::from(ran["log"].as_str().expect("run log"));
+    let expected = format!("<{note}>\n<{note}>\n<a b>\n<c>\nkept\n");
+    let deadline = Instant::now() + TIMEOUT;
+    while std::fs::read_to_string(&log).unwrap_or_default() != expected {
+        assert!(Instant::now() < deadline, "{:?}", std::fs::read_to_string(&log));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!workspace_path.join("PWNED").exists());
+
+    // Editing something else keeps the fields; an empty list removes them.
+    let edited = cli_json(&profile, None, &["scripts", "edit", "show", "--description", "Shows"]);
+    assert_eq!(edited["script"]["fields"][0]["id"], "note", "{edited}");
+    let cleared = cli_json(&profile, None, &["scripts", "edit", "show", "--fields", "[]"]);
+    assert!(cleared["script"].get("fields").is_none(), "{cleared}");
+}
+
 #[test]
 fn workspace_scripts_cli_migrates_an_exact_folder_store_and_runs_from_that_folder() {
     let scratch = scratch();

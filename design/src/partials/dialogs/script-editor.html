@@ -1,0 +1,48 @@
+<div class="dialog script-editor">
+  <div class="dialog__head"><div><h3>Edit script</h3><p>Name and command are required.</p></div></div>
+  <div class="dialog__body">
+    <label class="script-editor__row"><span>Name</span><input class="input" value="power-mode"></label>
+    <label class="script-editor__row"><span>Description</span><input class="input" value="Switch the power mode of the laptop"></label>
+
+    <div class="script-editor__head"><b>Fields</b><span>Put {id} in the command to use a value.</span><button class="btn" type="button">{{icon:plus}} Add</button></div>
+
+    <div class="script-field">
+      <div class="script-field__row">
+        <input class="input input--mono" value="mode" aria-label="Field id">
+        <input class="input" value="Power mode" aria-label="Field name">
+        <span class="segmented"><button type="button">text</button><button class="is-active" type="button">select</button><button type="button">checkbox</button></span>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove field">{{icon:close}}</button>
+      </div>
+      <div class="script-field__values">
+        <span class="script-field__label">Values</span>
+        <div class="script-field__value"><input class="input input--mono" value="performance"><button class="switch" type="button" role="switch" aria-checked="false"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value">{{icon:close}}</button></div>
+        <div class="script-field__value"><input class="input input--mono" value="balanced"><button class="switch" type="button" role="switch" aria-checked="true"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value">{{icon:close}}</button></div>
+        <div class="script-field__value"><input class="input input--mono" value="power-saver"><button class="switch" type="button" role="switch" aria-checked="false"></button><span>Default</span><button class="icon-btn icon-btn--sm" type="button" aria-label="Remove value">{{icon:close}}</button></div>
+        <button class="btn btn--subtle script-field__add" type="button">{{icon:plus}} Add value</button>
+      </div>
+    </div>
+
+    <div class="script-field">
+      <div class="script-field__row">
+        <input class="input input--mono" value="verbose" aria-label="Field id">
+        <input class="input" value="Verbose" aria-label="Field name">
+        <span class="segmented"><button type="button">text</button><button type="button">select</button><button class="is-active" type="button">checkbox</button></span>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove field">{{icon:close}}</button>
+      </div>
+      <div class="script-field__values">
+        <span class="script-field__label">Values</span>
+        <p class="script-field__hint">No values: one switch that gives true or false.</p>
+        <button class="btn btn--subtle script-field__add" type="button">{{icon:plus}} Add value</button>
+      </div>
+    </div>
+
+    <label>Command <textarea class="textarea">power-mode {mode}</textarea></label>
+    <fieldset>
+      <legend>Scope</legend>
+      <label><input type="radio" name="script-editor-scope" checked> Global</label>
+      <label><input type="radio" name="script-editor-scope"> Current Folder</label>
+    </fieldset>
+    <label><button class="switch" type="button" role="switch" aria-checked="false"></button> Run in terminal</label>
+  </div>
+  <div class="dialog__foot"><button class="btn btn--subtle" type="button">Cancel</button><button class="btn btn--primary" type="button">Save</button></div>
+</div>

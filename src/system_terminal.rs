@@ -1,3 +1,4 @@
+use crate::script_fields::Filled;
 use std::io;
 use std::path::Path;
 use std::process::{Child, Command};
@@ -24,7 +25,13 @@ exec "$1" -i
 "#;
 
 pub(crate) fn open(folder: &Path, script: Option<&str>) -> Result<(), String> {
-    launch(folder, script).map_err(|error| format!("Could not open the system terminal: {error}"))
+    launch(folder, script, &[]).map_err(|error| format!("Could not open the system terminal: {error}"))
+}
+
+/// Opens a script whose fields are filled in.
+pub(crate) fn run(folder: &Path, filled: &Filled) -> Result<(), String> {
+    launch(folder, Some(&filled.script()), &filled.env)
+        .map_err(|error| format!("Could not open the system terminal: {error}"))
 }
 
 pub(crate) fn reap(mut child: Child) {
@@ -34,7 +41,7 @@ pub(crate) fn reap(mut child: Child) {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn launch(folder: &Path, script: Option<&str>) -> io::Result<()> {
+fn launch(folder: &Path, script: Option<&str>, _env: &[(String, String)]) -> io::Result<()> {
     let (mut command, execute, directory) = linux_terminal()?;
     command.current_dir(folder);
     if let Some(directory) = directory {
@@ -164,7 +171,7 @@ fn desktop_value<'a>(entry: &'a str, key: &str) -> Option<&'a str> {
 }
 
 #[cfg(target_os = "macos")]
-fn launch(folder: &Path, script: Option<&str>) -> io::Result<()> {
+fn launch(folder: &Path, script: Option<&str>, _env: &[(String, String)]) -> io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
 
@@ -195,8 +202,10 @@ fn launch(folder: &Path, script: Option<&str>) -> io::Result<()> {
     result.and_then(|status| Err(io::Error::other(format!("open returned {status}"))))
 }
 
+/// `env` holds the values of a script's fields, which the script reads as
+/// `!name!`: cmd.exe puts those in after it has parsed a line.
 #[cfg(windows)]
-pub(crate) fn windows_script(script: Option<&str>, keep_open: bool) -> io::Result<(Command, Option<tempfile::NamedTempFile>)> {
+pub(crate) fn windows_script(script: Option<&str>, keep_open: bool, env: &[(String, String)]) -> io::Result<(Command, Option<tempfile::NamedTempFile>)> {
     use std::io::Write;
     use std::os::windows::process::CommandExt;
 
@@ -211,11 +220,17 @@ pub(crate) fn windows_script(script: Option<&str>, keep_open: bool) -> io::Resul
             writeln!(file, "{line}\r")?;
         }
         command.env("AKERFLUX_SCRIPT_FILE", file.path());
-        command.args(["/S", if keep_open { "/K" } else { "/C" }]);
+        command.envs(env.iter().map(|(name, value)| (name, value)));
+        let delayed = if env.is_empty() { "" } else { "/V:ON " };
         if keep_open {
             // The inner cmd can exit without closing the interactive console.
-            command.raw_arg(r#"cmd.exe /D /S /C ""%AKERFLUX_SCRIPT_FILE%"""#);
+            command.args(["/S", "/K"]);
+            command.raw_arg(format!(r#"cmd.exe /D {delayed}/S /C ""%AKERFLUX_SCRIPT_FILE%"""#));
         } else {
+            if !env.is_empty() {
+                command.arg("/V:ON");
+            }
+            command.args(["/S", "/C"]);
             command.raw_arg(r#"""%AKERFLUX_SCRIPT_FILE%"""#);
         }
         Some(file)
@@ -226,11 +241,11 @@ pub(crate) fn windows_script(script: Option<&str>, keep_open: bool) -> io::Resul
 }
 
 #[cfg(windows)]
-fn launch(folder: &Path, script: Option<&str>) -> io::Result<()> {
+fn launch(folder: &Path, script: Option<&str>, env: &[(String, String)]) -> io::Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NEW_CONSOLE: u32 = 0x10;
 
-    let (mut command, file) = windows_script(script, true)?;
+    let (mut command, file) = windows_script(script, true, env)?;
     let mut child = command.creation_flags(CREATE_NEW_CONSOLE).current_dir(folder).spawn()?;
     std::thread::spawn(move || {
         let _ = child.wait();

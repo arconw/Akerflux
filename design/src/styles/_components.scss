@@ -402,3 +402,30 @@
 }
 
 .error-text { font-size: var(--fs-md); color: var(--c-danger); margin: 0; }
+
+.script-editor {
+  width: 640px;
+  &__row { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); > span { width: 84px; flex: none; color: var(--c-faint); font-weight: 600; } }
+  &__head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); span { flex: 1; color: var(--c-muted); font-size: var(--fs-sm); } }
+  .btn svg { width: 12px; height: 12px; }
+}
+
+.script-field {
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  &__row { display: flex; align-items: center; gap: 6px; .input { flex: 1; } .input--mono { flex: 0 1 130px; } }
+  &__values { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  &__value { display: flex; align-items: center; gap: 8px; align-self: stretch; font-size: var(--fs-sm); color: var(--c-muted); .input { flex: 1; } }
+  &__label { font-size: var(--fs-sm); font-weight: 600; color: var(--c-faint); }
+  &__hint { margin: 0; font-size: var(--fs-sm); color: var(--c-muted); }
+}
+
+.script-run {
+  &__field { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: var(--fs-md); > span { font-size: var(--fs-sm); font-weight: 600; color: var(--c-faint); } .input { align-self: stretch; } }
+  &__field label, &__bool { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+  &__mode { margin-right: auto; align-self: center; font-size: var(--fs-sm); color: var(--c-faint); }
+}

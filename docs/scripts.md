@@ -42,13 +42,44 @@ flowchart LR
     Host -->|Background| Log[Output log and chat panel]
 ```
 
+## Fields
+
+A script can ask for values before it runs. The command names each field as
+`{id}`. A field has an ID, a name, a type (`text`, `select` or `checkbox`),
+values and defaults. Run opens a form; `scripts run` takes `--set ID=VALUE`.
+A checkbox gives each ticked value as a separate word, or `true`/`false` when
+it has no values. An approval to run such a script is for exactly its values.
+
+A value is never read as shell code. Akerflux sets it in a variable in front of
+the command, quoted the same way for sh, bash, zsh and fish, and the command only
+refers to the variable:
+
+```text
+export af_mode='balanced'
+powerprofilesctl set "$af_mode"
+```
+
+So a misread quote in the script gives wrong text, not code
+(`src/script_fields.rs`). On Windows cmd.exe reads the values from its
+environment with delayed expansion (`!af_mode!`). Limits:
+
+- A script that reads text as code again (`eval`, `sh -c`, `ssh`, `let`, array
+  indexes; `call` in cmd.exe) does so with a value too.
+- A field cannot stand in a heredoc with a quoted delimiter, and a text value
+  used as arithmetic in `$(( ))` or `[[ -eq ]]` must be a whole number.
+- A Windows window of a server over SSH runs such a script in the background
+  only.
+
+## Commands
+
 ```sh
 akerflux scripts add --name build --command 'cargo build' --no-run-in-terminal
 akerflux scripts edit build --run-in-terminal
 akerflux scripts run build --workspace /canonical/workspace
 ```
 
-The CLI defaults to the current folder. Use `--scope` to disambiguate global
+Agents read the part `scripts` of their [skill](agent-skill.md) before they
+change or run a script. The CLI defaults to the current folder. Use `--scope` to disambiguate global
 and folder names. A background launch returns its log path. Script operations
 use the usual Akerflux grants and workspace approvals. A server without a
 display runs background scripts; terminal scripts need a desktop there.

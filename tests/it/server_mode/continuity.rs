@@ -377,7 +377,7 @@ fn a_background_script_finishes_with_no_window_and_reports_its_result() {
     let route = ssh_route(&sshd, &profile);
     let mut link = Link::new(route.clone());
     link.connect().unwrap();
-    let request = Action::RunScript { workspace: project.clone(), entry };
+    let request = Action::RunScript { workspace: project.clone(), entry, values: Default::default() };
     let reply = link.command(&request).1.unwrap().result.unwrap();
     let log: PathBuf = serde_json::from_value(reply).unwrap();
     drop(link);

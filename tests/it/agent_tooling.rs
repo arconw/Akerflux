@@ -809,6 +809,7 @@ fn every_part_of_the_skill_is_printed_by_its_name() {
         ("roles", "models cost the user money"),
         ("worktrees", "Do not run `git worktree remove`"),
         ("peers", "`af threads subscribe ID`"),
+        ("scripts", "A value arrives as literal text"),
         ("cli", "akerflux --json catalog"),
         ("access", "Never pass `--owner`"),
     ] {

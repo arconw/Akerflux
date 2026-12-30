@@ -2,6 +2,7 @@
 //! Each store is a versioned JSON file replaced atomically after validation.
 
 use crate::project_folders::ProjectFolders;
+use crate::script_fields::{ScriptField, validate_fields};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
@@ -23,6 +24,9 @@ pub struct Script {
     pub command: String,
     #[serde(default = "default_run_in_terminal")]
     pub run_in_terminal: bool,
+    /// What a run asks for; the command names each one as `{id}`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<ScriptField>,
 }
 
 fn default_run_in_terminal() -> bool {
@@ -89,6 +93,8 @@ pub struct ScriptUpdate {
     pub command: Option<String>,
     pub run_in_terminal: Option<bool>,
     pub new_scope: Option<ScriptScope>,
+    #[serde(default)]
+    pub fields: Option<Vec<ScriptField>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,7 +184,15 @@ pub struct ScriptStore {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum RemoteOp {
-    Add { scope: ScriptScope, name: String, description: String, command: String, run_in_terminal: bool },
+    Add {
+        scope: ScriptScope,
+        name: String,
+        description: String,
+        command: String,
+        run_in_terminal: bool,
+        #[serde(default)]
+        fields: Vec<ScriptField>,
+    },
     Edit { scope: ScriptScope, name: String, update: ScriptUpdate },
     Remove { scope: ScriptScope, name: String },
 }
@@ -217,8 +231,8 @@ impl ScriptStore {
     /// Runs a window's change on the server.
     pub(crate) fn serve(&self, op: RemoteOp) -> Result<ScopedScript, ScriptError> {
         match op {
-            RemoteOp::Add { scope, name, description, command, run_in_terminal } => {
-                self.add(&scope, &name, &description, &command, run_in_terminal)
+            RemoteOp::Add { scope, name, description, command, run_in_terminal, fields } => {
+                self.add_script(&scope, Script { name, description, command, run_in_terminal, fields })
             }
             RemoteOp::Edit { scope, name, update } => self.edit(&scope, &name, update),
             RemoteOp::Remove { scope, name } => self.remove(&scope, &name),
@@ -542,29 +556,30 @@ impl ScriptStore {
         command: &str,
         run_in_terminal: bool,
     ) -> Result<ScopedScript, ScriptError> {
-        let op = || RemoteOp::Add {
-            scope: scope.clone(),
+        self.add_script(scope, Script {
             name: name.to_owned(),
             description: description.to_owned(),
             command: command.to_owned(),
             run_in_terminal,
-        };
-        if let Some(result) = self.remote.as_ref().and_then(|_| self.forward(op())) {
-            return result;
+            fields: Vec::new(),
+        })
+    }
+
+    pub fn add_script(&self, scope: &ScriptScope, mut script: Script) -> Result<ScopedScript, ScriptError> {
+        if self.remote.is_some() {
+            let Script { name, description, command, run_in_terminal, fields } = script;
+            let op = RemoteOp::Add { scope: scope.clone(), name, description, command, run_in_terminal, fields };
+            return self.forward(op).unwrap_or_else(|| Err(ScriptError::InvalidInput(String::new())));
         }
         let scope = self.canonical_scope(scope)?;
-        let name = validate_name(name)?;
-        validate_command(command)?;
+        script.name = validate_name(&script.name)?;
+        validate_command(&script.command)?;
+        validate_fields(&script.fields).map_err(ScriptError::InvalidInput)?;
+        let name = script.name.clone();
         let mut scripts = self.read_scope(&scope)?;
         if scripts.iter().any(|script| same_name(&script.name, &name)) {
             return Err(duplicate_error(&scope, &name));
         }
-        let script = Script {
-            name,
-            description: description.to_owned(),
-            command: command.to_owned(),
-            run_in_terminal,
-        };
         scripts.push(script.clone());
         self.write_scope(&scope, &scripts)?;
         Ok(ScopedScript { script, scope })
@@ -610,9 +625,11 @@ impl ScriptStore {
             description,
             command,
             run_in_terminal: update.run_in_terminal.unwrap_or(source[index].run_in_terminal),
+            fields: update.fields.unwrap_or_else(|| source[index].fields.clone()),
         };
         validate_name(&updated.name)?;
         validate_command(&updated.command)?;
+        validate_fields(&updated.fields).map_err(ScriptError::InvalidInput)?;
 
         if destination_scope == source_scope {
             if source
@@ -753,8 +770,8 @@ fn merge_script(scripts: &mut Vec<Script>, script: &Script) {
     let mut name = script.name.clone();
     let mut number = 1;
     while let Some(found) = scripts.iter().find(|found| same_name(&found.name, &name)) {
-        if (&found.description, &found.command, found.run_in_terminal)
-            == (&script.description, &script.command, script.run_in_terminal)
+        if (&found.description, &found.command, found.run_in_terminal, &found.fields)
+            == (&script.description, &script.command, script.run_in_terminal, &script.fields)
         {
             return;
         }
@@ -804,6 +821,10 @@ fn validate_scripts(path: &Path, scripts: &[Script]) -> Result<(), ScriptError> 
         validate_command(&script.command).map_err(|error| ScriptError::Invalid {
             path: path.to_path_buf(),
             message: format!("script “{}”: {error}", script.name),
+        })?;
+        validate_fields(&script.fields).map_err(|message| ScriptError::Invalid {
+            path: path.to_path_buf(),
+            message: format!("script “{}”: {message}", script.name),
         })?;
         if !names.insert(script.name.to_lowercase()) {
             return Err(ScriptError::Invalid {
@@ -1023,6 +1044,7 @@ mod tests {
             description: String::new(),
             command: command.into(),
             run_in_terminal: true,
+            fields: Vec::new(),
         };
         let mirror = project_mirror(&mut store.project_folders().unwrap(), &home).unwrap();
         let old = mirror.join(FOLDER_SCRIPTS_FILE);

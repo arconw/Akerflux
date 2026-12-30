@@ -12,6 +12,7 @@ pub use short::run_af;
 
 use crate::api::{Client, ClientError, Profile, RpcFailure, read_owner_token};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -1942,6 +1943,7 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             let scope = take_value(&mut rest, "--scope")?.unwrap_or_else(|| "global".into());
             let folder = take_value(&mut rest, "--folder")?;
             let run_in_terminal = script_terminal_flag(&mut rest)?;
+            let fields = script_fields_flag(&mut rest)?;
             ensure_positional(&rest, 0, "scripts add takes flags only")?;
             let mut params = json!({
                 "name": name,
@@ -1950,6 +1952,9 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
                 "run_in_terminal": run_in_terminal.unwrap_or(true),
                 "scope": scope
             });
+            if let Some(fields) = fields {
+                params["fields"] = fields;
+            }
             if scope == "folder" {
                 params["folder"] = json!(folder.unwrap_or_else(canonical_cli_folder));
             } else if let Some(folder) = folder {
@@ -1967,6 +1972,7 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             let new_scope = take_value(&mut rest, "--new-scope")?;
             let new_folder = take_value(&mut rest, "--new-folder")?;
             let run_in_terminal = script_terminal_flag(&mut rest)?;
+            let fields = script_fields_flag(&mut rest)?;
             let name = take_positional(&mut rest, "script name")?;
             ensure_positional(&rest, 0, "scripts edit accepts one script name")?;
             let mut params = json!({ "name": name });
@@ -1996,6 +2002,9 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             }
             if let Some(command) = command {
                 params["command"] = json!(command);
+            }
+            if let Some(fields) = fields {
+                params["fields"] = fields;
             }
             if let Some(new_scope) = new_scope {
                 params["new_scope"] = json!(new_scope);
@@ -2034,11 +2043,15 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
             let scope = take_value(&mut rest, "--scope")?;
             let folder = take_value(&mut rest, "--folder")?;
             let workspace = take_value(&mut rest, "--workspace")?;
+            let values = script_value_flags(&mut rest)?;
             let name = take_positional(&mut rest, "script name")?;
             ensure_positional(&rest, 0, "scripts run accepts one script name")?;
             let workspace = workspace.or_else(|| folder.clone()).unwrap_or_else(canonical_cli_folder);
             let folder = folder.unwrap_or_else(|| workspace.clone());
             let mut params = json!({ "name": name, "workspace": workspace });
+            if !values.is_empty() {
+                params["values"] = json!(values);
+            }
             match scope {
                 Some(scope) => {
                     params["scope"] = json!(scope);
@@ -2056,6 +2069,27 @@ fn command_scripts(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
         other => return Err(CliError::Usage(format!("unknown scripts action {other}"))),
     }
     Ok(0)
+}
+
+fn script_fields_flag(args: &mut Vec<String>) -> Result<Option<Value>, CliError> {
+    take_value(args, "--fields")?
+        .map(|text| {
+            serde_json::from_str(&text)
+                .map_err(|error| CliError::Usage(format!("--fields takes a JSON array: {error}")))
+        })
+        .transpose()
+}
+
+/// Each `--set ID=VALUE`; a checkbox with several values repeats its ID.
+fn script_value_flags(args: &mut Vec<String>) -> Result<BTreeMap<String, Vec<String>>, CliError> {
+    let mut values = BTreeMap::<String, Vec<String>>::new();
+    while let Some(pair) = take_value(args, "--set")? {
+        let (id, value) = pair
+            .split_once('=')
+            .ok_or_else(|| CliError::Usage(format!("--set takes ID=VALUE, not {pair}")))?;
+        values.entry(id.to_owned()).or_default().push(value.to_owned());
+    }
+    Ok(values)
 }
 
 fn script_terminal_flag(args: &mut Vec<String>) -> Result<Option<bool>, CliError> {
@@ -2785,6 +2819,10 @@ fn print_scripts(value: &Value) {
     };
     for script in scripts {
         println!("{}", script_line(script));
+        let fields = script.get("fields").cloned().map(serde_json::from_value::<Vec<crate::script_fields::ScriptField>>);
+        for field in fields.and_then(Result::ok).into_iter().flatten() {
+            println!("  {}", field.summary());
+        }
     }
 }
 
@@ -3008,8 +3046,9 @@ Commands:
   scripts add --name NAME --command CMD [--scope global|folder] [--description TEXT]
   scripts edit NAME [--scope S] [--folder DIR] [--new-name N] [--command CMD]
   scripts add/edit accept --run-in-terminal or --no-run-in-terminal
+    and --fields JSON; `skill show scripts` explains fields
   scripts remove NAME [--scope S] [--folder DIR]
-  scripts run NAME [--scope S] [--folder DIR] [--workspace DIR]
+  scripts run NAME [--scope S] [--folder DIR] [--workspace DIR] [--set ID=VALUE]...
   skill install [PROJECT] [--force] Install the agent skill in PROJECT/.agents/skills
   skill show [PART|NAME]            Print the Akerflux skill, one of its parts (they are named
                                     there), or a stored enabled skill
