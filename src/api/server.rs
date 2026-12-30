@@ -894,7 +894,7 @@ impl ApiServer {
             }
             "scripts.add" => {
                 let name = script_name_param(params)?;
-                let scope = script_scope_required(params)?;
+                let scope = script_scope_required(&store, params)?;
                 let target = script_target_id(&scope, &name);
                 let scope_key = script_scope_key(&scope)?;
                 Ok((target, scope_key, format!("Add script “{name}”.")))
@@ -906,7 +906,7 @@ impl ApiServer {
                     .optional_str("new_name")?
                     .map(script_name_param_value)
                     .transpose()?;
-                let destination = script_edit_destination(params, &source)?;
+                let destination = script_edit_destination(&store, params, &source)?;
                 let destination_name = new_name.unwrap_or_else(|| source.script.name.clone());
                 let target = match destination.as_ref() {
                     Some(destination) => format!(
@@ -4772,10 +4772,10 @@ impl ApiServer {
             }
             "scripts.add" => {
                 let name = script_name_param(&params)?;
-                let scope = script_scope_required(&params)?;
+                let store = ScriptStore::new(self.profile.dir());
+                let scope = script_scope_required(&store, &params)?;
                 let command = params.required_str("command")?;
                 let description = params.optional_str("description")?.unwrap_or("");
-                let store = ScriptStore::new(self.profile.dir());
                 let entry = store
                     .add(&scope, &name, description, command, params.optional_bool("run_in_terminal")?.unwrap_or(true))
                     .map_err(script_api_error)?;
@@ -4790,7 +4790,7 @@ impl ApiServer {
                     .optional_str("new_name")?
                     .map(script_name_param_value)
                     .transpose()?;
-                let new_scope = script_edit_destination(&params, &target)?;
+                let new_scope = script_edit_destination(&store, &params, &target)?;
                 let update = ScriptUpdate {
                     new_name,
                     description: params.optional_str("description")?.map(ToOwned::to_owned),
@@ -5260,14 +5260,19 @@ fn script_name_param_value(name: &str) -> Result<String, ApiError> {
     crate::scripts::validate_name(name).map_err(script_api_error)
 }
 
-fn parse_script_scope(scope: &str, folder: Option<&str>) -> Result<ScriptScope, ApiError> {
+/// The home folder is no scope of its own, also for approvals and grants.
+fn parse_script_scope(
+    store: &ScriptStore,
+    scope: &str,
+    folder: Option<&str>,
+) -> Result<ScriptScope, ApiError> {
     match scope {
         "global" => Ok(ScriptScope::Global),
         "folder" => {
             let folder = folder.ok_or_else(|| {
                 ApiError::invalid_params("folder is required for folder script scope")
             })?;
-            Ok(ScriptScope::Folder(canonical_workspace_param(folder)?))
+            Ok(store.effective_scope(ScriptScope::Folder(canonical_workspace_param(folder)?)))
         }
         other => Err(ApiError::invalid_params(format!(
             "scope must be global or folder, got {other}"
@@ -5275,9 +5280,9 @@ fn parse_script_scope(scope: &str, folder: Option<&str>) -> Result<ScriptScope, 
     }
 }
 
-fn script_scope_required(params: &Params) -> Result<ScriptScope, ApiError> {
+fn script_scope_required(store: &ScriptStore, params: &Params) -> Result<ScriptScope, ApiError> {
     let scope = params.required_str("scope")?;
-    parse_script_scope(scope, params.optional_str("folder")?)
+    parse_script_scope(store, scope, params.optional_str("folder")?)
 }
 
 fn script_lookup_folder(
@@ -5309,12 +5314,12 @@ fn resolve_script_binding(
         scope,
     };
     if let Some(scope) = params.optional_str("scope")? {
-        let scope = parse_script_scope(scope, params.optional_str("folder")?)?;
+        let scope = parse_script_scope(store, scope, params.optional_str("folder")?)?;
         return Ok(placeholder(scope));
     }
     let folder = script_lookup_folder(params, use_workspace_lookup)?;
     Ok(store.resolve(name, folder.as_deref()).unwrap_or_else(|_| {
-        placeholder(folder.map_or(ScriptScope::Global, ScriptScope::Folder))
+        placeholder(store.effective_scope(folder.map_or(ScriptScope::Global, ScriptScope::Folder)))
     }))
 }
 
@@ -5325,7 +5330,7 @@ fn resolve_script_for_handler(
     use_workspace_lookup: bool,
 ) -> Result<ScopedScript, ApiError> {
     if let Some(scope) = params.optional_str("scope")? {
-        let scope = parse_script_scope(scope, params.optional_str("folder")?)?;
+        let scope = parse_script_scope(store, scope, params.optional_str("folder")?)?;
         return store.get(&scope, name).map_err(script_api_error);
     }
     let folder = script_lookup_folder(params, use_workspace_lookup)?;
@@ -5335,6 +5340,7 @@ fn resolve_script_for_handler(
 }
 
 fn script_edit_destination(
+    store: &ScriptStore,
     params: &Params,
     source: &ScopedScript,
 ) -> Result<Option<ScriptScope>, ApiError> {
@@ -5354,7 +5360,7 @@ fn script_edit_destination(
                         )
                     })?,
             };
-            Ok(Some(ScriptScope::Folder(folder)))
+            Ok(Some(store.effective_scope(ScriptScope::Folder(folder))))
         }
         Some(other) => Err(ApiError::invalid_params(format!(
             "new_scope must be global or folder, got {other}"
@@ -5362,7 +5368,8 @@ fn script_edit_destination(
         None => match new_folder {
             Some(folder) => match &source.scope {
                 ScriptScope::Folder(_) => {
-                    Ok(Some(ScriptScope::Folder(canonical_workspace_param(folder)?)))
+                    let folder = canonical_workspace_param(folder)?;
+                    Ok(Some(store.effective_scope(ScriptScope::Folder(folder))))
                 }
                 ScriptScope::Global => Err(ApiError::invalid_params(
                     "new_folder requires new_scope folder",

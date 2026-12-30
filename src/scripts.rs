@@ -163,10 +163,12 @@ impl std::error::Error for ScriptError {}
 
 /// The script stores for one profile. Global scripts live in
 /// `<profile>/scripts.json`; folder scripts live in
-/// the profile mirror of their exact canonical folder.
+/// the profile mirror of their exact canonical folder. The home folder is no
+/// folder scope: what is saved for it is global.
 #[derive(Clone, Debug)]
 pub struct ScriptStore {
     profile: PathBuf,
+    home: Option<PathBuf>,
     migrate_legacy: bool,
     /// Set in a window: the scripts are the server's.
     remote: Option<crate::desktop_sync::RemoteCalls>,
@@ -186,6 +188,7 @@ impl ScriptStore {
     pub fn new(profile: impl Into<PathBuf>) -> Self {
         Self {
             profile: profile.into(),
+            home: std::env::home_dir().and_then(|home| fs::canonicalize(home).ok()),
             migrate_legacy: true,
             remote: None,
         }
@@ -199,7 +202,7 @@ impl ScriptStore {
     /// The scripts of a window's server.
     #[must_use]
     pub fn remote(calls: crate::desktop_sync::Calls) -> Self {
-        Self { profile: PathBuf::new(), migrate_legacy: false, remote: Some(crate::desktop_sync::RemoteCalls(calls)) }
+        Self { profile: PathBuf::new(), home: None, migrate_legacy: false, remote: Some(crate::desktop_sync::RemoteCalls(calls)) }
     }
 
     fn forward(&self, op: RemoteOp) -> Option<Result<ScopedScript, ScriptError>> {
@@ -237,9 +240,86 @@ impl ScriptStore {
         ProjectFolders::read(&path).map_err(|message| ScriptError::Io { path, message })
     }
 
+    fn is_home(&self, folder: &Path) -> bool {
+        self.home.as_deref() == Some(folder)
+    }
+
+    /// The scope that holds the scripts of a canonical scope.
+    pub(crate) fn effective_scope(&self, scope: ScriptScope) -> ScriptScope {
+        match scope {
+            ScriptScope::Folder(folder) if self.is_home(&folder) => ScriptScope::Global,
+            scope => scope,
+        }
+    }
+
+    fn canonical_scope(&self, scope: &ScriptScope) -> Result<ScriptScope, ScriptError> {
+        Ok(match scope {
+            ScriptScope::Global => ScriptScope::Global,
+            ScriptScope::Folder(folder) => {
+                self.effective_scope(ScriptScope::Folder(canonical_folder(folder)?))
+            }
+        })
+    }
+
+    /// `<folder>/.akerflux` can be a profile, as in the home folder. Its
+    /// scripts are global ones, not the folder's.
+    fn is_profile(&self, directory: &Path) -> bool {
+        ["state.json", "local"].iter().any(|name| directory.join(name).exists())
+            || directory
+                .canonicalize()
+                .is_ok_and(|directory| self.profile.canonicalize().is_ok_and(|own| own == directory))
+    }
+
+    /// Earlier builds saved scripts for the home folder as for any other one.
+    fn home_script_files(&self) -> Result<Vec<(PathBuf, Vec<Script>)>, ScriptError> {
+        let Some(home) = &self.home else { return Ok(Vec::new()) };
+        let mut paths = Vec::new();
+        if let Some(mirror) = self.project_folders()?.find(home) {
+            paths.push(mirror.join(FOLDER_SCRIPTS_FILE));
+        }
+        let legacy = home.join(LEGACY_SCRIPTS_DIR);
+        if !self.is_profile(&legacy) {
+            reject_symlink(&legacy)?;
+            paths.push(legacy.join(FOLDER_SCRIPTS_FILE));
+        }
+        let mut files = Vec::new();
+        for path in paths {
+            reject_symlink(&path)?;
+            if let Some(bytes) = read_bytes(&path)? {
+                let scripts = parse_script_file(&path, &bytes)?;
+                files.push((path, scripts));
+            }
+        }
+        Ok(files)
+    }
+
+    /// The global scripts, after those of the home folder have joined them.
+    fn merge_home_scripts(&self) -> Result<Vec<Script>, ScriptError> {
+        // Old files first: another process writes the global file before it
+        // removes them.
+        let old = self.home_script_files()?;
+        let mut scripts = read_script_file(&self.global_path())?;
+        for script in old.iter().flat_map(|(_, scripts)| scripts) {
+            merge_script(&mut scripts, script);
+        }
+        if self.migrate_legacy && !old.is_empty() {
+            self.write_scope(&ScriptScope::Global, &scripts)?;
+            for (path, _) in old {
+                // A file that stays merges again without new entries.
+                let _ = fs::remove_file(path);
+            }
+        }
+        Ok(scripts)
+    }
+
+    fn read_global(&self) -> Result<Vec<Script>, ScriptError> {
+        // A broken old file stays and does not take the global scripts with it.
+        self.merge_home_scripts().or_else(|_| read_script_file(&self.global_path()))
+    }
+
     fn read_scope(&self, scope: &ScriptScope) -> Result<Vec<Script>, ScriptError> {
         match scope {
-            ScriptScope::Global => read_script_file(&self.global_path()),
+            ScriptScope::Global => self.read_global(),
             ScriptScope::Folder(folder) => self.read_folder(&mut self.project_folders()?, folder),
         }
     }
@@ -256,8 +336,12 @@ impl ScriptStore {
                 return parse_script_file(&path, &bytes);
             }
         }
-        let legacy = folder.join(LEGACY_SCRIPTS_DIR).join(FOLDER_SCRIPTS_FILE);
-        reject_symlink(&folder.join(LEGACY_SCRIPTS_DIR))?;
+        let directory = folder.join(LEGACY_SCRIPTS_DIR);
+        if self.is_profile(&directory) {
+            return Ok(Vec::new());
+        }
+        let legacy = directory.join(FOLDER_SCRIPTS_FILE);
+        reject_symlink(&directory)?;
         reject_symlink(&legacy)?;
         let Some(bytes) = read_bytes(&legacy)? else {
             return Ok(Vec::new());
@@ -339,13 +423,17 @@ impl ScriptStore {
         let folders: BTreeSet<_> = folders
             .into_iter()
             .filter_map(|folder| canonical_folder(&folder).ok())
+            .filter(|folder| !self.is_home(folder))
             .collect();
         let mut entries = Vec::new();
         for scope in
             std::iter::once(ScriptScope::Global).chain(folders.into_iter().map(ScriptScope::Folder))
         {
             let scripts = match &scope {
-                ScriptScope::Global => read_script_file(&self.global_path()),
+                ScriptScope::Global => self.merge_home_scripts().or_else(|merge_error| {
+                    error.get_or_insert(merge_error);
+                    read_script_file(&self.global_path())
+                }),
                 ScriptScope::Folder(folder) => {
                     let Some(projects) = &mut projects else { continue };
                     self.read_folder(projects, folder)
@@ -367,7 +455,7 @@ impl ScriptStore {
     /// Lists global scripts followed by the scripts for one exact canonical
     /// folder. A missing file is an empty store.
     pub fn list(&self, folder: Option<&Path>) -> Result<Vec<ScopedScript>, ScriptError> {
-        let canonical = folder.map(canonical_folder).transpose()?;
+        let canonical = folder.map(canonical_folder).transpose()?.filter(|folder| !self.is_home(folder));
         let mut entries = self
             .read_scope(&ScriptScope::Global)?
             .into_iter()
@@ -397,7 +485,7 @@ impl ScriptStore {
     }
 
     pub fn get(&self, scope: &ScriptScope, name: &str) -> Result<ScopedScript, ScriptError> {
-        let scope = canonical_scope(scope)?;
+        let scope = self.canonical_scope(scope)?;
         let scripts = self.read_scope(&scope)?;
         let name = normalize_lookup_name(name)?;
         scripts
@@ -413,7 +501,7 @@ impl ScriptStore {
     /// shadowing one another.
     pub fn resolve(&self, name: &str, folder: Option<&Path>) -> Result<ScopedScript, ScriptError> {
         let name = normalize_lookup_name(name)?;
-        let canonical = folder.map(canonical_folder).transpose()?;
+        let canonical = folder.map(canonical_folder).transpose()?.filter(|folder| !self.is_home(folder));
         let mut matches = Vec::new();
         if let Some(script) = self
             .read_scope(&ScriptScope::Global)?
@@ -464,7 +552,7 @@ impl ScriptStore {
         if let Some(result) = self.remote.as_ref().and_then(|_| self.forward(op())) {
             return result;
         }
-        let scope = canonical_scope(scope)?;
+        let scope = self.canonical_scope(scope)?;
         let name = validate_name(name)?;
         validate_command(command)?;
         let mut scripts = self.read_scope(&scope)?;
@@ -492,7 +580,7 @@ impl ScriptStore {
             let op = RemoteOp::Edit { scope: scope.clone(), name: name.to_owned(), update };
             return self.forward(op).unwrap_or_else(|| Err(ScriptError::InvalidInput(String::new())));
         }
-        let source_scope = canonical_scope(scope)?;
+        let source_scope = self.canonical_scope(scope)?;
         let lookup = normalize_lookup_name(name)?;
         let mut source = self.read_scope(&source_scope)?;
         let index = source
@@ -500,7 +588,7 @@ impl ScriptStore {
             .position(|script| same_name(&script.name, &lookup))
             .ok_or_else(|| ScriptError::NotFound(format!("script “{lookup}” does not exist")))?;
         let destination_scope = match update.new_scope {
-            Some(scope) => canonical_scope(&scope)?,
+            Some(scope) => self.canonical_scope(&scope)?,
             None => source_scope.clone(),
         };
         let new_name = match update.new_name {
@@ -568,7 +656,7 @@ impl ScriptStore {
         if let Some(result) = self.forward(RemoteOp::Remove { scope: scope.clone(), name: name.to_owned() }) {
             return result;
         }
-        let scope = canonical_scope(scope)?;
+        let scope = self.canonical_scope(scope)?;
         let lookup = normalize_lookup_name(name)?;
         let mut scripts = self.read_scope(&scope)?;
         let index = scripts
@@ -632,13 +720,6 @@ pub fn canonical_folder(path: &Path) -> Result<PathBuf, ScriptError> {
     Ok(canonical)
 }
 
-fn canonical_scope(scope: &ScriptScope) -> Result<ScriptScope, ScriptError> {
-    match scope {
-        ScriptScope::Global => Ok(ScriptScope::Global),
-        ScriptScope::Folder(folder) => canonical_folder(folder).map(ScriptScope::Folder),
-    }
-}
-
 pub fn validate_name(name: &str) -> Result<String, ScriptError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -665,6 +746,25 @@ pub fn validate_command(command: &str) -> Result<(), ScriptError> {
 
 fn same_name(left: &str, right: &str) -> bool {
     left.to_lowercase() == right.to_lowercase()
+}
+
+/// Adds a script of the home folder. Where another one has its name, both stay.
+fn merge_script(scripts: &mut Vec<Script>, script: &Script) {
+    let mut name = script.name.clone();
+    let mut number = 1;
+    while let Some(found) = scripts.iter().find(|found| same_name(&found.name, &name)) {
+        if (&found.description, &found.command, found.run_in_terminal)
+            == (&script.description, &script.command, script.run_in_terminal)
+        {
+            return;
+        }
+        name = match number {
+            1 => format!("{} (home)", script.name),
+            _ => format!("{} (home {number})", script.name),
+        };
+        number += 1;
+    }
+    scripts.push(Script { name, ..script.clone() });
 }
 
 fn normalize_lookup_name(name: &str) -> Result<String, ScriptError> {
@@ -875,10 +975,97 @@ mod tests {
         assert!(store.get(&scope, "Check").unwrap_err().is_not_found());
     }
 
+    fn home_fixture() -> (tempfile::TempDir, PathBuf, ScriptStore) {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        fs::create_dir_all(&base).unwrap();
+        let scratch = tempfile::tempdir_in(base).expect("temporary script store");
+        let home = scratch.path().join("home");
+        // The usual layout: the profile is `~/.akerflux`.
+        let profile = home.join(LEGACY_SCRIPTS_DIR);
+        fs::create_dir_all(&profile).unwrap();
+        let store = ScriptStore { home: Some(home.clone()), ..ScriptStore::new(profile) };
+        (scratch, home, store)
+    }
+
+    fn names(entries: &[ScopedScript]) -> Vec<(&str, &str)> {
+        entries.iter().map(|entry| (entry.scope.label(), entry.script.name.as_str())).collect()
+    }
+
+    #[test]
+    fn a_script_of_the_home_folder_is_global_and_listed_once() {
+        let (_scratch, home, store) = home_fixture();
+        let folder = ScriptScope::Folder(home.clone());
+        store.add(&ScriptScope::Global, "Build", "", "make", true).unwrap();
+
+        let (managed, error) = store.managed_scripts(std::iter::once(home.clone()));
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(names(&managed), [("global", "Build")]);
+        assert!(store.global_path().is_file(), "the global file is not a folder's to move");
+
+        let added = store.add(&folder, "Check", "", "true", true).unwrap();
+        assert_eq!(added.scope, ScriptScope::Global);
+        assert!(store.add(&folder, "build", "", "true", true).unwrap_err().is_conflict());
+        let expected = [("global", "Build"), ("global", "Check")];
+        assert_eq!(names(&store.managed_scripts(std::iter::once(home.clone())).0), expected);
+        assert_eq!(names(&store.list(Some(&home)).unwrap()), expected);
+        assert_eq!(store.resolve("check", Some(&home)).unwrap().scope, ScriptScope::Global);
+        store.remove(&folder, "Check").unwrap();
+        assert_eq!(names(&store.list(None).unwrap()), [("global", "Build")]);
+    }
+
+    #[test]
+    fn scripts_saved_for_the_home_folder_join_the_global_ones() {
+        let (_scratch, home, store) = home_fixture();
+        store.add(&ScriptScope::Global, "Build", "", "make", true).unwrap();
+        store.add(&ScriptScope::Global, "Deploy", "", "make deploy", true).unwrap();
+        let script = |name: &str, command: &str| Script {
+            name: name.into(),
+            description: String::new(),
+            command: command.into(),
+            run_in_terminal: true,
+        };
+        let mirror = project_mirror(&mut store.project_folders().unwrap(), &home).unwrap();
+        let old = mirror.join(FOLDER_SCRIPTS_FILE);
+        write_json_atomic(&old, &ScriptFile {
+            version: SCRIPTS_VERSION,
+            scripts: vec![script("build", "make"), script("Deploy", "make release"), script("Logs", "tail log")],
+        })
+        .unwrap();
+
+        let expected =
+            [("global", "Build"), ("global", "Deploy"), ("global", "Deploy (home)"), ("global", "Logs")];
+        let binding = ScriptStore { home: Some(home.clone()), ..ScriptStore::for_binding(store.profile()) };
+        assert_eq!(names(&binding.list(Some(&home)).unwrap()), expected);
+        assert!(old.is_file(), "a preflight changes nothing");
+
+        let (managed, error) = store.managed_scripts(std::iter::once(home.clone()));
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(names(&managed), expected);
+        assert_eq!(managed[2].script.command, "make release");
+        assert!(!old.exists());
+        assert_eq!(names(&store.list(Some(&home)).unwrap()), expected);
+    }
+
+    #[test]
+    fn a_broken_home_file_keeps_the_global_scripts() {
+        let (_scratch, home, store) = home_fixture();
+        store.add(&ScriptScope::Global, "Build", "", "make", true).unwrap();
+        let mirror = project_mirror(&mut store.project_folders().unwrap(), &home).unwrap();
+        let old = mirror.join(FOLDER_SCRIPTS_FILE);
+        fs::write(&old, "broken").unwrap();
+
+        let (managed, error) = store.managed_scripts(std::iter::empty());
+        assert_eq!(names(&managed), [("global", "Build")]);
+        assert!(error.is_some());
+        store.add(&ScriptScope::Global, "Check", "", "true", true).unwrap();
+        assert_eq!(fs::read_to_string(&old).unwrap(), "broken");
+    }
+
     #[test]
     fn registered_folders_keep_independent_script_stores() {
-        let scratch = tempfile::tempdir_in(Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp"))
-            .expect("temporary script store");
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join(".tmp");
+        fs::create_dir_all(&base).unwrap();
+        let scratch = tempfile::tempdir_in(base).expect("temporary script store");
         let first = scratch.path().join("first");
         let second = scratch.path().join("second");
         fs::create_dir(&first).unwrap();

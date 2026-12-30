@@ -7,6 +7,12 @@ an existing `<workspace>/.akerflux/scripts.json` the first time it reads that
 folder’s scripts. The scripts keep their name, command, folder and launch mode.
 Find them from the chat’s Run button or run one directly from Manage scripts.
 
+The home folder is no folder scope: a script saved for `~` is global and listed
+once. Scripts that earlier builds saved for `~` as a folder join the global ones
+on the first read; where two differ under one name, the folder's one gets
+`(home)` added to its name. A `.akerflux` folder that is a profile is never
+imported as a folder store.
+
 Agent helper scripts live in `agent-scripts/` in the project mirror. Use
 `af alias --scripts-dir` to find the directory and `af alias path NAME PATH` to
 share a file there. Run helpers with the connector’s shell tools. Akerflux adds
