@@ -54,6 +54,7 @@ mod scripts;
 #[cfg(unix)]
 mod server_window;
 pub(crate) mod shortcuts;
+pub(crate) mod keymap;
 mod skills;
 mod thread_drag;
 #[cfg(unix)]
@@ -125,6 +126,7 @@ pub struct ViewState {
 pub(super) struct PendingChildSend {
     pub thread: ThreadId,
     pub text: String,
+    pub steer: bool,
 }
 
 impl ViewState {
@@ -507,7 +509,7 @@ fn queue_matches(model: &VecModel<Queued>, rows: &[Queued]) -> bool {
             .all(|(index, row)| model.row_data(index).is_some_and(|current| current == *row))
 }
 
-fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_steer: bool) -> Queued {
+fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_steer: bool, waiting: bool) -> Queued {
     let agent_origin = metadata.and_then(|metadata| match metadata.origin.as_ref() {
         Some(MessageOrigin::Agent {
             thread,
@@ -535,7 +537,7 @@ fn queue_row(entry: &QueueEntry, metadata: Option<&QueuedPeerMetadata>, can_stee
         peer_role: peer_role.into(),
         peer_agent: peer_agent.into(),
         can_steer,
-        steering: entry.steer.is_some(),
+        steering: waiting || entry.steer.is_some(),
         steer_error: entry.steer_error.clone().unwrap_or_default().into(),
     }
 }
@@ -551,6 +553,7 @@ fn queue_rows(controller: &Controller, thread: &crate::domain::Thread) -> Vec<Qu
             entry,
             thread.queued_peer.get(&entry.id),
             controller.can_steer(thread.id, entry.id),
+            controller.steer_waiting(thread.id, entry.id),
         ))
         .collect()
 }
@@ -1377,6 +1380,7 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui_settings.set_tool_lines(settings.tool_lines as i32);
     ui_settings.set_diff_wrap(settings.diff_wrap);
     ui_settings.set_max_subagents(max_subagents as i32);
+    keymap::apply(ui, &settings.shortcuts);
     ui.set_sidebar_width(settings.sidebar_width);
     ui.set_right_visible(settings.right_visible);
     ui.set_right_tab(settings.right_tab);
@@ -1422,6 +1426,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         tool_expanded: settings.get_tool_expanded(),
         tool_lines: settings.get_tool_lines().max(1) as usize,
         diff_wrap: settings.get_diff_wrap(),
+        shortcuts: previous.shortcuts.clone(),
     }
 }
 
@@ -2960,6 +2965,7 @@ impl AppBridge {
             });
         }
 
+        keymap::bind(ui, &controller);
         skills::bind(ui, &controller, &view);
         scripts::bind(ui, &controller, &view);
         voice::bind(ui, controller.clone(), &view);

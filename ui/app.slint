@@ -6,6 +6,7 @@ import { ChatPermissionsDialog, ChatPermissionsModel } from "approvals.slint";
 import { ProjectSettingsDialog, ProjectSettingsModel } from "project_settings.slint";
 import { ModelPickerDialog, ModelPickerModel } from "model_picker.slint";
 export { ScrollWindow, ScrollInput } from "vertical_scroll.slint";
+export { Keymap, Shortcut } from "shortcuts.slint";
 export { ProjectSettingsModel, ProjectItem, SetupRow } from "project_settings.slint";
 export { ModelPickerModel } from "model_picker.slint";
 import { McpConnectionDialog, McpConnectionsModel } from "mcp_connections.slint";
@@ -260,6 +261,7 @@ export component AppWindow inherits Window {
     callback import-retry;
     callback import-scope-changed;
     callback send(string) -> bool;
+    callback send-steer(string) -> bool;
     callback child-confirm-send;
     callback child-confirm-cancel;
     callback paste-attachment(int, int) -> int;
@@ -524,6 +526,7 @@ export component AppWindow inherits Window {
                 scripts-filter <=> root.scripts-filter;
                 editing-queue <=> root.editing-queue;
                 send(t) => { return root.send(t); }
+                send-steer(t) => { return root.send-steer(t); }
                 child-confirm-send => { root.child-confirm-send(); }
                 child-confirm-cancel => { root.child-confirm-cancel(); }
                 paste-attachment(anchor, cursor) => { return root.paste-attachment(anchor, cursor); }

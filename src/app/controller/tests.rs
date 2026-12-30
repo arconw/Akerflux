@@ -498,6 +498,102 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
     controller.shutdown();
 }
 
+/// The queued messages that the adapter was just asked to steer, by their text.
+fn steered(controller: &Controller, thread: ThreadId, commands: &Receiver<WorkerCommand>) -> Vec<String> {
+    let queue = &controller.thread(thread).expect("thread").queue;
+    commands
+        .try_iter()
+        .filter_map(|command| match command {
+            WorkerCommand::Steer(steer) => match steer.target {
+                SteerTarget::Queue(entry) => queue.iter().find(|queued| queued.id == entry),
+                _ => None,
+            },
+            _ => None,
+        })
+        .map(|queued| queued.text.clone())
+        .collect()
+}
+
+#[test]
+fn the_users_queue_is_steered_in_order_with_the_typed_message_last() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let parent = controller.create_thread(AgentId::OpenCode, std::env::temp_dir());
+    controller.chat.thread_mut(parent).expect("parent").dispatch_paused = true;
+    let peer = controller.create_thread(AgentId::Codex, std::env::temp_dir());
+    let (child, segment, commands) = attached_child(&mut controller, parent);
+    let send = |controller: &mut Controller, text: &str| {
+        assert!(controller.send_child_from_user(child, text).expect("user send"));
+    };
+    let send_and_steer = |controller: &mut Controller, text: &str| {
+        assert!(controller.send_and_steer(child, text.into(), Vec::new(), true).expect("user send"));
+    };
+    send_and_steer(&mut controller, "task");
+    assert!(queue_texts(&controller, child).is_empty(), "an idle chat only starts");
+    send(&mut controller, "first");
+    controller
+        .send_subagent_from(parent, child, "from parent".into(), None, Vec::new(), ChildSendOptions::default())
+        .expect("parent send");
+    admit_peer(&mut controller, peer, child, "peer-one", "from peer").expect("peer");
+    {
+        let ChatState { threads, ids, .. } = &mut controller.chat;
+        let thread = threads.iter_mut().find(|thread| thread.id == child).expect("child");
+        thread.deliver_host_prompt(ids, "report".into(), "line", "", false);
+    }
+    send_and_steer(&mut controller, "no adapter support yet");
+    assert!(steered(&controller, child, &commands).is_empty(), "it stays queued");
+
+    let agent = controller.thread(child).expect("child").agent;
+    let mut setting = controller.agents.get(agent).expect("setting").clone();
+    setting.steering = true;
+    controller.upsert_agent_setting(setting);
+    controller.workers.get_mut(&segment).expect("worker").supports_steering = true;
+    send_and_steer(&mut controller, "typed");
+
+    let ticket = controller.thread(child).expect("child").active_ticket().expect("turn");
+    let finish = |controller: &mut Controller, text: &str, result| {
+        let thread = controller.thread(child).expect("child");
+        let entry = thread.queue.iter().find(|queued| queued.text == text).expect("queued").id;
+        assert!(controller.finish_steer(segment, ticket, entry, SessionId::new("session-peer"), result));
+    };
+    let waits = |controller: &Controller| {
+        let queue = &controller.thread(child).expect("child").queue;
+        queue
+            .iter()
+            .filter(|queued| controller.steer_waiting(child, queued.id))
+            .map(|queued| queued.text.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(steered(&controller, child, &commands), ["first"], "one at a time");
+    assert_eq!(waits(&controller), ["no adapter support yet", "typed"]);
+    finish(&mut controller, "first", SteerResult::Injected);
+    assert_eq!(steered(&controller, child, &commands), ["no adapter support yet"]);
+    finish(&mut controller, "no adapter support yet", SteerResult::PromptRequired);
+    assert!(steered(&controller, child, &commands).is_empty(), "a refusal ends the run");
+    assert!(waits(&controller).is_empty());
+    assert_eq!(
+        queue_texts(&controller, child),
+        ["from parent", "from peer", "report", "no adapter support yet", "typed"]
+    );
+
+    // With an empty input only the queue goes.
+    assert!(controller.steer_queue(child));
+    assert_eq!(steered(&controller, child, &commands), ["no adapter support yet"]);
+    finish(&mut controller, "no adapter support yet", SteerResult::Injected);
+    assert_eq!(steered(&controller, child, &commands), ["typed"]);
+    finish(&mut controller, "typed", SteerResult::Injected);
+    assert_eq!(queue_texts(&controller, child), ["from parent", "from peer", "report"]);
+    assert!(!controller.steer_queue(child), "nothing of the user waits");
+    let thread = controller.thread(child).expect("child");
+    let taken = thread
+        .messages
+        .iter()
+        .filter(|message| message.kind == MessageKind::User && message.turn == Some(ticket.turn))
+        .map(|message| message.text.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(taken, ["task", "first", "no adapter support yet", "typed"]);
+    controller.shutdown();
+}
+
 #[test]
 fn a_replacement_resumes_a_stopped_child_without_its_old_queue() {
     let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));

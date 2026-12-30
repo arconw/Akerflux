@@ -1,6 +1,7 @@
 import { ScrollColumn, VerticalScrollView, FixedRows } from "vertical_scroll.slint";
 import { Theme, Settings, DiffFile, DiffBrowserRow } from "theme.slint";
 import { Icon, IconButton, Badge, Button, Divider, Field, Switch } from "widgets.slint";
+import { Keymap } from "shortcuts.slint";
 
 export struct GitFileRow {
     key: string, name: string, directory: string, path: string, status: string,
@@ -673,7 +674,7 @@ export component GitPane inherits Rectangle {
                                 selection-foreground-color: Theme.selection-fg;
                                 accessible-label: "Commit message";
                                 key-pressed(event) => {
-                                    if event.text == Key.Return && (event.modifiers.control || event.modifiers.meta) {
+                                    if Keymap.matches(Keymap.commit, event) {
                                         if root.can-commit { GitPanelModel.action("commit", ""); }
                                         return accept;
                                     }
@@ -741,7 +742,7 @@ export component GitPane inherits Rectangle {
                     }
                     if root.width >= 220px: GitLabel { text: "Amend"; }
                     Rectangle { horizontal-stretch: 1; }
-                    if root.width >= 390px: GitLabel { text: "Ctrl / ⌘ + Enter"; }
+                    if root.width >= 390px: GitLabel { text: Keymap.commit.label; }
                 }
             }
             Divider { }

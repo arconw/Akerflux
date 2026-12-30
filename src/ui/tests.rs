@@ -202,8 +202,8 @@ fn queue_snapshots_compare_stable_ids_and_text() {
     };
     let model = VecModel::default();
     assert!(queue_matches(&model, &[]));
-    let first = queue_row(&queue, None, false);
-    let second = queue_row(&other, None, false);
+    let first = queue_row(&queue, None, false, false);
+    let second = queue_row(&other, None, false, false);
     model.set_vec(vec![first.clone(), second.clone()]);
     assert!(queue_matches(&model, &[first.clone(), second.clone()]));
     assert!(!queue_matches(&model, &[second.clone(), first.clone()]));
@@ -217,6 +217,7 @@ fn queue_snapshots_compare_stable_ids_and_text() {
                     ..other
                 },
                 None,
+                false,
                 false
             ),
         ]
@@ -333,7 +334,7 @@ fn peer_origin_renders_distinct_from_user_and_keeps_plain_clipboard() {
         peer_hops: Some(1),
         peer_chain: vec![ThreadId::new(9), ThreadId::new(14)],
     };
-    let peer_row = queue_row(&queued, Some(&queued_peer), false);
+    let peer_row = queue_row(&queued, Some(&queued_peer), false, false);
     assert!(peer_row.peer);
     assert!(!peer_row.host);
     assert_eq!(peer_row.text, "queued payload");
@@ -341,7 +342,7 @@ fn peer_origin_renders_distinct_from_user_and_keeps_plain_clipboard() {
     assert_eq!(peer_row.peer_thread, "#9");
     assert_eq!(peer_row.peer_role, "");
     assert_eq!(peer_row.peer_agent, "Claude Code");
-    let user_row = queue_row(&queued, None, false);
+    let user_row = queue_row(&queued, None, false, false);
     assert!(!user_row.peer);
     assert_eq!(user_row.peer_title, "");
     assert_ne!(peer_row, user_row);
@@ -793,7 +794,7 @@ fn settings_links_open_each_project_and_global_page() {
     assert_eq!(settings.get_tab(), 7);
     assert!(settings.get_worktrees_open());
 
-    let global_pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers"];
+    let global_pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers", "shortcuts"];
     for (index, page) in global_pages.into_iter().enumerate() {
         assert!(links.invoke_open_file_link(format!("akerflux-settings:global/{page}").into()));
         assert!(ui.get_settings_open(), "{page}");
@@ -804,6 +805,96 @@ fn settings_links_open_each_project_and_global_page() {
     assert!(settings.get_open() && settings.get_global_scope());
     assert_eq!(settings.get_tab(), 0);
     assert!(!ui.get_settings_open());
+}
+
+#[test]
+fn composer_keys_follow_the_shortcuts_chosen_in_settings() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+
+    let (ui, bridge) = scroll_window(Vec::new());
+    let sent = Rc::new(RefCell::new(Vec::new()));
+    ui.on_send({
+        let sent = sent.clone();
+        move |text| {
+            sent.borrow_mut().push(format!("send:{text}"));
+            false
+        }
+    });
+    ui.on_send_steer({
+        let sent = sent.clone();
+        move |text| {
+            sent.borrow_mut().push(format!("steer:{text}"));
+            false
+        }
+    });
+    let chord = |held: &[Key], key: SharedString| {
+        for modifier in held {
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text: (*modifier).into() });
+        }
+        press_keys(&ui, &[key]);
+        for modifier in held {
+            ui.window().dispatch_event(WindowEvent::KeyReleased { text: (*modifier).into() });
+        }
+    };
+    let type_into_composer = || {
+        ElementHandle::find_by_element_id(&ui, "ChatPane::input")
+            .next()
+            .unwrap()
+            .mock_single_click(PointerEventButton::Left);
+        ui.set_draft_text("hello".into());
+    };
+    let enter: SharedString = Key::Return.into();
+    let taken = || sent.borrow_mut().drain(..).collect::<Vec<String>>();
+
+    type_into_composer();
+    chord(&[], enter.clone());
+    chord(&[Key::Control], enter.clone());
+    assert_eq!(taken(), ["send:hello", "steer:hello"]);
+    chord(&[Key::Shift], enter.clone());
+    assert!(taken().is_empty());
+    assert!(ui.get_draft_text().contains('\n'), "Shift+Enter adds a line");
+
+    let keymap = ui.global::<Keymap>();
+    let button = |label: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .next()
+            .unwrap_or_else(|| panic!("{label}"))
+            .invoke_accessible_default_action();
+        scroll_frame();
+    };
+    ui.set_settings_page(8);
+    ui.set_settings_open(true);
+    scroll_frame();
+    button("Change the keys of Steer");
+    assert_eq!(keymap.get_recording(), "steer");
+    chord(&[], enter.clone());
+    assert_eq!(keymap.get_error(), "Enter is already used by Send or queue.");
+    chord(&[Key::Control], "j".into());
+    assert_eq!(keymap.get_recording(), "");
+    assert_eq!(keymap.get_steer().label, "Ctrl+J");
+    assert!(keymap.get_steer().changed);
+    assert_eq!(bridge.controller.borrow().ui_settings().shortcuts["steer"], "Ctrl+J");
+    assert!(ui.get_settings_open());
+
+    button("Change the keys of Send or queue");
+    chord(&[], Key::Escape.into());
+    assert_eq!(keymap.get_recording(), "");
+    assert!(ui.get_settings_open(), "Esc only gives up the recording");
+    chord(&[], Key::Escape.into());
+    assert!(!ui.get_settings_open(), "then it closes Settings");
+
+    type_into_composer();
+    chord(&[Key::Control], enter.clone());
+    assert!(taken().is_empty(), "the old keys do nothing");
+    chord(&[Key::Control], "j".into());
+    assert_eq!(taken(), ["steer:hello"]);
+
+    ui.set_settings_open(true);
+    scroll_frame();
+    button("Restore the default keys of Steer");
+    assert_eq!(keymap.get_steer().label, "Ctrl+Enter");
+    assert!(bridge.controller.borrow().ui_settings().shortcuts.is_empty());
 }
 
 #[test]

@@ -1,0 +1,39 @@
+// A key with its modifiers. `primary` is Ctrl, or ⌘ on macOS; `key` and
+// `upper` are the two texts that the key can report.
+export struct Shortcut {
+    primary: bool,
+    shift: bool,
+    alt: bool,
+    key: string,
+    upper: string,
+    label: string,
+    changed: bool,
+}
+
+// The shortcuts that the user can change. The defaults here match
+// src/ui/keymap.rs, which sets the chosen ones.
+export global Keymap {
+    in property <Shortcut> send: { key: Key.Return, upper: Key.Return, label: "Enter" };
+    in property <Shortcut> steer: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
+    in property <Shortcut> dictate: { primary: true, shift: true, key: " ", upper: " ", label: "Ctrl+Shift+Space" };
+    in property <Shortcut> save-issue: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
+    in property <Shortcut> commit: { primary: true, key: Key.Return, upper: Key.Return, label: "Ctrl+Enter" };
+
+    // How the primary modifier reads here.
+    in property <string> primary-label: "Ctrl";
+
+    // The action whose new keys Settings waits for, and why the keys of an
+    // action were last refused.
+    in-out property <string> recording;
+    in-out property <string> error;
+    in-out property <string> error-action;
+    callback record(string, KeyEvent);
+    callback reset(string);
+
+    public pure function matches(shortcut: Shortcut, event: KeyEvent) -> bool {
+        return (event.text == shortcut.key || event.text == shortcut.upper)
+            && (event.modifiers.control || event.modifiers.meta) == shortcut.primary
+            && event.modifiers.shift == shortcut.shift
+            && event.modifiers.alt == shortcut.alt;
+    }
+}

@@ -37,7 +37,7 @@ impl Controller {
         mut attachments: Vec<Attachment>,
     ) -> Result<bool, SendRejection> {
         if self.is_remote() {
-            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: false }).map_err(SendRejection::StoreFailed);
+            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: false, steer: false }).map_err(SendRejection::StoreFailed);
         }
         attachments.retain(|item| item.is_in(&text));
         attachments.sort_by_key(|item| text.find(&item.marker));
@@ -60,7 +60,7 @@ impl Controller {
         mut attachments: Vec<Attachment>,
     ) -> Result<bool, SendRejection> {
         if self.is_remote() {
-            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: true }).map_err(SendRejection::StoreFailed);
+            let attachments = self.remote_attachments(attachments)?; return self.fwd(Command::SendWithAttachments { thread: id, text, attachments, child: true, steer: false }).map_err(SendRejection::StoreFailed);
         }
         attachments.retain(|item| item.is_in(&text));
         attachments.sort_by_key(|item| text.find(&item.marker));
@@ -1019,6 +1019,7 @@ impl Controller {
             return false;
         }
         let session = session.to_string();
+        let injected = matches!(result, SteerResult::Injected);
         let changed = match result {
             SteerResult::Injected => {
                 let message = {
@@ -1052,6 +1053,11 @@ impl Controller {
         };
         if changed {
             self.dispatch_next_queued(thread_id);
+            if injected {
+                self.advance_steer_run(thread_id);
+            } else {
+                self.steer_runs.remove(&thread_id);
+            }
             self.touch();
         }
         changed

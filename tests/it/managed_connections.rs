@@ -1215,7 +1215,7 @@ fn the_card_of_an_own_copy_offers_an_install_only_after_a_failed_test() {
         .expect("settings shortcut")
         .mock_single_click(PointerEventButton::Left);
     ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
-        .nth(2)
+        .nth(3)
         .expect("Agents page")
         .mock_single_click(PointerEventButton::Left);
     let offered = || {

@@ -7,6 +7,7 @@ import { ProviderIcon } from "sidebar.slint";
 import { ApprovalSettings } from "approvals.slint";
 import { ProjectSettingsModel } from "project_settings.slint";
 import { McpSettingsPage } from "mcp_connections.slint";
+import { Keymap, Shortcut } from "shortcuts.slint";
 
 component Row inherits HorizontalLayout {
     in property <string> label;
@@ -187,6 +188,141 @@ component AppearancePage inherits VerticalLayout {
             selected(i) => { Settings.diff-wrap = i == 0; }
         }
     }
+}
+
+// One shortcut that can be changed: its keys, and the way back to the default.
+component KeyRow inherits VerticalLayout {
+    in property <string> action;
+    in property <string> label;
+    in property <string> hint;
+    in property <Shortcut> shortcut;
+    // The keys were taken or given up.
+    callback finished;
+    property <bool> waiting: Keymap.recording == root.action;
+
+    Row {
+        label: root.label;
+        hint: root.hint;
+        if root.shortcut.changed: IconButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/refresh.svg");
+            accessible-role: button;
+            accessible-label: "Restore the default keys of " + root.label;
+            accessible-action-default => { self.clicked(); }
+            clicked => { Keymap.reset(root.action); }
+        }
+        key-button := Button {
+            y: (parent.height - self.height) / 2;
+            width: 150px;
+            text: root.waiting ? "Press keys…" : root.shortcut.label;
+            primary: root.waiting;
+            accessible-role: button;
+            accessible-label: "Change the keys of " + root.label;
+            accessible-value: root.shortcut.label;
+            accessible-action-default => { self.clicked(); }
+            clicked => {
+                Keymap.error = "";
+                Keymap.recording = root.action;
+                recorder.focus();
+            }
+        }
+    }
+    recorder := FocusScope {
+        height: 0px;
+        focus-on-click: false;
+        changed has-focus => {
+            if !self.has-focus && root.waiting {
+                Keymap.recording = "";
+                Keymap.error = "";
+            }
+        }
+        key-pressed(event) => {
+            if !root.waiting { return reject; }
+            Keymap.record(root.action, event);
+            if Keymap.recording == "" { root.finished(); }
+            return accept;
+        }
+    }
+    if Keymap.error != "" && Keymap.error-action == root.action: Text {
+        text: Keymap.error;
+        color: Theme.danger;
+        font-size: Theme.font-size-sm;
+        horizontal-alignment: right;
+        wrap: word-wrap;
+    }
+}
+
+component FixedRow inherits Row {
+    in property <string> keys;
+    Text {
+        text: root.keys;
+        width: 150px;
+        color: Theme.muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ShortcutsPage inherits VerticalLayout {
+    callback finished;
+    init => {
+        Keymap.recording = "";
+        Keymap.error = "";
+    }
+
+    Section { text: "MESSAGE"; }
+    KeyRow {
+        action: "send";
+        label: "Send or queue";
+        hint: "While the agent works, the message waits in the queue";
+        shortcut: Keymap.send;
+        finished => { root.finished(); }
+    }
+    KeyRow {
+        action: "steer";
+        label: "Steer";
+        hint: "Your queued messages and this one go into the running turn";
+        shortcut: Keymap.steer;
+        finished => { root.finished(); }
+    }
+    Section { text: "DICTATION"; }
+    KeyRow {
+        action: "dictate";
+        label: "Start or stop dictation";
+        shortcut: Keymap.dictate;
+        finished => { root.finished(); }
+    }
+    Section { text: "ISSUES AND GIT"; }
+    KeyRow {
+        action: "save-issue";
+        label: "Save an issue or reply";
+        shortcut: Keymap.save-issue;
+        finished => { root.finished(); }
+    }
+    KeyRow {
+        action: "commit";
+        label: "Commit";
+        shortcut: Keymap.commit;
+        finished => { root.finished(); }
+    }
+    Text {
+        text: "Click a shortcut, then press the new one. Esc cancels.";
+        color: Theme.faint;
+        font-size: Theme.font-size-sm;
+        height: 30px;
+        vertical-alignment: center;
+    }
+
+    Section { text: "FIXED"; }
+    FixedRow { label: "New line"; keys: "Shift+Enter"; }
+    FixedRow { label: "Dictate while held"; keys: "Space"; }
+    FixedRow { label: "Close or cancel"; keys: "Esc"; }
+    FixedRow { label: "Confirm a dialog, pick from a list"; keys: "Enter, ↑ ↓"; }
+    FixedRow { label: "Select all, copy, cut, paste"; keys: Keymap.primary-label + "+A C X V"; }
+    FixedRow { label: "Undo, redo"; keys: Keymap.primary-label + "+Z, " + Keymap.primary-label + "+Y"; }
+    FixedRow { label: "Scroll the message input"; keys: "Page Up, Page Down"; }
 }
 
 // A connection being added or edited, in place of its row.
@@ -1614,7 +1750,7 @@ export component SettingsDialog inherits Rectangle {
     in property <string> voice-notice;
     in property <string> voice-error;
     in-out property <int> page: 0;
-    property <[string]> pages: ["General", "Appearance", "Agents", "Skills", "Voice input", "MCP connections", "Access", "Servers"];
+    property <[string]> pages: ["General", "Appearance", "Agents", "Skills", "Voice input", "MCP connections", "Access", "Servers", "Shortcuts"];
     changed page => { page-scroll.content-y = 0px; }
     callback close;
     callback agent-edited(int, string, string);
@@ -1650,7 +1786,7 @@ export component SettingsDialog inherits Rectangle {
     // Click outside closes.
     TouchArea { clicked => { root.close(); } }
 
-    FocusScope {
+    dialog-keys := FocusScope {
         init => { self.focus(); }
         key-pressed(event) => {
             if event.text == Key.Escape {
@@ -1695,7 +1831,8 @@ export component SettingsDialog inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
-                    for name[i] in root.pages: Rectangle {
+                    // Shortcuts are listed after Appearance.
+                    for i in [0, 1, 8, 2, 3, 4, 5, 6, 7]: Rectangle {
                         height: 32px;
                         border-radius: 6px;
                         background: i == root.page ? Theme.selected : nav-ta.has-hover ? Theme.hover : transparent;
@@ -1710,12 +1847,13 @@ export component SettingsDialog inherits Rectangle {
                                     : i == 3 ? @image-url("icons/pencil.svg")
                                     : i == 4 ? @image-url("icons/panel.svg")
                                     : i == 5 ? @image-url("icons/mic.svg")
-                                    : i == 7 ? @image-url("icons/server.svg") : @image-url("icons/terminal.svg");
+                                    : i == 7 ? @image-url("icons/server.svg")
+                                    : i == 8 ? @image-url("icons/keyboard.svg") : @image-url("icons/terminal.svg");
                                 size: 14px;
                                 colorize: i == root.page ? Theme.text : Theme.muted;
                             }
                             Text {
-                                text: name;
+                                text: root.pages[i];
                                 font-size: Theme.font-size-lg;
                                 font-weight: i == root.page ? 600 : 400;
                                 color: i == root.page ? Theme.text : Theme.muted;
@@ -1782,6 +1920,9 @@ export component SettingsDialog inherits Rectangle {
                             }
                         }
                         if root.page == 7: ServersPage { }
+                        if root.page == 8: ShortcutsPage {
+                            finished => { dialog-keys.focus(); }
+                        }
                         if root.page == 1: AppearancePage { }
                         if root.page == 2: AgentsPage {
                             agents: root.agents;

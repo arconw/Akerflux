@@ -7,6 +7,7 @@ import { QueueRow } from "chat_queue.slint";
 import { TranscriptRow, TranscriptText, MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll } from "chat_transcript.slint";
 import { AttachmentEditor } from "attachment_editor.slint";
 import { AttachmentStrip, VoiceButton } from "composer.slint";
+import { Keymap } from "shortcuts.slint";
 import { ScriptSquareButton, ScriptRunPopup, ScriptOutputModel, ScriptOutputPanel, ScriptFailureNotice } from "scripts.slint";
 
 export { MarkdownSelection, SelectionSpan, TranscriptSelection, TranscriptScroll }
@@ -187,6 +188,8 @@ export component ChatPane inherits Rectangle {
     in-out property <string> editing-queue;
 
     callback send(string) -> bool;
+    // Sends the text, if any, and steers the queue into the running turn.
+    callback send-steer(string) -> bool;
     callback child-confirm-send;
     callback child-confirm-cancel;
     callback paste-attachment(int, int) -> int;
@@ -265,6 +268,11 @@ export component ChatPane inherits Rectangle {
 
     function submit() {
         if root.has-thread && root.has-draft && root.send(input.text) {
+            input.text = "";
+        }
+    }
+    function submit-steer() {
+        if root.has-thread && root.send-steer(input.text) {
             input.text = "";
         }
     }
@@ -1285,8 +1293,7 @@ export component ChatPane inherits Rectangle {
                                                     self.set-selection-offsets(selection.anchor, selection.cursor);
                                                 }
                                             }
-                                            if (event.modifiers.control || event.modifiers.meta)
-                                                && event.modifiers.shift && event.text == " " {
+                                            if Keymap.matches(Keymap.dictate, event) {
                                                 root.voice-shortcut();
                                                 return accept;
                                             }
@@ -1298,7 +1305,11 @@ export component ChatPane inherits Rectangle {
                                                 TranscriptSelection.cancel();
                                                 return accept;
                                             }
-                                            if event.text == Key.Return && !event.modifiers.shift {
+                                            if Keymap.matches(Keymap.steer, event) {
+                                                root.submit-steer();
+                                                return accept;
+                                            }
+                                            if Keymap.matches(Keymap.send, event) {
                                                 root.submit();
                                                 return accept;
                                             }
@@ -1366,8 +1377,8 @@ export component ChatPane inherits Rectangle {
                                         ? "Message " + root.thread.title
                                         : root.thread.state == "disconnected"
                                             ? "Disconnected — create a new thread to continue"
-                                            : root.thread.running ? "Agent is working — your message will be queued"
-                                            : "Ask " + root.thread.agent + " anything…  (Enter to send, Shift+Enter for newline)";
+                                            : root.thread.running ? "Agent is working — " + Keymap.send.label + " queues, " + Keymap.steer.label + " steers"
+                                            : "Ask " + root.thread.agent + " anything…  (" + Keymap.send.label + " to send, Shift+Enter for newline)";
                                     font-size: Settings.input-font;
                                     color: Theme.faint;
                                     overflow: elide;

@@ -63,6 +63,8 @@ stateDiagram-v2
 
 Queue dispatch uses one prompt at a time per session. A pending approval is associated with its session, and cancellation resolves or clears it. Send now cancels the active prompt, waits for completion and starts the chosen entry. A failed or disconnected turn and startup recovery pause the queue and leave pending work recoverable.
 
+Ctrl+Enter steers the messages of the user into the running turn, in queue order with the typed one last (`steer_run.rs`). Each is requested after the adapter took the one before, so the order holds; a refusal, a failure or the end of the turn leaves the rest queued. Messages of other chats and host notices stay.
+
 Queue entries are either user messages or host notices (`host`, e.g. subagent updates). Stop (`Thread::stop`) works like interrupting a CLI agent:
 
 - On a running user thread with a queued user message, the first such message is sent once the cancel resolves (the `pending_send_now` path).
@@ -231,7 +233,7 @@ flowchart LR
     Api --> Caret
 ```
 
-The microphone button is a layout sibling of the composer input and the stop/send buttons, so the draft never runs underneath it. Recording is capped at five minutes; `Ctrl+Shift+Space` toggles it and `Esc` cancels without inserting text.
+The microphone button is a layout sibling of the composer input and the stop/send buttons, so the draft never runs underneath it. Recording is capped at five minutes; `Ctrl+Shift+Space` (or the keys chosen in Settings → Shortcuts) toggles it and `Esc` cancels without inserting text.
 
 ## Switching and forking
 

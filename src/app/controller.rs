@@ -36,6 +36,7 @@ mod remote;
 mod remote_calls;
 mod session_config;
 mod skill_parts;
+mod steer_run;
 mod storage;
 mod threads;
 mod updates;
@@ -871,6 +872,7 @@ pub struct Controller {
     pending_config: HashMap<(ThreadId, u64), PendingConfigEdit>,
     commands: HashMap<(ThreadId, SegmentId), SessionCommands>,
     compactions: HashMap<ThreadId, CompactRun>,
+    steer_runs: HashMap<ThreadId, steer_run::SteerRun>,
     reported_compactions: HashMap<(SegmentId, u64, String), compaction::ReportedCompaction>,
     activities: activity::Activities,
     agent_turns: HashMap<ThreadId, AgentTurnWatch>,
@@ -1075,6 +1077,7 @@ impl Controller {
             pending_config: HashMap::new(),
             commands: HashMap::new(),
             compactions: HashMap::new(),
+            steer_runs: HashMap::new(),
             reported_compactions: HashMap::new(),
             activities: activity::Activities::default(),
             agent_turns: HashMap::new(),

@@ -3,7 +3,7 @@
 
 use crate::agents::AgentId;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 pub const MIN_SCALE_PERCENT: i32 = 75;
 pub const MAX_SCALE_PERCENT: i32 = 150;
@@ -71,6 +71,9 @@ pub struct UiSettings {
     pub tool_lines: usize,
     /// Long File Diff lines wrap. Off, the code scrolls sideways.
     pub diff_wrap: bool,
+    /// Keys the user changed, by action; the others have their defaults.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 impl UiSettings {
@@ -143,6 +146,7 @@ impl Default for UiSettings {
             thinking_lines: 3,
             tool_lines: 2,
             diff_wrap: false,
+            shortcuts: BTreeMap::new(),
         }
     }
 }
@@ -178,6 +182,7 @@ struct LegacyUiSettings {
     thinking_lines: usize,
     tool_lines: usize,
     diff_wrap: bool,
+    shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for LegacyUiSettings {
@@ -212,6 +217,7 @@ impl Default for LegacyUiSettings {
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
             diff_wrap: ui.diff_wrap,
+            shortcuts: ui.shortcuts,
         }
     }
 }
@@ -251,6 +257,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
             diff_wrap: ui.diff_wrap,
+            shortcuts: ui.shortcuts,
         }
         .migrate_legacy())
     }

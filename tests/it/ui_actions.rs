@@ -1072,7 +1072,7 @@ fn named_connectors_in_the_chat_picker() {
         .expect("settings shortcut")
         .mock_single_click(PointerEventButton::Left);
     ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
-        .nth(2)
+        .nth(3)
         .expect("Agents page")
         .mock_single_click(PointerEventButton::Left);
     let add = ElementHandle::find_by_element_id(&ui, "AgentsPage::add-connector")
@@ -3257,7 +3257,7 @@ fn the_connector_card_sets_the_default_mode() {
         .expect("settings button")
         .mock_single_click(PointerEventButton::Left);
     ElementHandle::find_by_element_id(&ui, "SettingsDialog::nav-ta")
-        .nth(2)
+        .nth(3)
         .expect("Agents page")
         .mock_single_click(PointerEventButton::Left);
     let dropdowns = ElementHandle::find_by_element_id(&ui, "AgentCard::default-mode");

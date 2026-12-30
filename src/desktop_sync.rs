@@ -144,6 +144,9 @@ pub struct ThreadView {
     pub transcript_loading: bool,
     pub needs_history: bool,
     pub steerable: Vec<QueueEntryId>,
+    /// Queued messages that follow the one being steered.
+    #[serde(default)]
+    pub steer_waiting: Vec<QueueEntryId>,
     pub live_requests: Vec<String>,
     #[serde(default)]
     pub advertised_skills: Vec<String>,
@@ -263,7 +266,7 @@ where
 /// can no longer read what this build sends, and move [`OLDEST_SERVER`] or
 /// [`OLDEST_WINDOW`] when this build can no longer read the other side.
 /// `tests::the_window_protocol_changes_only_on_purpose` notices changes.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 /// The oldest server protocol a window of this build works with.
 pub const OLDEST_SERVER: u32 = 1;
 /// The oldest window protocol a server of this build serves.
@@ -276,6 +279,8 @@ pub const MODELS_PROTOCOL: u32 = 3;
 pub const CONNECTOR_SIGN_IN_PROTOCOL: u32 = 4;
 /// The first protocol that supports editing project Git settings.
 pub const PROJECT_GIT_PROTOCOL: u32 = 5;
+/// The first protocol whose servers steer a whole queue.
+pub const STEER_QUEUE_PROTOCOL: u32 = 6;
 
 /// Whether this window and its server work together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -610,13 +615,23 @@ pub enum Command {
     Fork { parent: ThreadId, title: String, agent: AgentId, anchor: TurnId },
     Delete { thread: ThreadId },
     MoveThread { thread: ThreadId, spot: DropSpot },
-    SendWithAttachments { thread: ThreadId, text: String, attachments: Vec<Attachment>, child: bool },
+    SendWithAttachments {
+        thread: ThreadId,
+        text: String,
+        attachments: Vec<Attachment>,
+        child: bool,
+        /// Then steer the user's queue into the running turn.
+        #[serde(default)]
+        steer: bool,
+    },
     Send { thread: ThreadId, text: String },
     Stop { thread: ThreadId },
     SendNow { thread: ThreadId, entry: QueueEntryId },
     EditQueue { thread: ThreadId, entry: QueueEntryId, text: String },
     RemoveQueue { thread: ThreadId, entry: QueueEntryId },
     Steer { thread: ThreadId, entry: QueueEntryId },
+    /// Since [`STEER_QUEUE_PROTOCOL`].
+    SteerQueue { thread: ThreadId },
     ToggleImportSelection { index: usize },
     ToggleAllImportSelection,
     ImportSelected,
@@ -768,7 +783,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (5, "78669291e94f4465"),
+            (6, "f0abb3cb86223927"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

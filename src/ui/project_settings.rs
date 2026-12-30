@@ -270,7 +270,7 @@ pub(super) fn open_link(
     let settings = ui.global::<ProjectSettingsModel>();
     if let Some(page) = target.strip_prefix("global/") {
         // The indices follow the navigation in SettingsDialog.
-        let pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers"];
+        let pages = ["general", "appearance", "agents", "skills", "voice", "mcp", "access", "servers", "shortcuts"];
         if let Some(index) = pages.iter().position(|name| *name == page) {
             settings.set_open(false);
             ui.set_settings_page(index as i32);

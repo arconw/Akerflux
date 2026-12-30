@@ -331,6 +331,7 @@ static EMPTY_VIEW: ThreadView = ThreadView {
     transcript_loading: false,
     needs_history: false,
     steerable: Vec::new(),
+    steer_waiting: Vec::new(),
     live_requests: Vec::new(),
     advertised_skills: Vec::new(),
     mcp_pending: false,
@@ -900,6 +901,18 @@ impl Controller {
                     .collect()
             })
             .unwrap_or_default();
+        let steer_waiting = self
+            .chat
+            .thread(id)
+            .map(|thread| {
+                thread
+                    .queue
+                    .iter()
+                    .filter(|entry| self.steer_waiting(id, entry.id))
+                    .map(|entry| entry.id)
+                    .collect()
+            })
+            .unwrap_or_default();
         ThreadView {
             state: self.thread_state(id).into(),
             activity: self.chat_activity(id).into(),
@@ -915,6 +928,7 @@ impl Controller {
             transcript_loading: self.transcript_loading(id),
             needs_history: self.transcript_needs_history(id),
             steerable,
+            steer_waiting,
             live_requests: self
                 .permissions
                 .iter()
@@ -1001,8 +1015,10 @@ impl Controller {
             Command::Fork { parent, title, agent, anchor } => ok(self.fork(parent, title, agent, anchor)?),
             Command::Delete { thread } => ok(self.delete_checked(thread)?),
             Command::MoveThread { thread, spot } => ok(self.move_thread(thread, spot)?),
-            Command::SendWithAttachments { thread, text, attachments, child } => {
-                let sent = if child {
+            Command::SendWithAttachments { thread, text, attachments, child, steer } => {
+                let sent = if steer {
+                    self.send_and_steer(thread, text, attachments, child)
+                } else if child {
                     self.send_child_from_user_with_attachments(thread, text, attachments)
                 } else {
                     self.send_with_attachments(thread, text, attachments)
@@ -1015,6 +1031,7 @@ impl Controller {
             Command::EditQueue { thread, entry, text } => ok(self.edit_queue(thread, entry, text)),
             Command::RemoveQueue { thread, entry } => ok(self.remove_queue(thread, entry)),
             Command::Steer { thread, entry } => ok(self.steer(thread, entry)),
+            Command::SteerQueue { thread } => ok(self.steer_queue(thread)),
             Command::ToggleImportSelection { index } => ok(self.toggle_import_selection(index)),
             Command::ToggleAllImportSelection => {
                 self.toggle_all_import_selection();
@@ -1319,6 +1336,37 @@ mod tests {
         let mut window = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
         window.poll();
         (server, window)
+    }
+
+    #[test]
+    fn a_window_steers_through_its_server() {
+        let (server, mut window) = pair();
+        let agent = server
+            .borrow_mut()
+            .create_connector(crate::agents::ConnectorTemplate::Codex, "Fixture".into())
+            .unwrap();
+        window.poll();
+        let chat = window.create_thread(agent, "/tmp/steer");
+        let commands = {
+            let mut server = server.borrow_mut();
+            let mut setting = server.agents.get(agent).unwrap().clone();
+            setting.steering = true;
+            server.upsert_agent_setting(setting);
+            let segment = crate::app::controller::tests::bound_segment(&mut server, chat);
+            let commands = crate::app::controller::tests::attach_worker(&mut server, segment);
+            server.workers.get_mut(&segment).unwrap().supports_steering = true;
+            assert!(server.send_checked(chat, "task").unwrap());
+            commands
+        };
+        assert!(window.send(chat, "queued"));
+        assert!(window.send_and_steer(chat, "typed".into(), Vec::new(), false).unwrap());
+        let thread = window.thread(chat).unwrap();
+        let ids = thread.queue.iter().map(|entry| entry.id).collect::<Vec<_>>();
+        assert_eq!(ids.len(), 2);
+        assert!(thread.queue[0].steer.is_some(), "the first is on its way");
+        assert!(window.steer_waiting(chat, ids[1]), "the next one waits for it");
+        let steers = commands.try_iter().filter(|command| matches!(command, WorkerCommand::Steer(_)));
+        assert_eq!(steers.count(), 1);
     }
 
     fn add_messages(server: &Rc<RefCell<Controller>>, thread: ThreadId, count: u64) {

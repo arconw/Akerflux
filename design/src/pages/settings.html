@@ -6,6 +6,7 @@
       <h2>Settings</h2>
       <button type="button" data-tab="general" class="is-active">{{icon:settings}}General</button>
       <button type="button" data-tab="appearance">{{icon:sparkle}}Appearance</button>
+      <button type="button" data-tab="shortcuts">{{icon:keyboard}}Shortcuts</button>
       <button type="button" data-tab="agents">{{icon:terminal}}Agents</button>
       <button type="button" data-tab="skills">{{icon:pencil}}Skills</button>
       <button type="button" data-tab="mcp">{{icon:terminal}}MCP connections</button>
@@ -20,6 +21,9 @@
         </div>
         <div class="settings__page" data-pane="appearance" hidden>
           <!-- @include partials/settings/appearance.html -->
+        </div>
+        <div class="settings__page" data-pane="shortcuts" hidden>
+          <!-- @include partials/settings/shortcuts.html -->
         </div>
         <div class="settings__page" data-pane="agents" hidden>
           <!-- @include partials/settings/agents.html -->

@@ -1,6 +1,6 @@
 use crate::ui::shortcuts::EditingShortcuts;
 use crate::ui::wheel::WinitWheel;
-use crate::ui::{AppWindow, Settings};
+use crate::ui::{AppWindow, Keymap, Settings};
 use slint::platform::WindowEvent;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor, winit::event::WindowEvent as NativeEvent,
@@ -158,14 +158,16 @@ pub(crate) fn init(ui: &AppWindow, percent: i32, qt: bool) {
         if crate::diagnostics::enabled() {
             shortcuts.diagnose(event, translated.is_some());
         }
-        if let Some(event) = translated {
-            window.dispatch_event(event);
+        // Before the translated event: dictation also works outside text fields.
+        if let Some(ui) = weak.upgrade()
+            && !crate::ui::keymap::recording(&ui)
+            && shortcuts.voice_shortcut(event, &ui.global::<Keymap>().get_dictate())
+        {
+            ui.invoke_voice_shortcut();
             return EventResult::PreventDefault;
         }
-        if shortcuts.voice_shortcut(event) {
-            if let Some(ui) = weak.upgrade() {
-                ui.invoke_voice_shortcut();
-            }
+        if let Some(event) = translated {
+            window.dispatch_event(event);
             return EventResult::PreventDefault;
         }
         if wheel.handle(&weak, window, event) {

@@ -393,6 +393,50 @@ fn steering_requires_opt_in_and_advertised_capability_then_injects_once() {
 }
 
 #[test]
+fn the_waiting_queue_is_steered_in_order() {
+    let dir = temp_dir();
+    let marker = dir.path().join("steer-queue-marker");
+    let mut controller = Controller::load(None, fixture_with_marker("steer", marker.clone()));
+    enable_steering(&mut controller, AgentId::Codex, true);
+    let thread = controller.create_thread(AgentId::Codex, workspace(&dir, "steer-queue"));
+    assert!(controller.send(thread, "first task"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        joined(controller, thread, MessageKind::Agent).contains("working:first task")
+    });
+    for text in ["one", "two", "three"] {
+        assert!(controller.send(thread, text));
+    }
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        let first = controller.thread(thread).expect("thread").queue[0].id;
+        controller.can_steer(thread, first)
+    });
+    assert!(controller.steer_queue(thread));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread(thread).is_some_and(|thread| thread.queue.is_empty())
+    });
+    let state = controller.thread(thread).expect("thread");
+    let taken = state
+        .messages
+        .iter()
+        .filter(|message| message.kind == MessageKind::User)
+        .map(|message| message.text.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(taken, ["first task", "one", "two", "three"]);
+    assert_eq!(state.status, akerflux::domain::ThreadStatus::Running);
+    assert!(controller.stop(thread));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(thread) == "idle"
+    });
+    controller.shutdown();
+    let log = std::fs::read_to_string(&marker).expect("fixture marker");
+    let steered = log
+        .lines()
+        .filter(|line| line.starts_with("steer:"))
+        .collect::<Vec<_>>();
+    assert_eq!(steered, ["steer:one", "steer:two", "steer:three"], "{log}");
+}
+
+#[test]
 fn steering_sends_normal_prompt_content_blocks() {
     let dir = temp_dir();
     let marker = dir.path().join("steer-blocks-marker");

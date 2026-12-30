@@ -46,7 +46,7 @@ af alias rm spec.md         # --all: all of yours
 - Code: `[src/main.rs:42](/absolute/workspace/path/src/main.rs:42)` opens File Diff and highlights that one-based line. Put a destination with spaces in angle brackets: `[notes.md:7](</workspace/Project Notes/notes.md:7>)`.
 - A screenshot or document: link to the absolute file in the chat's workspace on the server, and keep it there. `[Screenshot](akerflux-file:/work/view.png)` adds a thumbnail above your reply (a plain image path works too), `[Report](<akerflux-file:/work/test report.pdf>)` a file card. Both open a preview, where **Open in system app** opens supported files, never scripts or programs.
 - `[Review](akerflux-diff:/work/view.png)` opens File Diff without a card. Link code and scripts this way, not as file cards. A file can have both links.
-- `[Roles](akerflux-settings:project/roles)`. Pages under `project/` (access, mcp, skills, aliases, roles, notes, .akerflux, git, worktrees, issues) and `global/` (general, appearance, agents, skills, voice, mcp, access, access-rules, servers).
+- `[Roles](akerflux-settings:project/roles)`. Pages under `project/` (access, mcp, skills, aliases, roles, notes, .akerflux, git, worktrees, issues) and `global/` (general, appearance, agents, skills, voice, mcp, access, access-rules, servers, shortcuts).
 
 ## Parts
 

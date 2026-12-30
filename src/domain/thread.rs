@@ -1482,6 +1482,16 @@ impl Thread {
         true
     }
 
+    /// Whether the user wrote this waiting message: it is neither a host report
+    /// nor a message of another chat.
+    pub(crate) fn queued_by_user(&self, entry: &QueueEntry) -> bool {
+        !entry.host
+            && self.queued_peer.get(&entry.id).is_none_or(|metadata| {
+                metadata.peer.is_none()
+                    && !matches!(metadata.origin, Some(MessageOrigin::Agent { .. } | MessageOrigin::Host))
+            })
+    }
+
     /// Whether a queued entry was sent by the agent of `sender`.
     pub(crate) fn queued_from(&self, entry: QueueEntryId, sender: ThreadId) -> bool {
         self.queued_peer.get(&entry).is_some_and(|metadata| {

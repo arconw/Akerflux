@@ -631,6 +631,93 @@ fn insert_attachments(
     }
 }
 
+/// Sends the typed message; with `steer`, it and the queue go into the running
+/// turn. Returns whether the input may be cleared.
+fn submit(
+    ui: &AppWindow,
+    controller: &Shared<Controller>,
+    view: &Shared<ViewState>,
+    text: &str,
+    steer: bool,
+) -> bool {
+    let Some(id) = current_thread(ui, &view.borrow()) else {
+        return false;
+    };
+    let restored = {
+        let mut view = view.borrow_mut();
+        let paste_dir = view.paste_dir.clone();
+        view.drafts.get_mut(&id).map_or(Ok(()), |draft| {
+            draft.sync_pasted_files(text, paste_dir.as_deref())
+        })
+    };
+    if let Err(error) = restored {
+        ui.set_startup_notice(format!("Could not restore the pasted attachment. {error}").into());
+        return false;
+    }
+    let is_child = controller
+        .borrow()
+        .thread(id)
+        .is_some_and(|thread| thread.subagent.is_some());
+    let empty = text.trim().is_empty()
+        && !view
+            .borrow()
+            .drafts
+            .get(&id)
+            .is_some_and(|draft| draft.attachments.iter().any(|(item, _)| item.is_in(text)));
+    if steer && empty {
+        // Nothing typed: only the queue goes into the turn.
+        controller.borrow_mut().steer_queue(id);
+        refresh(ui, &controller.borrow(), &mut view.borrow_mut());
+        return false;
+    }
+    if is_child {
+        if empty {
+            return false;
+        }
+        view.borrow_mut().child_confirm = Some(super::PendingChildSend {
+            thread: id,
+            text: text.to_string(),
+            steer,
+        });
+        ui.set_startup_notice("".into());
+        refresh(ui, &controller.borrow(), &mut view.borrow_mut());
+        return false;
+    }
+    let attachments = view
+        .borrow()
+        .drafts
+        .get(&id)
+        .map(Draft::payload)
+        .unwrap_or_default();
+    let result = {
+        let mut controller = controller.borrow_mut();
+        if steer {
+            controller.send_and_steer(id, text.to_string(), attachments, false)
+        } else {
+            controller.send_with_attachments(id, text.to_string(), attachments)
+        }
+    };
+    match result {
+        Ok(true) => {
+            ui.set_startup_notice("".into());
+            let mut view = view.borrow_mut();
+            if let Some(mut draft) = view.drafts.remove(&id) {
+                let removed = draft.prune(text);
+                cleanup_pasted_files(view.paste_dir.as_deref(), &removed);
+            }
+            refresh_attachments(ui, &view, Some(id));
+        }
+        Ok(false) => return false,
+        Err(error) => {
+            ui.set_startup_notice(error.to_string().into());
+            refresh(ui, &controller.borrow(), &mut view.borrow_mut());
+            return false;
+        }
+    }
+    refresh(ui, &controller.borrow(), &mut view.borrow_mut());
+    true
+}
+
 pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Shared<ViewState>) {
     ui.on_has_dropped_files(|data| data.has_file_paths());
     {
@@ -786,73 +873,16 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
     {
         let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
         ui.on_send(move |text| -> bool {
-            let Some(ui) = weak.upgrade() else {
-                return false;
-            };
-            let Some(id) = current_thread(&ui, &view.borrow()) else {
-                return false;
-            };
-            let restored = {
-                let mut view = view.borrow_mut();
-                let paste_dir = view.paste_dir.clone();
-                view.drafts.get_mut(&id).map_or(Ok(()), |draft| {
-                    draft.sync_pasted_files(&text, paste_dir.as_deref())
-                })
-            };
-            if let Err(error) = restored {
-                ui.set_startup_notice(format!("Could not restore the pasted attachment. {error}").into());
-                return false;
-            }
-            let is_child = controller
-                .borrow()
-                .thread(id)
-                .is_some_and(|thread| thread.subagent.is_some());
-            if is_child {
-                let has_attachments = view
-                    .borrow()
-                    .drafts
-                    .get(&id)
-                    .is_some_and(|draft| draft.attachments.iter().any(|(item, _)| item.is_in(&text)));
-                if text.trim().is_empty() && !has_attachments {
-                    return false;
-                }
-                view.borrow_mut().child_confirm = Some(super::PendingChildSend {
-                    thread: id,
-                    text: text.to_string(),
-                });
-                ui.set_startup_notice("".into());
-                refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
-                return false;
-            }
-            let attachments = view
-                .borrow()
-                .drafts
-                .get(&id)
-                .map(Draft::payload)
-                .unwrap_or_default();
-            let result =
-                controller
-                    .borrow_mut()
-                    .send_with_attachments(id, text.to_string(), attachments);
-            match result {
-                Ok(true) => {
-                    ui.set_startup_notice("".into());
-                    let mut view = view.borrow_mut();
-                    if let Some(mut draft) = view.drafts.remove(&id) {
-                        let removed = draft.prune(&text);
-                        cleanup_pasted_files(view.paste_dir.as_deref(), &removed);
-                    }
-                    refresh_attachments(&ui, &view, Some(id));
-                }
-                Ok(false) => return false,
-                Err(error) => {
-                    ui.set_startup_notice(error.to_string().into());
-                    refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
-                    return false;
-                }
-            }
-            refresh(&ui, &controller.borrow(), &mut view.borrow_mut());
-            true
+            weak.upgrade()
+                .is_some_and(|ui| submit(&ui, &controller, &view, &text, false))
+        });
+    }
+
+    {
+        let (weak, controller, view) = (ui.as_weak(), controller.clone(), view.clone());
+        ui.on_send_steer(move |text| -> bool {
+            weak.upgrade()
+                .is_some_and(|ui| submit(&ui, &controller, &view, &text, true))
         });
     }
 
@@ -878,9 +908,14 @@ pub(super) fn bind(ui: &AppWindow, controller: &Shared<Controller>, view: &Share
                 .get(&id)
                 .map(Draft::payload)
                 .unwrap_or_default();
-            let result = controller
-                .borrow_mut()
-                .send_child_from_user_with_attachments(id, pending.text, attachments);
+            let result = {
+                let mut controller = controller.borrow_mut();
+                if pending.steer {
+                    controller.send_and_steer(id, pending.text, attachments, true)
+                } else {
+                    controller.send_child_from_user_with_attachments(id, pending.text, attachments)
+                }
+            };
             match result {
                 Ok(true) => {
                     ui.set_startup_notice("".into());

@@ -873,6 +873,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
         thinking_lines: 5,
         tool_lines: 7,
         diff_wrap: true,
+        shortcuts: [("steer".to_owned(), "Ctrl+J".to_owned())].into(),
     };
     assert_eq!(ui.theme_index(), 2);
     assert_eq!(UiSettings::theme_name(2), "ember");

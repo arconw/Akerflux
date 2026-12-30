@@ -1,6 +1,7 @@
 import { HorizontalViewport, HorizontalScrollbar } from "vertical_scroll.slint";
 import { DraftAttachment, Motion, Theme } from "theme.slint";
 import { Icon, IconButton } from "widgets.slint";
+import { Keymap } from "shortcuts.slint";
 
 // Cards of the files and pictures in a draft, scrolled sideways.
 export component AttachmentStrip inherits Rectangle {
@@ -146,7 +147,7 @@ export component VoiceButton inherits Rectangle {
             ? root.error
             : root.state == "recording" ? (root.held ? "Release Space to transcribe (Esc cancels)" : "Stop dictation (Esc cancels)")
             : root.state == "transcribing" ? "Transcribing..."
-            : "Dictate (hold Space or Ctrl+Shift+Space)";
+            : "Dictate (hold Space or " + Keymap.dictate.label + ")";
     }
 
     width: root.state == "recording" ? 58px : 30px;
