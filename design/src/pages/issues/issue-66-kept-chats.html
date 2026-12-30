@@ -1,0 +1,13 @@
+<!-- @title: Chats kept loaded -->
+<style>
+  .kept-demo { max-width: 620px; margin: 8px 0 18px; padding: 4px 18px 14px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .kept-note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+</style>
+
+<p class="lead">Settings → General starts with a Chats section. The window keeps the messages of the last opened chats, so going back to one shows it at once.</p>
+
+<div class="kept-demo">
+  <!-- @include partials/settings/general.html -->
+</div>
+
+<p class="kept-note">The number counts the open chat: 5 keeps it and the four opened before it, 1 keeps only the open one. A kept chat takes new messages while another chat is open. It shows no “Loading messages…” when selected again. A chat that falls out of the list is loaded as before, with its latest messages first. The range is 1 to 20, the default is 5.</p>

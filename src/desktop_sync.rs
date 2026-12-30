@@ -28,7 +28,7 @@ pub const NEWEST_TRANSCRIPT_BUDGET: usize = 256 * 1024;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SyncRequest {
-    /// Chats whose whole transcript the window shows.
+    /// Chats whose whole transcript the window keeps: the one on screen first.
     #[serde(default)]
     pub open: Vec<ThreadId>,
     /// The window can take a transcript from its latest messages back to the

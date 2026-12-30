@@ -652,6 +652,7 @@ export global Settings {
     // Long File Diff lines continue on the next row instead of scrolling sideways.
     in-out property <bool> diff-wrap: false;
     in-out property <int> max-subagents: 10;
+    in-out property <int> kept-chats: 5;
 
     callback settings-changed;
 
@@ -672,6 +673,7 @@ export global Settings {
     changed tool-expanded => { settings-changed(); }
     changed tool-lines => { settings-changed(); }
     changed diff-wrap => { settings-changed(); }
+    changed kept-chats => { settings-changed(); }
     changed max-subagents => { settings-changed(); }
 }
 

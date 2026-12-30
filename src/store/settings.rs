@@ -14,6 +14,9 @@ pub const DEFAULT_PROVIDER_LOGO_PERCENT: i32 = 70;
 pub const DEFAULT_MAX_SUBAGENTS: usize = 10;
 pub const MIN_MAX_SUBAGENTS: usize = 1;
 pub const MAX_MAX_SUBAGENTS: usize = 50;
+pub const DEFAULT_KEPT_CHATS: usize = 5;
+pub const MIN_KEPT_CHATS: usize = 1;
+pub const MAX_KEPT_CHATS: usize = 20;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -71,6 +74,9 @@ pub struct UiSettings {
     pub tool_lines: usize,
     /// Long File Diff lines wrap. Off, the code scrolls sideways.
     pub diff_wrap: bool,
+    /// How many of the last opened chats a window keeps loaded, the open one
+    /// included.
+    pub kept_chats: usize,
     /// Keys the user changed, by action; the others have their defaults.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, String>,
@@ -146,6 +152,7 @@ impl Default for UiSettings {
             thinking_lines: 3,
             tool_lines: 2,
             diff_wrap: false,
+            kept_chats: DEFAULT_KEPT_CHATS,
             shortcuts: BTreeMap::new(),
         }
     }
@@ -182,6 +189,7 @@ struct LegacyUiSettings {
     thinking_lines: usize,
     tool_lines: usize,
     diff_wrap: bool,
+    kept_chats: usize,
     shortcuts: BTreeMap<String, String>,
 }
 
@@ -217,6 +225,7 @@ impl Default for LegacyUiSettings {
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
             diff_wrap: ui.diff_wrap,
+            kept_chats: ui.kept_chats,
             shortcuts: ui.shortcuts,
         }
     }
@@ -257,6 +266,7 @@ impl<'de> Deserialize<'de> for UiSettings {
             thinking_lines: ui.thinking_lines,
             tool_lines: ui.tool_lines,
             diff_wrap: ui.diff_wrap,
+            kept_chats: ui.kept_chats,
             shortcuts: ui.shortcuts,
         }
         .migrate_legacy())
@@ -345,6 +355,9 @@ impl UiSettings {
         }
         if !matches!(self.right_tab, 0 | 1 | 2 | 4) {
             return Err(format!("right tab {} is out of range", self.right_tab));
+        }
+        if !(MIN_KEPT_CHATS..=MAX_KEPT_CHATS).contains(&self.kept_chats) {
+            return Err(format!("chats kept loaded must be {MIN_KEPT_CHATS}..={MAX_KEPT_CHATS}"));
         }
         if self.thinking_lines == 0 || self.tool_lines == 0 {
             return Err("visible line defaults must be positive".into());
@@ -542,5 +555,20 @@ mod steering_tests {
         assert!(read(r#"{"id":"codex"}"#).steering);
         let off = AgentSetting { steering: false, ..Default::default() };
         assert!(!read(&serde_json::to_string(&off).unwrap()).steering);
+    }
+}
+
+#[cfg(test)]
+mod kept_chats_tests {
+    use super::UiSettings;
+
+    #[test]
+    fn five_chats_are_kept_and_the_number_has_limits() {
+        let read = |json: &str| serde_json::from_str::<UiSettings>(json).unwrap();
+        assert_eq!(read("{}").kept_chats, 5);
+        for (kept_chats, valid) in [(0, false), (1, true), (20, true), (21, false)] {
+            let settings = UiSettings { kept_chats, ..UiSettings::default() };
+            assert_eq!(settings.validate().is_ok(), valid, "{kept_chats}");
+        }
     }
 }

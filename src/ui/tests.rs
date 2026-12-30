@@ -5097,6 +5097,39 @@ fn only_text_shown_at_the_end_of_a_chat_makes_it_open_slowly() {
 }
 
 #[test]
+fn an_image_that_stays_decoded_does_not_make_a_chat_open_slowly_again() {
+    use crate::domain::Screenshot;
+
+    let controller = transcript_controller();
+    let id = controller.borrow_mut().create_thread(AgentId::OpenCode, transcript_workspace());
+    let model = TranscriptModel::new(&controller);
+    let options = SegmentOptions { thinking_expanded: false, tool_expanded: false };
+    let slow = || {
+        let controller = controller.borrow();
+        model.opens_slowly(&controller, controller.thread(id).unwrap(), options)
+    };
+    // Noise, so that the file stays large.
+    let mut seed = 1u32;
+    let noise = image::RgbaImage::from_fn(700, 700, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgba(seed.to_le_bytes())
+    });
+    let mut bytes = Vec::new();
+    noise
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .unwrap();
+    let mut message = transcript_message(1, MessageKind::User, "Look at this.");
+    message.screenshots.push(Screenshot::from_png(&bytes));
+    controller.borrow_mut().test_seed_transcript(id, vec![message]);
+
+    assert!(slow());
+    model.reconcile(&controller.borrow(), Some(id));
+    assert!(model.row_data(0).is_some());
+    model.reconcile(&controller.borrow(), None);
+    assert!(!slow());
+}
+
+#[test]
 fn diff_lines_appear_before_their_colors_and_keep_them() {
     use crate::git_diff::{DiffLine as Line, LineKind};
 

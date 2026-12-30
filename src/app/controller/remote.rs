@@ -352,6 +352,9 @@ pub(super) struct Remote {
     global: GlobalView,
     /// Chats whose whole transcript this window has.
     full: HashSet<ThreadId>,
+    /// The last opened chats, the selected one first. They stay open for the
+    /// server, so that going back to one loads nothing.
+    kept: Vec<ThreadId>,
     /// Chats whose transcript comes newest first: the message of the server's
     /// copy that the window's one starts with.
     starts: HashMap<ThreadId, usize>,
@@ -454,6 +457,7 @@ impl Controller {
             views: HashMap::new(),
             global: GlobalView::default(),
             full: HashSet::new(),
+            kept: Vec::new(),
             starts: HashMap::new(),
             partial_transcripts: HashMap::new(),
             hello: None,
@@ -680,11 +684,17 @@ impl Controller {
         let Some(remote) = self.remote.as_mut() else {
             return false;
         };
-        let open = self
-            .chat
-            .selection
-            .into_iter()
+        if let Some(selected) = self.chat.selection {
+            remote.kept.retain(|id| *id != selected);
+            remote.kept.insert(0, selected);
+        }
+        remote.kept.retain(|id| self.chat.thread(*id).is_some());
+        remote.kept.truncate(self.ui.kept_chats.max(1));
+        let open = remote
+            .kept
+            .iter()
             .filter(|id| !remote.restart.contains(id))
+            .copied()
             .collect::<Vec<_>>();
         if std::mem::take(&mut remote.ui_dirty) {
             let settings = self.ui.clone();
@@ -766,6 +776,7 @@ impl Controller {
                     // while a separate transcript is still being assembled.
                     let open = thread.messages.is_empty()
                         && (self.chat.selection == Some(id)
+                            || remote.kept.contains(&id)
                             || remote.starts.contains_key(&id)
                             || remote.partial_transcripts.contains_key(&id));
                     let messages = if remote.full.contains(&id) || open {
@@ -1513,6 +1524,12 @@ mod tests {
         assert_eq!(cancels.count(), 1);
     }
 
+    fn keep_chats(window: &mut Controller, count: usize) {
+        let mut settings = window.ui_settings().clone();
+        settings.kept_chats = count;
+        window.set_ui_settings(settings);
+    }
+
     fn add_messages(server: &Rc<RefCell<Controller>>, thread: ThreadId, count: u64) {
         let mut server = server.borrow_mut();
         let messages = &mut server.chat.thread_mut(thread).unwrap().messages;
@@ -1638,6 +1655,8 @@ mod tests {
                 Rc::new(RefCell::new(window)),
                 Rc::new(VecModel::default()),
             );
+            // The chats left behind load again when they are opened.
+            ui.global::<crate::ui::Settings>().set_kept_chats(1);
             ui.set_right_visible(false);
             ui.window().set_size(slint::LogicalSize::new(900., 600.));
             ui.show().unwrap();
@@ -1660,6 +1679,32 @@ mod tests {
             ui.invoke_select_thread(row(&second));
             load_with_the_latest_message_at_the_bottom(&ui);
         }
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn going_back_to_a_kept_chat_shows_it_without_loading() {
+        use crate::ui::{AppBridge, AppWindow};
+        use slint::{ComponentHandle, Model, VecModel};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let (server, mut window) = pair();
+        let first = long_history(&server, &mut window, "Reply 5".into()).to_string();
+        let second = long_history(&server, &mut window, "Reply 5".into()).to_string();
+        let ui = AppWindow::new().unwrap();
+        let _bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(window)), Rc::new(VecModel::default()));
+        ui.set_right_visible(false);
+        ui.window().set_size(slint::LogicalSize::new(900., 600.));
+        ui.show().unwrap();
+        for id in [&first, &second] {
+            let row = ui.get_threads().iter().position(|row| row.id.as_str() == id).unwrap();
+            ui.invoke_select_thread(row as i32);
+            load_with_the_latest_message_at_the_bottom(&ui);
+        }
+        let row = ui.get_threads().iter().position(|row| row.id.as_str() == first).unwrap();
+        ui.invoke_select_thread(row as i32);
+        assert!(!ui.get_transcript_loading());
+        assert_eq!(ui.get_items().row_count(), 5);
     }
 
     /// Replies with a thought of 100 KB before every sixth, so that the history
@@ -1749,9 +1794,85 @@ mod tests {
         }
     }
 
+    /// Chats with ten messages each, none of them opened yet.
+    fn unopened_chats(server: &Rc<RefCell<Controller>>, window: &mut Controller, count: usize) -> Vec<ThreadId> {
+        let chats = (0..count)
+            .map(|_| {
+                let id = window.create_thread(AgentId::OpenCode, ".");
+                add_messages(server, id, 10);
+                id
+            })
+            .collect();
+        window.create_thread(AgentId::OpenCode, ".");
+        window.poll();
+        chats
+    }
+
+    fn open(window: &mut Controller, id: ThreadId) {
+        assert!(window.select(id));
+        window.poll();
+        window.poll();
+    }
+
+    #[test]
+    fn the_last_opened_chats_stay_loaded() {
+        let (server, mut window) = pair();
+        keep_chats(&mut window, 3);
+        let chats = unopened_chats(&server, &mut window, 3);
+        for chat in &chats {
+            open(&mut window, *chat);
+        }
+        // All three are whole, and going back to the first loads nothing.
+        for chat in &chats {
+            assert_eq!(messages_of(&window, *chat).len(), 10);
+        }
+        assert!(window.select(chats[0]));
+        assert!(!window.transcript_loading(chats[0]));
+        window.poll();
+        assert_eq!(messages_of(&window, chats[0]).len(), 10);
+
+        // A fourth one takes the place of the chat opened longest ago.
+        let fourth = window.create_thread(AgentId::OpenCode, ".");
+        window.poll();
+        window.poll();
+        assert_eq!(window.selection(), Some(fourth));
+        assert_eq!(messages_of(&window, chats[1]).len(), TAIL_MESSAGES);
+        assert_eq!(messages_of(&window, chats[0]).len(), 10);
+        assert_eq!(messages_of(&window, chats[2]).len(), 10);
+
+        // With one, only the chat on screen stays.
+        keep_chats(&mut window, 1);
+        window.poll();
+        window.poll();
+        assert_eq!(messages_of(&window, chats[0]).len(), TAIL_MESSAGES);
+        assert_eq!(messages_of(&window, chats[2]).len(), TAIL_MESSAGES);
+    }
+
+    #[test]
+    fn a_kept_chat_gets_what_arrives_while_another_is_open() {
+        let (server, mut window) = pair();
+        let chats = unopened_chats(&server, &mut window, 2);
+        open(&mut window, chats[0]);
+        open(&mut window, chats[1]);
+        let append = |id: u64, chat: ThreadId| {
+            let mut server = server.borrow_mut();
+            let message = Message::new(MessageId::new(id), None, MessageKind::Agent, "Arrived".into());
+            server.chat.thread_mut(chat).unwrap().messages.push(message);
+            server.touch();
+        };
+
+        append(500, chats[0]);
+        window.poll();
+        assert_eq!(window.selection(), Some(chats[1]));
+        assert_eq!(messages_of(&window, chats[0]), messages_of(&server.borrow(), chats[0]));
+        assert!(window.select(chats[0]));
+        assert!(!window.transcript_loading(chats[0]));
+    }
+
     #[test]
     fn a_chat_left_while_older_messages_arrive_loads_again() {
         let (server, mut window) = pair();
+        keep_chats(&mut window, 1);
         let long = several_parts(&server, &mut window, 300);
         let other = window.selection().unwrap();
         assert!(window.select(long));

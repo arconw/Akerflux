@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chats kept loaded · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Chats kept loaded</h1></header>
+    <style>
+  .kept-demo { max-width: 620px; margin: 8px 0 18px; padding: 4px 18px 14px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .kept-note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+</style>
+
+<p class="lead">Settings → General starts with a Chats section. The window keeps the messages of the last opened chats, so going back to one shows it at once.</p>
+
+<div class="kept-demo">
+  <div class="section-label">Chats</div>
+<div class="s-row">
+  <div><div class="s-row__label">Chats kept loaded</div><div class="s-row__hint">The last opened chats open at once; more use more memory</div></div>
+  <div class="s-row__control">
+    <div class="stepper" data-setting="kept-chats">
+      <button type="button" data-step="-1" aria-label="Decrease">−</button><span class="stepper__value"></span><button type="button" data-step="1" aria-label="Increase">+</button>
+    </div>
+  </div>
+</div>
+<div class="section-label">Subagents</div>
+<div class="s-row">
+  <div><div class="s-row__label">Maximum per chat</div><div class="s-row__hint">Refuse new child chats beyond this limit</div></div>
+  <div class="s-row__control">
+    <div class="stepper" data-setting="max-subagents">
+      <button type="button" data-step="-1" aria-label="Decrease">−</button><span class="stepper__value"></span><button type="button" data-step="1" aria-label="Increase">+</button>
+    </div>
+  </div>
+</div>
+<div class="section-label">Profile storage</div>
+<div class="s-row">
+  <div><div class="s-row__label">Configuration folder</div><div class="s-row__hint"><code>~/.akerflux/config</code></div></div>
+  <div class="s-row__control"><button class="btn" type="button">Open folder</button></div>
+</div>
+
+</div>
+
+<p class="kept-note">The number counts the open chat: 5 keeps it and the four opened before it, 1 keeps only the open one. A kept chat takes new messages while another chat is open. It shows no “Loading messages…” when selected again. A chat that falls out of the list is loaded as before, with its latest messages first. The range is 1 to 20, the default is 5.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

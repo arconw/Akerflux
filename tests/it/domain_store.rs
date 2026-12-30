@@ -873,6 +873,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
         thinking_lines: 5,
         tool_lines: 7,
         diff_wrap: true,
+        kept_chats: 8,
         shortcuts: [("steer".to_owned(), "Ctrl+J".to_owned())].into(),
     };
     assert_eq!(ui.theme_index(), 2);
@@ -896,6 +897,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     let legacy_object = legacy.as_object_mut().unwrap();
     legacy_object.remove("git_manager_enabled");
     legacy_object.remove("text_spacing_percent");
+    legacy_object.remove("kept_chats");
     legacy_object.remove("diff_wrap");
     legacy_object.remove("provider_logo_percent");
     legacy_object.remove("chat_row_height");
@@ -907,6 +909,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
     let loaded: UiSettings = serde_json::from_value(legacy).expect("load older UI settings");
     assert!(!loaded.git_manager_enabled);
     assert_eq!(loaded.text_spacing_percent, 120);
+    assert_eq!(loaded.kept_chats, 5);
     assert!(!loaded.diff_wrap, "older profiles keep one row per line");
     assert_eq!(loaded.provider_logo_percent, 70, "older profiles get the smaller logos");
     assert_eq!(loaded.chat_row_height, 30);

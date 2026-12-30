@@ -1421,6 +1421,7 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui_settings.set_tool_expanded(settings.tool_expanded);
     ui_settings.set_tool_lines(settings.tool_lines as i32);
     ui_settings.set_diff_wrap(settings.diff_wrap);
+    ui_settings.set_kept_chats(settings.kept_chats as i32);
     ui_settings.set_max_subagents(max_subagents as i32);
     keymap::apply(ui, &settings.shortcuts);
     ui.set_sidebar_width(settings.sidebar_width);
@@ -1468,6 +1469,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         tool_expanded: settings.get_tool_expanded(),
         tool_lines: settings.get_tool_lines().max(1) as usize,
         diff_wrap: settings.get_diff_wrap(),
+        kept_chats: settings.get_kept_chats().max(1) as usize,
         shortcuts: previous.shortcuts.clone(),
     }
 }

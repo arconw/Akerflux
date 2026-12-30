@@ -32,6 +32,7 @@
     'user-font': { min: 10, max: 24, step: 1, def: 14, suffix: ' px', css: ['--font-user', (v) => v + 'px'] },
     'text-spacing': { min: 100, max: 160, step: 5, def: 120, suffix: '%', css: ['--text-spacing', (v) => String(v / 100)] },
     'tool-lines': { min: 1, max: 20, step: 1, def: 2, suffix: '', css: ['--tool-lines', (v) => String(v)] },
+    'kept-chats': { min: 1, max: 20, step: 1, def: 5, suffix: '' },
     'max-subagents': { min: 1, max: 50, step: 1, def: 10, suffix: '' },
   };
 

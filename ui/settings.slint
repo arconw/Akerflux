@@ -657,6 +657,18 @@ component GeneralPage inherits VerticalLayout {
     in property <string> configuration-folder;
     callback open-configuration-folder;
 
+    Section { text: "CHATS"; }
+    Row {
+        label: "Chats kept loaded";
+        hint: "The last opened chats open at once; more use more memory";
+        Stepper {
+            y: (parent.height - self.height) / 2;
+            value <=> Settings.kept-chats;
+            minimum: 1;
+            maximum: 20;
+        }
+    }
+
     Section { text: "SUBAGENTS"; }
     Row {
         label: "Maximum per chat";

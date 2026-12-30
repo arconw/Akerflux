@@ -506,6 +506,7 @@ impl TranscriptModel {
         const ROW: usize = 512;
         const SLOW: usize = 64 * 1024;
         let expansions = self.expansions.borrow();
+        let cache = self.cache.borrow();
         let mut size = 0;
         for message in thread.messages.iter().rev()
             .filter(|message| shown_in_transcript(controller, thread, message))
@@ -520,7 +521,12 @@ impl TranscriptModel {
                 }),
             };
             // Decoding an image takes about as long as text of a twentieth of its size.
-            size += message.images().map(|image| image.base64().len() / 20).sum::<usize>();
+            // A row laid out before, as in a chat left a moment ago, keeps it decoded.
+            let decoded = cache.entries.get(&(thread.id, message.id))
+                .is_some_and(|(revision, _)| *revision == controller.transcript_revision(thread.id, message.id));
+            if !decoded {
+                size += message.images().map(|image| image.base64().len() / 20).sum::<usize>();
+            }
             if size >= SLOW {
                 return true;
             }

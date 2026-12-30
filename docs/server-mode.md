@@ -136,6 +136,10 @@ to what the window already has go along. A window asks for this with
 `newest_first`; if it or the server predates that, the chat loads from the first
 message in 4 MB chunks and shows when complete.
 
+The last opened chats stay open for the server (5, Settings → General), so going
+back to one loads nothing. The server sends them only what changes. Messages
+are shared, so comparing and keeping the sent copy costs it little.
+
 ```mermaid
 sequenceDiagram
     participant UI as Window (replica)
