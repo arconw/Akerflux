@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://arconw.github.io/akerflux/"><img src="ui/icons/akerflux.svg" width="104" height="104" alt="Akerflux website"></a>
+<a href="https://arconw.github.io/Akerflux/"><img src="ui/icons/akerflux.svg" width="104" height="104" alt="Akerflux website"></a>
 
 <h1>Akerflux</h1>
 
@@ -32,7 +32,7 @@ A native desktop app for **Codex, Claude Code, OpenCode and Antigravity**, built
   <a href="https://github.com/arconw/akerflux/releases/latest/download/akerflux-linux-x64.AppImage"><img src="docs/images/download-appimage.svg" alt="Download Linux x64 AppImage for glibc 2.39 or newer" width="188"></a>
 </p>
 
-[Website](https://arconw.github.io/akerflux/) · [All releases](https://github.com/arconw/akerflux/releases) · [Latest release notes](https://github.com/arconw/akerflux/releases/latest) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/latest/download/SHA256SUMS)
+[Website](https://arconw.github.io/Akerflux/) · [All releases](https://github.com/arconw/akerflux/releases) · [Latest release notes](https://github.com/arconw/akerflux/releases/latest) · [SHA-256 checksums](https://github.com/arconw/akerflux/releases/latest/download/SHA256SUMS)
 
 </div>
 
