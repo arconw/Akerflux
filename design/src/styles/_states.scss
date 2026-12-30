@@ -95,8 +95,7 @@
 .msg-row { display: flex; align-items: flex-start; gap: 10px; }
 .msg-row__body { flex: 1; min-width: 0; }
 .msg-check { display: none; margin-top: 4px; }
-.transcript-wrap.is-select .msg-check { display: inline-grid; }
-.transcript-wrap.is-select .msg-row.is-picked .msg-check { background: var(--c-accent); border-color: var(--c-accent); }
+.transcript-wrap.is-select .msg-check { display: inline-block; }
 .sel-controls {
   position: absolute;
   top: 12px;
@@ -213,7 +212,7 @@
 .perm-group__actions { display: none; flex-direction: column; gap: 6px; padding: 2px 12px 12px 38px; }
 .perm-group.is-open .perm-group__actions { display: flex; }
 .perm-action { display: flex; align-items: flex-start; gap: 10px; }
-.perm-action .check { margin-top: 2px; }
+.perm-action .switch { margin-top: 2px; }
 .perm-action__text { display: flex; flex-direction: column; min-width: 0; }
 .perm-action__text code { font-size: var(--fs-md); color: var(--c-text); }
 .perm-action__text small { font-size: var(--fs-sm); color: var(--c-faint); margin-top: 1px; }

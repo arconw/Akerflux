@@ -2906,7 +2906,7 @@ fn select_mode_switching_thread_clears_the_choice() {
 }
 
 #[test]
-fn select_mode_checkbox_toggles_a_message() {
+fn select_mode_switch_toggles_a_message() {
     ensure_testing_backend();
     let ui = AppWindow::new().unwrap();
     let _bridge = AppBridge::attach(&ui, transcript_controller(), Rc::new(VecModel::default()));
@@ -2917,11 +2917,11 @@ fn select_mode_checkbox_toggles_a_message() {
     selection.invoke_begin();
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
 
-    let checks = i_slint_backend_testing::ElementHandle::find_by_element_type_name(&ui, "Check")
+    let checks = i_slint_backend_testing::ElementHandle::find_by_element_type_name(&ui, "Switch")
         .collect::<Vec<_>>();
-    assert_eq!(checks.len(), 3, "one checkbox per visible message");
+    assert_eq!(checks.len(), 3, "one switch per visible message");
     for check in &checks {
-        assert_eq!(check.size().width, 20.0);
+        assert_eq!(check.size().width, 34.0);
         assert_eq!(check.size().height, 20.0);
     }
     checks[1].mock_single_click(slint::platform::PointerEventButton::Left);

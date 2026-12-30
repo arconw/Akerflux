@@ -602,65 +602,33 @@ export component Divider inherits Rectangle {
     background: Theme.border;
 }
 
+// The only on/off control. Off is outlined, on is filled, partly selected
+// (`mixed`, for "select all") is tinted with a dash in the middle.
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
+    in property <bool> mixed;
+    in property <bool> enabled: true;
     callback toggled(bool);
+    property <bool> partial: root.mixed && !root.checked;
 
     width: 34px;
     height: 20px;
     horizontal-stretch: 0;
     border-radius: 10px;
-    background: checked ? Theme.accent : Theme.border-strong;
-    animate background { duration: 120ms; }
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.checked ? Theme.accent : root.partial ? Theme.accent-soft : transparent;
+    border-width: 1.5px;
+    border-color: root.checked || root.partial ? Theme.accent : Theme.muted;
+    animate background, border-color { duration: 120ms; }
 
     Rectangle {
-        x: root.checked ? root.width - self.width - 3px : 3px;
-        y: 3px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: #ffffff;
-        animate x { duration: 120ms; easing: ease-out; }
-    }
-
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.checked); }
-    }
-}
-
-// Tri-state checkbox: checked, unchecked, or mixed.
-export component Check inherits Rectangle {
-    in-out property <bool> checked;
-    in property <bool> mixed;
-    in property <bool> enabled: true;
-    // Box edge length; the check glyph and mixed dash scale with it.
-    in property <length> size: 16px;
-    callback toggled(bool);
-
-    width: root.size;
-    height: root.size;
-    horizontal-stretch: 0;
-    border-radius: root.size * 0.25;
-    opacity: root.enabled ? 1 : 0.45;
-    background: root.checked || root.mixed ? Theme.accent : transparent;
-    border-width: 1px;
-    border-color: root.checked || root.mixed ? Theme.accent : Theme.border-strong;
-
-    if root.checked: Icon {
-        source: @image-url("icons/check.svg");
-        size: root.size - 4px;
-        x: (root.width - self.width) / 2;
+        x: root.checked ? root.width - self.width - 3px : root.partial ? (root.width - self.width) / 2 : 4px;
         y: (root.height - self.height) / 2;
-        colorize: Theme.accent-fg;
-    }
-    if root.mixed && !root.checked: Rectangle {
-        x: root.size * 0.25;
-        y: (root.size - 2px) / 2;
-        width: root.size * 0.5;
-        height: 2px;
-        border-radius: 1px;
-        background: Theme.accent-fg;
+        width: root.checked || root.partial ? 14px : 12px;
+        height: root.partial ? 4px : self.width;
+        border-radius: self.height / 2;
+        background: root.checked ? Theme.accent-fg : root.partial ? Theme.accent : Theme.muted;
+        animate x, width, height { duration: 120ms; easing: ease-out; }
     }
 
     TouchArea {

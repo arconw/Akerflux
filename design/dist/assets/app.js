@@ -168,7 +168,7 @@
   AK.init = (root = document) => {
     root.querySelectorAll('.stepper').forEach((el) => (el.dataset.setting ? initSettingStepper(el) : initUnboundStepper(el)));
     root.querySelectorAll('[data-segmented]').forEach(initSegmented);
-    root.querySelectorAll('[role="switch"], .check:not(.msg-check)').forEach(initToggle);
+    root.querySelectorAll('[role="switch"]:not(.msg-check)').forEach(initToggle);
     root.querySelectorAll('.dropdown[data-dropdown]').forEach(initDropdown);
     root.querySelectorAll('[data-tabs]').forEach(initTabs);
     root.querySelectorAll('[data-popover]').forEach((el) => { el.hidden = true; });
@@ -430,7 +430,7 @@
     if (label) label.textContent = view === 'history' ? 'Commit graph' : 'Working tree';
   }
 
-  // Transcript selection (ui/chat.slint select-controls, ui/chat_transcript.slint per-message Check).
+  // Transcript selection (ui/chat.slint select-controls, ui/chat_transcript.slint per-message Switch).
   function initTranscript(wrap) {
     const pickedCount = () => wrap.querySelectorAll('.msg-check[aria-checked="true"]').length;
     const sync = () => {

@@ -2,7 +2,7 @@ import { AdapterUpdatesModel } from "adapter_updates.slint";
 import { ServerModel } from "server.slint";
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme, Settings, DiagnosticsModel, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
-import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, Check, PathPicker, NativePicker } from "widgets.slint";
+import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, PathPicker, NativePicker } from "widgets.slint";
 import { ProviderIcon } from "sidebar.slint";
 import { ApprovalSettings } from "approvals.slint";
 import { ProjectSettingsModel } from "project_settings.slint";
@@ -350,7 +350,7 @@ component ServersPage inherits VerticalLayout {
             spacing: 4px;
             HorizontalLayout {
                 spacing: 6px;
-                Check {
+                Switch {
                     checked: connection.startup-system;
                     enabled: connection.startup-changeable && connection.progress == "" && connection.confirm-instance == "";
                     y: (parent.height - self.height) / 2;
@@ -453,7 +453,7 @@ component GeneralPage inherits VerticalLayout {
     Section { text: "DIAGNOSTICS"; }
     Row {
         label: "Enable diagnostics";
-        diagnostics-enabled := Check {
+        diagnostics-enabled := Switch {
             y: (parent.height - self.height) / 2;
             checked: DiagnosticsModel.enabled;
             accessible-role: checkbox;

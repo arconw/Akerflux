@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switches instead of checkboxes · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Switches instead of checkboxes</h1></header>
+    <style>
+  .sw-theme { display:grid; grid-template-columns:110px repeat(5, 56px); align-items:center; max-width:460px; padding:8px 12px; background:var(--c-bg); color:var(--c-text); border:1px solid var(--c-border); }
+  .sw-row { display:flex; align-items:center; gap:10px; max-width:520px; min-height:36px; padding:0 12px; border:1px solid var(--c-border); background:var(--c-surface); font-size:var(--fs-md); }
+  .sw-row b { flex:1; font-weight:600; }
+</style>
+<p class="lead">Every checkbox becomes a switch. Off is an outline with a grey knob on the left, on is filled with the accent and the knob on the right, partly selected is a tinted track with a dash in the middle.</p>
+
+<h2>Themes</h2>
+<p class="hint">Off, partly selected, on, disabled off, disabled on.</p>
+  <div class="theme-midnight sw-theme"><strong>Midnight</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-graphite sw-theme"><strong>Graphite</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-ember sw-theme"><strong>Ember</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-forest sw-theme"><strong>Forest</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-ocean sw-theme"><strong>Ocean</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-plum sw-theme"><strong>Plum</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-rose sw-theme"><strong>Rose</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-onyx sw-theme"><strong>Onyx</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-daylight sw-theme"><strong>Daylight</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-paper sw-theme"><strong>Paper</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-sage sw-theme"><strong>Sage</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+  <div class="theme-lilac sw-theme"><strong>Lilac</strong><span class="switch" aria-checked="false"></span><span class="switch" aria-checked="mixed"></span><span class="switch" aria-checked="true"></span><span class="switch" aria-checked="false" aria-disabled="true"></span><span class="switch" aria-checked="true" aria-disabled="true"></span></div>
+
+<h2>Selection lists</h2>
+<p>Import sessions, some rows picked:</p>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="mixed" aria-label="Select all loaded sessions"></span><b>Select all</b><span class="hint">1 selected</span></div>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="true" aria-label="Select Refactor the relay queue"></span><b>Refactor the relay queue</b></div>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="false" aria-label="Select Review terminal policy"></span><b>Review terminal policy</b></div>
+<div class="sw-row"><span class="switch" aria-checked="false" aria-disabled="true" aria-label="Already imported"></span><b>Already imported session</b></div>
+
+<p>Git panel file row:</p>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="true" aria-label="Select AGENTS.md"></span><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg><b>AGENTS.md</b><span class="badge badge--warn">M</span></div>
+
+<p>Message selection: the switch sits in a wider left gutter.</p>
+<div class="sw-row" style="align-items:flex-start;padding-block:8px"><span class="switch" role="switch" aria-checked="true" aria-label="Select message"></span><span>The stop controls are available in the chat.</span></div>
+
+<h2>Single options</h2>
+<p><em>Amend</em> in the Git panel, <em>Run in terminal</em> and the script list, <em>Enable diagnostics</em> and <em>Start with the system</em> in Settings:</p>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="false" aria-label="Amend"></span><b>Amend</b></div>
+<div class="sw-row"><span class="switch" role="switch" aria-checked="true" aria-label="Run in terminal"></span><b>Run in terminal</b></div>
+<div class="sw-row"><b>Enable diagnostics</b><span class="switch" role="switch" aria-checked="false" aria-label="Enable diagnostics"></span></div>
+
+<p class="hint">The <em>Tree</em>, <em>All files</em> and <em>Show hidden files</em> toggle buttons in File Diff are buttons, not checkboxes, and stay.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

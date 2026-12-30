@@ -1,6 +1,6 @@
 import { ScrollWindow } from "vertical_scroll.slint";
 import { Theme, Settings, Logic, ChatItem, ItemKind, ToolLayout } from "theme.slint";
-import { Icon, IconButton, Badge, Check, Divider } from "widgets.slint";
+import { Icon, IconButton, Badge, Switch, Divider } from "widgets.slint";
 import { AgentColors } from "sidebar.slint";
 
 export struct SelectionSpan {
@@ -92,7 +92,7 @@ component SelectionArea inherits TouchArea {
     in property <bool> text-cursor: true;
     in property <bool> markdown-links: false;
     in property <bool> marker-links: false;
-    // Message id used when select mode turns a click into a checkbox toggle.
+    // Message id used when select mode turns a click into a switch toggle.
     in property <string> selection-row: "";
     property <bool> dragged: false;
     property <bool> marker-hover: false;
@@ -1061,8 +1061,8 @@ export component TranscriptRow inherits VerticalLayout {
         HorizontalLayout {
             alignment: center;
             // Select mode keeps the right margin the floating select
-            // controls need; left-aligned rows reserve their own checkbox
-            // gutter below. User rows get their checkbox next to the bubble.
+            // controls need; left-aligned rows reserve their own switch
+            // gutter below. User rows get their switch next to the bubble.
             padding-left: 28px;
             padding-right: TranscriptSelection.active ? 46px : 28px;
             message-column := VerticalLayout {
@@ -1072,11 +1072,8 @@ export component TranscriptRow inherits VerticalLayout {
                 if root.item.kind == ItemKind.user: HorizontalLayout {
                     alignment: end;
                     spacing: TranscriptSelection.active ? 9px : 0px;
-                    if TranscriptSelection.active: Check {
+                    if TranscriptSelection.active: Switch {
                         y: 0px;
-                        size: 20px;
-                        border-width: 1.5px;
-                        border-color: self.checked ? Theme.accent : Theme.muted;
                         checked: TranscriptSelection.is-selected(root.item.id, TranscriptSelection.revision);
                         toggled => { TranscriptSelection.toggle(root.item.id); }
                     }
@@ -1093,22 +1090,19 @@ export component TranscriptRow inherits VerticalLayout {
                     }
                 }
                 if root.item.kind != ItemKind.user: Rectangle {
-                    // The checkbox sits in a left gutter and does not take
-                    // part in the row layout, so checking never moves a row.
+                    // The switch sits in a left gutter and does not take
+                    // part in the row layout, so switching never moves a row.
                     height: row-content.preferred-height;
-                    if TranscriptSelection.active && !root.empty-notice: Check {
+                    if TranscriptSelection.active && !root.empty-notice: Switch {
                         x: 0px;
                         y: 0px;
-                        size: 20px;
-                        border-width: 1.5px;
-                        border-color: self.checked ? Theme.accent : Theme.muted;
                         checked: TranscriptSelection.is-selected(root.item.id, TranscriptSelection.revision);
                         toggled => { TranscriptSelection.toggle(root.item.id); }
                     }
                     row-content := VerticalLayout {
-                        x: TranscriptSelection.active && !root.empty-notice ? 32px : 0px;
+                        x: TranscriptSelection.active && !root.empty-notice ? 44px : 0px;
                         y: 0px;
-                        width: parent.width - (TranscriptSelection.active && !root.empty-notice ? 32px : 0px);
+                        width: parent.width - (TranscriptSelection.active && !root.empty-notice ? 44px : 0px);
                         height: parent.height;
                         min-width: 0px;
                         if root.item.kind == ItemKind.agent: AgentMessage {

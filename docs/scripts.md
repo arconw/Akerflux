@@ -17,7 +17,7 @@ to Antigravity via `--add-dir`.
 opens in the workspace and stays open when the command ends. File Diff uses the
 same launcher for its terminal actions.
 
-Turn the checkbox off to run in the background. The panel above the chat shows
+Turn the switch off to run in the background. The panel above the chat shows
 live output and can stop the run, copy its output, or add its details and output
 to the chat draft. Scrolling up pauses the live view. Choose **Latest** to resume.
 Long output is attached as a log file. The script list and

@@ -147,7 +147,7 @@
     if (label) label.textContent = view === 'history' ? 'Commit graph' : 'Working tree';
   }
 
-  // Transcript selection (ui/chat.slint select-controls, ui/chat_transcript.slint per-message Check).
+  // Transcript selection (ui/chat.slint select-controls, ui/chat_transcript.slint per-message Switch).
   function initTranscript(wrap) {
     const pickedCount = () => wrap.querySelectorAll('.msg-check[aria-checked="true"]').length;
     const sync = () => {
