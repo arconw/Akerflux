@@ -63,11 +63,17 @@ export component VerticalScrollbar inherits Rectangle {
 
     track := TouchArea {
         function seek() {
+            // Go on from where the thumb and the content are now: content that
+            // moved under a held thumb does not jump, and both ends stay in reach.
+            let from = root.drag-position;
+            let at = root.position;
             root.drag-position = clamp((self.mouse-y - root.grab-offset) / max(1px, root.height - root.drag-height), 0, 1);
             if root.external {
                 root.seek-to(root.drag-position * root.minimum-offset);
             } else {
-                root.offset = root.drag-position * root.minimum-offset;
+                let target = root.drag-position > from ? at + (1 - at) * (root.drag-position - from) / (1 - from)
+                    : from > 0 ? at * root.drag-position / from : at;
+                root.offset = target * root.minimum-offset;
             }
             root.scrolled();
         }
@@ -176,11 +182,13 @@ export component VerticalScrollView inherits Rectangle {
     in property <length> correction;
     property <length> applied;
     out property <length> view-top: root.following ? -root.minimum-offset
-        : -root.content-y + (root.dragging ? 0px : root.correction - root.applied);
+        : -root.content-y + root.correction - root.applied;
     changed correction => {
         let delta = root.correction - root.applied;
         root.applied = root.correction;
-        if !root.following && !root.dragging { root.move-by(-delta); }
+        // What is read stays still under a held thumb too.
+        if !root.following { root.move-by(-delta); }
+        else if root.dragging { root.content-y = root.minimum-offset; }
     }
 
     public function scroll-to-start() {

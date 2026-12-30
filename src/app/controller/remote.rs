@@ -1869,6 +1869,106 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn a_held_scroll_thumb_keeps_what_is_read_while_older_messages_arrive() {
+        use crate::ui::{AppBridge, AppWindow};
+        use i_slint_backend_testing::{ElementHandle, mock_elapsed_time};
+        use slint::platform::{PointerEventButton, WindowEvent};
+        use slint::{ComponentHandle, LogicalPosition, Model, VecModel};
+
+        i_slint_backend_testing::init_no_event_loop();
+        let frames = |count: usize| {
+            for _ in 0..count {
+                mock_elapsed_time(std::time::Duration::from_millis(8));
+            }
+        };
+        // The thumb is pressed at the end of the chat, dragged a little up, and
+        // dragged to the top.
+        for drag in [0., 40., 10_000.] {
+            let busy = Rc::new(Cell::new(false));
+            let (server, mut window) = pair_with_busy_link(busy.clone());
+            let long = several_parts(&server, &mut window, 300).to_string();
+            let ui = AppWindow::new().unwrap();
+            let _bridge = AppBridge::attach(&ui, Rc::new(RefCell::new(window)), Rc::new(VecModel::default()));
+            ui.set_right_visible(false);
+            ui.window().set_size(slint::LogicalSize::new(900., 600.));
+            ui.show().unwrap();
+            let row = ui.get_threads().iter().position(|row| row.id.as_str() == long).unwrap();
+            ui.invoke_select_thread(row as i32);
+            while ui.get_items().row_count() <= TAIL_MESSAGES {
+                frames(1);
+            }
+            busy.set(true);
+            frames(100);
+            let view = ElementHandle::find_by_element_id(&ui, "ChatPane::transcript").next().unwrap();
+            let part = |id: &str| view.query_descendants().match_id(id).find_all().into_iter().next().unwrap();
+            let track = part("VerticalScrollView::bar");
+            let thumb = part("VerticalScrollbar::thumb");
+            let button = PointerEventButton::Left;
+            let grab = thumb.size().height / 2.;
+            let start = thumb.absolute_position().y + grab;
+            let mut position = LogicalPosition::new(thumb.absolute_position().x + 3., start);
+            ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            let track_top = track.absolute_position().y;
+            let lowest = track_top + grab;
+            while position.y > (start - drag).max(lowest) {
+                position.y = (position.y - 2.).max(lowest);
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+                frames(1);
+            }
+            frames(60);
+            let top = view.absolute_position().y;
+            let (read, _) = ui
+                .get_items()
+                .iter()
+                .filter_map(|item| row_top(&ui, &item.id).map(|y| (item.id.to_string(), y)))
+                .find(|(_, y)| *y >= top)
+                .expect("a row starts in view");
+            // The end of a chat stays at the bottom of the view, the rest at its
+            // top, also when a notice above changes the height of the view.
+            let base = || view.absolute_position().y + if drag == 0. { view.size().height } else { 0. };
+            let place = || row_top(&ui, &read).map(|y| y - base());
+            let at = place().unwrap();
+            assert!(ui.get_items().row_count() < 300);
+
+            busy.set(false);
+            for frame in 0..200 {
+                frames(1);
+                let now = place();
+                assert!(now.is_some_and(|now| (now - at).abs() < 1.), "drag {drag}, frame {frame}: {read} moved from {at} to {now:?}");
+            }
+            assert_eq!(ui.get_items().row_count(), 300);
+            // The fixture's agent cannot start. Its notice takes room from the
+            // track, which would move the pointer's place on it.
+            ui.invoke_dismiss_connection_notice();
+            frames(60);
+            assert_eq!(track.absolute_position().y, track_top, "drag {drag}: the track moved");
+
+            // The thumb still under the pointer goes on from here without a jump:
+            // one pixel up, or down when it is already at the top.
+            let step = if position.y > lowest { -1. } else { 1. };
+            position.y += step;
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            frames(1);
+            let now = place();
+            assert!(
+                now.is_some_and(|now| (now - at) * -step > 0. && (now - at).abs() < view.size().height),
+                "drag {drag}: {step} px moved {read} from {at} to {now:?}"
+            );
+            // And still reaches the first message of the chat.
+            position.y = lowest;
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            frames(20);
+            assert!(row_top(&ui, "message-1").is_some(), "drag {drag}: the top of the chat");
+            let shown = ui.get_items().iter().find_map(|item| row_top(&ui, &item.id).map(|y| (item.id.to_string(), y))).unwrap();
+            ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            frames(100);
+            let after = row_top(&ui, &shown.0);
+            assert!(after.is_some_and(|after| (after - shown.1).abs() < 1.), "drag {drag}: release moved {shown:?} to {after:?}");
+        }
+    }
+
     /// The server only drops a chat that it saw closed, so a chat left and
     /// reopened between two syncs gets no transcript again.
     #[test]
