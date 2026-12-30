@@ -360,25 +360,30 @@ fn command_call(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     Ok(0)
 }
 
-/// `window [--ssh HOST] [--remote-program PATH] [--remote-profile DIR]`
-#[cfg(all(unix, feature = "desktop"))]
+/// `window [--ssh HOST | --wsl DISTRO] [--remote-program PATH] [--remote-profile DIR]`
+#[cfg(feature = "desktop")]
 fn command_window(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
     let mut args = args.to_vec();
     let host = take_value(&mut args, "--ssh")?;
+    let distro = take_value(&mut args, "--wsl")?;
     let program = take_value(&mut args, "--remote-program")?.unwrap_or_default();
     let profile = take_value(&mut args, "--remote-profile")?.unwrap_or_default();
-    ensure_positional(&args, 0, "window takes --ssh, --remote-program and --remote-profile")?;
-    let ssh = host.map(|host| crate::link::SshTarget { host, program, profile, ssh: Vec::new() });
+    ensure_positional(&args, 0, "window takes --ssh or --wsl, --remote-program and --remote-profile")?;
+    if host.is_some() && distro.is_some() {
+        return Err(CliError::Usage("choose one of --ssh and --wsl".into()));
+    }
+    let wsl = distro.is_some();
+    let server = host.or(distro).map(|host| crate::link::ServerTarget { host, program, profile, ssh: Vec::new(), wsl });
     let options = crate::ui::WindowOptions {
         profile: globals.profile.clone(),
-        ssh,
+        server,
         join_waiting: false,
     };
     crate::ui::run_window(options).map_err(|error| CliError::Unavailable(error.to_string()))?;
     Ok(0)
 }
 
-#[cfg(not(all(unix, feature = "desktop")))]
+#[cfg(not(feature = "desktop"))]
 fn command_window(_globals: &Globals, _args: &[String]) -> Result<i32, CliError> {
     Err(CliError::Unavailable("this build has no window; it is a server and CLI only".into()))
 }
@@ -391,7 +396,7 @@ fn over_ssh(globals: &Globals, host: &str, rest: &[String]) -> Result<i32, CliEr
     if agent_context || globals.grant.is_some() || std::env::var_os("AKERFLUX_GRANT").is_some() {
         return Err(CliError::Permission);
     }
-    let target = crate::link::SshTarget {
+    let target = crate::link::ServerTarget {
         host: host.to_owned(),
         program: globals.remote_program.clone().unwrap_or_default(),
         profile: globals
@@ -400,6 +405,7 @@ fn over_ssh(globals: &Globals, host: &str, rest: &[String]) -> Result<i32, CliEr
             .map(|path| path.display().to_string())
             .unwrap_or_default(),
         ssh: Vec::new(),
+        wsl: false,
     };
     let mut tail: Vec<&str> = Vec::new();
     if globals.json {
@@ -435,8 +441,8 @@ fn command_server_startup(
     use crate::server_install::{Shell, StartWith};
     use crate::server_startup::{self, Startup};
     let state: Startup = match shell {
-        Shell::Ssh(target) => {
-            let target = crate::link::SshTarget { profile: profile.to_owned(), ..target.clone() };
+        Shell::Remote(target) => {
+            let target = crate::link::ServerTarget { profile: profile.to_owned(), ..target.clone() };
             let mut tail = vec!["--json", "server", "startup"];
             match startup {
                 Some(StartWith::System) => tail.push("--system"),
@@ -518,11 +524,12 @@ fn command_server(globals: &Globals, args: &[String]) -> Result<i32, CliError> {
         _ => return Err(CliError::Usage("choose one of --system, --on-demand and --apply".into())),
     };
     let shell = match &host {
-        Some(host) => Shell::Ssh(crate::link::SshTarget {
+        Some(host) => Shell::Remote(crate::link::ServerTarget {
             host: host.clone(),
             program: program.clone(),
             profile: String::new(),
             ssh: Vec::new(),
+            wsl: false,
         }),
         None => Shell::Here,
     };
@@ -2989,7 +2996,7 @@ Commands:
   host status                       Report the running host
   host ensure                       Start the host in the background if needed (owner only)
   host relay [--start]              Carry a window's API over standard input and output
-  window [--ssh HOST]               Open a window for this computer's server or one over SSH
+  window [--ssh HOST|--wsl DISTRO]  Open a window for this computer's server, one over SSH or in WSL
                                     (--remote-program PATH, --remote-profile DIR)
   server install [HOST]             Install a server here or on HOST over SSH and record how:
                                     --from copy|release|source, --ref, --features; it starts

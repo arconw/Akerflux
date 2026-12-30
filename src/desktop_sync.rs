@@ -476,8 +476,8 @@ pub struct FileBytes {
 /// of the interface that have no controller at hand find it here.
 pub struct WindowServer {
     pub calls: Calls,
-    /// SSH command words that reach it; `None` on this machine.
-    pub ssh: Option<Vec<String>>,
+    /// The server over SSH or in WSL; `None` for the server of this computer.
+    pub target: Option<crate::link::ServerTarget>,
     /// A name for the server, for folders of files copied from it.
     pub label: String,
 }

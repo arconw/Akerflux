@@ -5330,12 +5330,12 @@ fn settings_keep_exactly_the_connections_the_user_added() {
     assert!(hosts().is_empty(), "the list starts empty");
 
     model.set_editing(-1);
-    model.invoke_save_connection(-1, " devbox ".into(), "".into(), "".into());
-    model.invoke_save_connection(-1, "laptop".into(), "".into(), "~/work".into());
+    model.invoke_save_connection(-1, false, " devbox ".into(), "".into(), "".into());
+    model.invoke_save_connection(-1, false, "laptop".into(), "".into(), "~/work".into());
     assert_eq!(model.get_editing(), -2);
     assert_eq!(hosts(), [("devbox".into(), "".into()), ("laptop".into(), "~/work".into())]);
-    model.invoke_save_connection(0, "devbox.lan".into(), "".into(), "".into());
-    model.invoke_save_connection(-1, "".into(), "".into(), "".into());
+    model.invoke_save_connection(0, false, "devbox.lan".into(), "".into(), "".into());
+    model.invoke_save_connection(-1, false, "".into(), "".into(), "".into());
     assert_eq!(hosts(), [("devbox.lan".into(), "".into()), ("laptop".into(), "~/work".into())]);
     model.invoke_remove_connection(1);
     assert_eq!(hosts(), [("devbox.lan".into(), "".into())]);
@@ -5346,6 +5346,72 @@ fn settings_keep_exactly_the_connections_the_user_added() {
     let saved = other.global::<ServerModel>().get_connections();
     assert_eq!(saved.row_count(), 1);
     assert_eq!(saved.row_data(0).unwrap().host.as_str(), "devbox.lan");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_wsl_connection_offers_the_install_and_then_says_it_runs() {
+    use std::os::unix::fs::PermissionsExt;
+    ensure_testing_backend();
+    let dir = tempfile::tempdir().unwrap();
+    let profile = crate::api::Profile::new(dir.path());
+    let home = dir.path().join("home");
+    let script = |path: &std::path::Path, body: String| {
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // A stand-in for wsl.exe: `-d NAME --exec sh -c SCRIPT` runs here.
+    let wsl = dir.path().join("wsl.exe");
+    script(&wsl, format!("shift 3; exec env -i HOME={} PATH=/usr/bin:/bin \"$@\"", shell_words::quote(&home.display().to_string())));
+    let program = home.join(".local/bin/akerflux");
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    profile.ensure_dir().unwrap();
+    let target = crate::link::ServerTarget {
+        host: "Ubuntu".into(),
+        ssh: vec![wsl.display().to_string()],
+        wsl: true,
+        ..Default::default()
+    };
+    std::fs::write(
+        profile.window_settings_path().with_file_name("connections.json"),
+        serde_json::to_vec(&[&target]).unwrap(),
+    )
+    .unwrap();
+
+    let ui = AppWindow::new().unwrap();
+    server_window::connections::attach(&ui, &profile);
+    let model = ui.global::<ServerModel>();
+    let row = || model.get_connections().row_data(0).unwrap();
+    let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        model.invoke_refresh_connections();
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "{what}: {}", row().error);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(300));
+        }
+    };
+    assert!(row().wsl);
+    assert_eq!(row().label.as_str(), "Ubuntu (WSL)");
+
+    wait("no Akerflux there", &|| row().missing);
+    assert!(row().startup_hint.contains("No Akerflux server in Ubuntu"), "{}", row().startup_hint);
+    assert_eq!(row().server_state.as_str(), "");
+
+    // It answers its status while the file is there, which also ends the
+    // process that keeps the distribution running.
+    let runs = dir.path().join("runs");
+    std::fs::write(&runs, "").unwrap();
+    script(
+        &program,
+        format!(
+            "case \"$*\" in *--version*) echo akerflux ;; *) [ -e {} ] && echo '{{}}' ;; esac",
+            shell_words::quote(&runs.display().to_string())
+        ),
+    );
+    wait("a running server", &|| !row().missing && row().server_state == "Running");
+    assert!(row().startup_hint.contains("keeps Ubuntu running"), "{}", row().startup_hint);
+    std::fs::remove_file(&runs).unwrap();
 }
 
 /// A server connection that is down until the test brings it back.
@@ -5400,7 +5466,7 @@ fn a_window_that_lost_its_server_says_what_happened_and_offers_a_way_out() {
     let ssh = dir.path().join("ssh");
     std::fs::write(&ssh, "#!/bin/sh\necho 'ssh: connect to host laptop port 22: No route to host' >&2\nexit 255\n").unwrap();
     std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let target = crate::link::SshTarget { host: "laptop".into(), ssh: vec![ssh.display().to_string()], ..Default::default() };
+    let target = crate::link::ServerTarget { host: "laptop".into(), ssh: vec![ssh.display().to_string()], ..Default::default() };
     let (up, retried) = (Rc::new(std::cell::Cell::new(false)), Rc::new(std::cell::Cell::new(0)));
     let link = DownLink { up: up.clone(), retried: retried.clone(), told: None };
     let controller: Shared<Controller> = Rc::new(RefCell::new(Controller::remote(
@@ -5411,7 +5477,7 @@ fn a_window_that_lost_its_server_says_what_happened_and_offers_a_way_out() {
         None,
     )));
     let ui = AppWindow::new().unwrap();
-    server_window::attach(&ui, &controller, &crate::link::Route::Ssh(target), &profile);
+    server_window::attach(&ui, &controller, &crate::link::Route::Remote(target), &profile);
     let model = ui.global::<ServerModel>();
     let tick = |done: &dyn Fn() -> bool, what: &str| {
         for _ in 0..400 {

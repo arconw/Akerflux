@@ -1,4 +1,4 @@
-//! Installs and updates an Akerflux server, over SSH or on the machine itself.
+//! Installs and updates an Akerflux server, over SSH, in WSL or on the machine itself.
 //!
 //! The install writes a record next to the executable that says how it was
 //! made: this window's executable, a release file, or a source checkout with
@@ -6,7 +6,7 @@
 //! build starts and answers, and keeps the old one when it does not.
 
 use crate::build_info::BuildInfo;
-use crate::link::SshTarget;
+use crate::link::ServerTarget;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
@@ -45,16 +45,16 @@ pub struct InstallRecord {
     pub service: Option<String>,
 }
 
-/// Where commands run: on the server over SSH, or here.
+/// Where commands run: on the server over SSH or in WSL, or here.
 pub enum Shell {
-    Ssh(SshTarget),
+    Remote(ServerTarget),
     Here,
 }
 
 impl Shell {
     fn label(&self) -> String {
         match self {
-            Self::Ssh(target) => target.host.clone(),
+            Self::Remote(target) => target.label(),
             Self::Here => "this computer".into(),
         }
     }
@@ -66,11 +66,9 @@ impl Shell {
 
     fn run_with_input(&self, script: &str, input: Option<&Path>) -> Result<String, String> {
         let mut command = match self {
-            Self::Ssh(target) => {
-                let mut command = target.ssh_command();
-                command.args(["-T"]).arg(&target.host).arg("sh -c ".to_owned() + &shell_words::quote(script));
-                command
-            }
+            Self::Remote(target) if target.wsl => target.command(&[], script),
+            // The login shell over SSH may be any shell, so sh gets the script.
+            Self::Remote(target) => target.command(&["-T"], &format!("sh -c {}", shell_words::quote(script))),
             Self::Here => {
                 let mut command = std::process::Command::new("/bin/sh");
                 command.arg("-c").arg(script);
@@ -215,8 +213,11 @@ fn stage(shell: &Shell, options: &InstallOptions, report: &mut Vec<String>) -> R
             let base = if url.trim().is_empty() { DEFAULT_RELEASES } else { url.trim() };
             let file = format!("{}/akerflux-server-{target}.tar.gz", base.trim_end_matches('/'));
             report.push(format!("downloading {file}"));
+            // A small distribution may have only one of the two.
             let script = format!(
-                "set -e; dir=$(mktemp -d); curl -fsSL {file} -o \"$dir/a.tar.gz\"; \
+                "set -e; dir=$(mktemp -d); \
+                 if command -v curl >/dev/null; then curl -fsSL {file} -o \"$dir/a.tar.gz\"; \
+                 else wget -qO \"$dir/a.tar.gz\" {file}; fi; \
                  tar -xzf \"$dir/a.tar.gz\" -C \"$dir\"; mkdir -p \"$(dirname {staged})\"; \
                  install -m 755 \"$dir/akerflux\" {staged}; rm -rf \"$dir\"",
                 file = shell_words::quote(&file),
@@ -407,6 +408,20 @@ pub fn read_record(shell: &Shell, program: &str) -> Result<InstallRecord, String
     serde_json::from_str(&text).map_err(|error| format!("the install record is unreadable: {error}"))
 }
 
+/// Installs the server of a WSL connection from the latest release. It starts
+/// when a window connects: Windows starts no distribution by itself.
+pub fn install_in_wsl(target: &ServerTarget) -> Result<Vec<String>, String> {
+    let options = InstallOptions {
+        program: target.program.trim().into(),
+        profile: target.profile.trim().into(),
+        method: Method::Release { url: String::new() },
+        startup: StartWith::OnDemand,
+    };
+    let report = install(&Shell::Remote(target.clone()), &options)?;
+    target.keep_running();
+    Ok(report)
+}
+
 /// Installs a server and writes its record.
 pub fn install(shell: &Shell, options: &InstallOptions) -> Result<Vec<String>, String> {
     let mut report = Vec::new();
@@ -465,15 +480,17 @@ pub fn update_from_window(shell: &Shell, program: &str, profile: &str) -> Result
     } else {
         program.trim().to_owned()
     };
-    let mut report = vec![format!("no install record; copying this build to {program}")];
+    let mut report = vec![format!("no install record; installing {program}")];
+    // A Windows executable does not run there.
+    let method = if cfg!(windows) { Method::Release { url: String::new() } } else { Method::Copy };
     report.extend(install(
         shell,
-        &InstallOptions { program, profile: profile.to_owned(), method: Method::Copy, startup: StartWith::Unchanged },
+        &InstallOptions { program, profile: profile.to_owned(), method, startup: StartWith::Unchanged },
     )?);
     Ok(report)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

@@ -10,7 +10,7 @@ use akerflux::agents::AgentId;
 use akerflux::api::Profile;
 use akerflux::app::{Controller, RemoteLink};
 use akerflux::domain::ThreadId;
-use akerflux::link::{Link, Route, SshTarget};
+use akerflux::link::{Link, Route, ServerTarget};
 use akerflux::store::{AgentSetting, AgentSettings, PersistedState, Store, UiSettings};
 use akerflux::voice::VoiceSettings;
 use serde_json::json;
@@ -270,14 +270,15 @@ fn a_window_over_ssh_starts_the_server_there_and_keeps_its_chats() {
     let workspace = scratch.path().join("workspace");
     std::fs::create_dir_all(&workspace).unwrap();
     save_fixture_agent(&profile, "--mode slow-turn".into());
-    let target = SshTarget {
+    let target = ServerTarget {
         host: "aftest".into(),
         program: AKERFLUX.into(),
         profile: profile.display().to_string(),
         ssh: sshd.ssh(),
+        wsl: false,
     };
     // The relay starts the server; nothing listens on the network.
-    let mut first = window(Route::Ssh(target.clone()));
+    let mut first = window(Route::Remote(target.clone()));
     pump(&mut first, "the hello over SSH", |controller| controller.remote_hello().is_some());
     assert!(profile.join("host.sock").exists());
     let thread = first.create_thread(AgentId::OpenCode, &workspace);
@@ -287,7 +288,7 @@ fn a_window_over_ssh_starts_the_server_there_and_keeps_its_chats() {
         let (_, value) = owner_call(&profile, "threads.read", json!({ "thread": thread.get() }));
         value.to_string().contains("slow-reply:over ssh") && value["state"] == "idle"
     });
-    let mut second = window(Route::Ssh(target));
+    let mut second = window(Route::Remote(target));
     pump(&mut second, "the chat", |controller| controller.thread(thread).is_some());
     second.select(thread);
     pump(&mut second, "the history over SSH", |controller| has_text(controller, thread, "slow-reply:over ssh"));
@@ -343,3 +344,4 @@ mod server_agents;
 mod server_work;
 mod startup;
 mod versions;
+mod wsl;

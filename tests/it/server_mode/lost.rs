@@ -94,7 +94,7 @@ fn a_window_keeps_responding_while_its_machine_does_not_answer() {
     let ssh = dir.path().join("ssh");
     std::fs::write(&ssh, "#!/bin/sh\nsleep 5\necho 'ssh: connect to host offline port 22: Connection timed out' >&2\nexit 255\n").unwrap();
     std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let route = Route::Ssh(SshTarget { host: "offline".into(), ssh: vec![ssh.display().to_string()], ..SshTarget::default() });
+    let route = Route::Remote(ServerTarget { host: "offline".into(), ssh: vec![ssh.display().to_string()], ..ServerTarget::default() });
     let mut link = Link::new(route.clone());
     link.start_lost("could not reach the server offline".into());
     let calls: akerflux::desktop_sync::Calls = std::sync::Arc::new(akerflux::link::LinkCalls::new(route));
@@ -193,14 +193,15 @@ fn a_reconnect_leaves_a_stopped_server_alone_and_start_uses_its_unit() {
             quote(&config)
         ),
     );
-    let target = SshTarget {
+    let target = ServerTarget {
         host: "laptop".into(),
         program: AKERFLUX.into(),
         profile: profile.display().to_string(),
         ssh: vec![ssh.display().to_string()],
+        wsl: false,
     };
     let mut host = Host::start(&profile);
-    let mut client = window(Route::Ssh(target));
+    let mut client = window(Route::Remote(target));
     pump(&mut client, "the hello over SSH", |c| c.remote_hello().is_some());
 
     let stopped = akerflux_command().arg("--profile").arg(&profile).args(["--owner", "host", "stop", "--wait"]).output().unwrap();

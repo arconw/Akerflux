@@ -48,15 +48,14 @@ fn open_server_file(path: &Path) -> Result<(), String> {
 }
 
 /// Shows a file or folder of the server: in the file manager here, or in a
-/// terminal over SSH when the server is elsewhere.
+/// terminal over SSH or WSL when this computer cannot open it where it is.
 fn reveal_server_path(path: &Path) -> Result<(), String> {
-    if crate::desktop_sync::window_server().is_some_and(|server| server.ssh.is_some()) {
-        let dir = target(Path::new("/"), path).is_ok_and(|found| found.dir);
-        let folder = if dir { path } else { path.parent().unwrap_or(path) };
-        let (folder, command) = crate::server_files::terminal_command(folder, None);
-        return crate::system_terminal::open(&folder, command.as_deref());
+    if let Some(here) = crate::server_files::opened_in_place(path) {
+        return reveal(&here);
     }
-    reveal(path)
+    let dir = target(Path::new("/"), path).is_ok_and(|found| found.dir);
+    let folder = if dir { path } else { path.parent().unwrap_or(path) };
+    crate::server_files::open_terminal(folder, None)
 }
 
 pub(super) fn handles(action: &str) -> bool {
@@ -71,7 +70,9 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
     let target = target(view.git.repository_root().unwrap_or(&workspace), path);
     if action == "menu" {
         git.set_diff_context_available(target.is_ok());
-        git.set_diff_context_copy(crate::server_files::server_is_elsewhere());
+        git.set_diff_context_copy(
+            target.as_ref().is_ok_and(|found| crate::server_files::opened_in_place(&found.path).is_none()),
+        );
         git.set_diff_context_runnable(target.as_ref().is_ok_and(|found| found.script.is_some()));
         git.set_diff_context_error("".into());
         return;
@@ -89,8 +90,7 @@ pub(super) fn action(ui: &AppWindow, view: &mut ViewState, action: &str, path: &
                     Some(found.script.as_deref().ok_or("This file is not executable.")?),
                 )
             };
-            let (folder, command) = crate::server_files::terminal_command(folder, command);
-            crate::system_terminal::open(&folder, command.as_deref())
+            crate::server_files::open_terminal(folder, command)
         }
         _ => Ok(()),
     });
@@ -155,8 +155,10 @@ fn reveal(path: &Path) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let mut command = Command::new("explorer.exe");
-        command.arg(format!("/select,{}", path.display()));
+        // Explorer wants the quotes around the path only, and a name has none.
+        command.raw_arg(format!("/select,\"{}\"", path.display()));
         return spawn(command);
     }
     #[cfg(target_os = "macos")]

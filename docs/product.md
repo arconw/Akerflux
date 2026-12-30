@@ -18,7 +18,8 @@ In the preview of a file an agent sent, **Open in system app** opens a text docu
 (txt, md, log, csv, tsv, json) or picture itself, or a copy over SSH. Other supported
 files open as copies; scripts and programs do not open. A copy is called one: on top
 of the preview, on the button (also File Diff **Open** and **Open log** over SSH) and
-in its file name, `Copy of …`.
+in its file name, `Copy of …`. A server in WSL counts as this computer: its files
+open in place through `\\wsl.localhost` ([server mode](server-mode.md#servers-in-wsl-windows)).
 
 ## Features
 

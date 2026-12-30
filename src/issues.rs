@@ -1354,6 +1354,8 @@ pub fn link_to(path: &Path, project: &Path, picture: bool) -> String {
         Ok(relative) => relative.display().to_string(),
         Err(_) => path.display().to_string(),
     };
+    // Markdown and a Linux server read only forward slashes.
+    let shown = if cfg!(windows) { shown.replace('\\', "/") } else { shown };
     let bracket = shown.contains(|c: char| c.is_whitespace() || "()<>".contains(c));
     let target = if bracket { format!("<{shown}>") } else { shown };
     format!("{}[{label}]({target})", if picture { "!" } else { "" })
@@ -1363,8 +1365,8 @@ pub fn link_to(path: &Path, project: &Path, picture: bool) -> String {
 #[must_use]
 pub fn link_target(path: &Path, project: &Path, issue: Option<&Path>) -> PathBuf {
     match issue {
-        Some(issue) if path.starts_with(FILES) => issue.join(path),
-        _ => project.join(path),
+        Some(issue) if path.starts_with(FILES) => crate::server_files::join(issue, path),
+        _ => crate::server_files::join(project, path),
     }
 }
 

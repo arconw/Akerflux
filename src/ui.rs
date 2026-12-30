@@ -51,7 +51,6 @@ mod row_heights;
 mod screenshots;
 mod search;
 mod scripts;
-#[cfg(unix)]
 mod server_window;
 pub(crate) mod shortcuts;
 pub(crate) mod keymap;
@@ -799,7 +798,7 @@ fn refresh_selected_chat(ui: &AppWindow, controller: &Controller, view: &mut Vie
     ui.set_sign_in_detail(sign_in.map(|agent| {
         let setting = controller.agent_setting(agent);
         let command = setting.as_ref().map_or(agent.adapter(), |setting| setting.command.as_str());
-        connectors::sign_in_detail(agent, command, controller.ssh_host())
+        connectors::sign_in_detail(agent, command, controller.server_name().as_deref())
     }).unwrap_or_default().into());
     ui.set_connection_notice(
         selected
@@ -1053,7 +1052,7 @@ fn new_thread_workspace(controller: &Controller) -> std::path::PathBuf {
     }
     // This computer's folders mean nothing to a server elsewhere: start from
     // its latest chat, or from no folder.
-    if crate::desktop_sync::window_server().is_some_and(|server| server.ssh.is_some()) {
+    if crate::desktop_sync::window_server().is_some_and(|server| server.target.is_some()) {
         return controller
             .threads()
             .iter()
@@ -1457,8 +1456,8 @@ fn queue_entry(
 #[derive(Clone, Debug, Default)]
 pub struct WindowOptions {
     pub profile: Option<std::path::PathBuf>,
-    #[cfg(unix)]
-    pub ssh: Option<crate::link::SshTarget>,
+    /// A server over SSH or in WSL instead of this computer's.
+    pub server: Option<crate::link::ServerTarget>,
     /// The app icon: when a window of this computer waits for its stopped
     /// server, only the server starts and that window reconnects.
     pub join_waiting: bool,
@@ -1488,7 +1487,7 @@ fn waiting_window(profile: &Profile) -> Option<u32> {
     waiting
 }
 
-/// The voice settings of a window over SSH: voice runs on this machine, so
+/// The voice settings of a window over SSH or WSL: voice runs on this machine, so
 /// they stay here. A window on the server's machine shares the server's.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct WindowSettings {
@@ -1517,9 +1516,13 @@ impl WindowSettings {
 
 /// A window as a client of its server. On this computer the server starts in
 /// the background with a tray icon and keeps running after the window closes.
-#[cfg(unix)]
+/// Where this computer runs no server, its window holds the chats itself.
 pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
     use crate::link::{Link, LinkCalls, Route};
+    #[cfg(not(unix))]
+    if options.server.is_none() {
+        return run_in_process();
+    }
     crate::shell_env::import_login_shell_path();
     crate::ui_scale::enable_skia_partial_rendering();
     // A window that cannot start fails, so scripts and the user see it.
@@ -1527,10 +1530,12 @@ pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
     let profile = Profile::resolve(options.profile.as_deref()).map_err(failed)?;
     // A server that does not start, or a machine that does not answer, opens
     // the window with the lost-connection dialog: it says why and tries again.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut unreachable = None;
-    let route = match options.ssh {
-        Some(target) => Route::Ssh(target),
+    let route = match options.server {
+        Some(target) => Route::Remote(target),
         None => {
+            #[cfg(unix)]
             match crate::host::ensure_running(&profile, true) {
                 Ok(_) if options.join_waiting && waiting_window(&profile).is_some() => {
                     eprintln!("akerflux: the server started; the window that waited for it reconnects");
@@ -1545,18 +1550,14 @@ pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
     let local = matches!(route, Route::Local(_));
     let label = route.label();
     let server_route = route.clone();
-    let ssh_words = match &route {
-        Route::Ssh(target) => {
-            let mut words = target.ssh_words();
-            words.push(target.host.clone());
-            Some(words)
-        }
+    let target = match &route {
+        Route::Remote(target) => Some(target.clone()),
         Route::Local(_) => None,
     };
     let calls: crate::desktop_sync::Calls = std::sync::Arc::new(LinkCalls::new(route.clone()));
     crate::desktop_sync::set_window_server(crate::desktop_sync::WindowServer {
         calls: calls.clone(),
-        ssh: ssh_words.clone(),
+        target: target.clone(),
         label: label.clone(),
     });
     let mut link = Link::new(route);
@@ -1580,7 +1581,7 @@ pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
         link.start_lost(error);
     }
     let _diagnostics = diagnostics_ui::attach(&ui, profile.dir().join("diagnostics"), qt);
-    // The configuration folder is the server's; a window over SSH has none here.
+    // The configuration folder is the server's; a window over SSH or WSL has none here.
     let configuration = server_profile.join("config");
     if local {
         ui.set_configuration_folder(configuration.display().to_string().into());
@@ -1609,8 +1610,8 @@ pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
     if let Some(folder) = profile.store_path().parent() {
         controller.borrow_mut().set_voice_roots(folder);
     }
-    if let Some(words) = ssh_words {
-        controller.borrow_mut().set_remote_ssh(words);
+    if let Some(target) = target {
+        controller.borrow_mut().set_remote_target(target);
     }
     // The first sync, so the window opens with the chats.
     controller.borrow_mut().poll();
@@ -1655,12 +1656,6 @@ pub fn run_window(options: WindowOptions) -> Result<(), slint::PlatformError> {
     result
 }
 
-/// The window and the server in one process, where no server process exists.
-#[cfg(not(unix))]
-pub fn run_window(_options: WindowOptions) -> Result<(), slint::PlatformError> {
-    run_in_process()
-}
-
 /// Runs the desktop application with the production store and agent discovery.
 #[cfg(not(unix))]
 fn run_in_process() -> Result<(), slint::PlatformError> {
@@ -1696,6 +1691,8 @@ fn run_in_process() -> Result<(), slint::PlatformError> {
     let qt = crate::ui_scale::select_desktop_backend()?;
     let ui = AppWindow::new()?;
     let _diagnostics = diagnostics_ui::attach(&ui, profile.dir().join("diagnostics"), qt);
+    // Servers in WSL or over SSH open in windows of their own.
+    server_window::connections::attach(&ui, &profile);
     let configuration = profile.configuration_dir();
     ui.set_configuration_folder(configuration.display().to_string().into());
     ui.on_open_configuration_folder({
@@ -2309,7 +2306,7 @@ impl AppBridge {
                     return;
                 }
                 let path = std::path::Path::new(workspace.as_str());
-                if !path.is_absolute() || controller.borrow().server_folder(path).is_none() {
+                if !crate::server_files::is_absolute(path) || controller.borrow().server_folder(path).is_none() {
                     ui.set_new_thread_error(
                         "Workspace must be an existing absolute directory.".into(),
                     );

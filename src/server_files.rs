@@ -210,7 +210,7 @@ pub(crate) fn read_all_via(calls: Option<&Calls>, path: &Path, max: u64) -> Resu
 static SERVER_PLACES: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 pub fn note_server_place(path: &Path) {
-    if window_server().is_none_or(|server| server.ssh.is_none()) {
+    if window_server().is_none_or(|server| server.target.is_none()) {
         return;
     }
     let mut places = SERVER_PLACES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -219,10 +219,10 @@ pub fn note_server_place(path: &Path) {
     }
 }
 
-/// Whether `path` is a file of a server on another machine.
+/// Whether `path` is a file of a server over SSH or in WSL.
 #[must_use]
 pub fn is_server_file(path: &Path) -> bool {
-    window_server().is_some_and(|server| server.ssh.is_some())
+    window_server().is_some_and(|server| server.target.is_some())
         && SERVER_PLACES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -312,7 +312,45 @@ pub fn upload(calls: &Calls, name: &str, bytes: Vec<u8>) -> Result<PathBuf, Stri
 /// Whether the server is another machine, so that a desktop app gets copies.
 #[must_use]
 pub fn server_is_elsewhere() -> bool {
-    window_server().is_some_and(|server| server.ssh.is_some())
+    window_server().is_some_and(|server| server.target.as_ref().is_some_and(|target| !target.wsl))
+}
+
+/// The WSL distribution of the window's server.
+#[must_use]
+pub fn wsl_distribution() -> Option<&'static str> {
+    let target = window_server()?.target.as_ref()?;
+    target.wsl.then_some(target.host.as_str())
+}
+
+/// Whether `path` is a Linux path that this window got from its server, on a
+/// computer that writes paths otherwise.
+fn foreign(path: &Path) -> bool {
+    cfg!(windows) && path.to_str().is_some_and(|path| path.starts_with('/') && !path.starts_with("//"))
+}
+
+/// Whether the window's server is one whose paths a Windows window reads as
+/// Linux paths.
+#[must_use]
+pub fn server_paths_are_foreign() -> bool {
+    cfg!(windows) && window_server().is_some_and(|server| server.target.is_some())
+}
+
+/// Whether `path` is absolute, on this computer or on the window's server.
+#[must_use]
+pub fn is_absolute(path: &Path) -> bool {
+    path.is_absolute() || server_paths_are_foreign() && foreign(path)
+}
+
+/// `name` below `base`, written as the machine that holds `base` writes it.
+#[must_use]
+pub fn join(base: &Path, name: impl AsRef<Path>) -> PathBuf {
+    let name = name.as_ref();
+    match (base.to_str(), name.to_str()) {
+        (Some(folder), Some(name)) if foreign(base) && !foreign(Path::new(name)) => {
+            format!("{}/{}", folder.trim_end_matches('/'), name.replace('\\', "/")).into()
+        }
+        _ => base.join(name),
+    }
 }
 
 /// The name of a copy for a desktop app, whose title bar then says what it is.
@@ -338,22 +376,42 @@ pub fn copy_name(path: &Path, extension: &str) -> String {
     format!("Copy of {stem}{dot}{extension}").trim_end_matches([' ', '.']).to_owned()
 }
 
-/// A file of the server as this machine can open it: the file itself when the
-/// server runs here, else a copy in the cache.
+/// The path by which this computer opens a file of the window's server where
+/// it is: a server of this computer, or a WSL distribution.
+#[must_use]
+pub fn opened_in_place(path: &Path) -> Option<PathBuf> {
+    match wsl_distribution() {
+        Some(distro) => crate::wsl::windows_path(distro, path),
+        None => (!server_is_elsewhere()).then(|| path.to_owned()),
+    }
+}
+
+/// A file of the server as this machine can open it: the file itself where
+/// that works, else a copy in the cache.
 pub fn local_copy(path: &Path) -> Result<PathBuf, String> {
-    let Some(server) = window_server().filter(|server| server.ssh.is_some()) else {
-        return Ok(path.to_owned());
-    };
+    if let Some(path) = opened_in_place(path) {
+        return Ok(path);
+    }
     let bytes = read_all(path, MAX_COPY)?;
-    let cache = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+    let folder = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    let cache = folder("XDG_CACHE_HOME")
+        .or_else(|| if cfg!(windows) { folder("LOCALAPPDATA") } else { None })
+        .or_else(|| folder("HOME").map(|home| home.join(".cache")))
         .ok_or("There is no cache folder for a copy of the file.")?;
-    let label = server.label.replace(['/', '\\'], "_");
-    let relative = path.strip_prefix("/").unwrap_or(path);
+    // A name of the server may not be a name of this computer.
+    let plain = |name: &std::ffi::OsStr| {
+        let name = name.to_string_lossy();
+        if cfg!(windows) { name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_") } else { name.replace(['/', '\\'], "_") }
+    };
+    let label = window_server().map_or_else(String::new, |server| plain(server.label.as_ref()));
+    let mut copy = cache.join("akerflux").join("server-files").join(label);
+    for part in path.parent().unwrap_or(path).components() {
+        if let std::path::Component::Normal(part) = part {
+            copy.push(plain(part));
+        }
+    }
     let extension = path.extension().unwrap_or_default().to_string_lossy();
-    let copy = cache.join("akerflux").join("server-files").join(label).join(relative)
-        .with_file_name(copy_name(path, &extension));
+    copy.push(copy_name(path, &extension));
     if let Some(parent) = copy.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
@@ -361,21 +419,30 @@ pub fn local_copy(path: &Path) -> Result<PathBuf, String> {
     Ok(copy)
 }
 
-/// A shell command that runs in a terminal of this machine: here, or over
-/// SSH in `folder` on the server.
-pub fn terminal_command(folder: &Path, command: Option<&str>) -> (PathBuf, Option<String>) {
-    let Some(mut words) = window_server().and_then(|server| server.ssh.clone()) else {
-        return (folder.to_owned(), command.map(str::to_owned));
+/// Opens a terminal of this computer in `folder` of the window's server and
+/// runs `command` there.
+pub fn open_terminal(folder: &Path, command: Option<&str>) -> Result<(), String> {
+    open_terminal_of(window_server().and_then(|server| server.target.as_ref()), folder, "", command)
+}
+
+/// [`open_terminal`] for a given server, or for this computer. On a server,
+/// `setup` runs first: the line that sets the values of a script's fields.
+pub fn open_terminal_of(
+    target: Option<&crate::link::ServerTarget>,
+    folder: &Path,
+    setup: &str,
+    command: Option<&str>,
+) -> Result<(), String> {
+    let Some(target) = target else {
+        return crate::system_terminal::open(folder, command);
     };
     let folder = shell_words::quote(&folder.display().to_string()).into_owned();
-    let remote = match command {
-        Some(command) => format!("cd {folder} && {command}; exec \"${{SHELL:-/bin/sh}}\" -l"),
+    let setup = if setup.is_empty() { String::new() } else { format!("{setup}\n") };
+    let script = match command {
+        Some(command) => format!("{setup}cd {folder} && {command}; exec \"${{SHELL:-/bin/sh}}\" -l"),
         None => format!("cd {folder} && exec \"${{SHELL:-/bin/sh}}\" -l"),
     };
-    words.insert(1, "-t".into());
-    words.push(remote);
-    let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    (home, Some(shell_words::join(&words)))
+    crate::system_terminal::run_program(&target.terminal_words(&script))
 }
 
 /// What a file link in a chat points to.

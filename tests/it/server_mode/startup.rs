@@ -112,13 +112,14 @@ fn a_saved_ssh_connection_manages_startup_and_confirms_a_busy_server_stop() {
     script.push_str(&format!("exec {} \"$@\"\n", shell_words::quote(AKERFLUX)));
     std::fs::write(&program, script).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let target = SshTarget {
+    let target = ServerTarget {
         host: "aftest".into(),
         program: program.display().to_string(),
         profile: profile.display().to_string(),
         ssh: sshd.ssh(),
+        wsl: false,
     };
-    let other_target = SshTarget { profile: other_profile.display().to_string(), ..target.clone() };
+    let other_target = ServerTarget { profile: other_profile.display().to_string(), ..target.clone() };
     let _cleanup = StopProfileOnDrop(&profile);
 
     assert!(!connection::running(&target).unwrap());
@@ -129,7 +130,7 @@ fn a_saved_ssh_connection_manages_startup_and_confirms_a_busy_server_stop() {
     connection::start(&target).unwrap();
     assert!(connection::running(&target).unwrap());
 
-    let mut client = window(Route::Ssh(target.clone()));
+    let mut client = window(Route::Remote(target.clone()));
     let thread = client.create_thread(AgentId::OpenCode, dir.path());
     assert!(client.send(thread, "busy turn"));
     pump(&mut client, "the running turn", |c| c.thread_state(thread) == "running");

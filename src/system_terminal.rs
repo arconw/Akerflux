@@ -34,6 +34,35 @@ pub(crate) fn run(folder: &Path, filled: &Filled) -> Result<(), String> {
         .map_err(|error| format!("Could not open the system terminal: {error}"))
 }
 
+/// Opens a terminal that runs the program `words` names, with the rest as its
+/// arguments.
+pub(crate) fn run_program(words: &[String]) -> Result<(), String> {
+    let home = std::env::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
+    // A .cmd script reads quotes and percent signs itself, so Windows starts
+    // the program in a console of its own.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x10;
+        let (program, args) = words.split_first().ok_or("There is no program to run.")?;
+        let child = std::process::Command::new(program)
+            .args(args)
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .current_dir(home)
+            .spawn()
+            .map_err(|error| format!("Could not open the system terminal: {error}"))?;
+        reap(child);
+        Ok(())
+    }
+    // The local shell may be fish, which reads `\` within quotes where
+    // `shell_words` leaves it.
+    #[cfg(not(windows))]
+    {
+        let line = words.iter().map(|word| crate::script_fields::quote(word)).collect::<Vec<_>>().join(" ");
+        open(&home, Some(&line))
+    }
+}
+
 pub(crate) fn reap(mut child: Child) {
     std::thread::spawn(move || {
         let _ = child.wait();

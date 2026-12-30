@@ -18,11 +18,12 @@ fn an_ssh_window_works_on_the_servers_repository_scripts_files_and_issues() {
     assert!(Command::new("git").args(["init", "-q"]).arg(&project).status().unwrap().success());
     std::fs::write(project.join("notes.txt"), "first line\n").unwrap();
     let _host = Host::start(&profile);
-    let mut client = window(Route::Ssh(SshTarget {
+    let mut client = window(Route::Remote(ServerTarget {
         host: "aftest".into(),
         program: AKERFLUX.into(),
         profile: profile.display().to_string(),
         ssh: sshd.ssh(),
+        wsl: false,
     }));
     pump(&mut client, "the server greeting", |c| c.remote_hello().is_some());
     let calls = client.ssh_calls().unwrap();

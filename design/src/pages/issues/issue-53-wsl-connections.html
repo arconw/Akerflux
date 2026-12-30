@@ -1,0 +1,95 @@
+<!-- @title: WSL connections -->
+<style>
+  .connections { max-width: 580px; margin-bottom: 18px; }
+  .connections__header, .connections__actions { display: flex; align-items: center; gap: 6px; }
+  .connections__header { height: 28px; margin-top: 18px; }
+  .connections__header .section-label { flex: 1; margin: 0; }
+  .connections__notice { padding: 8px 0; max-width: 580px; color: var(--c-muted); font-size: var(--fs-sm); }
+  .connections__card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; padding: 10px; background: var(--c-panel); border: 1px solid var(--c-border); border-radius: 8px; }
+  .connections__card .s-row { min-height: 0; padding: 0; }
+  .connections__line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+  .connections__line .s-row__hint { flex: 1; margin: 0; }
+  .connections__line .connections__grow { flex: 1; }
+  .connections__error { color: var(--c-danger); font-size: var(--fs-sm); }
+  .connections__form { max-width: 560px; margin: 8px 0 18px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--c-panel); border: 1px solid var(--c-border); border-radius: 8px; }
+  .connections__fields { display: flex; gap: 6px; }
+  .connections__fields .input { flex: 1; }
+  .connections__end { justify-content: flex-end; }
+  .connections__pick { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+</style>
+
+<p class="connections__notice">Settings → Servers. Only the Windows app has the SSH / WSL choice. Linux and macOS keep the SSH form as it is.</p>
+
+<div class="section-label">Add a connection (Windows)</div>
+<div class="connections__form">
+  <div class="segmented" data-segmented><button type="button" data-value="ssh">SSH</button><button type="button" data-value="wsl" class="is-active">WSL</button></div>
+  <div class="connections__pick">Distribution <button class="pill" type="button">Ubuntu {{icon:chevron-down}}</button></div>
+  <div class="connections__fields">
+    <input class="input" placeholder="Akerflux there (optional)">
+    <input class="input" placeholder="Profile there (optional)">
+  </div>
+  <div class="connections__actions connections__end"><button class="btn" type="button">Cancel</button><button class="btn btn--primary" type="button">Add</button></div>
+</div>
+<p class="connections__notice">The list comes from <code>wsl.exe --list</code>, without Docker’s own distributions. With none: “No WSL distribution found. Install one with wsl --install, then choose WSL again.” and Add is off.</p>
+
+<div class="connections">
+  <div class="connections__header">
+    <div class="section-label">Connections</div>
+    <button class="btn" type="button">Refresh</button>
+    <button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection">{{icon:plus}}</button>
+  </div>
+  <p class="connections__notice">Servers in WSL or over SSH. Connect opens one in a new window; this one stays.</p>
+
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">Ubuntu (WSL)</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit">{{icon:pencil}}</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove">{{icon:trash}}</button>
+      </div>
+    </div>
+    <div class="connections__line">
+      <div class="s-row__hint">No Akerflux server in Ubuntu. Install it from the latest release into ~/.local/bin there.</div>
+      <button class="btn btn--primary" type="button">Install server</button>
+    </div>
+  </div>
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">Debian (WSL)</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit">{{icon:pencil}}</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove">{{icon:trash}}</button>
+      </div>
+    </div>
+    <div class="connections__line">
+      <div class="s-row__hint">Installing the server in Debian…</div>
+    </div>
+  </div>
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">Ubuntu-26.04 (WSL)</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit">{{icon:pencil}}</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove">{{icon:trash}}</button>
+      </div>
+    </div>
+    <div class="connections__line">
+      <div class="s-row__hint">Running · Akerflux keeps Ubuntu-26.04 running while the server runs, with the window closed too.</div>
+      <button class="btn" type="button">Stop server</button>
+    </div>
+  </div>
+</div>
+<p class="connections__notice">A WSL block has no “Start with the system”: Windows does not start a distribution by itself. A failed install shows its error in red in the block and offers Install again. The blocks are those of <a href="issue-60-connection-blocks.html">issue 60</a>.</p>
+
+<div class="section-label">This window, showing a WSL server (Windows)</div>
+<div class="connections">
+  <div class="s-row">
+    <div><div class="s-row__label">This window</div><div class="s-row__hint">Ubuntu (WSL) · /home/me/.akerflux · build 0.1.0 · nothing working</div></div>
+    <div class="s-row__control"><button class="btn" type="button">Check for update</button></div>
+  </div>
+  <p class="connections__notice">No “Start” row and no “Open this computer”: the app on Windows runs its own chats in its own window, which is still open. The window title is “Akerflux — Ubuntu (WSL)”. A lost server says: “Ubuntu (WSL) may have stopped, or its Akerflux server stopped. This window cannot work without it.”</p>
+</div>
+
+<div class="section-label">Files of a WSL server</div>
+<p class="connections__notice">The same rules as for a server on this computer (issue 47). Open in system app opens the original through <code>\\wsl.localhost\Ubuntu\…</code> for text files and pictures, with no “Copy” note. File Diff and a script log say “Open”, not “Open a copy”; Show in folder opens Explorer there. Other documents stay copies, as on this computer. A name that Windows cannot open (such as one with <code>:</code> or a comma) is opened as a copy, and says so.</p>

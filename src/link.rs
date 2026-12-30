@@ -1,5 +1,5 @@
 //! A window's connection to its server: the profile socket on this machine, or
-//! SSH to `akerflux host relay` on another one. One reader thread keeps the
+//! SSH or wsl.exe to `akerflux host relay` elsewhere. One reader thread keeps the
 //! order of everything the server sends, because each sync reply is a delta
 //! on top of the previous one. Only the first connection and Start the server
 //! start a server that does not run; a reconnect leaves a stopped one alone.
@@ -25,12 +25,12 @@ const RETRY_EVERY: Duration = Duration::from_secs(3);
 #[derive(Clone, Debug)]
 pub enum Route {
     Local(Profile),
-    Ssh(SshTarget),
+    Remote(ServerTarget),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct SshTarget {
-    /// An OpenSSH host alias or `user@host`.
+pub struct ServerTarget {
+    /// An OpenSSH host alias or `user@host`, or the name of a WSL distribution.
     pub host: String,
     /// Akerflux on the server. When empty, where `server install` puts it,
     /// else `akerflux` from the PATH of a non-interactive SSH session.
@@ -40,8 +40,12 @@ pub struct SshTarget {
     #[serde(default)]
     pub profile: String,
     /// The SSH command and its options; `$AKERFLUX_SSH` or `ssh` when empty.
+    /// For WSL, a command in place of wsl.exe, for tests.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ssh: Vec<String>,
+    /// The server runs in a WSL distribution of this computer, not over SSH.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wsl: bool,
 }
 
 /// Starts Akerflux where `server install` puts it by default, else from PATH:
@@ -50,7 +54,56 @@ pub struct SshTarget {
 const FIND_PROGRAM: &str =
     "sh -c 'p=\"$HOME\"/.local/bin/akerflux; [ -x \"$p\" ] || p=akerflux; exec \"$p\" \"$@\"' akerflux";
 
-impl SshTarget {
+impl ServerTarget {
+    /// The server's name in titles and messages.
+    #[must_use]
+    pub fn label(&self) -> String {
+        if self.wsl {
+            format!("{} (WSL)", self.host)
+        } else {
+            self.host.clone()
+        }
+    }
+
+    /// The command that runs `script` on the server; `ssh_options` come before
+    /// the host.
+    #[must_use]
+    pub fn command(&self, ssh_options: &[&str], script: &str) -> std::process::Command {
+        if self.wsl {
+            return crate::wsl::run(&self.ssh, &self.host, script);
+        }
+        let mut command = self.ssh_command();
+        command.args(ssh_options).arg(&self.host).arg(script);
+        crate::wsl::hide_console(&mut command);
+        command
+    }
+
+    /// The words of a command that runs `script` on the server in a terminal
+    /// of this computer.
+    #[must_use]
+    pub fn terminal_words(&self, script: &str) -> Vec<String> {
+        if self.wsl {
+            let mut words = if self.ssh.is_empty() { crate::wsl::words() } else { self.ssh.clone() };
+            words.extend(crate::wsl::arguments(&self.host, script));
+            return words;
+        }
+        let mut words = self.ssh_words();
+        words.extend(["-t".to_owned(), self.host.clone(), script.to_owned()]);
+        words
+    }
+
+    /// Keeps the distribution of a WSL server running while the server runs.
+    pub fn keep_running(&self) {
+        if !self.wsl {
+            return;
+        }
+        let server = format!("{}|{}", self.program.trim(), self.profile.trim());
+        let status = self.remote_command(&["--owner", "--json", "host", "status"]);
+        if let Err(error) = crate::wsl::keep_running(&self.ssh, &self.host, &server, &status) {
+            eprintln!("akerflux: could not keep {} running: {error}", self.host);
+        }
+    }
+
     /// The command that runs on the server.
     #[must_use]
     pub fn remote_command(&self, tail: &[&str]) -> String {
@@ -101,7 +154,7 @@ impl Route {
     pub fn label(&self) -> String {
         match self {
             Self::Local(_) => "This computer".into(),
-            Self::Ssh(target) => target.host.clone(),
+            Self::Remote(target) => target.label(),
         }
     }
 }
@@ -197,6 +250,9 @@ impl Link {
         });
         match hello {
             Ok(hello) => {
+                if let Route::Remote(target) = &self.route {
+                    target.keep_running();
+                }
                 self.reported_lost = false;
                 self.last_sync = None;
                 self.start = false;
@@ -327,10 +383,10 @@ impl Link {
 }
 
 impl RemoteLink for Link {
-    fn ssh_host(&self) -> Option<&str> {
+    fn server_name(&self) -> Option<String> {
         match &self.route {
             Route::Local(_) => None,
-            Route::Ssh(target) => Some(&target.host),
+            Route::Remote(target) => Some(target.label()),
         }
     }
 
@@ -526,8 +582,9 @@ fn reply_result(message: &Value) -> Result<Value, String> {
     Ok(message.get("result").cloned().unwrap_or(Value::Null))
 }
 
-/// Reads JSON lines on a thread of its own; `None` marks the end.
-fn spawn_reader(reader: impl Read + Send + 'static) -> Receiver<Option<Value>> {
+/// Reads JSON lines on a thread of its own; `None` marks the end. Other lines
+/// go to `other`, when there is one.
+fn spawn_reader(reader: impl Read + Send + 'static, other: Option<Arc<Mutex<String>>>) -> Receiver<Option<Value>> {
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name("akerflux-link".into())
@@ -538,13 +595,18 @@ fn spawn_reader(reader: impl Read + Send + 'static) -> Receiver<Option<Value>> {
                 line.clear();
                 match reader.read_until(b'\n', &mut line) {
                     Ok(0) | Err(_) => break,
-                    Ok(_) => {
-                        if let Ok(value) = serde_json::from_slice::<Value>(&line)
-                            && tx.send(Some(value)).is_err()
-                        {
-                            return;
+                    Ok(_) => match serde_json::from_slice::<Value>(&line) {
+                        Ok(value) => {
+                            if tx.send(Some(value)).is_err() {
+                                return;
+                            }
                         }
-                    }
+                        Err(_) => {
+                            if let Some(other) = &other {
+                                keep_line(other, &crate::wsl::decode(&line));
+                            }
+                        }
+                    },
                 }
             }
             let _ = tx.send(None);
@@ -557,10 +619,32 @@ fn spawn_reader(reader: impl Read + Send + 'static) -> Receiver<Option<Value>> {
 fn open(route: &Route, stderr: &Arc<Mutex<String>>, start: bool) -> Result<Connection, String> {
     match route {
         Route::Local(profile) => connect_local(profile),
-        Route::Ssh(target) => connect_ssh(target, stderr, start),
+        Route::Remote(target) => connect_remote(target, stderr, start),
     }
 }
 
+/// What the connecting program said, for the reason of a failure.
+fn keep_line(text: &Mutex<String>, line: &str) {
+    let line = line.trim();
+    // A new host key is no reason why a connection failed.
+    if line.is_empty() || line.starts_with("Warning: Permanently added") {
+        return;
+    }
+    if let Ok(mut text) = text.lock() {
+        if text.len() > 4000 {
+            text.clear();
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+}
+
+#[cfg(not(unix))]
+fn connect_local(_profile: &Profile) -> Result<Connection, String> {
+    Err("this computer runs no Akerflux server".into())
+}
+
+#[cfg(unix)]
 fn connect_local(profile: &Profile) -> Result<Connection, String> {
     let stream = std::os::unix::net::UnixStream::connect(profile.socket_path())
         .map_err(|error| format!("no server runs on this computer: {error}"))?;
@@ -568,7 +652,7 @@ fn connect_local(profile: &Profile) -> Result<Connection, String> {
     let reader = stream.try_clone().map_err(|error| error.to_string())?;
     let mut connection = Connection {
         writer: Box::new(stream),
-        lines: spawn_reader(reader),
+        lines: spawn_reader(reader, None),
         child: None,
     };
     let auth = json!({"jsonrpc": "2.0", "id": 0, "method": "auth", "params": {"token": token}});
@@ -583,46 +667,36 @@ fn connect_local(profile: &Profile) -> Result<Connection, String> {
     }
 }
 
-fn connect_ssh(target: &SshTarget, stderr_text: &Arc<Mutex<String>>, start: bool) -> Result<Connection, String> {
+fn connect_remote(target: &ServerTarget, stderr_text: &Arc<Mutex<String>>, start: bool) -> Result<Connection, String> {
     let relay: &[&str] = if start { &["host", "relay", "--start"] } else { &["host", "relay"] };
-    let mut command = target.ssh_command();
-    command
-        // A machine that is off fails within ConnectTimeout, not the system's minutes.
-        .args(["-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=10"])
-        .arg(&target.host)
-        .arg(target.remote_command(relay))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    // A machine that is off fails within ConnectTimeout, not the system's minutes.
+    let options = ["-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=10"];
+    let mut command = target.command(&options, &target.remote_command(relay));
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (program, name) = if target.wsl { ("wsl.exe", "wsl") } else { ("ssh", "ssh") };
     let mut child = command
         .spawn()
-        .map_err(|error| format!("could not start ssh: {error}"))?;
-    let stdin = child.stdin.take().ok_or("ssh has no input")?;
-    let stdout = child.stdout.take().ok_or("ssh has no output")?;
+        .map_err(|error| format!("could not start {program}: {error}"))?;
+    let stdin = child.stdin.take().ok_or_else(|| format!("{program} has no input"))?;
+    let stdout = child.stdout.take().ok_or_else(|| format!("{program} has no output"))?;
+    if let Ok(mut text) = stderr_text.lock() {
+        text.clear();
+    }
     if let Some(stderr) = child.stderr.take() {
         let keep = stderr_text.clone();
-        if let Ok(mut text) = keep.lock() {
-            text.clear();
-        }
         std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                // A new host key is no reason why a connection failed.
-                if line.starts_with("Warning: Permanently added") {
-                    continue;
-                }
-                if let Ok(mut text) = keep.lock() {
-                    if text.len() > 4000 {
-                        text.clear();
-                    }
-                    text.push_str(&line);
-                    text.push('\n');
-                }
+            let mut reader = BufReader::new(stderr);
+            let mut line = Vec::new();
+            while reader.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+                keep_line(&keep, &crate::wsl::decode(&line));
+                line.clear();
             }
         });
     }
     let connection = Connection {
         writer: Box::new(stdin),
-        lines: spawn_reader(stdout),
+        // wsl.exe writes its own errors to standard output.
+        lines: spawn_reader(stdout, target.wsl.then(|| stderr_text.clone())),
         child: Some(child),
     };
     // The relay greets first, after it joined the server as the owner.
@@ -635,15 +709,15 @@ fn connect_ssh(target: &SshTarget, stderr_text: &Arc<Mutex<String>>, start: bool
             std::thread::sleep(Duration::from_millis(100));
             let stderr = stderr_text.lock().map(|text| text.trim().to_owned()).unwrap_or_default();
             Err(if stderr.is_empty() {
-                format!("ssh {} closed before the Akerflux relay answered", target.host)
+                format!("{name} {} closed before the Akerflux relay answered", target.host)
             } else {
-                format!("ssh {}: {stderr}", target.host)
+                format!("{name} {}: {stderr}", target.host)
             })
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
@@ -655,7 +729,7 @@ mod tests {
     }
 
     /// What the remote shell of a non-interactive SSH session runs.
-    fn run_remote(home: &std::path::Path, path: &str, target: &SshTarget) -> String {
+    fn run_remote(home: &std::path::Path, path: &str, target: &ServerTarget) -> String {
         let output = std::process::Command::new("/bin/sh")
             .arg("-c")
             .arg(target.remote_command(&["host", "relay", "--start"]))
@@ -673,13 +747,36 @@ mod tests {
         let home = dir.path().join("home");
         let other = dir.path().join("usr/bin");
         program(&other.join("akerflux"), "path");
-        let target = SshTarget { host: "server".into(), profile: "~/p".into(), ..Default::default() };
+        let target = ServerTarget { host: "server".into(), profile: "~/p".into(), ..Default::default() };
         let path = format!("{}:/usr/bin:/bin", other.display());
         let profile = home.join("p");
         assert_eq!(run_remote(&home, &path, &target), format!("path --profile {} host relay --start", profile.display()));
         program(&home.join(".local/bin/akerflux"), "installed");
         assert_eq!(run_remote(&home, &path, &target), format!("installed --profile {} host relay --start", profile.display()));
-        let named = SshTarget { program: other.join("akerflux").display().to_string(), ..target };
+        let named = ServerTarget { program: other.join("akerflux").display().to_string(), ..target };
         assert!(run_remote(&home, &path, &named).starts_with("path "), "a named program is used as given");
+    }
+
+    #[test]
+    fn wsl_runs_the_same_command_in_the_distribution_without_a_second_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        program(&home.join(".local/bin/akerflux"), "installed");
+        let target = ServerTarget { host: "Ubuntu 26".into(), profile: "~/p".into(), wsl: true, ..Default::default() };
+        assert_eq!(target.label(), "Ubuntu 26 (WSL)");
+        let words = target.terminal_words(&target.remote_command(&["host", "relay", "--start"]));
+        assert_eq!(words[1..6], ["-d", "Ubuntu 26", "--exec", "sh", "-c"]);
+        // What wsl.exe starts in the distribution.
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", &words[6]])
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            format!("installed --profile {} host relay --start", home.join("p").display())
+        );
     }
 }

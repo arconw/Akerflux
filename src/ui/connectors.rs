@@ -82,7 +82,7 @@ fn config_for(controller: &Controller, id: AgentId) -> Option<AgentConfig> {
         command: setting.command.into(),
         args: setting.args.into(),
         sign_in: sign_in_method(id, &setting.env).into(),
-        sign_in_host: controller.ssh_host().unwrap_or_default().into(),
+        sign_in_host: controller.server_name().unwrap_or_default().into(),
         env: setting.env.into(),
         enabled,
         steering: setting.steering,
@@ -310,7 +310,7 @@ fn sync_sign_in(config: &mut AgentConfig, controller: &Controller, agent: AgentI
     }
     if controller.connector_sign_in_required(agent) {
         config.status = "login-required".into();
-        config.detail = sign_in_detail(agent, &config.command, controller.ssh_host()).into();
+        config.detail = sign_in_detail(agent, &config.command, controller.server_name().as_deref()).into();
     } else if config.status == "login-required" && controller.tracks_connector_sign_in() {
         detect_agent(config, controller);
     }
@@ -411,7 +411,7 @@ pub(super) fn bind(
                             if error == agents::SIGN_IN_REQUIRED {
                                 controller.set_connector_sign_in_required(outcome.agent, true);
                                 config.status = "login-required".into();
-                                config.detail = sign_in_detail(outcome.agent, &config.command, controller.ssh_host()).into();
+                                config.detail = sign_in_detail(outcome.agent, &config.command, controller.server_name().as_deref()).into();
                             } else {
                                 config.status = "failed".into();
                                 config.detail = error.as_str().into();
@@ -639,7 +639,7 @@ pub(super) fn bind(
                 return;
             }
             config.status = "signing-in".into();
-            config.detail = controller.borrow().ssh_host().map_or_else(
+            config.detail = controller.borrow().server_name().map_or_else(
                 || "Continue in your browser.".into(),
                 |host| format!("Continue in the browser on the server {host}.").into(),
             );

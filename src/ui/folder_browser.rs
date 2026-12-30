@@ -1,4 +1,4 @@
-//! Chooses a folder of the server in a window over SSH, where a system dialog
+//! Chooses a folder of the server in a window over SSH or WSL, where a system dialog
 //! would show this computer's folders. Folders are read in the background,
 //! one [`Call::Folders`] per folder shown.
 
@@ -22,9 +22,9 @@ struct State {
     pending: Option<Receiver<Result<FolderListing, String>>>,
 }
 
-/// Turns the browser on for a window whose server is on another machine.
+/// Turns the browser on for a window whose server is over SSH or in WSL.
 pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, chosen: Chosen) {
-    let Some(server) = crate::desktop_sync::window_server().filter(|server| server.ssh.is_some()) else {
+    let Some(server) = crate::desktop_sync::window_server().filter(|server| server.target.is_some()) else {
         return;
     };
     let controller = controller.clone();
@@ -92,7 +92,7 @@ pub(super) fn attach_with(
     model.on_enter({
         let (go, state) = (go.clone(), state.clone());
         move |name| {
-            let folder = state.borrow().listing.as_ref().map(|listing| listing.path.join(name.as_str()));
+            let folder = state.borrow().listing.as_ref().map(|listing| crate::server_files::join(&listing.path, name.as_str()));
             if let Some(folder) = folder {
                 go(folder);
             }

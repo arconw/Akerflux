@@ -41,13 +41,14 @@ impl Lab {
         let host = std::env::var("AF21_HOST").unwrap();
         let dir = format!("{root}/{case}{}", std::process::id());
         let project = PathBuf::from(&dir).join("project");
-        let target = SshTarget {
+        let target = ServerTarget {
             host: host.clone(),
             program: format!("{root}/af-test"),
             profile: format!("{dir}/p"),
             ssh: vec!["ssh".into(), "-oBatchMode=yes".into()],
+            wsl: false,
         };
-        let route = Route::Ssh(target);
+        let route = Route::Remote(target);
         let lab = Self { root, host, dir, project, route };
         let mut state = PersistedState::empty(UiSettings::default());
         let args = if case == "content" { "--mode paced" } else { "--mode config" };
@@ -93,10 +94,11 @@ impl Lab {
         }
         let mut c = self.client();
         let ssh = vec!["ssh".to_owned(), "-oBatchMode=yes".into(), self.host.clone()];
+        let target = ServerTarget { host: self.host.clone(), ssh: ssh[..ssh.len() - 1].to_vec(), ..ServerTarget::default() };
         desktop_sync::set_window_server(WindowServer {
-            calls: c.ssh_calls().unwrap(), ssh: Some(ssh.clone()), label: self.host.clone(),
+            calls: c.ssh_calls().unwrap(), target: Some(target.clone()), label: self.host.clone(),
         });
-        c.set_remote_ssh(ssh);
+        c.set_remote_target(target);
         c.set_voice_roots(Path::new(&std::env::var("HOME").unwrap()));
         let id = if std::env::var("AF21_CASE").unwrap() == "reopen" {
             pump(&mut c, "saved selection", |c| c.selection().is_some());
@@ -714,11 +716,12 @@ fn an_individual_update_stays_on_the_connector_card_over_ssh() {
         });
         started.recv_timeout(TIMEOUT).expect("synthetic package installed");
         i_slint_backend_testing::init_no_event_loop();
-        let c = window(Route::Ssh(SshTarget {
+        let c = window(Route::Remote(ServerTarget {
             host: "laptop-test".into(),
             program: AKERFLUX.into(),
             profile: profile.display().to_string(),
             ssh: vec!["ssh".into(), "-F".into(), ssh_config],
+            wsl: false,
         }));
         let ui = AppWindow::new().unwrap();
         let configs = Rc::new(VecModel::default());

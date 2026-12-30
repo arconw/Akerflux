@@ -72,7 +72,7 @@ pub(super) fn sync(ui: &AppWindow, controller: &Controller, view: &mut OutputVie
     }
     let force = view.last_read.is_none();
     // The log of a server on another machine comes over SSH, less often.
-    let remote = crate::desktop_sync::window_server().filter(|server| server.ssh.is_some());
+    let remote = crate::desktop_sync::window_server().filter(|server| server.target.is_some());
     let every = Duration::from_millis(if remote.is_some() { 500 } else { 200 });
     if !force && view.last_read.is_some_and(|last| last.elapsed() < every) {
         return;

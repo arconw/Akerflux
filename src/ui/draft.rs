@@ -57,7 +57,10 @@ pub(super) fn files(paths: Vec<PathBuf>) -> Result<Vec<NewAttachment>, &'static 
         .map(|path| {
             // A script log that an SSH server keeps is attached as the server's file.
             let present = path.is_file() || crate::server_files::is_server_file(&path);
-            if !present || url::Url::from_file_path(&path).is_err() {
+            // A Windows window cannot put a Linux path into a URL; the server does.
+            let named = url::Url::from_file_path(&path).is_ok()
+                || crate::server_files::server_paths_are_foreign() && crate::server_files::is_absolute(&path);
+            if !present || !named {
                 return Err("Select existing local files.");
             }
             if path.to_str().is_none() {

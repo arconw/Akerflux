@@ -229,6 +229,36 @@ session from `~/.config/autostart`, so it has its tray. The state shown is the
 machine's: the unit enabled, the autostart entry there. Switching only enables
 or disables (never `--now`), so the running server and its agents go on.
 
+## Servers in WSL (Windows)
+
+In the Windows build a connection is **SSH** or **WSL**. A WSL one names a
+distribution from `wsl.exe --list` and runs what an SSH one runs, through
+`wsl.exe -d NAME --exec sh -c …` (`src/wsl.rs`): no keys and no network. The
+Windows build runs no server of its own; its first window keeps working as
+before and Connect opens another one. Linux and macOS offer SSH only.
+
+- Settings → Servers says when a distribution has no Akerflux and offers
+  **Install server**: the latest release into `~/.local/bin` there, never a copy
+  of the Windows executable. It needs `curl` or `wget` and x86-64 (the only
+  server release). The server starts when a window connects.
+- WSL [stops a distribution](https://learn.microsoft.com/en-us/windows/wsl/systemd)
+  when no Windows process uses it; systemd services do not keep it (idle
+  timeout 15 s by [default](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)).
+  So connecting leaves a hidden `wsl.exe` there that lasts while the server
+  answers `host status`, and ends some 12 s after it stops. Agents go on with
+  every window closed. The newest one replaces the older ones.
+- `wsl --shutdown`, a Windows restart or sign-out end it all. Windows may sleep
+  while agents work: the server's inhibitor reaches only the distribution.
+- Files open in place as `\\wsl.localhost\NAME\…`, by the rules of a server on
+  this computer, without "Copy" marks. A name Windows cannot open (`:`, a
+  comma, a trailing dot, `CON`) opens as a copy.
+
+```mermaid
+flowchart LR
+    W[Window on Windows] -->|wsl.exe, host relay| R[Relay] -->|profile socket| H[Server in WSL] --> A[Agents and projects]
+    K[hidden wsl.exe] -.keeps the distribution while the server answers.-> H
+```
+
 ## Terminal commands
 
 The standard commands work against the server on the server itself, and from
@@ -343,6 +373,11 @@ Differences and what does not work yet:
 
 Isolated profiles only, never the running app or its profile.
 
+- WSL: there is no WSL here. A stand-in script runs what follows `--exec`
+  (`tests/it/server_mode/wsl.rs`); a connection may name it in its `ssh` field.
+  `AKERFLUX_WSL` replaces wsl.exe for the list of distributions. Only Windows
+  shows how the real `wsl.exe` passes arguments, keeps a distribution and
+  opens `\\wsl.localhost`.
 - SSH: a private `sshd` on `127.0.0.1` with throwaway keys and its own
   `ssh_config`; `AKERFLUX_SSH="ssh -F DIR/ssh_config"` or `SshTarget.ssh`
   points Akerflux at it. `~/.ssh` is not used.

@@ -147,6 +147,7 @@ impl System {
         let mut command = Command::new(program);
         command.args(args);
         // A server started over SSH may have lost the session's variables.
+        #[cfg(unix)]
         if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
             // SAFETY: getuid has no preconditions and cannot fail.
             command.env("XDG_RUNTIME_DIR", format!("/run/user/{}", unsafe { libc::getuid() }));
@@ -172,8 +173,11 @@ impl System {
     }
 
     fn linger(&self) -> bool {
+        #[cfg(unix)]
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() }.to_string();
+        #[cfg(not(unix))]
+        let uid = String::new();
         self.run(&self.loginctl, &["show-user", &uid, "--property=Linger", "--value"])
             .is_ok_and(|(_, value, _)| value == "yes")
     }
@@ -321,7 +325,7 @@ fn desktop_quote(word: &str) -> String {
     quoted.replace('\\', "\\\\").replace('%', "%%")
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

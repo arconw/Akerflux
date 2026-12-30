@@ -1,7 +1,7 @@
 //! Markdown deliveries in agent replies. Only thumbnails load with the transcript.
 //! All paths belong to the server. A desktop app gets a text document or picture
-//! itself when the server runs on this machine, and else a private copy, which
-//! the preview and the name of the file call one.
+//! itself when the server runs on this machine or in WSL, and else a private
+//! copy, which the preview and the name of the file call one.
 
 use super::git_panel::{Job, job, poll};
 use super::{AgentFile, AppWindow, ViewState, diff_actions, screenshots};
@@ -49,6 +49,21 @@ fn parse(destination: &str) -> Option<Link> {
     Some(Link { path, line, mode })
 }
 
+/// A path of a Linux server, as a window on another system reads it from a link.
+fn foreign_path(path: &str) -> Option<PathBuf> {
+    let mut bytes = Vec::new();
+    let mut rest = path.as_bytes();
+    while let [byte, tail @ ..] = rest {
+        let escaped = (*byte == b'%').then(|| tail.get(..2)).flatten()
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        bytes.push(escaped.unwrap_or(*byte));
+        rest = if escaped.is_some() { &tail[2..] } else { tail };
+    }
+    let path = String::from_utf8(bytes).ok()?;
+    (path.starts_with('/') && !path.starts_with("//")).then(|| path.into())
+}
+
 fn parse_file_link(destination: &str) -> Option<(PathBuf, Option<usize>)> {
     // Antigravity writes `file:///path#L10` or `#L10-L12`.
     if destination.starts_with("file:///") {
@@ -56,14 +71,22 @@ fn parse_file_link(destination: &str) -> Option<(PathBuf, Option<usize>)> {
         let line = url.fragment().and_then(|fragment| {
             fragment.strip_prefix('L')?.split('-').next()?.parse().ok()
         });
-        return Some((url.to_file_path().ok()?, line.filter(|line| *line > 0)));
+        let path = if server_files::server_paths_are_foreign() {
+            foreign_path(url.path())?
+        } else {
+            url.to_file_path().ok()?
+        };
+        return Some((path, line.filter(|line| *line > 0)));
     }
     let (path, line) = destination
         .rsplit_once(':')
         .and_then(|(path, line)| Some((path, Some(line.parse::<usize>().ok()?))))
         .unwrap_or((destination, None));
-    if path.starts_with("//") || !Path::new(path).is_absolute() || line == Some(0) {
+    if path.starts_with("//") || !server_files::is_absolute(Path::new(path)) || line == Some(0) {
         return None;
+    }
+    if server_files::server_paths_are_foreign() && path.starts_with('/') {
+        return Some((foreign_path(path)?, line));
     }
     let path = path.replace('#', "%23").replace('?', "%3F");
     let slash = if path.starts_with('/') { "" } else { "/" };
@@ -130,11 +153,41 @@ struct AppCopy {
     _folder: tempfile::TempDir,
 }
 
+/// Where the files of the window's server are for this computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Files<'a> {
+    Here,
+    /// In a distribution of this computer, which Windows reads by its own path.
+    Wsl(&'a str),
+    Elsewhere,
+}
+
+impl Files<'_> {
+    fn of_window() -> Files<'static> {
+        match server_files::wsl_distribution() {
+            Some(distro) => Files::Wsl(distro),
+            None if server_files::server_is_elsewhere() => Files::Elsewhere,
+            None => Files::Here,
+        }
+    }
+
+    /// The path of an original as the desktop opener of this computer reads
+    /// it; `None` when a desktop app gets a copy.
+    fn original(self, path: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Elsewhere => None,
+            Self::Wsl(distro) => crate::wsl::windows_path(distro, path),
+            Self::Here if cfg!(windows) => path.to_str().and_then(windows_path).map(PathBuf::from),
+            Self::Here => Some(path.to_owned()),
+        }
+    }
+}
+
 enum Content {
     Picture(image::DynamicImage, Opens),
     Document(String, Opens),
     Copy(AppCopy),
-    /// A text document or picture of this machine, to open where it is.
+    /// A text document or picture that this computer can open where it is.
     Original(PathBuf),
 }
 
@@ -221,9 +274,13 @@ pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
             close(ui, view);
         } else if let Some(result) = preview.job.as_ref().and_then(poll) {
             preview.job = None;
-            // Checked here, right before the app gets the file itself.
+            // Checked here, right before the app gets the file itself. The
+            // server of a WSL distribution has just checked its own.
+            let files = Files::of_window();
             let result = result.and_then(|content| match content {
-                Content::Original(path) => check_original(&path).map(|()| Content::Original(path)),
+                Content::Original(path) if files == Files::Here => {
+                    check_original(&path).map(|()| Content::Original(path))
+                }
                 content => Ok(content),
             });
             match result {
@@ -245,7 +302,8 @@ pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
                     }
                     Err(error) => show_text(ui, &error, preview.opens),
                 },
-                Ok(Content::Original(path)) => match diff_actions::desktop_open(&opener_path(&path)) {
+                Ok(Content::Original(path)) => match files.original(&path).ok_or_else(|| REFUSED.to_owned())
+                    .and_then(|path| diff_actions::desktop_open(&path)) {
                     Ok(()) => close(ui, view),
                     Err(error) => show_text(ui, &error, preview.opens),
                 },
@@ -285,17 +343,15 @@ pub(super) fn sync(ui: &AppWindow, view: &mut ViewState) {
 }
 
 fn load(workspace: &Path, path: &Path, external: bool) -> Result<Content, String> {
-    let here = !server_files::server_is_elsewhere();
-    load_via(desktop_sync::window_calls().as_ref(), workspace, path, external, here)
+    load_via(desktop_sync::window_calls().as_ref(), workspace, path, external, Files::of_window())
 }
 
-/// `here`: the server's files are files of this machine.
 fn load_via(
     calls: Option<&desktop_sync::Calls>,
     workspace: &Path,
     path: &Path,
     external: bool,
-    here: bool,
+    files: Files<'_>,
 ) -> Result<Content, String> {
     let found = server_files::locate_via(calls, workspace, path)?;
     if found.dir {
@@ -309,17 +365,27 @@ fn load_via(
     let document = matches!(extension.as_str(),
         "pdf" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "rtf" | "zip");
     let allowed = found.script.is_none() && (text || document || picture || git_panel::is_media_file(&name));
-    let original = here && (text || picture) && (!cfg!(windows) || path.to_str().and_then(windows_path).is_some());
+    let original = (text || picture) && files.original(path).is_some();
     let opens = match (allowed, original) {
         (false, _) => Opens::Nothing,
         (true, true) => Opens::Original,
-        (true, false) if here => Opens::LocalCopy,
+        (true, false) if files != Files::Elsewhere => Opens::LocalCopy,
         (true, false) => Opens::ServerCopy,
     };
     if external {
         return match opens {
             Opens::Nothing => Err(REFUSED.into()),
-            Opens::Original => Ok(Content::Original(path.clone())),
+            Opens::Original => {
+                if matches!(files, Files::Wsl(_)) {
+                    // The content is read where the file lives, not through
+                    // the path that Windows opens.
+                    let head = server_files::read_part_via(calls, path, 0, HEAD_BYTES)?;
+                    if is_program(&head.bytes) {
+                        return Err(REFUSED.into());
+                    }
+                }
+                Ok(Content::Original(path.clone()))
+            }
             Opens::LocalCopy | Opens::ServerCopy => {
                 let bytes = server_files::read_all_via(calls, path, server_files::MAX_COPY)?;
                 copy_for_app(path, &extension, &bytes).map(Content::Copy)
@@ -348,6 +414,8 @@ fn load_via(
 }
 
 const REFUSED: &str = "This file cannot be opened in a system app.";
+/// Enough of a file to see that it starts like a program.
+const HEAD_BYTES: u64 = 64 * 1024;
 
 /// Whether the content starts like a program or a launcher.
 fn is_program(content: &[u8]) -> bool {
@@ -391,7 +459,7 @@ fn check_original(path: &Path) -> Result<(), String> {
     }
     let mut head = Vec::new();
     std::fs::File::open(path)
-        .and_then(|file| file.take(64 * 1024).read_to_end(&mut head))
+        .and_then(|file| file.take(HEAD_BYTES).read_to_end(&mut head))
         .map_err(|error| error.to_string())?;
     if is_program(&head) {
         return Err(REFUSED.into());
@@ -407,14 +475,6 @@ fn windows_path(path: &str) -> Option<&str> {
     // A name ending in a dot or space means another file without `\\?\`.
     let exact = plain.split('\\').all(|part| !part.ends_with(['.', ' ']));
     (drive && exact && !plain.contains(',')).then_some(plain)
-}
-
-/// The path of an original as the desktop opener reads it.
-fn opener_path(path: &Path) -> PathBuf {
-    if cfg!(windows) && let Some(plain) = path.to_str().and_then(windows_path) {
-        return plain.into();
-    }
-    path.to_owned()
 }
 
 #[cfg(test)]
@@ -464,7 +524,7 @@ mod tests {
         let Content::Original(original) = load(&workspace, &path, true).unwrap() else { panic!() };
         assert_eq!(original, path.canonicalize().unwrap());
         check_original(&original).unwrap();
-        let Content::Copy(copy) = load_via(None, &workspace, &path, true, false).unwrap() else { panic!() };
+        let Content::Copy(copy) = load_via(None, &workspace, &path, true, Files::Elsewhere).unwrap() else { panic!() };
         assert_ne!(copy.file, path);
         assert_eq!(copy.file.file_name().unwrap(), "Copy of report.txt");
         assert_eq!(std::fs::read_to_string(&copy.file).unwrap(), "safe text");
@@ -503,8 +563,8 @@ mod tests {
         ] {
             let path = workspace.join(name);
             std::fs::write(&path, body).unwrap();
-            for here in [true, false] {
-                let refused = match load_via(None, &workspace, &path, true, here) {
+            for files in [Files::Here, Files::Elsewhere] {
+                let refused = match load_via(None, &workspace, &path, true, files) {
                     Ok(Content::Original(original)) => check_original(&original).is_err(),
                     result => result.is_err(),
                 };
@@ -545,7 +605,9 @@ mod tests {
                         Ok(serde_json::json!({ "path": path, "dir": false, "script": null }))
                     }
                     Call::ReadFile { path, offset, .. } => {
-                        let bytes = if path.ends_with("screen.png") {
+                        let bytes = if path.ends_with("tool.txt") {
+                            b"#!/bin/sh\necho bad".to_vec()
+                        } else if path.ends_with("screen.png") {
                             let mut bytes = std::io::Cursor::new(Vec::new());
                             image::RgbaImage::new(17, 9).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
                             bytes.into_inner()
@@ -566,7 +628,7 @@ mod tests {
         let server: desktop_sync::Calls = std::sync::Arc::new(Server);
         let dir = tempfile::tempdir().unwrap();
         let workspace = dir.path();
-        let get = |name: &str, external| load_via(Some(&server), workspace, &workspace.join(name), external, false).unwrap();
+        let get = |name: &str, external| load_via(Some(&server), workspace, &workspace.join(name), external, Files::Elsewhere).unwrap();
         std::fs::write(workspace.join("notes.txt"), "local text").unwrap();
         let Content::Document(text, Opens::ServerCopy) = get("notes.txt", false) else { panic!() };
         assert_eq!(text, "from server");
@@ -579,5 +641,19 @@ mod tests {
             let Content::Copy(copy) = get(name, true) else { panic!("{name}") };
             assert_eq!(copy.file.file_name().unwrap().to_str().unwrap(), format!("Copy of {name}"));
         }
+        // A WSL server is on this computer: its originals open, after the
+        // server said how they start, and nothing is called a copy.
+        let wsl = |name: &str, external| {
+            load_via(Some(&server), workspace, &workspace.join(name), external, Files::Wsl("Ubuntu"))
+        };
+        for name in ["notes.txt", "screen.png"] {
+            let Ok(Content::Original(original)) = wsl(name, true) else { panic!("{name}") };
+            assert_eq!(original, workspace.join(name));
+        }
+        assert!(matches!(wsl("notes.txt", false), Ok(Content::Document(_, Opens::Original))));
+        assert!(wsl("tool.txt", true).is_err(), "a program is not opened");
+        // A name Windows cannot open, and other documents, stay copies.
+        assert!(matches!(wsl("a:b.txt", true), Ok(Content::Copy(_))));
+        assert!(matches!(wsl("copy.pdf", false), Ok(Content::Document(_, Opens::LocalCopy))));
     }
 }

@@ -317,8 +317,8 @@ pub trait RemoteLink {
     fn command(&mut self, command: &Command) -> (Vec<LinkEvent>, Result<CommandReply, String>);
     /// Asks for changes when it is time and returns what arrived.
     fn poll(&mut self, open: &[ThreadId]) -> Vec<LinkEvent>;
-    /// The SSH destination when the adapter runs on another machine.
-    fn ssh_host(&self) -> Option<&str> {
+    /// The server's name when the adapter runs elsewhere, over SSH or in WSL.
+    fn server_name(&self) -> Option<String> {
         None
     }
     /// While the connection is down: try again at the next poll.
@@ -367,7 +367,7 @@ pub(super) struct Remote {
     /// The scripts of the server's chats.
     scripts: Option<(Vec<crate::scripts::ScopedScript>, Option<String>)>,
     /// SSH command words that reach the server, for scripts run in a terminal.
-    ssh: Option<Vec<String>>,
+    target: Option<crate::link::ServerTarget>,
     /// Calls to the server that any thread may send.
     calls: Option<Calls>,
     /// The interface settings changed here and wait to go to the server.
@@ -462,7 +462,7 @@ impl Controller {
             changed: true,
             local,
             scripts: None,
-            ssh: None,
+            target: None,
             calls,
             ui_dirty: false,
             ui_api_seen: None,
@@ -487,15 +487,15 @@ impl Controller {
         self.remote.as_ref().and_then(|remote| remote.calls.clone())
     }
 
-    /// Calls to a server on another machine; `None` when the server shares
+    /// Calls to a server over SSH or in WSL; `None` when the server shares
     /// this machine's files and programs.
     #[must_use]
     pub fn ssh_calls(&self) -> Option<Calls> {
         self.remote.as_ref().filter(|remote| !remote.local).and_then(|remote| remote.calls.clone())
     }
 
-    pub fn ssh_host(&self) -> Option<&str> {
-        self.remote.as_ref().and_then(|remote| remote.link.ssh_host())
+    pub fn server_name(&self) -> Option<String> {
+        self.remote.as_ref().and_then(|remote| remote.link.server_name())
     }
 
     /// Where the machine of the chats finds `program`: this one, or the
@@ -631,55 +631,36 @@ impl Controller {
         self.remote.as_ref().and_then(|remote| remote.scripts.as_ref())
     }
 
-    /// The SSH command that reaches the server, for scripts run in a terminal.
-    pub fn set_remote_ssh(&mut self, words: Vec<String>) {
+    /// The server over SSH or in WSL, for scripts run in a terminal.
+    pub fn set_remote_target(&mut self, target: crate::link::ServerTarget) {
         if let Some(remote) = self.remote.as_mut() {
-            remote.ssh = Some(words);
+            remote.target = Some(target);
         }
     }
 
-    /// A terminal script of a window: on this machine, or over SSH on the
-    /// server, in a terminal of this machine.
+    /// A terminal script of a window: on this machine, or on the server over
+    /// SSH or in WSL, in a terminal of this machine.
     pub(super) fn run_remote_terminal_script(
         &self,
         workspace: &Path,
         entry: &crate::scripts::ScopedScript,
         values: &FieldValues,
     ) -> Result<Option<PathBuf>, String> {
-        let ssh = self.remote.as_ref().and_then(|remote| remote.ssh.clone());
         let script = &entry.script;
-        match ssh {
-            None => {
-                let filled = fill(&script.command, &script.fields, values, Shell::local())?;
-                crate::system_terminal::run(workspace, &filled)?;
-            }
-            Some(mut words) => {
-                // cmd.exe would read a value in the line that starts ssh.
-                if cfg!(windows) && !script.fields.is_empty() {
-                    return Err("From Windows, a script with fields runs on the server in the background only. \
-                                Turn off Run in terminal."
-                        .into());
-                }
-                let filled = fill(&script.command, &script.fields, values, Shell::Posix)?;
-                let setup = if filled.setup.is_empty() { String::new() } else { format!("{}\n", filled.setup) };
-                let remote = format!(
-                    "{setup}cd {} && {}; exec \"${{SHELL:-/bin/sh}}\" -l",
-                    shell_words::quote(&workspace.display().to_string()),
-                    filled.command
-                );
-                words.insert(1, "-t".into());
-                words.push(remote);
-                let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
-                // The local shell may be fish, which reads `\` within quotes
-                // where `shell_words` leaves it.
-                let line = if script.fields.is_empty() {
-                    shell_words::join(&words)
-                } else {
-                    words.iter().map(|word| quote(word)).collect::<Vec<_>>().join(" ")
-                };
-                crate::system_terminal::open(&home, Some(&line))?;
-            }
+        let Some(target) = self.remote.as_ref().and_then(|remote| remote.target.as_ref()) else {
+            let filled = fill(&script.command, &script.fields, values, Shell::local())?;
+            crate::system_terminal::run(workspace, &filled)?;
+            return Ok(None);
+        };
+        // How ssh.exe and wsl.exe read a value on their command line is not
+        // checked on Windows.
+        if cfg!(windows) && !script.fields.is_empty() {
+            return Err("From Windows, a script with fields runs on the server in the background only. \
+                        Turn off Run in terminal."
+                .into());
         }
+        let filled = fill(&script.command, &script.fields, values, Shell::Posix)?;
+        crate::server_files::open_terminal_of(Some(target), workspace, &filled.setup, Some(&filled.command))?;
         Ok(None)
     }
 

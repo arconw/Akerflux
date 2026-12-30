@@ -7,11 +7,12 @@ use akerflux::model_catalog::Listing;
 use chrono::{DateTime, Utc};
 
 fn ssh_window(sshd: &Sshd, profile: &Path) -> Controller {
-    let mut client = window(Route::Ssh(SshTarget {
+    let mut client = window(Route::Remote(ServerTarget {
         host: "aftest".into(),
         program: AKERFLUX.into(),
         profile: profile.display().to_string(),
         ssh: sshd.ssh(),
+        wsl: false,
     }));
     pump(&mut client, "the server greeting", |c| c.remote_hello().is_some());
     client

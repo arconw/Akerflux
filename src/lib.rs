@@ -11,7 +11,6 @@ pub mod app;
 pub mod browser;
 pub mod build_info;
 pub mod cli;
-#[cfg(unix)]
 pub mod connection_check;
 pub mod desktop_sync;
 pub mod domain;
@@ -23,13 +22,9 @@ pub mod host;
 pub mod issues;
 mod jobs;
 pub mod keep_awake;
-#[cfg(unix)]
 pub mod link;
-#[cfg(unix)]
 pub mod server_connection;
-#[cfg(unix)]
 pub mod server_install;
-#[cfg(unix)]
 pub mod server_startup;
 pub mod limits;
 pub mod managed;
@@ -55,3 +50,4 @@ pub mod ui;
 pub mod ui_scale;
 pub mod voice;
 pub mod worktrees;
+pub mod wsl;

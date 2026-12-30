@@ -9,11 +9,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 fn ssh_route(sshd: &Sshd, profile: &Path) -> Route {
-    Route::Ssh(SshTarget {
+    Route::Remote(ServerTarget {
         host: "aftest".into(),
         program: AKERFLUX.into(),
         profile: profile.display().to_string(),
         ssh: sshd.ssh(),
+        wsl: false,
     })
 }
 
@@ -223,7 +224,7 @@ fn the_same_window_recovers_from_a_broken_ssh_connection_mid_turn() {
     );
     let _host = Host::start(&profile);
     let mut route = ssh_route(&sshd, &profile);
-    let Route::Ssh(target) = &mut route else { unreachable!() };
+    let Route::Remote(target) = &mut route else { unreachable!() };
     let socket = dir.path().join("connection");
     target.ssh.extend(["-M".into(), "-S".into(), socket.display().to_string()]);
     let mut client = window(route);

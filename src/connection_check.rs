@@ -5,7 +5,7 @@
 
 use crate::api::Profile;
 use crate::build_info::BuildInfo;
-use crate::link::SshTarget;
+use crate::link::ServerTarget;
 use std::io::Read;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ const SSH_TIMEOUT: Duration = Duration::from_secs(25);
 pub enum Server<'a> {
     Local(&'a Profile),
     /// `profile` is the server's profile folder there, when the window knows it.
-    Ssh { target: &'a SshTarget, profile: Option<&'a Path> },
+    Remote { target: &'a ServerTarget, profile: Option<&'a Path> },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -48,12 +48,14 @@ pub fn check(server: &Server<'_>, label: &str, lost: &str, window_log: Option<&P
         std::process::id(),
         match server {
             Server::Local(profile) => format!("this computer, profile {}", profile.dir().display()),
-            Server::Ssh { .. } => format!("{label} over SSH"),
+            Server::Remote { target, .. } if target.wsl => format!("WSL distribution {} of this computer", target.host),
+            Server::Remote { .. } => format!("{label} over SSH"),
         },
     );
     let (status, not_fetched, details) = match server {
         Server::Local(profile) => check_local(profile),
-        Server::Ssh { target, profile } => check_ssh(target, *profile, label),
+        Server::Remote { target, profile } if target.wsl => check_wsl(target, *profile, label),
+        Server::Remote { target, profile } => check_ssh(target, *profile, label),
     };
     report.push_str(&format!("Finding: {status}\n\n{details}"));
     if !not_fetched.is_empty() {
@@ -73,6 +75,13 @@ pub fn check(server: &Server<'_>, label: &str, lost: &str, window_log: Option<&P
     Finding { status, not_fetched, text, path: path.to_owned() }
 }
 
+#[cfg(not(unix))]
+fn check_local(_profile: &Profile) -> (String, String, String) {
+    let status = "This computer runs no Akerflux server.".to_owned();
+    (status.clone(), status, String::new())
+}
+
+#[cfg(unix)]
 fn check_local(profile: &Profile) -> (String, String, String) {
     let mut details = String::from("## Checks\n\n");
     let answers = crate::host::reachable(profile);
@@ -97,6 +106,7 @@ fn check_local(profile: &Profile) -> (String, String, String) {
 }
 
 /// The journal of the server's service, when systemd starts it.
+#[cfg(unix)]
 fn journal_here(unit: &str) -> Option<String> {
     let output = Command::new("journalctl")
         .args(["--user", "-u", unit, "-n", "100", "--no-pager", "-o", "short-iso"])
@@ -108,7 +118,7 @@ fn journal_here(unit: &str) -> Option<String> {
     (!text.is_empty() && !text.starts_with("-- No entries --")).then_some(text)
 }
 
-fn check_ssh(target: &SshTarget, profile: Option<&Path>, label: &str) -> (String, String, String) {
+fn check_ssh(target: &ServerTarget, profile: Option<&Path>, label: &str) -> (String, String, String) {
     let mut details = String::from("## Checks\n\n");
     let config = ssh_config(target);
     let address = config.as_ref().and_then(|config| config.address.clone());
@@ -128,7 +138,7 @@ fn check_ssh(target: &SshTarget, profile: Option<&Path>, label: &str) -> (String
             }
         }
     }
-    match ssh_probe(target, profile) {
+    match probe(target, profile) {
         Err(error) => {
             details.push_str(&format!("SSH: {error}\n"));
             let status = if address.is_some() {
@@ -141,18 +151,40 @@ fn check_ssh(target: &SshTarget, profile: Option<&Path>, label: &str) -> (String
         Ok(output) => {
             details.push_str("SSH: works\n");
             details.push_str(&format!("\n## From {label}\n\n{output}\n"));
-            let found = |mark: &str| output.contains(mark);
-            let status = if found("AKERFLUX-STATUS 0") {
-                format!("The server on {label} runs; the window lost its connection to it and tries again.")
-            } else if found("\"kind\"") {
-                format!("Akerflux is installed on {label}, but its server is not running there.")
-            } else {
-                format!("{label} answers over SSH, but Akerflux was not found there.")
-            };
-            let not_fetched = if found("== server log") { String::new() } else { format!("no server log was found on {label}") };
+            let (status, not_fetched) = read_probe(&output, label, "over SSH");
             (status, not_fetched, details)
         }
     }
+}
+
+fn check_wsl(target: &ServerTarget, profile: Option<&Path>, label: &str) -> (String, String, String) {
+    let mut details = format!("## Checks\n\nwsl --list --verbose:\n{}\n", crate::wsl::state());
+    match probe(target, profile) {
+        Err(error) => {
+            details.push_str(&format!("WSL: {error}\n"));
+            (format!("WSL could not run a command in {}: {error}", target.host), format!("{label} did not answer"), details)
+        }
+        Ok(output) => {
+            details.push_str("WSL: works\n");
+            details.push_str(&format!("\n## From {label}\n\n{output}\n"));
+            let (status, not_fetched) = read_probe(&output, label, "through WSL");
+            (status, not_fetched, details)
+        }
+    }
+}
+
+/// What the machine's answer to [`probe`] says, and which log is missing.
+fn read_probe(output: &str, label: &str, route: &str) -> (String, String) {
+    let found = |mark: &str| output.contains(mark);
+    let status = if found("AKERFLUX-STATUS 0") {
+        format!("The server on {label} runs; the window lost its connection to it and tries again.")
+    } else if found("\"kind\"") {
+        format!("Akerflux is installed on {label}, but its server is not running there.")
+    } else {
+        format!("{label} answers {route}, but Akerflux was not found there.")
+    };
+    let not_fetched = if found("== server log") { String::new() } else { format!("no server log was found on {label}") };
+    (status, not_fetched)
 }
 
 struct SshConfig {
@@ -161,7 +193,7 @@ struct SshConfig {
     address: Option<(String, u16)>,
 }
 
-fn ssh_config(target: &SshTarget) -> Option<SshConfig> {
+fn ssh_config(target: &ServerTarget) -> Option<SshConfig> {
     let mut command = target.ssh_command();
     let output = command.arg("-G").arg(&target.host).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -193,8 +225,8 @@ fn tcp_answers(host: &str, port: u16) -> Result<(), String> {
     Err(last)
 }
 
-/// One SSH session that reads what the server's machine knows.
-fn ssh_probe(target: &SshTarget, profile: Option<&Path>) -> Result<String, String> {
+/// One SSH or WSL session that reads what the server's machine knows.
+fn probe(target: &ServerTarget, profile: Option<&Path>) -> Result<String, String> {
     let profile_dir = match profile {
         Some(path) => shell_path(&path.display().to_string()),
         None if !target.profile.is_empty() => shell_path(&target.profile),
@@ -211,16 +243,14 @@ fn ssh_probe(target: &SshTarget, profile: Option<&Path>) -> Result<String, Strin
         build = target.remote_command(&["--json", "build"]),
         status = target.remote_command(&["--json", "host", "status"]),
     );
+    let program = if target.wsl { "wsl.exe" } else { "ssh" };
     let mut child = target
-        .ssh_command()
-        .args(["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"])
-        .arg(&target.host)
-        .arg(script)
+        .command(&["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"], &script)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("could not start ssh: {error}"))?;
+        .map_err(|error| format!("could not start {program}: {error}"))?;
     let (mut stdout, mut stderr) = (child.stdout.take(), child.stderr.take());
     let reader = std::thread::spawn(move || {
         let mut text = String::new();
@@ -250,10 +280,13 @@ fn ssh_probe(target: &SshTarget, profile: Option<&Path>) -> Result<String, Strin
     };
     let output = reader.join().unwrap_or_default();
     let errors = errors.join().unwrap_or_default();
-    // ssh itself fails with 255; the script's own status does not matter.
-    if status.code() == Some(255) {
-        let line = errors.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("ssh failed");
-        return Err(line.trim().to_owned());
+    // ssh itself fails with 255; the script's own status does not matter. A
+    // script that wsl.exe could not run prints nothing of it.
+    let failed = if target.wsl { !output.contains("== machine") } else { status.code() == Some(255) };
+    if failed {
+        let said = if target.wsl && errors.trim().is_empty() { &output } else { &errors };
+        let line = said.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("it failed");
+        return Err(line.trim().replace('\0', ""));
     }
     Ok(output.trim_end().to_owned())
 }
@@ -393,7 +426,7 @@ fn is_uuid(text: &str) -> bool {
     parts.iter().map(|part| part.len()).eq([8, 4, 4, 4, 12]) && parts.iter().all(|part| part.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -435,16 +468,16 @@ mod tests {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let config = dir.path().join("ssh_config");
         std::fs::write(&config, format!("Host offline\n  HostName 127.0.0.1\n  Port {port}\n")).unwrap();
-        let target = SshTarget {
+        let target = ServerTarget {
             host: "offline".into(),
             ssh: vec!["ssh".into(), "-F".into(), config.display().to_string()],
-            ..SshTarget::default()
+            ..ServerTarget::default()
         };
         if Command::new("ssh").arg("-V").output().is_err() {
             return;
         }
         let path = dir.path().join("report.log");
-        let finding = check(&Server::Ssh { target: &target, profile: None }, "offline", "lost", None, &path);
+        let finding = check(&Server::Remote { target: &target, profile: None }, "offline", "lost", None, &path);
         assert!(finding.status.contains(&format!("offline does not answer at 127.0.0.1:{port}")), "{}", finding.status);
         assert!(finding.text.contains("The server's logs could not be fetched"), "{}", finding.text);
     }

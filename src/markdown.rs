@@ -551,7 +551,7 @@ fn escape_destination(destination: &str) -> String {
 
 fn is_local_media(destination: &str) -> bool {
     !destination.starts_with("//")
-        && std::path::Path::new(destination).is_absolute()
+        && crate::server_files::is_absolute(std::path::Path::new(destination))
         && crate::git_panel::is_media_file(destination)
 }
 

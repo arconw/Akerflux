@@ -3,6 +3,11 @@ import { Button } from "widgets.slint";
 
 // A server the user added in Settings → Servers.
 export struct ServerConnection {
+    // The host, or the distribution and "(WSL)".
+    label: string,
+    wsl: bool,
+    // A WSL distribution without Akerflux: the row offers to install it.
+    missing: bool,
     host: string,
     program: string,
     profile: string,
@@ -16,15 +21,28 @@ export struct ServerConnection {
 }
 
 export global ServerModel {
-    // The server this window shows: "This computer" or the SSH host.
+    // The server this window shows: "This computer", the SSH host or the WSL
+    // distribution. Empty where the window holds the chats itself.
     in property <string> label;
     in property <bool> remote;
+    // The window's server runs in WSL.
+    in property <bool> wsl;
+    // This computer can run a server, so a second window of it can open.
+    in property <bool> local-server;
     // Profile, build and work of the server, one line.
     in property <string> summary;
     // Exactly the connections the user added, whether they connect or not.
     in property <[ServerConnection]> connections;
     // The connection in the form: -2 none, -1 a new one, else its index.
     in-out property <int> editing: -2;
+    // Windows offers a server in WSL besides one over SSH.
+    in-out property <bool> wsl-available;
+    in-out property <bool> form-wsl;
+    in property <[string]> distributions;
+    in-out property <int> distribution-index;
+    // Why the form lists no distribution, or that it looks for them.
+    in property <string> distributions-hint;
+    callback list-distributions();
     in-out property <string> host;
     in-out property <string> program;
     in-out property <string> profile;
@@ -44,14 +62,15 @@ export global ServerModel {
     in property <string> startup-hint;
     callback refresh-startup();
     callback choose-startup(bool);
-    callback open-window(string, string, string);
-    // Saves the form at `editing`; removes a connection.
-    callback save-connection(int, string, string, string);
+    callback open-connection(int);
+    // Saves the form at `editing`, in WSL or not; removes a connection.
+    callback save-connection(int, bool, string, string, string);
     callback remove-connection(int);
     callback refresh-connections();
     callback choose-connection-startup(int, bool);
     callback start-connection(int);
     callback stop-connection(int);
+    callback install-connection(int);
     callback confirm-connection-stop(int, bool);
     callback open-local();
     callback check-update();
@@ -105,7 +124,9 @@ export component ServerLostDialog inherits Rectangle {
                     wrap: word-wrap;
                 }
                 Text {
-                    text: ServerModel.remote
+                    text: ServerModel.wsl
+                        ? ServerModel.label + " may have stopped, or its Akerflux server stopped. This window cannot work without it."
+                        : ServerModel.remote
                         ? ServerModel.label + " may be off, asleep or off the network, or its Akerflux server stopped. This window cannot work without it."
                         : "This window cannot work without its server on this computer.";
                     color: Theme.muted;

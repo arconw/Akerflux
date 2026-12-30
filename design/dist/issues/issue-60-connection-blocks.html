@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One block per server connection · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>One block per server connection</h1></header>
+    <style>
+  .connections { max-width: 580px; margin-bottom: 18px; }
+  .connections__header, .connections__actions { display: flex; align-items: center; gap: 6px; }
+  .connections__header { height: 28px; margin-top: 18px; }
+  .connections__header .section-label { flex: 1; margin: 0; }
+  .connections__notice { padding: 8px 0; max-width: 580px; color: var(--c-muted); font-size: var(--fs-sm); }
+  .connections__card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; padding: 10px; background: var(--c-panel); border: 1px solid var(--c-border); border-radius: 8px; }
+  .connections__card .s-row { min-height: 0; padding: 0; }
+  .connections__line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+  .connections__line .s-row__hint { flex: 1; margin: 0; }
+  .connections__line .connections__grow { flex: 1; }
+  .connections__error { color: var(--c-danger); font-size: var(--fs-sm); }
+</style>
+
+<p class="connections__notice">Settings → Servers. Each connection is one block: its name and buttons, how it starts, and what its server does. Refresh and + sit on the line of the Connections heading.</p>
+
+<div class="connections">
+  <div class="connections__header">
+    <div class="section-label">Connections</div>
+    <button class="btn" type="button">Refresh</button>
+    <button class="icon-btn icon-btn--sm" type="button" aria-label="Add a connection"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <p class="connections__notice">Servers over SSH. Connect opens one in a new window; this one stays. Akerflux must be installed there.</p>
+
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">devbox</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </div>
+    <div class="connections__line">
+      <span class="switch" role="switch" aria-checked="true" aria-label="Start with the system"></span>Start with the system<span class="connections__grow"></span>
+      <button class="btn" type="button">Stop server</button>
+    </div>
+    <div class="s-row__hint">Running · Starts when the machine starts (akerflux-server.service).</div>
+  </div>
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">build@laptop.lan</div><div class="s-row__hint">Profile ~/work</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </div>
+    <div class="connections__line">
+      <span class="switch" role="switch" aria-checked="false" aria-label="Start with the system"></span>Start with the system<span class="connections__grow"></span>
+      <button class="btn" type="button">Start server</button>
+    </div>
+    <div class="s-row__hint">Stopped · Starts when a window connects.</div>
+  </div>
+  <div class="connections__card">
+    <div class="s-row">
+      <div><div class="s-row__label">old-box</div><div class="s-row__hint">Akerflux and its profile as installed there</div></div>
+      <div class="s-row__control connections__actions">
+        <button class="btn" type="button">Connect</button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Edit"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="Remove"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </div>
+    <div class="connections__error">ssh: connect to host old-box port 22: No route to host</div>
+  </div>
+</div>
+<p class="connections__notice">The confirmation before stopping a busy server stays inside its block. “Start with the system” is a switch (issue 59). The block of a connection that is being edited is the form, which already has this shape. WSL blocks are on the page of <a href="issue-53-wsl-connections.html">issue 53</a>.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

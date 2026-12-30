@@ -1,5 +1,5 @@
 import { AdapterUpdatesModel } from "adapter_updates.slint";
-import { ServerModel } from "server.slint";
+import { ServerModel, ServerConnection } from "server.slint";
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme, Settings, DiagnosticsModel, AgentConfig, CommandCandidate, SkillRow, ApprovalRequestRow, ApprovalGrantRow, ApprovalAuditRow, VoiceProviderRow, VoiceModelRow } from "theme.slint";
 import { Icon, IconButton, Button, Badge, Dropdown, Segmented, Stepper, Switch, Field, TextArea, Divider, PathPicker, NativePicker } from "widgets.slint";
@@ -12,6 +12,8 @@ import { Keymap, Shortcut } from "shortcuts.slint";
 component Row inherits HorizontalLayout {
     in property <string> label;
     in property <string> hint;
+    // A hint too long for its line is cut short, or wraps in a taller row.
+    in property <TextWrap> hint-wrap;
     height: 42px;
     spacing: 12px;
     VerticalLayout {
@@ -19,7 +21,7 @@ component Row inherits HorizontalLayout {
         spacing: 2px;
         horizontal-stretch: 1;
         Text { text: root.label; font-size: Theme.font-size-lg; color: Theme.text; }
-        if root.hint != "": Text { text: root.hint; font-size: Theme.font-size-sm; color: Theme.faint; }
+        if root.hint != "": Text { text: root.hint; font-size: Theme.font-size-sm; color: Theme.faint; wrap: root.hint-wrap; overflow: elide; }
     }
     @children
 }
@@ -335,7 +337,37 @@ component ConnectionForm inherits Rectangle {
     form := VerticalLayout {
         padding: 10px;
         spacing: 6px;
-        Field { text <=> ServerModel.host; placeholder: "Host from your SSH config, or user@host"; mono: true; }
+        if ServerModel.wsl-available: HorizontalLayout {
+            alignment: start;
+            Segmented {
+                options: ["SSH", "WSL"];
+                index: ServerModel.form-wsl ? 1 : 0;
+                selected(i) => {
+                    if (i == 1) != ServerModel.form-wsl {
+                        ServerModel.form-wsl = i == 1;
+                        ServerModel.host = "";
+                        if i == 1 { ServerModel.list-distributions(); }
+                    }
+                }
+            }
+        }
+        if !ServerModel.form-wsl: Field { text <=> ServerModel.host; placeholder: "Host from your SSH config, or user@host"; mono: true; }
+        if ServerModel.form-wsl && ServerModel.distributions.length > 0: HorizontalLayout {
+            alignment: start;
+            Dropdown {
+                label: "Distribution";
+                options: ServerModel.distributions;
+                index <=> ServerModel.distribution-index;
+                opens-down: true;
+                selected(i) => { ServerModel.host = ServerModel.distributions[i]; }
+            }
+        }
+        if ServerModel.form-wsl && ServerModel.distributions-hint != "": Text {
+            text: ServerModel.distributions-hint;
+            font-size: Theme.font-size-sm;
+            color: Theme.faint;
+            wrap: word-wrap;
+        }
         HorizontalLayout {
             spacing: 6px;
             Field { text <=> ServerModel.program; placeholder: "Akerflux there (optional)"; mono: true; }
@@ -353,7 +385,7 @@ component ConnectionForm inherits Rectangle {
                 primary: true;
                 enabled: ServerModel.host != "";
                 clicked => {
-                    ServerModel.save-connection(ServerModel.editing, ServerModel.host, ServerModel.program, ServerModel.profile);
+                    ServerModel.save-connection(ServerModel.editing, ServerModel.form-wsl, ServerModel.host, ServerModel.program, ServerModel.profile);
                     ServerModel.refresh-connections();
                 }
             }
@@ -361,13 +393,168 @@ component ConnectionForm inherits Rectangle {
     }
 }
 
-// The server of this window, and the servers over SSH that the user added.
+// A server connection: its name and buttons, how it starts and what its
+// server does, inside one border.
+component ConnectionBlock inherits Rectangle {
+    in property <ServerConnection> connection;
+    in property <int> index;
+    private property <bool> idle: connection.progress == "" && connection.confirm-instance == "";
+    private property <string> state: connection.progress != "" ? connection.progress
+        : connection.server-state == "" ? connection.startup-hint
+        : connection.startup-hint == "" ? connection.server-state
+        : connection.server-state + " · " + connection.startup-hint;
+
+    background: Theme.panel;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: content.preferred-height;
+
+    content := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Row {
+            height: 36px;
+            label: connection.label;
+            hint: connection.program == "" && connection.profile == "" ? "Akerflux and its profile as installed there"
+                : connection.program == "" ? "Profile " + connection.profile
+                : connection.profile == "" ? "Akerflux " + connection.program
+                : "Akerflux " + connection.program + " · profile " + connection.profile;
+            if !connection.missing: Button {
+                y: (parent.height - self.height) / 2;
+                text: "Connect";
+                clicked => { ServerModel.open-connection(root.index); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/pencil.svg");
+                icon-size: 14px;
+                tooltip: "Edit";
+                enabled: ServerModel.editing == -2;
+                clicked => {
+                    ServerModel.host = connection.host;
+                    ServerModel.program = connection.program;
+                    ServerModel.profile = connection.profile;
+                    ServerModel.form-wsl = connection.wsl;
+                    if connection.wsl { ServerModel.list-distributions(); }
+                    ServerModel.editing = root.index;
+                }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: @image-url("icons/trash.svg");
+                icon-size: 14px;
+                tooltip: "Remove";
+                enabled: ServerModel.editing == -2;
+                clicked => { ServerModel.remove-connection(root.index); }
+            }
+        }
+        if !connection.wsl: HorizontalLayout {
+            spacing: 8px;
+            Switch {
+                checked: connection.startup-system;
+                enabled: connection.startup-changeable && root.idle;
+                y: (parent.height - self.height) / 2;
+                accessible-role: switch;
+                accessible-label: "Start with the system";
+                accessible-checkable: true;
+                accessible-checked: self.checked;
+                accessible-action-default => { if self.enabled { self.toggled(!self.checked); } }
+                toggled(system) => { ServerModel.choose-connection-startup(root.index, system); }
+            }
+            Text {
+                text: "Start with the system";
+                font-size: Theme.font-size-md;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            // Keeps the line's height while the server's state is unread.
+            Rectangle { width: 0; height: 28px; }
+            if connection.server-state != "": Button {
+                text: connection.server-state == "Running" ? "Stop server" : "Start server";
+                enabled: root.idle;
+                clicked => {
+                    if connection.server-state == "Running" { ServerModel.stop-connection(root.index); }
+                    else { ServerModel.start-connection(root.index); }
+                }
+            }
+        }
+        if !connection.wsl && root.state != "": Text {
+            text: root.state;
+            font-size: Theme.font-size-sm;
+            color: Theme.faint;
+            wrap: word-wrap;
+        }
+        // In WSL the state and its one button share a line.
+        if connection.wsl && (root.state != "" || connection.missing): HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.state;
+                font-size: Theme.font-size-sm;
+                color: Theme.faint;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if connection.server-state != "" || connection.missing: Button {
+                y: (parent.height - self.height) / 2;
+                text: connection.missing ? "Install server"
+                    : connection.server-state == "Running" ? "Stop server" : "Start server";
+                primary: connection.missing;
+                enabled: root.idle;
+                clicked => {
+                    if connection.missing { ServerModel.install-connection(root.index); }
+                    else if connection.server-state == "Running" { ServerModel.stop-connection(root.index); }
+                    else { ServerModel.start-connection(root.index); }
+                }
+            }
+        }
+        if connection.error != "": Text {
+            text: connection.error;
+            font-size: Theme.font-size-sm;
+            color: Theme.danger;
+            wrap: word-wrap;
+        }
+        if connection.confirm-instance != "": Rectangle {
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                Text {
+                    text: "Work is in progress on " + connection.host + ". Stopping the server will interrupt it.";
+                    font-size: Theme.font-size-sm;
+                    color: Theme.warning;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    Button {
+                        text: "Cancel";
+                        clicked => { ServerModel.confirm-connection-stop(root.index, false); }
+                    }
+                    Button {
+                        text: "Stop server";
+                        clicked => { ServerModel.confirm-connection-stop(root.index, true); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The server of this window, and the servers over SSH or in WSL that the user added.
 component ServersPage inherits VerticalLayout {
     init => { ServerModel.refresh-connections(); }
     if ServerModel.label != "": Section { text: "THIS WINDOW"; }
     if ServerModel.label != "": Row {
         label: "This window";
         hint: ServerModel.summary;
+        hint-wrap: word-wrap;
+        height: 54px;
         if ServerModel.remote: Button {
             y: (parent.height - self.height) / 2;
             text: "Check for update";
@@ -384,7 +571,8 @@ component ServersPage inherits VerticalLayout {
             clicked => { ServerModel.update-when-idle(); }
         }
     }
-    if ServerModel.label != "": Row {
+    // Windows starts no distribution by itself, so WSL has no choice.
+    if ServerModel.label != "" && !ServerModel.wsl: Row {
         label: "Start";
         hint: ServerModel.startup-hint;
         init => { ServerModel.refresh-startup(); }
@@ -395,7 +583,7 @@ component ServersPage inherits VerticalLayout {
             selected(i) => { ServerModel.choose-startup(i == 0); }
         }
     }
-    if ServerModel.remote: Row {
+    if ServerModel.remote && ServerModel.local-server: Row {
         label: "This computer";
         hint: "The local server and its window";
         Button {
@@ -405,33 +593,39 @@ component ServersPage inherits VerticalLayout {
         }
     }
 
-    HorizontalLayout {
-        height: 30px;
-        spacing: 6px;
-        Section { text: "CONNECTIONS"; horizontal-stretch: 1; }
-        Button {
-            y: parent.height - self.height;
-            text: "Refresh";
-            enabled: ServerModel.connections.length > 0;
-            clicked => { ServerModel.refresh-connections(); }
-        }
-        IconButton {
-            y: parent.height - self.height;
-            size: 24px;
-            icon-size: 14px;
-            icon: @image-url("icons/plus.svg");
-            tooltip: "Add a connection";
-            enabled: ServerModel.editing == -2;
-            clicked => {
-                ServerModel.host = "";
-                ServerModel.program = "";
-                ServerModel.profile = "";
-                ServerModel.editing = -1;
+    // The buttons sit on the line of the heading.
+    VerticalLayout {
+        padding-top: 8px;
+        HorizontalLayout {
+            height: 28px;
+            spacing: 6px;
+            Section { text: "CONNECTIONS"; horizontal-stretch: 1; height: 28px; vertical-alignment: center; }
+            Button {
+                text: "Refresh";
+                enabled: ServerModel.connections.length > 0;
+                clicked => { ServerModel.refresh-connections(); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                size: 24px;
+                icon-size: 14px;
+                icon: @image-url("icons/plus.svg");
+                tooltip: "Add a connection";
+                enabled: ServerModel.editing == -2;
+                clicked => {
+                    ServerModel.host = "";
+                    ServerModel.program = "";
+                    ServerModel.profile = "";
+                    ServerModel.form-wsl = false;
+                    ServerModel.editing = -1;
+                }
             }
         }
     }
     Text {
-        text: "Servers over SSH. Connect opens one in a new window; this one stays. Akerflux must be installed there.";
+        text: ServerModel.wsl-available
+            ? "Servers in WSL or over SSH. Connect opens one in a new window; this one stays."
+            : "Servers over SSH. Connect opens one in a new window; this one stays. Akerflux must be installed there.";
         font-size: Theme.font-size-sm;
         color: Theme.faint;
         wrap: word-wrap;
@@ -447,116 +641,14 @@ component ServersPage inherits VerticalLayout {
         color: Theme.muted;
         vertical-alignment: center;
     }
+    // One block for each server; the form of an edited one takes its place.
     for connection[i] in ServerModel.connections: VerticalLayout {
-        if ServerModel.editing != i: Row {
-            label: connection.host;
-            hint: connection.program == "" && connection.profile == "" ? "Akerflux and its profile as installed there"
-                : connection.program == "" ? "Profile " + connection.profile
-                : connection.profile == "" ? "Akerflux " + connection.program
-                : "Akerflux " + connection.program + " · profile " + connection.profile;
-            Button {
-                y: (parent.height - self.height) / 2;
-                text: "Connect";
-                clicked => { ServerModel.open-window(connection.host, connection.program, connection.profile); }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/pencil.svg");
-                icon-size: 14px;
-                tooltip: "Edit";
-                enabled: ServerModel.editing == -2;
-                clicked => {
-                    ServerModel.host = connection.host;
-                    ServerModel.program = connection.program;
-                    ServerModel.profile = connection.profile;
-                    ServerModel.editing = i;
-                }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/trash.svg");
-                icon-size: 14px;
-                tooltip: "Remove";
-                enabled: ServerModel.editing == -2;
-                clicked => { ServerModel.remove-connection(i); }
-            }
+        padding-top: 8px;
+        if ServerModel.editing != i: ConnectionBlock {
+            connection: connection;
+            index: i;
         }
-        if ServerModel.editing != i: VerticalLayout {
-            padding-bottom: 10px;
-            spacing: 4px;
-            HorizontalLayout {
-                spacing: 6px;
-                Switch {
-                    checked: connection.startup-system;
-                    enabled: connection.startup-changeable && connection.progress == "" && connection.confirm-instance == "";
-                    y: (parent.height - self.height) / 2;
-                    toggled(system) => { ServerModel.choose-connection-startup(i, system); }
-                }
-                Text {
-                    text: "Start with the system";
-                    font-size: Theme.font-size-md;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                if connection.server-state != "": Button {
-                    text: connection.server-state == "Running" ? "Stop server" : "Start server";
-                    enabled: connection.progress == "" && connection.confirm-instance == "";
-                    clicked => {
-                        if connection.server-state == "Running" { ServerModel.stop-connection(i); }
-                        else { ServerModel.start-connection(i); }
-                    }
-                }
-            }
-            if connection.progress != "" || connection.server-state != "" || connection.startup-hint != "": Text {
-                text: connection.progress != "" ? connection.progress
-                    : connection.server-state == "" ? connection.startup-hint
-                    : connection.startup-hint == "" ? connection.server-state
-                    : connection.server-state + " · " + connection.startup-hint;
-                font-size: Theme.font-size-sm;
-                color: Theme.faint;
-                wrap: word-wrap;
-            }
-            if connection.error != "": Text {
-                text: connection.error;
-                font-size: Theme.font-size-sm;
-                color: Theme.danger;
-                wrap: word-wrap;
-            }
-            if connection.confirm-instance != "": Rectangle {
-                border-width: 1px;
-                border-color: Theme.border;
-                border-radius: 6px;
-                VerticalLayout {
-                    padding: 8px;
-                    spacing: 6px;
-                    Text {
-                        text: "Work is in progress on " + connection.host + ". Stopping the server will interrupt it.";
-                        font-size: Theme.font-size-sm;
-                        color: Theme.warning;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: end;
-                        Button {
-                            text: "Cancel";
-                            clicked => { ServerModel.confirm-connection-stop(i, false); }
-                        }
-                        Button {
-                            text: "Stop server";
-                            clicked => { ServerModel.confirm-connection-stop(i, true); }
-                        }
-                    }
-                }
-            }
-            Divider { }
-        }
-        if ServerModel.editing == i: VerticalLayout {
-            padding-top: 4px;
-            padding-bottom: 4px;
-            ConnectionForm { }
-        }
+        if ServerModel.editing == i: ConnectionForm { }
     }
 }
 

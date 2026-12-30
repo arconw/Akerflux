@@ -1,22 +1,19 @@
 //! What a window shows about its server: the name in the title, a lost
-//! connection, the Servers page in Settings with the connections the user
-//! added, version checks and updates. Exit Akerflux closes the windows of
+//! connection, the Servers page in Settings, version checks and updates. Exit Akerflux closes the windows of
 //! its server; any other loss opens a dialog that says what happened and
 //! offers to start the server again or to close the window.
 
-mod connections;
+pub(in crate::ui) mod connections;
 
 use super::{AppWindow, ServerModel, Shared};
-use connections::Connections;
 use crate::api::Profile;
 use crate::app::Controller;
 use crate::build_info::{BuildInfo, VersionMatch};
 use crate::connection_check::Finding;
-use crate::link::{Route, SshTarget};
+use crate::link::Route;
 use crate::server_startup::Startup;
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -34,7 +31,6 @@ struct State {
     job: Option<Receiver<Result<Vec<String>, String>>>,
     /// Reading or changing how the server starts.
     startup: Option<Receiver<Result<Startup, String>>>,
-    connections: Connections,
     lost: Lost,
 }
 
@@ -69,6 +65,8 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, route: &Ro
     let model = ui.global::<ServerModel>();
     model.set_label(label.clone().into());
     model.set_remote(!local);
+    model.set_wsl(matches!(route, Route::Remote(target) if target.wsl));
+    model.set_local_server(cfg!(unix));
     model.set_window_build(describe(&BuildInfo::current()).into());
     let state = Rc::new(RefCell::new(State {
         route: route.clone(),
@@ -78,12 +76,10 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, route: &Ro
         restarting: false,
         job: None,
         startup: None,
-        connections: Connections::new(ui),
         lost: Lost::default(),
     }));
-    state.borrow_mut().connections.follow(profile);
+    connections::attach(ui, profile);
     wire_callbacks(ui, controller, &state);
-    connections::wire(ui, &state);
 
     let timer = Timer::default();
     let weak = ui.as_weak();
@@ -113,13 +109,9 @@ pub(super) fn attach(ui: &AppWindow, controller: &Shared<Controller>, route: &Ro
             summary_at = Instant::now();
             refresh_summary(&ui, &controller.borrow(), &state.borrow());
             check_version(&ui, &controller.borrow(), &mut state.borrow_mut(), false);
-            let mut state = state.borrow_mut();
-            let profile = state.profile.clone();
-            state.connections.follow(&profile);
         }
         poll_job(&ui, &state);
         poll_startup(&ui, &state);
-        state.borrow_mut().connections.poll();
     });
     // The timer lives as long as the window.
     std::mem::forget(timer);
@@ -221,7 +213,7 @@ fn start_check(ui: &AppWindow, state: &mut State, label: &str, since: Instant) {
     let folder = state.profile.window_settings_path().with_file_name("");
     let name = match &route {
         Route::Local(_) => "local".to_owned(),
-        Route::Ssh(target) => target.host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect(),
+        Route::Remote(target) => target.host.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect(),
     };
     let path = folder.join(format!("connection-{name}.log"));
     let window_log = folder.join("window.log");
@@ -239,7 +231,7 @@ fn start_check(ui: &AppWindow, state: &mut State, label: &str, since: Instant) {
         use crate::connection_check::{Server, check};
         let server = match &route {
             Route::Local(profile) => Server::Local(profile),
-            Route::Ssh(target) => Server::Ssh { target, profile: None },
+            Route::Remote(target) => Server::Remote { target, profile: None },
         };
         let _ = sender.send(check(&server, &label, &lost, Some(&window_log), &path));
     });
@@ -287,14 +279,14 @@ fn wire_callbacks(ui: &AppWindow, controller: &Shared<Controller>, state: &Rc<Re
                 Route::Local(server) => {
                     let (sender, receiver) = channel();
                     std::thread::spawn(move || {
-                        let _ = sender.send(crate::host::ensure_running(&server, true));
+                        let _ = sender.send(start_local(&server));
                     });
                     state.lost.starting = Some(receiver);
                     model.set_lost("starting".into());
                 }
                 // The relay starts the server there when the machine answers;
                 // other reconnects leave a stopped server alone.
-                Route::Ssh(_) => {
+                Route::Remote(_) => {
                     controller.borrow_mut().start_server_now();
                     state.lost.connecting = Some(Instant::now());
                     model.set_lost("connecting".into());
@@ -334,62 +326,12 @@ fn wire_callbacks(ui: &AppWindow, controller: &Shared<Controller>, state: &Rc<Re
             }
         }
     });
-    model.on_open_window({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        move |host, program, profile| {
-            let target = SshTarget {
-                host: host.trim().to_owned(),
-                program: program.trim().to_owned(),
-                profile: profile.trim().to_owned(),
-                ssh: Vec::new(),
-            };
-            if !target.host.is_empty() {
-                connect(&weak, &state.borrow().profile, &target);
-            }
-        }
-    });
-    model.on_save_connection({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        move |index, host, program, profile| {
-            let Some(ui) = weak.upgrade() else { return };
-            let target = SshTarget {
-                host: host.trim().to_owned(),
-                program: program.trim().to_owned(),
-                profile: profile.trim().to_owned(),
-                ssh: Vec::new(),
-            };
-            if target.host.is_empty() {
-                return;
-            }
-            let mut state = state.borrow_mut();
-            let profile = state.profile.clone();
-            if let Err(error) = state.connections.save(&profile, index, Some(target)) {
-                ui.set_startup_notice(format!("Could not save the connections: {error}").into());
-            }
-            ui.global::<ServerModel>().set_editing(-2);
-        }
-    });
-    model.on_remove_connection({
-        let weak = ui.as_weak();
-        let state = state.clone();
-        move |index| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut state = state.borrow_mut();
-            let profile = state.profile.clone();
-            if let Err(error) = state.connections.save(&profile, index, None) {
-                ui.set_startup_notice(format!("Could not save the connections: {error}").into());
-            }
-        }
-    });
     model.on_open_local({
         let weak = ui.as_weak();
         let state = state.clone();
         move || {
             let local = state.borrow().profile.clone();
-            let args = [OsStr::new("--profile"), local.dir().as_os_str(), OsStr::new("window")];
-            if let Err(error) = spawn_self(&args, &local)
+            if let Err(error) = spawn_local_window(&local)
                 && let Some(ui) = weak.upgrade()
             {
                 ui.set_startup_notice(format!("Could not open a window: {error}").into());
@@ -449,7 +391,8 @@ fn refresh_summary(ui: &AppWindow, controller: &Controller, state: &State) {
         .map_or(hello.work_in_progress, |global| global.work_in_progress);
     let place = match &state.route {
         Route::Local(_) => "This computer".to_owned(),
-        Route::Ssh(target) => format!("{} over SSH", target.host),
+        Route::Remote(target) if target.wsl => target.label(),
+        Route::Remote(target) => format!("{} over SSH", target.host),
     };
     let summary = format!(
         "{place} · {} · build {} · {}",
@@ -494,7 +437,7 @@ fn check_version(ui: &AppWindow, controller: &Controller, state: &mut State, man
         && matches!(window.compare(&hello.build), VersionMatch::ServerOlder | VersionMatch::Unknown);
     let update = match state.route {
         Route::Local(_) => "local",
-        Route::Ssh(_) => "older",
+        Route::Remote(_) => "older",
     };
     let dialog = match compatibility(hello) {
         Compatibility::WindowOutdated => "newer",
@@ -587,9 +530,9 @@ fn start_update_locked(ui: &AppWindow, state: &mut State) {
     }
     let (sender, receiver) = channel();
     match state.route.clone() {
-        Route::Ssh(target) => {
+        Route::Remote(target) => {
             std::thread::spawn(move || {
-                let shell = crate::server_install::Shell::Ssh(target.clone());
+                let shell = crate::server_install::Shell::Remote(target.clone());
                 let _ = sender.send(crate::server_install::update_from_window(
                     &shell,
                     &target.program,
@@ -610,6 +553,17 @@ fn start_update_locked(ui: &AppWindow, state: &mut State) {
     model.set_dialog("updating".into());
 }
 
+/// Starts the server of this computer as the app icon does.
+fn start_local(server: &Profile) -> Result<bool, String> {
+    #[cfg(unix)]
+    return crate::host::ensure_running(server, true);
+    #[cfg(not(unix))]
+    {
+        let _ = server;
+        Err("this computer runs no Akerflux server".into())
+    }
+}
+
 /// Stops the local server and starts it again with this window's build.
 fn restart_local(server: &Profile) -> Result<Vec<String>, String> {
     let program = crate::build_info::program().map_err(|error| error.to_string())?;
@@ -627,7 +581,7 @@ fn restart_local(server: &Profile) -> Result<Vec<String>, String> {
             String::from_utf8_lossy(&status.stderr).trim()
         ));
     }
-    crate::host::ensure_running(server, true)?;
+    start_local(server)?;
     Ok(vec!["stopped the local server".into(), "started it with this build".into()])
 }
 
@@ -690,64 +644,20 @@ fn home_relative(path: &std::path::Path) -> String {
     }
 }
 
-fn spawn_self(args: &[&OsStr], local: &Profile) -> std::io::Result<()> {
-    let program = crate::build_info::program()?;
-    let log = local.window_settings_path().with_file_name("window.log");
-    crate::host::spawn_detached(&program, args, Some(&log))
-}
-
-/// Opens a server over SSH in a new window. A window that cannot connect
-/// ends with the reason, which this window shows.
-fn connect(weak: &slint::Weak<AppWindow>, local: &Profile, target: &SshTarget) {
-    use std::os::unix::process::CommandExt;
-    let mut args: Vec<&OsStr> =
-        vec![OsStr::new("--profile"), local.dir().as_os_str(), OsStr::new("window"), OsStr::new("--ssh"), OsStr::new(&target.host)];
-    if !target.program.is_empty() {
-        args.extend([OsStr::new("--remote-program"), OsStr::new(&target.program)]);
+/// Opens another window for the server of this computer.
+fn spawn_local_window(local: &Profile) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let program = crate::build_info::program()?;
+        let log = local.window_settings_path().with_file_name("window.log");
+        let args = [std::ffi::OsStr::new("--profile"), local.dir().as_os_str(), std::ffi::OsStr::new("window")];
+        crate::host::spawn_detached(&program, &args, Some(&log))
     }
-    if !target.profile.is_empty() {
-        args.extend([OsStr::new("--remote-profile"), OsStr::new(&target.profile)]);
+    #[cfg(not(unix))]
+    {
+        let _ = local;
+        Err(std::io::Error::other("this computer runs no Akerflux server"))
     }
-    let log = local.window_settings_path().with_file_name("window.log");
-    let started = crate::build_info::program().and_then(|program| {
-        let stderr = std::fs::OpenOptions::new().create(true).append(true).open(&log)?;
-        let start = stderr.metadata()?.len();
-        let mut command = std::process::Command::new(program);
-        command.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(stderr);
-        // A session of its own: closing this window or its terminal leaves it.
-        // SAFETY: setsid is async-signal-safe and uses no memory of the parent.
-        unsafe {
-            command.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
-        command.spawn().map(|child| (child, start))
-    });
-    let (mut child, start) = match started {
-        Ok(started) => started,
-        Err(error) => {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_startup_notice(format!("Could not open a window: {error}").into());
-            }
-            return;
-        }
-    };
-    let (weak, host, started) = (weak.clone(), target.host.clone(), Instant::now());
-    std::thread::spawn(move || {
-        let Ok(status) = child.wait() else { return };
-        // A window that ran a while did connect; how it ended is its own.
-        if status.success() || started.elapsed() > Duration::from_secs(120) {
-            return;
-        }
-        let written = std::fs::read(&log).unwrap_or_default();
-        let tail = String::from_utf8_lossy(written.get(usize::try_from(start).unwrap_or(0)..).unwrap_or_default()).into_owned();
-        let reason = tail.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("the window ended").trim().to_owned();
-        let reason = reason.strip_prefix("akerflux: ").unwrap_or(&reason).to_owned();
-        let _ = weak.upgrade_in_event_loop(move |ui| {
-            ui.set_startup_notice(format!("Could not connect to {host}: {reason}").into());
-        });
-    });
 }
 
 #[cfg(test)]
