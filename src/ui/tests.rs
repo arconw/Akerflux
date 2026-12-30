@@ -2612,22 +2612,11 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
             if clipboard_text(&ui) != PRIVATE {
                 return;
             }
-            model.invoke_test_clipboard();
-            assert!(model.get_testing_clipboard());
-            stage.set(2);
-            return;
-        }
-        if stage.get() == 2 {
-            if model.get_testing_clipboard() {
-                return;
-            }
-            assert!(model.get_status().contains("matched"), "{}", model.get_status());
-            assert_eq!(clipboard_text(&ui), PRIVATE);
             ElementHandle::find_by_element_id(&ui, "ChatPane::input")
                 .next()
                 .unwrap()
                 .mock_single_click(PointerEventButton::Left);
-            stage.set(3);
+            stage.set(2);
             return;
         }
         let shortcut = |letter: &str| {
@@ -2639,7 +2628,7 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
                 ui.window().dispatch_event(WindowEvent::KeyReleased { text });
             }
         };
-        if stage.get() == 3 {
+        if stage.get() == 2 {
             shortcut("v");
             assert_eq!(ui.get_draft_text().as_str(), PRIVATE);
             shortcut("a");
@@ -2649,12 +2638,12 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
             shortcut("c");
             shortcut("x");
             assert!(ui.get_draft_text().is_empty());
-            stage.set(4);
+            stage.set(3);
             return;
         }
-        if stage.get() == 4 {
+        if stage.get() == 3 {
             set_text_clipboard(&ui, &large, Clipboard::DefaultClipboard);
-            stage.set(5);
+            stage.set(4);
             return;
         }
         if clipboard_text(&ui) != large {
@@ -2667,9 +2656,6 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
         crate::diagnostics::save_report(&log_dir, &destination).unwrap();
         let report = std::fs::read_to_string(&destination).unwrap();
         for expected in [
-            "sample=small matched=true",
-            "sample=large matched=true",
-            "previous_text_restored=true",
             "operation=copy handler=composer_text phase=write_attempt",
             "operation=cut handler=composer_text phase=write_attempt",
             "operation=paste handler=composer_text phase=unchanged",
@@ -2680,7 +2666,6 @@ fn wayland_diagnostics_report_keeps_only_clipboard_metadata() {
             assert!(report.contains(expected), "missing {expected}");
         }
         assert_eq!(report.matches("handler=composer_text phase=inserted").count(), 1);
-        assert!(!report.contains("handler=composer_text phase=readback"));
         assert!(!report.contains(PRIVATE.trim()));
         assert!(!report.contains("Synthetic private clipboard"));
         assert!(!report.contains("Synthetic private panic message"));

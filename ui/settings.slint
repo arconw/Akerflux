@@ -463,45 +463,23 @@ component GeneralPage inherits VerticalLayout {
             toggled(value) => { DiagnosticsModel.toggle(value); }
         }
     }
-    Text {
-        color: Theme.faint;
-        wrap: word-wrap;
-        text: "Akerflux writes detailed logs when diagnostics are enabled. These logs help debug clipboard shortcuts, errors and panics, agent and connector processes, slow UI responses, and saves. They also include the Akerflux build and desktop environment.";
-    }
-    Text {
-        color: Theme.faint;
-        wrap: word-wrap;
-        text: "Clipboard records contain shortcut keys, byte counts and hashes. The logs never include typed text, clipboard or chat contents, secrets, account names, or home paths.";
-    }
-    Text {
-        color: Theme.faint;
-        wrap: word-wrap;
-        text: "Diagnostics start off each time you open Akerflux. Turning them off stops recording. Akerflux keeps up to 512 KiB of recent logs on this device.";
+    StyledText {
+        default-color: Theme.faint;
+        link-color: Theme.accent;
+        text: @markdown("Nothing is sent anywhere. Turn on to record logs you can attach to a [GitHub issue](https://github.com/arconw/akerflux/issues).");
+        link-clicked(url) => { Platform.open-url(url); }
     }
     HorizontalLayout {
         alignment: start;
         spacing: 8px;
         Button {
-            text: "Save report…";
+            text: "Save logs…";
             clicked => { DiagnosticsModel.save-report(); }
         }
         Button {
             text: "Open log folder";
             clicked => { DiagnosticsModel.open-folder(); }
         }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Button {
-            text: "Test system clipboard";
-            enabled: DiagnosticsModel.enabled && !DiagnosticsModel.testing-clipboard;
-            clicked => { DiagnosticsModel.test-clipboard(); }
-        }
-    }
-    Text {
-        color: Theme.faint;
-        text: "The clipboard test temporarily replaces the clipboard with two Cyrillic samples. It restores the previous text where possible. Other clipboard formats may be lost.";
-        wrap: word-wrap;
     }
     if DiagnosticsModel.status != "": Text {
         color: Theme.faint;

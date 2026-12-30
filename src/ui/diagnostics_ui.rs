@@ -1,7 +1,5 @@
 use super::{AppWindow, DiagnosticsModel};
 use crate::diagnostics;
-use i_slint_core::platform::Clipboard;
-use i_slint_core::window::WindowInner;
 use sha2::{Digest, Sha256};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::io;
@@ -71,7 +69,7 @@ pub(super) fn attach(ui: &AppWindow, directory: PathBuf, qt: bool) -> Diagnostic
             let directory = directory.clone();
             let dialog = rfd::AsyncFileDialog::new()
                 .set_parent(&ui.window().window_handle())
-                .set_title("Save diagnostics report")
+                .set_title("Save diagnostics logs")
                 .set_file_name("akerflux-diagnostics.txt")
                 .add_filter("Text file", &["txt"]);
             let _ = slint::spawn_local(async move {
@@ -85,11 +83,11 @@ pub(super) fn attach(ui: &AppWindow, directory: PathBuf, qt: bool) -> Diagnostic
                     .spawn(move || {
                         let result = diagnostics::save_report(&directory, &path);
                         let status = match result {
-                            Ok(()) => "Diagnostics report saved.",
+                            Ok(()) => "Diagnostics logs saved.",
                             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                                 "No diagnostics have been recorded."
                             }
-                            Err(_) => "Could not save the diagnostics report.",
+                            Err(_) => "Could not save the diagnostics logs.",
                         };
                         let _ = weak.upgrade_in_event_loop(move |ui| {
                             ui.global::<DiagnosticsModel>().set_status(status.into());
@@ -99,7 +97,7 @@ pub(super) fn attach(ui: &AppWindow, directory: PathBuf, qt: bool) -> Diagnostic
                     && let Some(ui) = fallback.upgrade()
                 {
                     ui.global::<DiagnosticsModel>()
-                        .set_status("Could not save the diagnostics report.".into());
+                        .set_status("Could not save the diagnostics logs.".into());
                 }
             });
         }
@@ -127,35 +125,6 @@ pub(super) fn attach(ui: &AppWindow, directory: PathBuf, qt: bool) -> Diagnostic
             });
         }
     });
-    model.on_test_clipboard({
-        let weak = ui.as_weak();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let model = ui.global::<DiagnosticsModel>();
-            if !diagnostics::enabled() || model.get_testing_clipboard() {
-                return;
-            }
-            model.set_testing_clipboard(true);
-            model.set_status("Testing the system clipboard…".into());
-            let weak = ui.as_weak();
-            if slint::spawn_local(async move {
-                let Some(ui) = weak.upgrade() else { return };
-                let status = match test_system_clipboard(&ui).await {
-                    Some(true) => "Both clipboard round trips matched. The previous text was restored.",
-                    Some(false) => "The clipboard test recorded a mismatch or could not verify restoration.",
-                    None => "The clipboard test could not run. Copy some plain text and try again.",
-                };
-                let model = ui.global::<DiagnosticsModel>();
-                model.set_testing_clipboard(false);
-                if model.get_enabled() {
-                    model.set_status(status.into());
-                }
-            }).is_err() {
-                model.set_testing_clipboard(false);
-                model.set_status("Could not start the clipboard test.".into());
-            }
-        }
-    });
     DiagnosticSession
 }
 
@@ -171,77 +140,6 @@ fn window_backend(ui: &AppWindow, qt: bool) -> &'static str {
         (false, _) => "winit",
         (true, _) => "qt",
     }
-}
-
-fn clipboard_text(ui: &AppWindow) -> Option<String> {
-    WindowInner::from_pub(ui.window())
-        .context()
-        .platform()
-        .clipboard_text(Clipboard::DefaultClipboard)
-}
-
-// A Wayland write queues an offer. Only the explicit clipboard test waits
-// for it. Ordinary copies log the attempt and leave the next read to paste.
-async fn replace_text(ui: &AppWindow, previous: &str, expected: &str) -> Option<String> {
-    if clipboard_text(ui).as_deref() != Some(previous) {
-        diagnostics::record("clipboard_test", || "outcome=clipboard_changed".into());
-        return None;
-    }
-    super::set_text_clipboard(ui, expected, Clipboard::DefaultClipboard);
-    for _ in 0..40 {
-        let (ready, tick) = tokio::sync::oneshot::channel();
-        Timer::single_shot(Duration::from_millis(25), move || {
-            let _ = ready.send(());
-        });
-        tick.await.ok()?;
-        match clipboard_text(ui) {
-            Some(text) if text == expected => return Some(text),
-            Some(text) if text != previous => {
-                diagnostics::record("clipboard_test", || "outcome=clipboard_changed".into());
-                return None;
-            }
-            _ => {}
-        }
-    }
-    diagnostics::record("clipboard_test", || "outcome=timeout".into());
-    None
-}
-
-async fn test_system_clipboard(ui: &AppWindow) -> Option<bool> {
-    let Some(original) = clipboard_text(ui).filter(|text| !text.is_empty()) else {
-        diagnostics::record("clipboard_test", || "outcome=text_unavailable".into());
-        return None;
-    };
-    let small = "Akerflux clipboard test. Проверка.\n";
-    let large = "ЖЯю".repeat(51_200);
-    let mut last_sample = None;
-    let mut completed = true;
-    for (name, sample) in [("small", small), ("large", large.as_str())] {
-        if !diagnostics::enabled() {
-            completed = false;
-            break;
-        }
-        payload("round_trip", name, "write_attempt", Some(sample));
-        let read = replace_text(ui, last_sample.unwrap_or(original.as_str()), sample).await;
-        diagnostics::record("clipboard_test", || {
-            format!("sample={name} matched={}", read.is_some())
-        });
-        let Some(read) = read else {
-            completed = false;
-            break;
-        };
-        payload("round_trip", name, "readback", Some(&read));
-        last_sample = Some(sample);
-    }
-    // Restore only if the clipboard still contains our last verified sample.
-    let restored = match last_sample {
-        Some(sample) => replace_text(ui, sample, &original).await.is_some(),
-        None => false,
-    };
-    diagnostics::record("clipboard_test", || {
-        format!("previous_text_restored={restored}")
-    });
-    Some(completed && restored)
 }
 
 fn inserted_text<'a>(before: &str, after: &'a str, start: i32, end: i32) -> Option<&'a str> {
@@ -276,7 +174,6 @@ pub(super) fn payload(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::task::{Context, Poll, Waker};
 
     #[test]
     fn unchanged_selection_is_not_a_paste() {
@@ -287,31 +184,4 @@ mod tests {
         assert_eq!(inserted_text("aЖz", "aЯz", 1, 2), None);
     }
 
-    #[test]
-    fn clipboard_test_waits_for_the_offer_and_leaves_a_new_copy_alone() {
-        i_slint_backend_testing::init_no_event_loop();
-        let ui = AppWindow::new().unwrap();
-        let write = |text| super::super::set_text_clipboard(&ui, text, Clipboard::DefaultClipboard);
-        let mut cx = Context::from_waker(Waker::noop());
-        let tick = || i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(30));
-
-        write("old");
-        let mut check = std::pin::pin!(replace_text(&ui, "old", "sample"));
-        assert!(check.as_mut().poll(&mut cx).is_pending());
-        write("old");
-        tick();
-        assert!(check.as_mut().poll(&mut cx).is_pending());
-        write("sample");
-        tick();
-        assert_eq!(check.as_mut().poll(&mut cx), Poll::Ready(Some("sample".into())));
-
-        let mut check = std::pin::pin!(replace_text(&ui, "sample", "next"));
-        assert!(check.as_mut().poll(&mut cx).is_pending());
-        write("another application");
-        tick();
-        assert_eq!(check.as_mut().poll(&mut cx), Poll::Ready(None));
-        let mut restore = std::pin::pin!(replace_text(&ui, "sample", "old"));
-        assert_eq!(restore.as_mut().poll(&mut cx), Poll::Ready(None));
-        assert_eq!(clipboard_text(&ui).as_deref(), Some("another application"));
-    }
 }

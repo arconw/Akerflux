@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorter diagnostics text · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Shorter diagnostics text</h1></header>
+    <style>
+  .diag { max-width:640px; display:flex; flex-direction:column; gap:10px; padding:16px; border:1px solid var(--c-border); border-radius:8px; background:var(--c-panel); }
+  .diag p { margin:0; font-size:var(--fs-md); color:var(--c-faint); line-height:1.45; }
+  .diag a { color:var(--c-accent); }
+  .diag__row { display:flex; align-items:center; justify-content:space-between; font-size:var(--fs-lg); }
+  .diag__actions { display:flex; gap:8px; }
+</style>
+<p class="lead">Settings → General → Diagnostics says it in one line with a link to the GitHub issues. <em>Save logs…</em> becomes <em>Save logs…</em>, and so do its file dialog and messages. The clipboard test and its note are gone.</p>
+
+<section class="diag" aria-label="Settings, General, Diagnostics">
+  <div class="section-label" style="margin:0">Diagnostics</div>
+  <div class="diag__row"><span>Enable diagnostics</span><span class="switch" role="switch" aria-checked="false" aria-label="Enable diagnostics"></span></div>
+  <p>Nothing is sent anywhere. Turn on to record logs you can attach to a <a href="https://github.com/arconw/akerflux/issues">GitHub issue</a>.</p>
+  <div class="diag__actions"><button type="button" class="btn">Save logs…</button><button type="button" class="btn">Open log folder</button></div>
+</section>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>
