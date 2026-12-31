@@ -254,6 +254,7 @@ pub(crate) use jobs::wait_text;
 pub(crate) use threads::READ_ACTIONS;
 pub use import_batch::{ImportBatchOutcome, ImportRowMark};
 pub use remote::{CommandReply, LinkEvent, MirrorCache, RemoteLink};
+pub(crate) use remote::ServerSettings;
 pub(crate) use import_batch::ImportConnection;
 
 /// One session reported by an adapter for the sidebar import flow.
@@ -1414,10 +1415,10 @@ impl Controller {
         if self.ui == settings {
             return false;
         }
-        self.ui = settings;
         if let Some(remote) = self.remote.as_mut() {
-            remote.ui_dirty = true;
+            remote.ui_keys.extend(remote::changed_keys(&self.ui, &settings));
         }
+        self.ui = settings;
         self.touch();
         true
     }
@@ -1472,6 +1473,11 @@ impl Controller {
     /// is updated immediately; existing children are kept.
     pub fn set_max_subagents(&mut self, limit: usize) -> Result<(), String> {
         if self.is_remote() {
+            // A window sends only its own change, or it would undo one that
+            // another window made.
+            if self.policy.max_subagents == limit {
+                return Ok(());
+            }
             return self.fwd(Command::SetMaxSubagents { limit });
         }
         PolicySettings::validate_max_subagents(limit)?;

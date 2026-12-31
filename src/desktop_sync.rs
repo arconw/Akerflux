@@ -701,7 +701,13 @@ pub enum Command {
     },
     StopScriptRun { id: String },
     DismissScriptFailure { id: String },
-    SetUiSettings { settings: crate::store::UiSettings },
+    SetUiSettings {
+        settings: crate::store::UiSettings,
+        /// The fields that the window changed; the server keeps its own values
+        /// of the others. Without them, as from older windows, all are taken.
+        #[serde(default)]
+        keys: Option<Vec<String>>,
+    },
     SetVoiceSettings { settings: crate::voice::VoiceSettings },
     ReplaceSettings { scope: crate::app::SettingsScope, settings: crate::store::ScopedSettings },
     SetProjectGitSettings { workspace: PathBuf, settings: crate::store::GitSettings },
@@ -832,7 +838,7 @@ mod tests {
         let fingerprint = format!("{:x}", Sha256::digest(&types));
         assert_eq!(
             (PROTOCOL, &fingerprint[..16]),
-            (8, "b86363bb16618987"),
+            (8, "5806696c9571fc7e"),
             "What windows and servers send each other changed. If an older window or server cannot \
              read the change, raise PROTOCOL, and OLDEST_SERVER or OLDEST_WINDOW when this build \
              cannot read the older side. Then write the new pair here."

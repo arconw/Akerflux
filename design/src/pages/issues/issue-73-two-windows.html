@@ -1,0 +1,39 @@
+<!-- @title: Several windows at once -->
+<style>
+  .mw__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .mw__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .mw__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 760px; }
+  .mw__win { display: grid; grid-template-columns: 96px minmax(0, 1fr) var(--mw-right, 0); height: 180px; overflow: hidden; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-bg); color: var(--c-text); font-size: var(--fs-sm); }
+  .mw__win > * { min-width: 0; padding: 8px; }
+  .mw__list, .mw__panel { background: var(--c-surface); }
+  .mw__row { padding: 4px 6px; border-radius: 4px; }
+  .mw__row--on { background: var(--c-chat-selected, var(--c-accent-soft)); font-weight: 700; }
+  .mw__chat { display: flex; flex-direction: column; justify-content: space-between; }
+  .mw__draft { padding: 8px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); }
+  .mw__table { max-width: 760px; }
+</style>
+
+<p class="mw__note">Akerflux can be opened more than once, from the application menu or with <code>akerflux window</code>, for example one window on each virtual desktop. The windows look as before.</p>
+
+<h2 class="mw__state">Two windows of one server</h2>
+<div class="mw__pair">
+  <div class="theme-daylight mw__win" style="--mw-right: 72px">
+    <div class="mw__list"><div class="mw__row mw__row--on">Parser</div><div class="mw__row">Docs</div></div>
+    <div class="mw__chat"><b>Parser</b><div class="mw__draft">Run the tests again</div></div>
+    <div class="mw__panel">Git</div>
+  </div>
+  <div class="theme-daylight mw__win">
+    <div class="mw__list"><div class="mw__row">Parser</div><div class="mw__row mw__row--on">Docs</div></div>
+    <div class="mw__chat"><b>Docs</b><div class="mw__draft">Shorter, please</div></div>
+  </div>
+</div>
+<p class="mw__note">The theme was picked in one window; both show it. Each has its own open chat, draft and side panels: the second one has its right panel hidden.</p>
+
+<h2 class="mw__state">What is shared and what stays in its window</h2>
+<div class="row-list mw__table">
+  <div class="row-list__row"><span class="row-list__main">Chats, messages, queue, issues</span><span class="row-list__meta">All windows</span></div>
+  <div class="row-list__row"><span class="row-list__main">Settings: theme, scale, fonts, rows, sort, shortcuts, subagent limit, agents, skills, MCP</span><span class="row-list__meta">All windows, at once</span></div>
+  <div class="row-list__row"><span class="row-list__main">Open chat, draft, scroll position</span><span class="row-list__meta">This window, also after a reconnect</span></div>
+  <div class="row-list__row"><span class="row-list__main">Left and right panel (shown or hidden, width), the right tab, folded project groups</span><span class="row-list__meta">This window</span></div>
+</div>
+<p class="mw__note">A new window starts from the latest open chat and panel layout. A window never writes its old settings over a change made in another one.</p>

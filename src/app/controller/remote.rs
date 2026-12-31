@@ -374,7 +374,9 @@ pub(super) struct Remote {
     /// Calls to the server that any thread may send.
     calls: Option<Calls>,
     /// The interface settings changed here and wait to go to the server.
-    pub(super) ui_dirty: bool,
+    pub(super) ui_keys: BTreeSet<String>,
+    /// Settings from the server that the window has yet to show.
+    server_settings: Option<ServerSettings>,
     ui_api_seen: Option<u64>,
     show_seen: Option<u64>,
     revisions: Option<(u64, u64, u64)>,
@@ -468,7 +470,8 @@ impl Controller {
             scripts: None,
             target: None,
             calls,
-            ui_dirty: false,
+            ui_keys: BTreeSet::new(),
+            server_settings: None,
             ui_api_seen: None,
             show_seen: None,
             revisions: None,
@@ -679,6 +682,11 @@ impl Controller {
         })
     }
 
+    /// What the window should show of its settings, once per change.
+    pub(crate) fn take_server_settings(&mut self) -> Option<ServerSettings> {
+        self.remote.as_mut()?.server_settings.take()
+    }
+
     /// Applies what the link brought. Returns whether anything changed.
     pub(super) fn pump_remote(&mut self) -> bool {
         let Some(remote) = self.remote.as_mut() else {
@@ -696,9 +704,11 @@ impl Controller {
             .filter(|id| !remote.restart.contains(id))
             .copied()
             .collect::<Vec<_>>();
-        if std::mem::take(&mut remote.ui_dirty) {
+        // While the connection is lost the changes wait for it.
+        if remote.lost.is_none() && !remote.ui_keys.is_empty() {
+            let keys = std::mem::take(&mut remote.ui_keys).into_iter().collect();
             let settings = self.ui.clone();
-            let _ = self.forward_value(Command::SetUiSettings { settings });
+            let _ = self.forward_value(Command::SetUiSettings { settings, keys: Some(keys) });
         }
         let Some(remote) = self.remote.as_mut() else {
             return false;
@@ -810,8 +820,10 @@ impl Controller {
                 .threads
                 .sort_by_key(|thread| position.get(&thread.id).copied().unwrap_or(usize::MAX));
         }
+        // A new connection brings the server's selection; a window that already
+        // shows a chat stays on it.
         if let Some(selection) = reply.selection
-            && (own || reply.full)
+            && (own || (reply.full && self.chat.selection.is_none()))
         {
             self.chat.selection = selection;
         }
@@ -903,7 +915,11 @@ impl Controller {
         }
         if let Some(settings) = reply.settings {
             self.agents = settings.agents;
+            let max_subagents = self.policy.max_subagents;
             self.policy = settings.policy;
+            if self.policy.max_subagents != max_subagents {
+                remote.server_settings.get_or_insert(ServerSettings::Changed);
+            }
             self.skills = settings.skills;
             self.managed = settings.managed;
             self.managed_root = settings.managed_root;
@@ -937,12 +953,25 @@ impl Controller {
                 remote.revisions = Some(revisions);
             }
             if let Some(ui) = settings.ui {
-                match remote.ui_api_seen {
+                let pending = remote.ui_keys.iter().map(String::as_str);
+                let merged = match remote.ui_api_seen {
                     // The first settings of a server are the window's start.
-                    None if !remote.ui_dirty => self.ui = ui,
-                    Some(seen) if seen != settings.ui_api.0 => self.ui = take_keys(&self.ui, &ui, &settings.ui_api.1),
-                    _ => {}
+                    None => take_keys(&ui, &self.ui, pending),
+                    Some(seen) => {
+                        let mut merged = ui.clone().keeping_view_of(&self.ui);
+                        // The API may set what a window looks at, too.
+                        if seen != settings.ui_api.0 {
+                            merged = take_keys(&merged, &ui, settings.ui_api.1.iter().map(String::as_str));
+                        }
+                        take_keys(&merged, &self.ui, pending)
+                    }
+                };
+                if remote.ui_api_seen.is_none() {
+                    remote.server_settings = Some(ServerSettings::First);
+                } else if merged != self.ui {
+                    remote.server_settings.get_or_insert(ServerSettings::Changed);
                 }
+                self.ui = merged;
                 remote.ui_api_seen = Some(settings.ui_api.0);
             }
             if remote.local {
@@ -1263,7 +1292,13 @@ impl Controller {
                 self.dismiss_script_failure(&id);
                 ok(())
             }
-            Command::SetUiSettings { settings } => ok(self.set_ui_settings(settings)),
+            Command::SetUiSettings { settings, keys } => {
+                let settings = match keys {
+                    Some(keys) => take_keys(&self.ui, &settings, keys.iter().map(String::as_str)),
+                    None => settings,
+                };
+                ok(self.set_ui_settings(settings))
+            }
             Command::SetVoiceSettings { settings } => ok(self.set_voice_settings(settings)),
             Command::ReplaceSettings { scope, settings } => ok(self.update_settings(&scope, |owned| {
                 *owned = settings;
@@ -1326,19 +1361,43 @@ impl Controller {
     }
 }
 
-/// `keys` of `server`, the rest of `own`.
-fn take_keys(own: &UiSettings, server: &UiSettings, keys: &[String]) -> UiSettings {
-    let (Ok(mut own_value), Ok(server_value)) = (serde_json::to_value(own), serde_json::to_value(server)) else {
-        return own.clone();
+/// The fields of two settings that differ.
+pub(super) fn changed_keys(old: &UiSettings, new: &UiSettings) -> Vec<String> {
+    let (Ok(Value::Object(old)), Ok(Value::Object(new))) = (serde_json::to_value(old), serde_json::to_value(new))
+    else {
+        return Vec::new();
     };
-    if let (Value::Object(own_map), Value::Object(server_map)) = (&mut own_value, &server_value) {
+    // An empty field may be left out, so both sides name the fields.
+    old.keys()
+        .chain(new.keys().filter(|key| !old.contains_key(*key)))
+        .filter(|key| old.get(*key) != new.get(*key))
+        .cloned()
+        .collect()
+}
+
+/// `keys` of `from`, the rest of `base`.
+fn take_keys<'a>(base: &UiSettings, from: &UiSettings, keys: impl IntoIterator<Item = &'a str>) -> UiSettings {
+    let (Ok(mut base_value), Ok(from_value)) = (serde_json::to_value(base), serde_json::to_value(from)) else {
+        return base.clone();
+    };
+    if let (Value::Object(base_map), Value::Object(from_map)) = (&mut base_value, &from_value) {
         for key in keys {
-            if let Some(value) = server_map.get(key) {
-                own_map.insert(key.clone(), value.clone());
-            }
+            match from_map.get(key) {
+                Some(value) => base_map.insert(key.to_owned(), value.clone()),
+                None => base_map.remove(key),
+            };
         }
     }
-    serde_json::from_value(own_value).unwrap_or_else(|_| own.clone())
+    serde_json::from_value(base_value).unwrap_or_else(|_| base.clone())
+}
+
+/// Settings that came from the server and that the window has yet to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ServerSettings {
+    /// The first ones of the server, the window's start.
+    First,
+    /// Another window or the API changed them.
+    Changed,
 }
 
 #[cfg(test)]
@@ -1537,6 +1596,97 @@ mod tests {
             messages.push(Message::new(MessageId::new(100 + index), None, MessageKind::Agent, format!("message {index}")));
         }
         server.touch();
+    }
+
+    /// A further window of a server that `pair` made.
+    fn another_window(server: &Rc<RefCell<Controller>>) -> Controller {
+        let link = MemoryLink {
+            server: server.clone(),
+            mirror: newest_first_mirror(),
+            open: Vec::new(),
+            connected: false,
+            busy: Rc::default(),
+        };
+        let mut window = Controller::remote(Box::new(link), UiSettings::default(), VoiceSettings::default(), true, None);
+        window.poll();
+        window
+    }
+
+    fn change(window: &mut Controller, edit: impl FnOnce(&mut UiSettings)) {
+        let mut settings = window.ui_settings().clone();
+        edit(&mut settings);
+        window.set_ui_settings(settings);
+        window.poll();
+    }
+
+    #[test]
+    fn windows_share_settings_and_each_keeps_its_own_view() {
+        let (server, mut first) = pair();
+        let mut second = another_window(&server);
+        assert_eq!(second.take_server_settings(), Some(ServerSettings::First));
+
+        change(&mut second, |ui| {
+            ui.sidebar_width = 333.;
+            ui.right_tab = 0;
+        });
+        change(&mut first, |ui| ui.sidebar_visible = false);
+        change(&mut first, |ui| {
+            ui.theme = "daylight".into();
+            ui.right_visible = false;
+            ui.collapsed_thread_groups.insert("/tmp/project".into());
+            ui.shortcuts.insert("send".into(), "Ctrl+Return".into());
+        });
+        first.set_max_subagents(12).unwrap();
+        second.poll();
+
+        assert_eq!(second.take_server_settings(), Some(ServerSettings::Changed));
+        let ui = second.ui_settings();
+        assert_eq!(ui.theme, "daylight");
+        assert_eq!(ui.shortcuts.len(), 1);
+        assert_eq!(second.max_subagents(), 12);
+        assert_eq!((ui.sidebar_width, ui.right_tab, ui.right_visible), (333., 0, true));
+        assert!(ui.sidebar_visible);
+        assert!(ui.collapsed_thread_groups.is_empty());
+
+        // Shortcuts back to the defaults are a change too.
+        change(&mut second, |ui| ui.shortcuts.clear());
+        first.poll();
+        assert!(first.ui_settings().shortcuts.is_empty());
+        assert!(!first.ui_settings().right_visible);
+        assert_eq!(first.ui_settings().sidebar_width, UiSettings::default().sidebar_width);
+    }
+
+    #[test]
+    fn a_window_that_missed_a_change_does_not_undo_it() {
+        let (server, mut first) = pair();
+        let mut second = another_window(&server);
+        change(&mut first, |ui| ui.theme = "daylight".into());
+
+        // The second window has not synced since, and hides its panel.
+        assert_eq!(second.ui_settings().theme, "midnight");
+        change(&mut second, |ui| ui.right_visible = false);
+        second.set_max_subagents(second.max_subagents()).unwrap();
+
+        let server = server.borrow();
+        assert_eq!(server.ui_settings().theme, "daylight");
+        assert!(!server.ui_settings().right_visible);
+        assert_eq!(second.ui_settings().theme, "daylight");
+    }
+
+    #[test]
+    fn a_new_connection_leaves_a_window_on_its_chat() {
+        let (server, mut first) = pair();
+        let mine = first.create_thread(AgentId::OpenCode, "/tmp/mine");
+        let mut second = another_window(&server);
+        let theirs = second.create_thread(AgentId::OpenCode, "/tmp/theirs");
+        first.poll();
+        assert!(first.select(mine));
+        assert!(second.select(theirs));
+
+        let full = MirrorCache::default().sync(&server.borrow(), &[], &Value::Null);
+        assert!(full.full);
+        first.apply_sync(full, false);
+        assert_eq!(first.selection(), Some(mine));
     }
 
     #[test]

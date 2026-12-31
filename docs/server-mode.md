@@ -23,7 +23,7 @@ window connects.
 | Clipboard, long-paste conversion, file pickers for files to attach | Agent sessions, ACP adapters, their processes and idle release |
 | Voice capture, transcription, models and keys (shared with a server on this computer) | Queues, dispatch, Stop and Send now, subagents and their reports |
 | Which chat's File Diff is open | Agent permission prompts, approvals, chat rules and grants |
-| | UI settings as on main (`preferences set` reaches open windows) |
+| | UI settings, shared by all windows (see [Several windows](#several-windows)) |
 | Which server the window shows, the version check and the update dialog | Background jobs, the heavy-command queue, waking chats on issues |
 | File Diff navigation, folder expansion, line highlight | Project files, Git status, diffs, Git actions, worktrees, project storage |
 | Opening the system terminal or the browser on its own machine | Issues, skills, MCP connections, aliases, scripts and their output |
@@ -79,6 +79,27 @@ flowchart LR
   chats and commands working there. A newer server is never downgraded; the
   modal says the window is older. A local server older than the window gets
   "Restart".
+
+## Several windows
+
+Akerflux opens as often as wanted, from the application menu or with
+`akerflux window`, also for a server over SSH, for example one window on each
+virtual desktop. All windows of a server show the same data.
+
+| Same in all windows | Each window's own |
+| --- | --- |
+| Chats, messages, queue, issues | Open chat, scroll position, search |
+| Settings: theme, scale, fonts, chat list, shortcuts, subagent limit, agents, skills, MCP | Composer draft and attachments before Send |
+| | Both side panels (shown or hidden, width), the right panel's tab, folded project groups, open File Diff |
+
+A window sends the server only the settings that it changed, and takes those
+that others changed. The server keeps the latest open chat and panel layout,
+and a new window starts from them. A window stays on its chat when it
+reconnects. `akerflux threads select` shows the chat in every window.
+
+One exception: while a window waits for its stopped server, the menu entry only
+starts the server (below). Windows over SSH keep their voice settings on their
+own computer and read them when they open.
 
 ## A lost server
 

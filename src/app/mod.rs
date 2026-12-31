@@ -12,4 +12,4 @@ pub use controller::{
     LaunchProvider, LinkEvent, MirrorCache, MovePlan, RemoteLink, CommandReply, PermissionId, PermissionView, ReconnectOutcome, SendRejection,
     SessionConfigState, WorkspaceProblem, WorkspaceTarget, login_hint,
 };
-pub(crate) use controller::{ChildPlace, ChildSendOptions, Process, READ_ACTIONS, StartedProcess, processes, wait_text, ImportCallerKey, ImportConnection, ImportListingError, ImportOwner, SettingsScope, Setup};
+pub(crate) use controller::{ChildPlace, ChildSendOptions, Process, READ_ACTIONS, StartedProcess, processes, wait_text, ImportCallerKey, ImportConnection, ImportListingError, ImportOwner, SettingsScope, ServerSettings, Setup};

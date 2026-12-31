@@ -99,6 +99,7 @@ flowchart LR
 - **One computer:** nothing to set up. The window and the server talk over a private local socket.
 - **Another machine:** the window connects over SSH, and Akerflux opens no network port. The window sends your actions and receives what changed.
 - **Phone:** a mobile app is planned, for a server on your home network or on a VPS.
+- **Several windows:** open Akerflux again, for example on another virtual desktop. Chats and settings are the same in every window; each keeps its own open chat, panels and drafts.
 
 ```sh
 akerflux server install my-laptop              # copy this build to a machine with the same system

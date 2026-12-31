@@ -2,7 +2,7 @@ use crate::agents::AgentId;
 use crate::api::{ApiServer, Profile};
 use crate::app::{
     ConfigControl, ConfigSelection, Controller, DiffSnapshot, DropSpot, ImportRowMark, PermissionId,
-    SessionConfigState, WorkspaceTarget,
+    ServerSettings, SessionConfigState, WorkspaceTarget,
 };
 use crate::domain::{MessageKind, MessageOrigin, QueueEntry, QueueEntryId, QueuedPeerMetadata, ThreadId, TurnId};
 use crate::store::{
@@ -1394,6 +1394,17 @@ fn insert_at_selection(text: &str, anchor: i32, cursor: i32, insertion: &str) ->
 }
 
 fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize) {
+    apply_shared_settings(ui, settings, max_subagents);
+    ui.set_sidebar_visible(settings.sidebar_visible);
+    ui.set_sidebar_width(settings.sidebar_width);
+    ui.set_right_visible(settings.right_visible);
+    ui.set_right_tab(settings.right_tab);
+    ui.set_right_width(settings.right_width);
+}
+
+/// The settings that all windows of a server share; what this window looks at
+/// stays as it is.
+fn apply_shared_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize) {
     ui.set_new_thread_default_agent(
         settings
             .default_agent
@@ -1424,11 +1435,21 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui_settings.set_kept_chats(settings.kept_chats as i32);
     ui_settings.set_max_subagents(max_subagents as i32);
     keymap::apply(ui, &settings.shortcuts);
-    ui.set_sidebar_visible(settings.sidebar_visible);
-    ui.set_sidebar_width(settings.sidebar_width);
-    ui.set_right_visible(settings.right_visible);
-    ui.set_right_tab(settings.right_tab);
-    ui.set_right_width(settings.right_width);
+}
+
+/// Shows the settings that came from the server.
+fn sync_server_settings(ui: &AppWindow, controller: &Shared<Controller>) {
+    let Some(arrived) = controller.borrow_mut().take_server_settings() else {
+        return;
+    };
+    let (settings, max_subagents) = {
+        let controller = controller.borrow();
+        (controller.ui_settings().clone(), controller.max_subagents())
+    };
+    match arrived {
+        ServerSettings::First => apply_ui_settings(ui, &settings, max_subagents),
+        ServerSettings::Changed => apply_shared_settings(ui, &settings, max_subagents),
+    }
 }
 
 fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
@@ -1857,6 +1878,8 @@ impl AppBridge {
         agent_configs: Rc<VecModel<AgentConfig>>,
         api: Option<ApiServer>,
     ) -> Self {
+        // The caller has shown what arrived before this window was wired.
+        controller.borrow_mut().take_server_settings();
         wheel::attach(ui);
         markdown_selection::attach(ui);
         for archive in [false, true] {
@@ -3079,6 +3102,7 @@ impl AppBridge {
                     return;
                 }
                 if let Some(ui) = weak.upgrade() {
+                    sync_server_settings(&ui, &controller);
                     {
                         let mut controller_guard = controller.borrow_mut();
                         let mut api_guard = api.borrow_mut();

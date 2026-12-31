@@ -88,6 +88,19 @@ impl UiSettings {
     pub const CURRENT_THREAD_SORT_VERSION: u8 = 1;
     pub const CURRENT_CHAT_LIST_VERSION: u8 = 1;
 
+    /// These settings with what `window` looks at: the panels, their widths
+    /// and the folded groups. Each window keeps its own; all other fields are
+    /// the same in every window of a server.
+    pub(crate) fn keeping_view_of(mut self, window: &Self) -> Self {
+        self.sidebar_visible = window.sidebar_visible;
+        self.sidebar_width = window.sidebar_width;
+        self.right_visible = window.right_visible;
+        self.right_tab = window.right_tab;
+        self.right_width = window.right_width;
+        self.collapsed_thread_groups.clone_from(&window.collapsed_thread_groups);
+        self
+    }
+
     fn migrate_legacy(mut self) -> Self {
         if self.chat_list_version < Self::CURRENT_CHAT_LIST_VERSION {
             // Earlier saves wrote every field, including untouched defaults.
