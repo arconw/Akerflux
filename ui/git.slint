@@ -1,6 +1,6 @@
 import { ScrollColumn, VerticalScrollView, FixedRows } from "vertical_scroll.slint";
 import { Theme, Settings, DiffFile, DiffBrowserRow } from "theme.slint";
-import { Icon, IconButton, Badge, Button, Divider, Field, Switch } from "widgets.slint";
+import { Icon, IconButton, Badge, Button, Divider, Field, Check, Switch } from "widgets.slint";
 import { Keymap } from "shortcuts.slint";
 
 export struct GitFileRow {
@@ -199,7 +199,7 @@ component GitFileLine inherits FocusScope {
         padding-left: root.historical ? 12px : 8px;
         padding-right: 6px;
         spacing: 5px;
-        if !root.historical: select-box := Switch {
+        if !root.historical: select-box := Check {
             y: (parent.height - self.height) / 2;
             checked: root.file.checked;
             accessible-role: checkbox;

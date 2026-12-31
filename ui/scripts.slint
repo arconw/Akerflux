@@ -1,6 +1,6 @@
 import { ScrollColumn, VerticalScrollView } from "vertical_scroll.slint";
 import { Theme, Settings, ScriptRow, ScriptFieldRow } from "theme.slint";
-import { Badge, Button, Divider, Dropdown, Field, Icon, IconButton, Segmented, Switch } from "widgets.slint";
+import { Badge, Button, Check, Divider, Dropdown, Field, Icon, IconButton, Segmented, Switch } from "widgets.slint";
 
 export component ScriptSquareButton inherits Rectangle {
     in property <image> icon;
@@ -46,7 +46,7 @@ component ScriptManageRow inherits Rectangle {
             padding-left: 8px;
             padding-right: 6px;
             spacing: 10px;
-            check := Switch {
+            check := Check {
                 y: (parent.height - self.height) / 2;
                 checked: root.entry.selected;
                 toggled(on) => { root.toggle(); }
@@ -385,6 +385,34 @@ component ScriptSwitch inherits HorizontalLayout {
     }
 }
 
+// One value of a checkbox field: it is picked from the list of values.
+component ScriptCheck inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> on;
+    in property <string> name: root.label;
+    callback toggled(bool);
+
+    spacing: 8px;
+    alignment: start;
+    Check {
+        y: (parent.height - self.height) / 2;
+        checked: root.on;
+        accessible-role: checkbox;
+        accessible-label: root.name;
+        accessible-checkable: true;
+        accessible-checked: root.on;
+        accessible-action-default => { self.toggled(!root.on); }
+        toggled(on) => { root.toggled(on); }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.font-size-md;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
 component ScriptFieldEditor inherits Rectangle {
     in property <ScriptFieldRow> field;
     in property <int> index;
@@ -452,7 +480,7 @@ component ScriptFieldEditor inherits Rectangle {
                     text: value.text;
                     edited(text) => { ScriptFieldsModel.set-value(root.index, at, text); }
                 }
-                ScriptSwitch {
+                ScriptCheck {
                     label: "Default";
                     name: "Default " + value.text;
                     on: value.on;
@@ -864,7 +892,7 @@ export component ScriptRunForm inherits Rectangle {
                                 on: field.on;
                                 toggled(on) => { ScriptFieldsModel.run-switch(index, -1, on); }
                             }
-                            for value[at] in field.values: ScriptSwitch {
+                            for value[at] in field.values: ScriptCheck {
                                 height: 24px;
                                 label: value.text;
                                 on: value.on;

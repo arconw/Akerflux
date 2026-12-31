@@ -602,33 +602,72 @@ export component Divider inherits Rectangle {
     background: Theme.border;
 }
 
-// The only on/off control. Off is outlined, on is filled, partly selected
-// (`mixed`, for "select all") is tinted with a dash in the middle.
+// A single on/off option. Off is outlined, on is filled.
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
-    in property <bool> mixed;
     in property <bool> enabled: true;
     callback toggled(bool);
-    property <bool> partial: root.mixed && !root.checked;
 
     width: 34px;
     height: 20px;
     horizontal-stretch: 0;
     border-radius: 10px;
     opacity: root.enabled ? 1 : 0.45;
-    background: root.checked ? Theme.accent : root.partial ? Theme.accent-soft : transparent;
+    background: root.checked ? Theme.accent : transparent;
     border-width: 1.5px;
-    border-color: root.checked || root.partial ? Theme.accent : Theme.muted;
+    border-color: root.checked ? Theme.accent : Theme.muted;
     animate background, border-color { duration: 120ms; }
 
     Rectangle {
-        x: root.checked ? root.width - self.width - 3px : root.partial ? (root.width - self.width) / 2 : 4px;
+        x: root.checked ? root.width - self.width - 3px : 4px;
         y: (root.height - self.height) / 2;
-        width: root.checked || root.partial ? 14px : 12px;
-        height: root.partial ? 4px : self.width;
+        width: root.checked ? 14px : 12px;
+        height: self.width;
         border-radius: self.height / 2;
-        background: root.checked ? Theme.accent-fg : root.partial ? Theme.accent : Theme.muted;
+        background: root.checked ? Theme.accent-fg : Theme.muted;
         animate x, width, height { duration: 120ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// Picks rows of a list; `mixed` is "select all" with some rows picked. The
+// outline is `muted`, not a border color, so that it shows in every theme.
+export component Check inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> mixed;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    property <bool> filled: root.checked || root.mixed;
+    property <color> mark: root.enabled ? Theme.accent-fg : Theme.bg;
+
+    width: 18px;
+    height: 18px;
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    border-width: 2px;
+    border-color: root.enabled && root.filled ? Theme.accent : Theme.muted;
+    background: root.filled ? (root.enabled ? Theme.accent : Theme.muted)
+        : root.enabled ? transparent : Theme.muted.with-alpha(22%);
+
+    if root.checked: Icon {
+        source: @image-url("icons/check-bold.svg");
+        size: 14px;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        colorize: root.mark;
+    }
+    if root.mixed && !root.checked: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 10px;
+        height: 2.5px;
+        border-radius: 1.25px;
+        background: root.mark;
     }
 
     TouchArea {

@@ -767,19 +767,52 @@ svg {
   margin-top: -7px;
   background: var(--c-accent-fg);
 }
-.switch[aria-checked=mixed] {
-  border-color: var(--c-accent);
-  background: var(--c-accent-soft);
-}
-.switch[aria-checked=mixed]::after {
-  left: 8.5px;
-  width: 14px;
-  height: 4px;
-  margin-top: -2px;
-  background: var(--c-accent);
-}
 .switch:disabled, .switch[aria-disabled=true] {
   opacity: 0.45;
+}
+
+.check {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid var(--c-muted);
+  border-radius: 5px;
+  background: transparent;
+  flex: none;
+}
+.check[aria-checked=true], .check[aria-checked=mixed] {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+}
+.check[aria-checked=true]::after {
+  content: "";
+  width: 4px;
+  height: 9px;
+  border: solid var(--c-accent-fg);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.check[aria-checked=mixed]::after {
+  content: "";
+  width: 10px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--c-accent-fg);
+}
+.check[aria-disabled=true] {
+  border-color: var(--c-muted);
+  background: color-mix(in srgb, var(--c-muted) 22%, transparent);
+}
+.check[aria-disabled=true][aria-checked=true], .check[aria-disabled=true][aria-checked=mixed] {
+  background: var(--c-muted);
+}
+.check[aria-disabled=true][aria-checked=true]::after {
+  border-color: var(--c-bg);
+}
+.check[aria-disabled=true][aria-checked=mixed]::after {
+  background: var(--c-bg);
 }
 
 .divider {
@@ -3608,7 +3641,7 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
 }
 
 .transcript-wrap.is-select .msg-check {
-  display: inline-block;
+  display: inline-grid;
 }
 
 .sel-controls {

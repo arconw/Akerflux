@@ -169,7 +169,7 @@
   AK.init = (root = document) => {
     root.querySelectorAll('.stepper').forEach((el) => (el.dataset.setting ? initSettingStepper(el) : initUnboundStepper(el)));
     root.querySelectorAll('[data-segmented]').forEach(initSegmented);
-    root.querySelectorAll('[role="switch"]:not(.msg-check)').forEach(initToggle);
+    root.querySelectorAll('[role="switch"], .check:not(.msg-check)').forEach(initToggle);
     root.querySelectorAll('.dropdown[data-dropdown]').forEach(initDropdown);
     root.querySelectorAll('[data-tabs]').forEach(initTabs);
     root.querySelectorAll('[data-popover]').forEach((el) => { el.hidden = true; });

@@ -718,7 +718,7 @@ fn issue_16_manage_script_row_controls_accept_pointer_clicks() {
     click_id("ChatPane::scripts-manage-button");
     assert!(ui.get_scripts_manage_open());
     click_id("ScriptManageRow::check");
-    assert_eq!(ui.get_scripts_selected_count(), 1, "the switch receives the click");
+    assert_eq!(ui.get_scripts_selected_count(), 1, "the checkbox receives the click");
     click_id("ScriptManageRow::check");
     assert_eq!(ui.get_scripts_selected_count(), 0);
 
@@ -3872,12 +3872,12 @@ fn issue_12_git_rows_selection_discard_and_scroll() {
     assert_eq!(ui.get_right_tab(), 1);
     assert_eq!(panel.get_selected_count(), 0);
 
-    let switch = ElementHandle::find_by_accessible_label(&ui, "Select file-1.txt")
+    let checkbox = ElementHandle::find_by_accessible_label(&ui, "Select file-1.txt")
         .next()
-        .expect("file switch");
-    switch.invoke_accessible_default_action();
+        .expect("file checkbox");
+    checkbox.invoke_accessible_default_action();
     assert_eq!(panel.get_selected_count(), 1);
-    assert_eq!(ui.get_right_tab(), 1, "the switch must not open File Diff");
+    assert_eq!(ui.get_right_tab(), 1, "the checkbox must not open File Diff");
     assert!(panel.get_selected_file().is_empty());
     let checked = |path: &str| {
         panel
@@ -3890,7 +3890,7 @@ fn issue_12_git_rows_selection_discard_and_scroll() {
     assert!(!checked("file-0.txt"));
     ElementHandle::find_by_accessible_label(&ui, "Select file-3.txt")
         .next()
-        .expect("second file switch")
+        .expect("second file checkbox")
         .invoke_accessible_default_action();
     assert_eq!(panel.get_selected_count(), 2);
 

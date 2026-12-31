@@ -1,6 +1,6 @@
 import { ScrollColumn } from "vertical_scroll.slint";
 import { Theme, Logic, ImportRow } from "theme.slint";
-import { Icon, IconButton, Button, Badge, Switch, Divider, PathPicker, Segmented } from "widgets.slint";
+import { Icon, IconButton, Button, Badge, Check, Divider, PathPicker, Segmented } from "widgets.slint";
 
 export component ImportDialog inherits Rectangle {
     in property <string> agent;
@@ -147,7 +147,7 @@ export component ImportDialog inherits Rectangle {
                 if root.sessions.length > 0: HorizontalLayout {
                     height: 24px;
                     spacing: 8px;
-                    select-all := Switch {
+                    select-all := Check {
                         y: (parent.height - self.height) / 2;
                         checked: root.selected-count > 0 && root.selected-count == root.eligible-count;
                         mixed: root.selected-count > 0 && root.selected-count < root.eligible-count;
@@ -197,7 +197,7 @@ export component ImportDialog inherits Rectangle {
                                 padding-right: 12px;
                                 spacing: 10px;
 
-                                row-check := Switch {
+                                row-check := Check {
                                     y: (parent.height - self.height) / 2;
                                     checked: row.selected;
                                     enabled: !row.imported && !row.opening;

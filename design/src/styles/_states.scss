@@ -95,7 +95,7 @@
 .msg-row { display: flex; align-items: flex-start; gap: 10px; }
 .msg-row__body { flex: 1; min-width: 0; }
 .msg-check { display: none; margin-top: 4px; }
-.transcript-wrap.is-select .msg-check { display: inline-block; }
+.transcript-wrap.is-select .msg-check { display: inline-grid; }
 .sel-controls {
   position: absolute;
   top: 12px;

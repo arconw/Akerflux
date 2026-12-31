@@ -1,5 +1,5 @@
 <!-- @title: Components -->
-<p class="lead">Every shared control, with its states. Controls are live: segmented, dropdown, stepper and switch respond to clicks. Sizes follow <code>ui/widgets.slint</code>.</p>
+<p class="lead">Every shared control, with its states. Controls are live: segmented, dropdown, stepper, switch and checkbox respond to clicks. Sizes follow <code>ui/widgets.slint</code>.</p>
 
 <div class="block">
   <h2>Button</h2>
@@ -98,9 +98,19 @@
   <div class="specimen">
     <span class="switch" role="switch" aria-checked="false" aria-label="Off"></span><span class="hint">Off</span>
     <span class="switch" role="switch" aria-checked="true" aria-label="On"></span><span class="hint">On</span>
-    <span class="switch" role="switch" aria-checked="mixed" aria-label="Partly selected"></span><span class="hint">Partly selected</span>
     <span class="switch" aria-disabled="true" aria-label="Disabled"></span><span class="hint">Disabled</span>
-    <span class="hint">The only on/off control: settings, selection lists and <em>Select all</em>.</span>
+    <span class="hint">A single on/off option.</span>
+  </div>
+</div>
+
+<div class="block">
+  <h2>Checkbox</h2>
+  <div class="specimen">
+    <span class="check" role="checkbox" aria-checked="false" aria-label="Unchecked"></span><span class="hint">Unchecked</span>
+    <span class="check" role="checkbox" aria-checked="true" aria-label="Checked"></span><span class="hint">Checked</span>
+    <span class="check" role="checkbox" aria-checked="mixed" aria-label="Partly selected"></span><span class="hint">Partly selected</span>
+    <span class="check" aria-disabled="true" aria-checked="false" aria-label="Disabled"></span><span class="hint">Disabled</span>
+    <span class="hint">Picks rows of a list, with <em>Select all</em>.</span>
   </div>
 </div>
 
