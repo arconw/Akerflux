@@ -218,8 +218,13 @@ export component VerticalScrollView inherits Rectangle {
         if root.follow-end { tail.running = true; }
     }
 
+    // Set while the pause comes from a scroll, not from a row that was toggled.
+    property <bool> paused-by-scroll;
+    property <length> previous-y;
+
     public function pause-following() {
         root.pinned = false;
+        root.paused-by-scroll = false;
         if settle.running { settle.restart(); } else { settle.start(); }
     }
 
@@ -255,12 +260,17 @@ export component VerticalScrollView inherits Rectangle {
         else if root.content-y < root.minimum-offset { root.content-y = root.minimum-offset; }
     }
     changed content-y => {
+        let toward-end = root.content-y < root.previous-y;
+        root.previous-y = root.content-y;
         root.moved(-root.content-y);
         if settle.running {
             // Resume at the limit even if the next update grows the content
             // before the wheel animation has settled.
             if root.follow-end && root.content-y == root.minimum-offset {
-                root.scroll-to-end();
+                // Content that got shorter brings the end to a reader who
+                // scrolled away from it. That is no reason to follow again.
+                if root.paused-by-scroll && !toward-end { settle.stop(); }
+                else { root.scroll-to-end(); }
             } else {
                 settle.restart();
             }
@@ -298,6 +308,7 @@ export component VerticalScrollView inherits Rectangle {
                 root.scroll-to-end();
             } else {
                 root.pause-following();
+                root.paused-by-scroll = true;
             }
         }
         @children

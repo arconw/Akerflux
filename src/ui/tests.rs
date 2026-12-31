@@ -4176,6 +4176,62 @@ fn scroll_frame() {
 }
 
 #[test]
+fn a_reply_that_gets_shorter_under_a_scrolled_reader_does_not_resume_following() {
+    use i_slint_backend_testing::ElementHandle;
+    use i_slint_core::{item_tree::ItemRc, items::SimpleText, window::WindowInner};
+
+    let reply = |lines| "A line of the reply\n".repeat(lines);
+    let mut messages: Vec<_> = (1..=40)
+        .map(|id| transcript_message(id, MessageKind::Notice, "Earlier line"))
+        .collect();
+    messages.push(transcript_message(41, MessageKind::Notice, reply(30)));
+    let (ui, bridge) = scroll_window(messages);
+    let chat = bridge.view.borrow().current.unwrap();
+    let frames = |count| (0..count).for_each(|_| scroll_frame());
+    let write = |lines| {
+        bridge
+            .controller
+            .borrow_mut()
+            .test_edit_transcript(chat, MessageId::new(41), reply(lines));
+        bridge.refresh(&ui);
+    };
+    // Where the reply starts on screen, by the marker of its row.
+    let top = || {
+        let tree = ItemRc::new_root(WindowInner::from_pub(ui.window()).component());
+        let mut found = None;
+        tree.visit_descendants::<()>(|item| {
+            if let Some(text) = item.downcast::<SimpleText>()
+                && text.as_pin_ref().text().as_str() == "akerflux-transcript-row:40:message-41"
+            {
+                found = Some(item.map_to_window(item.geometry().origin).y);
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        found.expect("the reply is on screen")
+    };
+
+    // Scroll up, and let the reply lose more than that while the wheel settles.
+    assert!(ui.invoke_scroll_chat_wheel(500.0, 300.0, 108.0));
+    frames(10);
+    write(10);
+    frames(40);
+    let read = top();
+    write(40);
+    frames(40);
+    assert!((top() - read).abs() <= 1.0, "moved from {read} to {}", top());
+
+    // A scroll that reaches the end follows the reply again.
+    assert!(ui.invoke_scroll_chat_wheel(500.0, 300.0, -100000.0));
+    frames(40);
+    let button = ElementHandle::find_by_element_id(&ui, "ChatPane::scroll-bottom-button").next();
+    assert!(button.is_none());
+    let end = top();
+    write(50);
+    frames(40);
+    assert!(top() < end - 20.0, "follows the reply: {end} -> {}", top());
+}
+
+#[test]
 fn long_reply_shortcuts_survive_virtualization_and_shift_held_during_paste() {
     use i_slint_backend_testing::ElementHandle;
     use i_slint_core::platform::Clipboard;
