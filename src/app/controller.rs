@@ -78,7 +78,7 @@ use crate::api::approvals::{
 use crate::domain::attachment::{PromptPart, prompt_parts};
 use crate::script_fields::{FieldValues, Shell, fill, quote};
 use crate::domain::{
-    Attachment, AttachmentContent, ChatState, FinishOutcome, HistoryEntry,
+    Attachment, AttachmentContent, ChatState, Delivery, FinishOutcome, HistoryEntry,
     HostPromptOutcome, IdGenerator, Message, MessageKind, MessageOrigin, PeerDirection,
     PeerMessage, PeerNotice, PeerStatus, QueueEntryId, Screenshot, SegmentId, SendNowOutcome,
     SendOutcome, StopOutcome, StoppedBy, Thread, ThreadId, ThreadStatus, ToolStatus, ToolUpdate,
@@ -151,8 +151,6 @@ pub enum SendRejection {
     Rejected,
     MissingConnector,
     ScreenshotUnavailable(&'static str),
-    /// An urgent message cannot reach the running turn. Nothing was queued.
-    SteeringUnavailable(&'static str),
     /// A peer admission could not be committed. The state was rolled back.
     StoreFailed(String),
 }
@@ -170,8 +168,7 @@ pub(crate) struct PeerSendResult {
 pub(crate) struct ChildSendOptions {
     /// Drop the parent's own messages that still wait in the child's queue.
     pub replace: bool,
-    /// Deliver into the running turn, or first when no turn runs.
-    pub urgent: bool,
+    pub delivery: Delivery,
 }
 
 /// How a message from a parent chat was accepted.
@@ -190,10 +187,6 @@ impl std::fmt::Display for SendRejection {
             Self::Rejected => formatter.write_str("The thread cannot accept a prompt now"),
             Self::MissingConnector => LaunchError::MissingConnector.fmt(formatter),
             Self::ScreenshotUnavailable(message) => formatter.write_str(message),
-            Self::SteeringUnavailable(reason) => write!(
-                formatter,
-                "The urgent message was not sent: {reason}. Send without --urgent to queue it."
-            ),
             Self::StoreFailed(message) => formatter.write_str(message),
         }
     }
@@ -554,6 +547,7 @@ struct ManagedEvent {
 #[derive(Clone)]
 struct PromptMessage {
     text: String,
+    sender_note: Option<String>,
     screenshots: Vec<Screenshot>,
     attachments: Vec<Attachment>,
 }
@@ -564,7 +558,9 @@ struct WorkerPrompt {
     text: String,
     screenshots: Vec<Screenshot>,
     attachments: Vec<Attachment>,
-    /// Further messages of the user that go with this prompt.
+    /// Tells the agent that `text` is not from the user.
+    sender_note: Option<String>,
+    /// Further messages that go with this prompt.
     more: Vec<PromptMessage>,
     handoff: Option<HandoffPrompt>,
     skills_hint: Option<String>,
@@ -585,6 +581,7 @@ struct WorkerSteer {
     text: String,
     screenshots: Vec<Screenshot>,
     attachments: Vec<Attachment>,
+    sender_note: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

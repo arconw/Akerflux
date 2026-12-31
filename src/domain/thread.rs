@@ -184,6 +184,8 @@ pub struct SteerRequest {
     pub text: String,
     pub screenshots: Vec<Screenshot>,
     pub attachments: Vec<Attachment>,
+    /// Names an agent as the sender, see [`MessageOrigin::sender_note`].
+    pub sender_note: Option<String>,
 }
 
 /// A queued prompt. Queue order is dispatch order.
@@ -197,6 +199,13 @@ pub struct QueueEntry {
     pub attachments: Vec<Attachment>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub host: bool,
+    /// The sending agent asked to wait until the running turn ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_turn: bool,
+    /// A report with a question or a failure: the only reports that go into a
+    /// running turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub urgent: bool,
     /// Present only while a confirmed injection result is still outstanding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steer: Option<SteerAttempt>,
@@ -204,6 +213,15 @@ pub struct QueueEntry {
     /// user explicitly acts on the queued row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steer_error: Option<String>,
+}
+
+impl QueueEntry {
+    /// Whether the message may go into a running turn. Those of the user and of
+    /// agents do, unless the sender asked to wait; reports only urgent ones.
+    #[must_use]
+    pub(crate) fn steers(&self) -> bool {
+        !self.after_turn && (!self.host || self.urgent)
+    }
 }
 
 /// Provenance kept with a queued entry while preserving the legacy queue row
@@ -285,6 +303,18 @@ impl TurnEffect {
 pub enum SendOutcome {
     Started(TurnEffect),
     Queued(QueueEntryId),
+}
+
+/// When a message to a busy chat reaches its agent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Delivery {
+    /// Into the running turn when a tool call ends, where that can be done.
+    #[default]
+    Steer,
+    /// Ahead of the queue, into the running turn right away.
+    Urgent,
+    /// As a later prompt, once the turn ends.
+    AfterTurn,
 }
 
 /// Result of queueing a host-originated notification prompt.
@@ -1056,7 +1086,7 @@ impl Thread {
             None,
             None,
             Vec::new(),
-            false,
+            Delivery::Steer,
         )
     }
 
@@ -1071,8 +1101,9 @@ impl Thread {
         peer: Option<PeerMessage>,
         peer_hops: Option<u8>,
         peer_chain: Vec<ThreadId>,
-        urgent: bool,
+        delivery: Delivery,
     ) -> SendOutcome {
+        let urgent = delivery == Delivery::Urgent;
         self.updated_at = Some(chrono::Utc::now());
         // A confirmed user send resumes a stopped child with the new message.
         // Preserve the held prompts in their existing order behind it.
@@ -1109,6 +1140,8 @@ impl Thread {
             screenshots,
             attachments,
             host: false,
+            after_turn: delivery == Delivery::AfterTurn,
+            urgent: false,
             steer: None,
             steer_error: None,
         };
@@ -1163,7 +1196,13 @@ impl Thread {
         if let Some(queued) = self
             .queue
             .iter_mut()
-            .find(|queued| queued.host && !footer.is_empty() && queued.text.ends_with(footer))
+            .find(|queued| {
+                queued.host
+                    && queued.steer.is_none()
+                    && queued.steer_error.is_none()
+                    && !footer.is_empty()
+                    && queued.text.ends_with(footer)
+            })
         {
             let index = queued.text.len() - footer.len();
             queued.text.insert_str(index, &format!("{line}\n"));
@@ -1185,6 +1224,8 @@ impl Thread {
             screenshots: Vec::new(),
             attachments: Vec::new(),
             host: true,
+            after_turn: false,
+            urgent: false,
             steer: None,
             steer_error: None,
         });
@@ -1203,7 +1244,7 @@ impl Thread {
         let start = format!("- #{} ", child.get());
         let mut changed = false;
         self.queue.retain_mut(|queued| {
-            if !queued.host {
+            if !queued.host || queued.steer.is_some() {
                 return true;
             }
             let mut blocks: Vec<Vec<&str>> = vec![Vec::new()];
@@ -1246,6 +1287,9 @@ impl Thread {
     /// notification held while a CLI change was prepared.
     pub(crate) fn take_host_notification(&mut self, ids: &mut IdGenerator) -> Option<TurnEffect> {
         if self.status != ThreadStatus::Idle || self.dispatch_paused {
+            return None;
+        }
+        if self.queue.iter().any(|queued| queued.steer.is_some()) {
             return None;
         }
         let index = self.queue.iter().position(|queued| queued.host)?;
@@ -1435,10 +1479,11 @@ impl Thread {
         let Some(index) = self.queue.iter().position(|queued| queued.id == entry) else {
             return SendNowOutcome::NotFound;
         };
-        if self
-            .queued_peer
-            .get(&entry)
-            .is_some_and(|metadata| metadata.peer.is_some())
+        if self.queue[index].steer_error.is_none()
+            && self
+                .queued_peer
+                .get(&entry)
+                .is_some_and(|metadata| metadata.peer.is_some())
         {
             return SendNowOutcome::NotAllowed;
         }
@@ -1567,14 +1612,15 @@ impl Thread {
     }
 
     pub fn remove_queue(&mut self, entry: QueueEntryId) -> Option<QueueEntry> {
-        if self
-            .queued_peer
-            .get(&entry)
-            .is_some_and(|metadata| metadata.peer.is_some())
+        let index = self.queue.iter().position(|queued| queued.id == entry)?;
+        if self.queue[index].steer_error.is_none()
+            && self
+                .queued_peer
+                .get(&entry)
+                .is_some_and(|metadata| metadata.peer.is_some())
         {
             return None;
         }
-        let index = self.queue.iter().position(|queued| queued.id == entry)?;
         let queued = self.queue.remove(index);
         self.queued_peer.remove(&entry);
         if self.pending_send_now == Some(entry) {
@@ -1656,15 +1702,10 @@ impl Thread {
         id
     }
 
-    /// Marks one queued user prompt as steering the active host-owned turn.
+    /// Marks one queued prompt as steering the active host-owned turn.
     /// The entry stays queued until the adapter confirms `injected`.
     pub fn begin_steer(&mut self, entry: QueueEntryId, session: String) -> Option<SteerRequest> {
-        if self.status != ThreadStatus::Running
-            || self
-                .queued_peer
-                .get(&entry)
-                .is_some_and(|metadata| metadata.peer.is_some())
-        {
+        if self.status != ThreadStatus::Running {
             return None;
         }
         let active = self.active_turn.as_ref()?;
@@ -1672,8 +1713,13 @@ impl Thread {
             return None;
         }
         let ticket = active.ticket(self.id);
+        let sender_note = self
+            .queued_peer
+            .get(&entry)
+            .and_then(|metadata| metadata.origin.as_ref())
+            .and_then(MessageOrigin::sender_note);
         let queued = self.queue.iter_mut().find(|queued| queued.id == entry)?;
-        if queued.host || queued.steer.is_some() || queued.steer_error.is_some() {
+        if !queued.steers() || queued.steer.is_some() || queued.steer_error.is_some() {
             return None;
         }
         queued.steer = Some(SteerAttempt {
@@ -1689,6 +1735,7 @@ impl Thread {
             text: queued.text.clone(),
             screenshots: queued.screenshots.clone(),
             attachments: queued.attachments.clone(),
+            sender_note,
         })
     }
 
@@ -1743,14 +1790,24 @@ impl Thread {
         Some(self.add_to_turn(ids, ticket.turn, queued))
     }
 
-    /// Moves a queued message into a turn as one more message of the user.
+    /// Moves a queued message into a turn as one more of its messages.
     fn add_to_turn(&mut self, ids: &mut IdGenerator, turn: TurnId, queued: QueueEntry) -> MessageId {
         let id = ids.message();
         let mut message = Message::user(id, turn, queued.text);
         message.screenshots = queued.screenshots;
         message.attachments = queued.attachments;
+        if queued.host {
+            message.host = true;
+            message.origin = Some(MessageOrigin::Host);
+        }
         if let Some(metadata) = self.queued_peer.remove(&queued.id) {
             message.origin = metadata.origin;
+            message.peer = metadata.peer.map(|peer| PeerMessage {
+                status: PeerStatus::Delivered,
+                turn: Some(turn),
+                reason: None,
+                ..peer
+            });
             message.peer_hops = metadata.peer_hops;
             message.peer_chain = metadata.peer_chain;
         }
@@ -2486,7 +2543,7 @@ impl Thread {
                     self.id, queued.id
                 ));
             }
-            if queued.host && queued.steer.is_some() {
+            if queued.host && !queued.urgent && queued.steer.is_some() {
                 return Err(format!(
                     "thread {} host queue entry {} cannot steer",
                     self.id, queued.id
@@ -2814,7 +2871,7 @@ mod queue_tests {
                     None,
                     None,
                     Vec::new(),
-                    false,
+                    Delivery::Steer,
                 ),
                 SendOutcome::Queued(_)
             ));

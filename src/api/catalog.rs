@@ -360,9 +360,9 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "threads.send",
             "threads",
-            "Send a prompt to a thread or append it to the thread queue. A chat caller gets a peer receipt with status, queue_entry, peer_message_id and thread.id; the receipt grants no transcript access. With replace, the chat caller's own messages still queued there are dropped and listed in replaced.",
+            "Send a prompt to a thread or append it to the thread queue. A chat caller gets a peer receipt with status, queue_entry, peer_message_id and thread.id; the receipt grants no transcript access. A busy chat gets the message of a chat caller in its running turn when a tool call ends, where its connector can steer; with after_turn it waits for the turn to end. With replace, the chat caller's own messages still queued there are dropped and listed in replaced.",
             params(
-                json!({ "thread": int(), "text": string(), "replace": boolean() }),
+                json!({ "thread": int(), "text": string(), "replace": boolean(), "after_turn": boolean() }),
                 &["thread", "text"],
             ),
             result(
@@ -604,9 +604,9 @@ pub fn operations() -> Vec<OperationSpec> {
         spec(
             "subagents.send",
             "subagents",
-            "Send a prompt to a child chat or add it to the queue. With replace, your own messages still queued there are dropped and listed in replaced. With urgent, the message goes into the running turn of your own child when its connector allows steering, or is refused without queueing it; an idle child starts with it.",
+            "Send a prompt to a child chat or add it to the queue. A busy child gets a queued message in its running turn when a tool call ends, where its connector can steer; with after_turn it waits for the turn to end. With replace, your own messages still queued there are dropped and listed in replaced. With urgent, the message goes into the running turn of your own child right away, or waits at the front of the queue when that cannot be done; an idle child starts with it.",
             params(
-                json!({"thread": int(), "text": string(), "replace": boolean(), "urgent": boolean()}),
+                json!({"thread": int(), "text": string(), "replace": boolean(), "urgent": boolean(), "after_turn": boolean()}),
                 &["thread", "text"],
             ),
             result(

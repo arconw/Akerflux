@@ -866,12 +866,18 @@ fn command_threads(globals: &Globals, args: &[String]) -> Result<i32, CliError> 
         }
         "send" => {
             let thread = take_positional(&mut rest, "thread")?;
-            let replace = take_last_switch(&mut rest, "--replace");
+            let mut options = Vec::new();
+            while let Some(option) = ["replace", "after_turn"]
+                .into_iter()
+                .find(|option| take_last_switch(&mut rest, &format!("--{}", option.replace('_', "-"))))
+            {
+                options.push(option);
+            }
             let text = take_text(&rest, "text")?;
             let id = parse_u64(&thread, "thread")?;
             let mut params = json!({ "thread": id, "text": text });
-            if replace {
-                params["replace"] = json!(true);
+            for option in options {
+                params[option] = json!(true);
             }
             let value = call(globals, "threads.send", params)?;
             print_value(globals, "threads.send", &value);
@@ -1069,9 +1075,9 @@ fn command_subagents(globals: &Globals, args: &[String]) -> Result<i32, CliError
         "send" => {
             let thread = parse_u64(&take_positional(&mut rest, "thread")?, "thread")?;
             let mut options = Vec::new();
-            while let Some(option) = ["replace", "urgent"]
+            while let Some(option) = ["replace", "urgent", "after_turn"]
                 .into_iter()
-                .find(|option| take_last_switch(&mut rest, &format!("--{option}")))
+                .find(|option| take_last_switch(&mut rest, &format!("--{}", option.replace('_', "-"))))
             {
                 options.push(option);
             }
@@ -3009,7 +3015,7 @@ Commands:
   threads list|resolve|create|select|read
                                     Thread metadata, transcript and control operations
   threads edit|rename|switch|fork|delete|send|stop|compact
-  threads send THREAD_ID TEXT [--replace]
+  threads send THREAD_ID TEXT [--replace] [--after-turn]
                                     Send a prompt; --replace drops your messages still queued there
   threads subscribe|unsubscribe THREAD_ID
                                     Receive or stop peer completion updates
@@ -3024,9 +3030,10 @@ Commands:
   subagents limits                  Usage limits of the connectors your children use
   subagents read THREAD_ID [--list [--type TYPE] | --message NUMBER]
                                     Read a child, its message index or one message
-  subagents send THREAD_ID TEXT [--replace] [--urgent]
-                                    Send a prompt; --replace drops your messages still queued there,
-                                    --urgent delivers into the running turn
+  subagents send THREAD_ID TEXT [--replace] [--urgent|--after-turn]
+                                    Send a prompt; a busy child gets it in its running turn when a
+                                    tool call ends. --urgent delivers it right away, --after-turn
+                                    waits for the turn to end, --replace drops your queued messages
   subagents edit THREAD_ID ENTRY TEXT
                                     Correct your message that still waits in a child's queue
   subagents team THREAD_ID THREAD_ID...

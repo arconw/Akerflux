@@ -545,6 +545,11 @@ fn a_message_to_a_chat_of_somebody_else_brings_the_reminder() {
     assert!(sent.contains("Your Akerflux tools: threads,"), "{sent}");
     let urgent = setup.af(parent, &["send", &child, "Hello", "--urgent"]);
     assert_eq!(urgent.code, Some(2));
+    setup.af(parent, &["send", &child, "Later", "--after-turn", "--replace"]).ok();
+    let mine = setup.child(parent, "Mine").to_string();
+    setup.af(parent, &["send", &mine, "Later", "--after-turn"]).ok();
+    let both = setup.af(parent, &["send", &mine, "Now", "--after-turn", "--urgent"]);
+    assert_ne!(both.code, Some(0));
 }
 
 #[test]

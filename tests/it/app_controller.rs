@@ -476,6 +476,39 @@ fn the_waiting_queue_is_steered_in_order() {
 }
 
 #[test]
+fn a_parents_message_is_steered_with_a_line_that_names_it() {
+    let dir = temp_dir();
+    let marker = dir.path().join("steer-parent-marker");
+    let mut controller = Controller::load(None, fixture_with_marker("steer", marker.clone()));
+    enable_steering(&mut controller, AgentId::Codex, true);
+    let parent = controller.create_thread(AgentId::Codex, workspace(&dir, "steer-parent"));
+    let child = controller
+        .create_subagent(parent, AgentId::Codex, "Child", None, None)
+        .expect("child");
+    assert!(controller.send_subagent(child, "first task".into()).expect("starts"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        joined(controller, child, MessageKind::Agent).contains("working:first task")
+    });
+    assert!(controller.send_subagent(child, "one".into()).expect("queued"));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        let first = controller.thread(child).expect("child").queue[0].id;
+        controller.can_steer(child, first)
+    });
+    assert!(controller.steer_queue(child));
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread(child).is_some_and(|thread| thread.queue.is_empty())
+    });
+    controller.stop(child);
+    pump_until(&mut controller, TIMEOUT, |controller| {
+        controller.thread_state(child) == "idle"
+    });
+    controller.shutdown();
+    let log = std::fs::read_to_string(&marker).expect("fixture marker");
+    // The message and the line that says who sent it.
+    assert!(log.lines().any(|line| line == "steer-blocks:text,text"), "{log}");
+}
+
+#[test]
 fn steering_sends_normal_prompt_content_blocks() {
     let dir = temp_dir();
     let marker = dir.path().join("steer-blocks-marker");

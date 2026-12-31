@@ -381,6 +381,7 @@ impl Controller {
                     text: format!("[Akerflux] {}", pending.hint.text),
                     screenshots: Vec::new(),
                     attachments: Vec::new(),
+                    sender_note: None,
                 }))
                 .is_ok()
         {

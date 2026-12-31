@@ -1455,6 +1455,8 @@ impl Controller {
             line.push_str("\n  Question:");
             push_quoted(&mut line, &question.chars().take(MAX_QUESTION).collect::<String>());
         }
+        let at_once = question.is_some()
+            || matches!(outcome, SubagentOutcome::Failed | SubagentOutcome::Disconnected);
         line.push_str(facts);
         if !git.is_empty() && self.may_receive_reply(parent_id, child) {
             line.push_str(git);
@@ -1464,7 +1466,11 @@ impl Controller {
         {
             line.push_str(&reply);
         }
-        self.deliver_subagent_update(parent_id, &line);
+        if at_once {
+            self.deliver_urgent_subagent_update(parent_id, &line);
+        } else {
+            self.deliver_subagent_update(parent_id, &line);
+        }
     }
 
     pub(super) fn notify_parent_approval_requested(&mut self, child: ThreadId) {
@@ -1536,7 +1542,7 @@ impl Controller {
             return;
         }
         let line = format!(
-            "- #{} \"{}\" ({}): it is unclear whether your urgent message arrived. Read the child. If it did not, send it again with --replace. The child's queue is paused until then.",
+            "- #{} \"{}\" ({}): it is unclear whether your message arrived. Read the child. If it did not, send it again with --replace. The child's queue is paused until then.",
             child.get(),
             child_title(thread),
             thread.agent.as_str(),
@@ -1600,25 +1606,48 @@ impl Controller {
         }
     }
 
+    /// Like `deliver_subagent_update`, but a busy owner gets the update into its
+    /// running turn where that can be done: a child waits for a decision or
+    /// failed.
+    fn deliver_urgent_subagent_update(&mut self, parent_id: ThreadId, line: &str) {
+        let Some(entry) = self.deliver_subagent_update(parent_id, line) else {
+            return;
+        };
+        let Some(parent) = self.chat.thread_mut(parent_id) else {
+            return;
+        };
+        if let Some(queued) = parent.queue.iter_mut().find(|queued| queued.id == entry) {
+            queued.urgent = true;
+        }
+        if !parent.dispatch_paused {
+            self.steer(parent_id, entry);
+        }
+    }
+
     /// Adds a line to the owner's pending subagent update, or wakes the owner
-    /// with a new one.
-    fn deliver_subagent_update(&mut self, parent_id: ThreadId, line: &str) {
+    /// with a new one. Returns the queue entry while the update waits.
+    fn deliver_subagent_update(&mut self, parent_id: ThreadId, line: &str) -> Option<QueueEntryId> {
         const FOOTER: &str = "Read more with `af read ID --list` or `af read ID NUMBER`. If you already handled this result, continue without repeating work.";
         let text = format!("[Akerflux] Subagent update:\n{line}\n{FOOTER}");
         let held = self.pending_cli.contains_key(&parent_id);
         let delivered = {
             let ChatState { threads, ids, .. } = &mut self.chat;
             let Some(parent) = threads.iter_mut().find(|thread| thread.id == parent_id) else {
-                return;
+                return None;
             };
             let start_now =
                 parent.status == ThreadStatus::Idle && !parent.dispatch_paused && !held;
             parent.deliver_host_prompt(ids, text, line, FOOTER, start_now)
         };
-        if let HostPromptOutcome::Started(effect) = delivered {
-            self.dispatch(effect);
-        }
+        let waiting = match delivered {
+            HostPromptOutcome::Started(effect) => {
+                self.dispatch(effect);
+                None
+            }
+            HostPromptOutcome::Appended(entry) | HostPromptOutcome::Queued(entry) => Some(entry),
+        };
         self.touch();
+        waiting
     }
 
     /// Withdraws queued completion updates that `reader` no longer needs,

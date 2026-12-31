@@ -18,7 +18,7 @@ pub use message::{
 pub(crate) use message::{REPLY_QUOTE, closing_question};
 pub use state::ChatState;
 pub use thread::{
-    ActiveTurn, Branch, CompletedTurn, ContextHandoff, FinishOutcome, FinishedTurn,
+    ActiveTurn, Branch, CompletedTurn, ContextHandoff, Delivery, FinishOutcome, FinishedTurn,
     HostPromptOutcome, QueueEntry, QueuedPeerMetadata, Segment, SendNowOutcome, SendOutcome,
     SessionIdentity, SteerAttempt, SteerRequest, StopOutcome, StoppedBy, Subagent, Thread,
     ThreadStatus, TurnEffect, TurnOutcome, TurnTicket,

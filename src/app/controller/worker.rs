@@ -83,6 +83,7 @@ impl Worker {
             text,
             screenshots,
             attachments,
+            sender_note,
             more,
             handoff,
             skills_hint,
@@ -114,13 +115,18 @@ impl Worker {
         let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, handoff.as_ref());
         // Each message keeps its own blocks: their attachment markers may repeat.
         let mut words = text.clone();
-        for message in &more {
-            blocks.extend(self.prompt_blocks(&message.text, &message.screenshots, &message.attachments, None));
-            words = format!("{words} {}", message.text);
-        }
         // What goes after the user's words, kept to recognize a title that
         // repeats the whole prompt.
         let mut hints = Vec::new();
+        if !slash_command && let Some(note) = sender_note {
+            blocks.push(hint_block(&note));
+            hints.push(note);
+        }
+        for message in &more {
+            blocks.extend(self.prompt_blocks(&message.text, &message.screenshots, &message.attachments, None));
+            blocks.extend(message.sender_note.as_deref().map(hint_block));
+            words = format!("{words} {}", message.text);
+        }
         if !slash_command && let Some(introduction) = self.introduction.take() {
             blocks.push(ContentBlock::from(introduction.clone()));
             hints.push(introduction);
@@ -212,6 +218,7 @@ impl Worker {
             text,
             screenshots,
             attachments,
+            sender_note,
         } = steer;
         let current_matches = self
             .current
@@ -249,7 +256,10 @@ impl Worker {
             });
             return;
         }
-        let blocks = self.prompt_blocks(&text, &screenshots, &attachments, None);
+        let mut blocks = self.prompt_blocks(&text, &screenshots, &attachments, None);
+        if !text.trim_start().starts_with('/') {
+            blocks.extend(sender_note.as_deref().map(hint_block));
+        }
         let started = if self.steering == acp::wire::Steering::Prompt {
             self.connection.start_prompt(&self.session, blocks)
         } else {

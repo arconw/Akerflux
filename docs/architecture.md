@@ -63,7 +63,7 @@ stateDiagram-v2
 
 Queue dispatch uses one prompt at a time per session. A pending approval is associated with its session, and cancellation resolves or clears it. Send now cancels the active prompt, waits for completion and starts the chosen entry. A failed or disconnected turn and startup recovery pause the queue and leave pending work recoverable.
 
-When a tool call ends, the user's queued messages are steered into the running turn (`steer_run.rs`). Each is requested after the adapter took the one before, so the order holds; a refusal, a failure or the end of the turn leaves the rest queued. The message a window edits and those after it are held by the controller of the server, until the edit or the window ends. Ctrl+Enter cancels the turn and starts one prompt from all of the user's messages, each a message of its own in the transcript.
+When a tool call ends, the queued messages of the user and of agents are steered into the running turn (`steer_run.rs`); reports only with a question or a failure, at once. An agent's message ends with a line that names its sender, and counts in the hop limit of the turn. Each is requested after the adapter took the one before, so the order holds; a refusal, a failure or the end of the turn leaves the rest queued. The message a window edits and those after it are held by the controller of the server, until the edit or the window ends. Ctrl+Enter cancels the turn and starts one prompt from all of the user's messages, each a message of its own in the transcript.
 
 Queue entries are either user messages or host notices (`host`, e.g. subagent updates). Stop (`Thread::stop`) works like interrupting a CLI agent:
 
@@ -151,7 +151,7 @@ flowchart TD
 
 ## Peer send
 
-Chat callers send through `threads.send`; the host applies #17 workspace authority and the exact `threads.send` approval before it looks up or queues the recipient. A pending attempt stores no message text, and approval grants send authority only, never transcript access. Accepted messages keep host-snapshotted origin and a sender receipt; a busy recipient receives the message in its normal FIFO queue, while Stop and delete settle queued receipts as dropped and add transcript-only notices that never schedule turns.
+Chat callers send through `threads.send`; the host applies #17 workspace authority and the exact `threads.send` approval before it looks up or queues the recipient. A pending attempt stores no message text, and approval grants send authority only, never transcript access. Accepted messages keep host-snapshotted origin and a sender receipt; a busy recipient gets the message from its FIFO queue into the running turn when a tool call ends, or as a later prompt with `after_turn`, while Stop and delete settle queued receipts as dropped and add transcript-only notices that never schedule turns.
 
 ```mermaid
 sequenceDiagram

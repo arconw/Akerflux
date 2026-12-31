@@ -3,7 +3,7 @@
 use super::ids::{IdGenerator, QueueEntryId, ThreadId};
 use super::message::{MessageOrigin, PeerMessage};
 use super::thread::{
-    FinishOutcome, QueueEntry, SendNowOutcome, SendOutcome, StopOutcome, Thread, TurnEffect,
+    Delivery, FinishOutcome, QueueEntry, SendNowOutcome, SendOutcome, StopOutcome, Thread, TurnEffect,
     TurnOutcome, TurnTicket,
 };
 use super::{Attachment, Screenshot};
@@ -149,7 +149,7 @@ impl ChatState {
         peer_hops: Option<u8>,
         peer_chain: Vec<ThreadId>,
         resume_paused_idle_queue: bool,
-        urgent: bool,
+        delivery: Delivery,
     ) -> Option<SendOutcome> {
         let index = self.index_of(id)?;
         Some(self.threads[index].send_prompt_with_provenance(
@@ -162,7 +162,7 @@ impl ChatState {
             peer,
             peer_hops,
             peer_chain,
-            urgent,
+            delivery,
         ))
     }
 

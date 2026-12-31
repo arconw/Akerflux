@@ -89,18 +89,6 @@ impl Controller {
         options: ChildSendOptions,
     ) -> Result<ChildSendResult, SendRejection> {
         let origin = self.agent_origin(sender).ok_or(SendRejection::Rejected)?;
-        // A send closes an adapter-initiated turn, so only a prompted turn is
-        // steered. A failed steer restores the chat as it was.
-        let steer = options.urgent
-            && self.agent_turn(id).is_none()
-            && self
-                .chat
-                .thread(id)
-                .is_some_and(|thread| thread.status == ThreadStatus::Running);
-        if steer && let Some(reason) = self.steering_blocker(id) {
-            return Err(SendRejection::SteeringUnavailable(reason));
-        }
-        let saved = steer.then(|| self.chat.clone());
         let newest = |controller: &Self| {
             let queue = controller.chat.thread(id).map(|thread| &thread.queue);
             queue.and_then(|queue| queue.iter().map(|entry| entry.id).max())
@@ -118,21 +106,15 @@ impl Controller {
             peer_chain,
             None,
             options.replace.then_some(sender),
-            options.urgent,
+            options.delivery,
         )?;
         let queue_entry = newest(self).filter(|entry| Some(*entry) > before);
-        if let Some(saved) = saved
-            && !queue_entry.is_some_and(|entry| self.steer(id, entry))
-        {
-            self.chat = saved;
-            self.touch();
-            return Err(SendRejection::SteeringUnavailable(
-                "the message could not be handed to the agent",
-            ));
-        }
+        // Where the turn cannot take it now, it waits at the front of the queue.
+        let steering = options.delivery == Delivery::Urgent
+            && queue_entry.is_some_and(|entry| self.steer(id, entry));
         Ok(ChildSendResult {
             queue_entry,
-            steering: steer,
+            steering,
             replaced,
         })
     }
@@ -146,6 +128,7 @@ impl Controller {
         peer_hops: u8,
         peer_chain: Vec<ThreadId>,
         replace: bool,
+        delivery: Delivery,
     ) -> Result<PeerSendResult, SendRejection> {
         let origin = self.agent_origin(sender).ok_or(SendRejection::Rejected)?;
         let peer = PeerMessage {
@@ -176,7 +159,7 @@ impl Controller {
             peer_chain,
             Some((sender, outgoing)),
             replace.then_some(sender),
-            false,
+            delivery,
         )?;
         let queue_entry = self.chat.thread(recipient).and_then(|thread| {
             thread.queue.iter().find_map(|entry| {
@@ -201,24 +184,26 @@ impl Controller {
         })
     }
 
+    /// The longest chain of agent messages behind the running turn: its prompt
+    /// and those that came into it later or are on their way.
     pub(crate) fn peer_lineage(&self, id: ThreadId) -> Option<(u8, Vec<ThreadId>)> {
-        let message = self
-            .chat
-            .thread(id)
-            .and_then(|thread| thread.active_turn())
-            .and_then(|active| {
-                self.chat
-                    .thread(id)
-                    .and_then(|thread| thread.messages.iter().find(|row| row.id == active.prompt))
-            });
-        message
-            .filter(|message| message.peer_hops.is_some())
-            .map(|message| {
-                (
-                    message.peer_hops.unwrap_or_default(),
-                    message.peer_chain.clone(),
-                )
-            })
+        let thread = self.chat.thread(id)?;
+        let turn = thread.active_turn()?.id;
+        let taken = thread
+            .messages
+            .iter()
+            .filter(|message| message.turn == Some(turn) && message.kind == MessageKind::User)
+            .filter_map(|message| Some((message.peer_hops?, &message.peer_chain)));
+        let coming = thread
+            .queue
+            .iter()
+            .filter(|entry| entry.steer.as_ref().is_some_and(|steer| steer.turn == turn))
+            .filter_map(|entry| thread.queued_peer.get(&entry.id))
+            .filter_map(|metadata| Some((metadata.peer_hops?, &metadata.peer_chain)));
+        taken
+            .chain(coming)
+            .max_by_key(|(hops, _)| *hops)
+            .map(|(hops, chain)| (hops, chain.clone()))
     }
 
     fn agent_origin(&self, sender: ThreadId) -> Option<MessageOrigin> {
@@ -251,7 +236,7 @@ impl Controller {
             Vec::new(),
             None,
             None,
-            false,
+            Delivery::Steer,
         )
         .map(|_| true)
     }
@@ -272,7 +257,7 @@ impl Controller {
         peer_chain: Vec<ThreadId>,
         outgoing_receipt: Option<(ThreadId, PeerMessage)>,
         replaces: Option<ThreadId>,
-        urgent: bool,
+        delivery: Delivery,
     ) -> Result<Vec<QueueEntryId>, SendRejection> {
         let from_parent = source == PromptSource::Parent;
         if (text.trim().is_empty() && screenshots.is_empty()) || self.pending_cli.contains_key(&id)
@@ -352,7 +337,7 @@ impl Controller {
             peer_hops,
             peer_chain,
             resume_paused_idle_queue,
-            urgent,
+            delivery,
         ) else {
             self.restore_checkpoint(checkpoint);
             return Err(SendRejection::Rejected);
@@ -777,7 +762,10 @@ impl Controller {
             return false;
         };
         match outcome {
-            SendNowOutcome::Started(effect) => self.dispatch(effect),
+            SendNowOutcome::Started(effect) => {
+                self.commit_peer_delivery(effect.ticket());
+                self.dispatch(effect);
+            }
             SendNowOutcome::Cancelling(effect) => {
                 let agent_turn = self.agent_turn(id).is_some();
                 self.dispatch(effect);
@@ -859,8 +847,15 @@ impl Controller {
         {
             return false;
         }
+        let peer = self.chat.thread(id).and_then(|thread| {
+            let metadata = thread.queued_peer.get(&entry)?;
+            Some(metadata.peer.as_ref()?.id.clone())
+        });
         if self.chat.remove_queue(id, entry).is_none() {
             return false;
+        }
+        if let Some(peer) = peer {
+            self.settle_peer_receipt(&peer, id, PeerStatus::Dropped, None, Some("removed"));
         }
         self.touch();
         true
@@ -930,14 +925,7 @@ impl Controller {
         let Some(queued) = thread.queue.iter().find(|queued| queued.id == entry) else {
             return false;
         };
-        if queued.host
-            || queued.steer.is_some()
-            || queued.steer_error.is_some()
-            || thread
-                .queued_peer
-                .get(&entry)
-                .is_some_and(|metadata| metadata.peer.is_some())
-        {
+        if !queued.steers() || queued.steer.is_some() || queued.steer_error.is_some() {
             return false;
         }
         let has_images = !queued.screenshots.is_empty()
@@ -992,6 +980,7 @@ impl Controller {
             text: request.text,
             screenshots: request.screenshots,
             attachments: request.attachments,
+            sender_note: request.sender_note,
         });
         if tx.send(command).is_err() {
             if let Some(thread) = self.chat.thread_mut(id) {
@@ -1031,6 +1020,13 @@ impl Controller {
                 };
                 if let Some(message) = message {
                     self.note_transcript_change(thread_id, message);
+                    let peer = self.chat.thread(thread_id).and_then(|thread| {
+                        let message = thread.messages.iter().rfind(|row| row.id == message)?;
+                        Some(message.peer.as_ref()?.id.clone())
+                    });
+                    if let Some(peer) = peer {
+                        self.settle_peer_receipt(&peer, thread_id, PeerStatus::Delivered, Some(ticket.turn), None);
+                    }
                     true
                 } else {
                     false
@@ -1066,6 +1062,7 @@ impl Controller {
     pub(super) fn dispatch_next_queued(&mut self, thread_id: ThreadId) {
         let next = self.chat.dispatch_next(thread_id);
         if let Some(effect) = next {
+            self.commit_peer_delivery(effect.ticket());
             self.dispatch(effect);
         }
     }
@@ -1101,6 +1098,7 @@ impl Controller {
                             })
                             .map(|message| PromptMessage {
                                 text: message.text.clone(),
+                                sender_note: message.origin.as_ref().and_then(MessageOrigin::sender_note),
                                 screenshots: message.screenshots.clone(),
                                 attachments: message.attachments.clone(),
                             })
@@ -1127,11 +1125,11 @@ impl Controller {
         if self.mcp_connections().is_ok_and(|registry| self.mcp_changes_pending(thread_id, &registry)) {
             self.stop_worker(ticket.segment);
         }
-        let (screenshots, attachments) = if messages.is_empty() {
+        let (screenshots, attachments, sender_note) = if messages.is_empty() {
             Default::default()
         } else {
             let first = messages.remove(0);
-            (first.screenshots, first.attachments)
+            (first.screenshots, first.attachments, first.sender_note)
         };
         let mut prompt = WorkerPrompt {
             alias_hint: self.alias_hint_for_prompt(thread_id, &text),
@@ -1139,6 +1137,7 @@ impl Controller {
             text,
             screenshots,
             attachments,
+            sender_note,
             more: messages,
             handoff,
             skills_hint: self.skills_for_scope(&super::SettingsScope::Agent(thread_id)).agent_hint(),

@@ -112,7 +112,8 @@ export component QueueRow inherits Rectangle {
                 }
             }
         }
-        if !root.entry.peer: HorizontalLayout {
+        // Another chat's message is its sender's, unless its delivery is unclear.
+        if !root.entry.peer || root.entry.steer-error != "": HorizontalLayout {
             height: 24px;
             width: self.preferred-width;
             spacing: 8px;
@@ -129,7 +130,7 @@ export component QueueRow inherits Rectangle {
                 font-size: Theme.font-size-sm;
                 clicked => { root.send-now(); }
             }
-            edit-queue-button := IconButton {
+            if !root.entry.peer: edit-queue-button := IconButton {
                 size: 24px;
                 icon-size: 13px;
                 icon: @image-url("icons/pencil.svg");

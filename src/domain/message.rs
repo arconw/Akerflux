@@ -89,6 +89,20 @@ pub enum MessageOrigin {
     },
 }
 
+impl MessageOrigin {
+    /// Goes after an agent's message in what the receiving agent gets, which
+    /// otherwise reads like the user's. The transcript shows the sender itself.
+    pub(crate) fn sender_note(&self) -> Option<String> {
+        let Self::Agent { thread, title, .. } = self else {
+            return None;
+        };
+        Some(format!(
+            "[Akerflux] The message above is from agent chat #{} \"{title}\", not from the user.",
+            thread.get()
+        ))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PeerDirection {

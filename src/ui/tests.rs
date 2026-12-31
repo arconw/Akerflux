@@ -188,6 +188,8 @@ fn queue_snapshots_compare_stable_ids_and_text() {
         screenshots: Vec::new(),
         attachments: Vec::new(),
         host: false,
+        after_turn: false,
+        urgent: false,
         steer: None,
         steer_error: None,
     };
@@ -197,6 +199,8 @@ fn queue_snapshots_compare_stable_ids_and_text() {
         screenshots: Vec::new(),
         attachments: Vec::new(),
         host: false,
+        after_turn: false,
+        urgent: false,
         steer: None,
         steer_error: None,
     };
@@ -317,6 +321,8 @@ fn peer_origin_renders_distinct_from_user_and_keeps_plain_clipboard() {
         screenshots: Vec::new(),
         attachments: Vec::new(),
         host: false,
+        after_turn: false,
+        urgent: false,
         steer: None,
         steer_error: None,
     };
@@ -4782,6 +4788,8 @@ fn desktop_stop_store_failure_keeps_turn_and_retry_clears_notice() {
             screenshots: Vec::new(),
             attachments: Vec::new(),
             host: false,
+            after_turn: false,
+            urgent: false,
             steer: None,
             steer_error: None,
         });

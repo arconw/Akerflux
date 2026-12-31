@@ -15,7 +15,7 @@ use crate::app::{
     ImportSession, PermissionView, SendRejection, SessionConfigState,
 };
 use crate::domain::{
-    ActiveTurn, Branch, CompletedTurn, ContextHandoff, QueueEntryId, SegmentId, Thread, ThreadId,
+    ActiveTurn, Branch, CompletedTurn, ContextHandoff, Delivery, QueueEntryId, SegmentId, Thread, ThreadId,
     ThreadStatus, TurnId,
 };
 use crate::skills::{SkillError, normalize_skill_name};
@@ -1867,6 +1867,7 @@ impl ApiServer {
         recipient: ThreadId,
         text: &str,
         replace: bool,
+        delivery: Delivery,
         controller: &mut Controller,
     ) -> Result<Value, ApiError> {
         if text.trim().is_empty() {
@@ -1921,6 +1922,7 @@ impl ApiServer {
                 next_hops,
                 chain,
                 replace,
+                delivery,
             )
             .map_err(send_rejection_error)?;
         self.peer_send_admissions.record(pair, now);
@@ -3540,6 +3542,7 @@ impl ApiServer {
             let text = params.required_str("text")?;
             let replace = params.optional_bool("replace")?.unwrap_or(false);
             let urgent = params.optional_bool("urgent")?.unwrap_or(false);
+            let delivery = send_delivery(&params, urgent)?;
             let target = expect_thread(controller, recipient)?;
             let is_direct_child = target
                 .subagent
@@ -3573,7 +3576,7 @@ impl ApiServer {
                         text.to_owned(),
                         peer_hops,
                         chain,
-                        ChildSendOptions { replace, urgent },
+                        ChildSendOptions { replace, delivery },
                     )
                     .map_err(send_rejection_error)?;
                 let mut sent = json!({
@@ -3597,7 +3600,7 @@ impl ApiServer {
                     "an urgent message requires one of your own child chats",
                 ));
             }
-            return self.peer_send(*sender, recipient, text, replace, controller);
+            return self.peer_send(*sender, recipient, text, replace, delivery, controller);
         }
         if spec.group == "subagents" {
             let Caller::Parent { thread, .. } = caller else {
@@ -3832,7 +3835,8 @@ impl ApiServer {
                 let text = params.required_str("text")?;
                 let replace = params.optional_bool("replace")?.unwrap_or(false);
                 if let Caller::Parent { thread: sender, .. } = caller {
-                    return self.peer_send(*sender, id, text, replace, controller);
+                    let delivery = send_delivery(&params, false)?;
+                    return self.peer_send(*sender, id, text, replace, delivery, controller);
                 }
                 if replace {
                     return Err(ApiError::invalid_params(
@@ -5891,11 +5895,21 @@ fn stop_status(stopped: bool, before: crate::domain::ThreadStatus) -> &'static s
     }
 }
 
+/// How `after_turn` and `urgent` of a send ask for the message to be delivered.
+fn send_delivery(params: &Params, urgent: bool) -> Result<Delivery, ApiError> {
+    match (params.optional_bool("after_turn")?.unwrap_or(false), urgent) {
+        (true, true) => Err(ApiError::invalid_params("after_turn and urgent exclude each other")),
+        (true, false) => Ok(Delivery::AfterTurn),
+        (false, true) => Ok(Delivery::Urgent),
+        (false, false) => Ok(Delivery::Steer),
+    }
+}
+
 fn send_rejection_error(error: SendRejection) -> ApiError {
     match error {
         SendRejection::Rejected => ApiError::invalid_state("the thread cannot accept a prompt now"),
         SendRejection::ScreenshotUnavailable(message) => ApiError::invalid_state(message),
-        error @ (SendRejection::MissingConnector | SendRejection::SteeringUnavailable(_)) => {
+        error @ SendRejection::MissingConnector => {
             ApiError::invalid_state(error.to_string())
         }
         SendRejection::StoreFailed(message) => ApiError::store(message),

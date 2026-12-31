@@ -20,7 +20,7 @@ Subagents:
   af limits subscribe CONNECTOR PERCENT
                           Wake this chat when usage reaches PERCENT or resets
   af limits unsubscribe CONNECTOR
-  af send ID TEXT [--urgent|--replace]
+  af send ID TEXT [--after-turn|--urgent] [--replace]
                           Write to a subagent or another chat
   af edit ID ENTRY TEXT   Correct your message that still waits in a queue
   af read ID              Last reply of a subagent
@@ -343,22 +343,25 @@ fn required_text(args: Vec<String>) -> Result<String, CliError> {
 
 fn send(globals: &Globals, mut args: Vec<String>) -> Result<i32, CliError> {
     let thread = parse_u64(&take_positional(&mut args, "chat ID")?, "chat ID")?;
-    let replace = take_last_switch(&mut args, "--replace");
-    let urgent = take_last_switch(&mut args, "--urgent");
+    let mut switches = Vec::new();
+    while let Some(switch) = ["replace", "urgent", "after_turn"]
+        .into_iter()
+        .find(|switch| take_last_switch(&mut args, &format!("--{}", switch.replace('_', "-"))))
+    {
+        switches.push(switch);
+    }
+    let urgent = switches.contains(&"urgent");
     let mut params = json!({ "thread": thread, "text": required_text(args)? });
-    if replace {
-        params["replace"] = json!(true);
+    for switch in switches {
+        params[switch] = json!(true);
     }
     let mut client = open_client(globals)?;
     // A chat without subagents of its own still writes to other chats.
     let own = client
         .call("subagents.list", json!({}))
         .is_ok_and(|value| rows(&value, "threads").any(|child| child["id"] == thread));
-    if urgent {
-        if !own {
-            return Err(CliError::Usage("--urgent works for your own subagents only".into()));
-        }
-        params["urgent"] = json!(true);
+    if urgent && !own {
+        return Err(CliError::Usage("--urgent works for your own subagents only".into()));
     }
     let operation = if own { "subagents.send" } else { "threads.send" };
     let value = client.call(operation, params).map_err(CliError::from_rpc)?;

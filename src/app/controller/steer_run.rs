@@ -1,5 +1,6 @@
-//! How the user's waiting messages reach the agent: into the running turn one
-//! after another when a tool call ends, or all at once after an interrupt.
+//! How waiting messages reach the agent: into the running turn one after
+//! another when a tool call ends, or all of the user's at once after an
+//! interrupt.
 
 use super::{Controller, SendRejection};
 use crate::desktop_sync::{Command, SEND_ALL_PROTOCOL, STEER_QUEUE_PROTOCOL};
@@ -151,7 +152,7 @@ impl Controller {
         self.touch();
     }
 
-    /// Steers the user's waiting messages now that a tool call has ended,
+    /// Steers the waiting messages now that a tool call has ended,
     /// unless the queue is paused.
     pub(super) fn steer_at_tool_boundary(&mut self, id: ThreadId) {
         if self.chat.thread(id).is_some_and(|thread| !thread.dispatch_paused && !thread.queue.is_empty()) {
@@ -159,8 +160,8 @@ impl Controller {
         }
     }
 
-    /// Steers every waiting message that the user wrote into the running turn.
-    /// Messages of other chats and host reports stay queued.
+    /// Steers every waiting message of the user and of agents into the running
+    /// turn. Host reports and messages sent to wait for its end stay queued.
     pub fn steer_queue(&mut self, id: ThreadId) -> bool {
         if self.is_remote() {
             return self.server_steers_queue() && self.fwd_bool(Command::SteerQueue { thread: id });
@@ -177,7 +178,7 @@ impl Controller {
         // A slash command and what follows it wait for their own prompt.
         let waiting: BTreeSet<_> = thread
             .before_held()
-            .filter(|entry| thread.queued_by_user(entry))
+            .filter(|entry| entry.steers())
             .take_while(|entry| !is_command(&entry.text))
             .filter(|entry| self.can_steer(id, entry.id))
             .map(|entry| entry.id)

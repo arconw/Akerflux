@@ -388,6 +388,7 @@ pub(super) fn admit_peer(
         1,
         vec![sender, recipient],
         false,
+        Delivery::Steer,
     )
 }
 
@@ -410,7 +411,7 @@ fn replacing_drops_only_the_senders_waiting_messages() {
     assert!(controller.send_checked(recipient, "mine").expect("user send"));
     let replace = |controller: &mut Controller, id: &str, text: &str| {
         let chain = vec![sender, recipient];
-        controller.send_peer_checked(sender, recipient, text.into(), id.into(), 1, chain, true)
+        controller.send_peer_checked(sender, recipient, text.into(), id.into(), 1, chain, true, Delivery::Steer)
     };
 
     break_store(&state_dir);
@@ -445,7 +446,7 @@ fn attached_child(
 }
 
 #[test]
-fn an_urgent_message_is_steered_or_refused_without_queueing() {
+fn an_urgent_message_is_steered_or_queued_first() {
     let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
     let parent = controller.create_thread(AgentId::OpenCode, std::env::temp_dir());
     controller.chat.thread_mut(parent).expect("parent").dispatch_paused = true;
@@ -459,20 +460,23 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
     set_steering(&mut controller, false);
     let send = |controller: &mut Controller, text: &str, urgent| {
         let options = ChildSendOptions {
-            urgent,
+            delivery: if urgent { Delivery::Urgent } else { Delivery::Steer },
             ..ChildSendOptions::default()
         };
         controller.send_subagent_from(parent, child, text.into(), None, Vec::new(), options)
     };
     send(&mut controller, "task", true).expect("an idle child starts");
     send(&mut controller, "later", false).expect("queued");
-    let refused = send(&mut controller, "now", true).expect_err("steering is off");
-    assert!(refused.to_string().contains("Steer running turns"), "{refused}");
-    assert_eq!(queue_texts(&controller, child), ["later"]);
-
+    let off = send(&mut controller, "steering is off", true).expect("queued");
+    assert!(!off.steering);
     set_steering(&mut controller, true);
-    let refused = send(&mut controller, "now", true).expect_err("not advertised");
-    assert!(refused.to_string().contains("adapter does not support"), "{refused}");
+    let unsupported = send(&mut controller, "not advertised", true).expect("queued");
+    assert!(!unsupported.steering);
+    assert_eq!(queue_texts(&controller, child), ["not advertised", "steering is off", "later"]);
+    for sent in [off, unsupported] {
+        assert!(controller.remove_queue(child, sent.queue_entry.expect("entry")));
+    }
+    assert!(commands.try_iter().all(|command| !matches!(command, WorkerCommand::Steer(_))));
     controller.workers.get_mut(&segment).expect("worker").supports_steering = true;
 
     let ticket = controller.thread(child).expect("child").active_ticket().expect("turn");
@@ -497,7 +501,7 @@ fn an_urgent_message_is_steered_or_refused_without_queueing() {
 
     steered(&mut controller, "unclear", SteerResult::Uncertain("lost".into()));
     let update = queue_texts(&controller, parent).join("\n");
-    assert!(update.contains("unclear whether your urgent message arrived"), "{update}");
+    assert!(update.contains("unclear whether your message arrived"), "{update}");
     assert!(controller.thread(child).expect("child").dispatch_paused);
     controller.shutdown();
 }
@@ -565,16 +569,17 @@ fn the_users_queue_is_steered_in_order() {
             .collect::<Vec<_>>()
     };
     assert_eq!(steered(&controller, child, &commands), ["first"], "one at a time");
-    assert_eq!(waits(&controller), ["no adapter support yet", "typed"]);
+    assert_eq!(waits(&controller), ["from parent", "from peer", "no adapter support yet", "typed"]);
     finish(&mut controller, "first", SteerResult::Injected);
+    assert_eq!(steered(&controller, child, &commands), ["from parent"], "agents go too");
+    finish(&mut controller, "from parent", SteerResult::Injected);
+    assert_eq!(steered(&controller, child, &commands), ["from peer"]);
+    finish(&mut controller, "from peer", SteerResult::Injected);
     assert_eq!(steered(&controller, child, &commands), ["no adapter support yet"]);
     finish(&mut controller, "no adapter support yet", SteerResult::PromptRequired);
     assert!(steered(&controller, child, &commands).is_empty(), "a refusal ends the run");
     assert!(waits(&controller).is_empty());
-    assert_eq!(
-        queue_texts(&controller, child),
-        ["from parent", "from peer", "report", "no adapter support yet", "typed"]
-    );
+    assert_eq!(queue_texts(&controller, child), ["report", "no adapter support yet", "typed"]);
 
     // With an empty input only the queue goes.
     assert!(controller.steer_queue(child));
@@ -582,8 +587,8 @@ fn the_users_queue_is_steered_in_order() {
     finish(&mut controller, "no adapter support yet", SteerResult::Injected);
     assert_eq!(steered(&controller, child, &commands), ["typed"]);
     finish(&mut controller, "typed", SteerResult::Injected);
-    assert_eq!(queue_texts(&controller, child), ["from parent", "from peer", "report"]);
-    assert!(!controller.steer_queue(child), "nothing of the user waits");
+    assert_eq!(queue_texts(&controller, child), ["report"]);
+    assert!(!controller.steer_queue(child), "a report waits for the turn to end");
     let thread = controller.thread(child).expect("child");
     let taken = thread
         .messages
@@ -591,7 +596,7 @@ fn the_users_queue_is_steered_in_order() {
         .filter(|message| message.kind == MessageKind::User && message.turn == Some(ticket.turn))
         .map(|message| message.text.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(taken, ["task", "first", "no adapter support yet", "typed"]);
+    assert_eq!(taken, ["task", "first", "from parent", "from peer", "no adapter support yet", "typed"]);
     controller.shutdown();
 }
 
@@ -670,6 +675,132 @@ fn the_queue_goes_in_after_a_tool_call_and_waits_from_the_edited_message_on() {
     assert_eq!(steered(&controller, chat, &commands), ["second"]);
     take_steer(&mut controller, ticket, "second");
     assert_eq!(steered(&controller, chat, &commands), ["third"]);
+    controller.shutdown();
+}
+
+#[test]
+fn messages_of_agents_go_into_the_running_turn_with_their_sender() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let sender = controller.create_thread(AgentId::Codex, std::env::temp_dir());
+    let (chat, ticket, commands) = steerable_chat(&mut controller);
+    let later = controller
+        .send_peer_checked(sender, chat, "later".into(), "peer-later".into(), 1, vec![sender, chat], false, Delivery::AfterTurn)
+        .expect("after the turn");
+    assert_eq!(later.status, "queued");
+    admit_peer(&mut controller, sender, chat, "peer-now", "now").expect("peer");
+    commands.try_iter().count();
+    assert_eq!(controller.peer_lineage(chat), None, "the user started this turn");
+
+    end_tool(&mut controller, ticket, "one");
+    let notes: Vec<_> = commands
+        .try_iter()
+        .filter_map(|command| match command {
+            WorkerCommand::Steer(steer) => Some((steer.text, steer.sender_note)),
+            _ => None,
+        })
+        .collect();
+    let [(text, Some(note))] = notes.as_slice() else {
+        panic!("one steered message with its sender: {notes:?}");
+    };
+    assert_eq!(text, "now");
+    assert!(note.contains(&format!("agent chat #{}", sender.get())), "{note}");
+    assert!(note.ends_with("not from the user."), "{note}");
+    assert_eq!(controller.peer_lineage(chat), Some((1, vec![sender, chat])), "on its way");
+
+    take_steer(&mut controller, ticket, "now");
+    assert_eq!(queue_texts(&controller, chat), ["later"]);
+    assert_eq!(peer_receipts(&controller, sender, "peer-now"), [PeerStatus::Delivered]);
+    assert_eq!(peer_receipts(&controller, sender, "peer-later"), [PeerStatus::Queued]);
+    assert_eq!(controller.peer_lineage(chat), Some((1, vec![sender, chat])), "counts for loops");
+    let taken = controller.thread(chat).expect("chat").messages.last().expect("message").clone();
+    assert_eq!((taken.text.as_str(), taken.turn), ("now", Some(ticket.turn)));
+    assert_eq!(taken.peer.as_ref().expect("peer").status, PeerStatus::Delivered);
+
+    end_turn(&mut controller, ticket, acp::wire::StopReason::EndTurn);
+    assert_eq!(adapter_commands(&commands), ["prompt:later"]);
+    assert_eq!(peer_receipts(&controller, sender, "peer-later"), [PeerStatus::Delivered]);
+    controller.shutdown();
+}
+
+#[test]
+fn a_peer_message_of_unclear_delivery_can_be_removed() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let sender = controller.create_thread(AgentId::Codex, std::env::temp_dir());
+    let (chat, ticket, _commands) = steerable_chat(&mut controller);
+    admit_peer(&mut controller, sender, chat, "peer-one", "lost").expect("peer");
+    let lost = entry(&controller, chat, "lost");
+    assert!(!controller.remove_queue(chat, lost), "another chat's message stays");
+    end_tool(&mut controller, ticket, "one");
+    let session = SessionId::new("session-peer");
+    let unclear = SteerResult::Uncertain("lost".into());
+    assert!(controller.finish_steer(ticket.segment, ticket, lost, session, unclear));
+    assert!(controller.remove_queue(chat, lost));
+    assert_eq!(peer_receipts(&controller, sender, "peer-one"), [PeerStatus::Dropped]);
+    controller.shutdown();
+}
+
+#[test]
+fn reports_with_a_question_or_a_failure_reach_the_running_turn_at_once() {
+    let mut controller = Controller::load(None, Arc::new(|_| Err(LaunchError::MissingCommand)));
+    let (parent, ticket, commands) = steerable_chat(&mut controller);
+    let finish_child = |controller: &mut Controller, reply: Option<&str>| {
+        let connector = controller.thread(parent).expect("parent").agent;
+        let child = controller
+            .create_subagent(parent, connector, "Child", None, None)
+            .expect("child");
+        let segment = bound_segment(controller, child);
+        let _child_commands = attach_worker(controller, segment);
+        controller.send_subagent(child, "task".into()).expect("starts");
+        let ticket = controller.thread(child).expect("child").active_ticket().expect("turn");
+        if let Some(reply) = reply {
+            let chunk = acp::wire::ContentChunk::new(reply.to_owned().into());
+            let kind = WorkerEventKind::Update {
+                session: SessionId::new("session-peer"),
+                ticket: Some(ticket),
+                update: Box::new(SessionUpdate::AgentMessageChunk(chunk)),
+            };
+            worker_event(controller, ticket, kind);
+        }
+        let result = match reply {
+            Some(_) => Ok(acp::wire::StopReason::EndTurn),
+            None => Err("the adapter broke".into()),
+        };
+        worker_event(controller, ticket, WorkerEventKind::PromptFinished { ticket, result });
+        // The report may first look up what the turn did.
+        let since = Instant::now();
+        while since.elapsed() < Duration::from_millis(500) {
+            controller.poll_child_updates();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child
+    };
+    let reports = |commands: &Receiver<WorkerCommand>| -> Vec<String> {
+        let steers = commands.try_iter().filter_map(|command| match command {
+            WorkerCommand::Steer(steer) => Some(steer.text),
+            _ => None,
+        });
+        steers.collect()
+    };
+
+    finish_child(&mut controller, Some("Done."));
+    assert!(reports(&commands).is_empty(), "a finished child waits");
+
+    let asking = finish_child(&mut controller, Some("Which database?"));
+    let sent = reports(&commands);
+    let [report] = sent.as_slice() else {
+        panic!("one steered report: {sent:?}");
+    };
+    assert!(report.contains("waiting for a decision"), "{report}");
+    assert!(report.contains(&format!("- #{} ", asking.get())), "{report}");
+    let entry = controller.thread(parent).expect("parent").queue[0].id;
+    let session = SessionId::new("session-peer");
+    assert!(controller.finish_steer(ticket.segment, ticket, entry, session, SteerResult::Injected));
+    let taken = controller.thread(parent).expect("parent").messages.last().expect("message");
+    assert!(taken.is_host_prompt() && taken.turn == Some(ticket.turn), "{taken:?}");
+
+    finish_child(&mut controller, None);
+    let sent = reports(&commands);
+    assert!(sent.len() == 1 && sent[0].contains("turn failed"), "{sent:?}");
     controller.shutdown();
 }
 

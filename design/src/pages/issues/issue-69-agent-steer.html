@@ -1,0 +1,60 @@
+<!-- @title: Messages of agents go into the running turn -->
+<style>
+  .st__state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .st__note { max-width: 76ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .st__chat { max-width: 760px; padding: 8px 0; border: 1px solid var(--c-border); border-radius: 8px; }
+  .st__chat .queue-row > em { font-style: normal; font-size: var(--fs-sm); color: var(--c-text); }
+  .st__chat .queue-row > em.st__off { color: var(--c-faint); }
+  .st__chat .queue-row > i { font-style: normal; font-size: var(--fs-sm); font-weight: 700; color: var(--c-faint); }
+  .st__chat .queue-row > span:not(.st__from) { flex: 1; min-width: 0; }
+  .st__from { font-size: var(--fs-sm); color: var(--c-accent); }
+  .st__error { display: block; font-size: var(--fs-sm); color: var(--c-danger); }
+  .st__cli { max-width: 760px; margin: 8px 0; white-space: pre-wrap; }
+  .st__table { max-width: 760px; }
+</style>
+
+<p class="st__note">Extends issue 64 and changes issue 26. A message that an agent sends to a busy chat goes into its running turn when the current tool call ends, like a message of the user. It never interrupts the turn.</p>
+
+<h2 class="st__state">Waiting for the tool call to end</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span class="st__from">Orchestrator #3</span><span>Steering…</span><em class="st__off">Send now</em><em class="st__off">✎</em><em class="st__off">×</em></div>
+  <div class="queue-row"><i>2</i><span class="st__from">Docs #12</span><span>Steering…</span></div>
+</div>
+<p class="st__note">All waiting messages go in one at a time, in their order. The taken message stands in the chat with its sender, as before.</p>
+
+<h2 class="st__state">Unclear delivery of a message from another chat</h2>
+<div class="st__chat">
+  <div class="queue-row"><i>1</i><span class="st__from">Docs #12</span><span>The README is updated<span class="st__error">The session changed while steering; delivery is uncertain.</span></span><em>Send now</em><em>×</em></div>
+</div>
+<p class="st__note">Such a row had no buttons. Now it can be sent or removed, not edited.</p>
+
+<h2 class="st__state">What the receiving agent gets</h2>
+<div class="code-block st__cli">Use the staging database
+
+[Akerflux] The message above is from agent chat #3 "Orchestrator", not from the user.</div>
+<p class="st__note">The line is added to the prompt only; the chat shows the message without it. A message of the user has no such line.</p>
+
+<h2 class="st__state">Sending</h2>
+<div class="code-block st__cli">$ af send 12 "Skip the migration tests"
+12	queued	entry 345
+$ af send 12 "Then update the docs" --after-turn
+12	queued	entry 346
+$ af send 12 "Stop writing to the database" --urgent
+12	steering	entry 347</div>
+<div class="row-list st__table">
+  <div class="row-list__row"><span class="row-list__main">No option</span><span class="row-list__meta">Into the running turn when a tool call ends</span></div>
+  <div class="row-list__row"><span class="row-list__main">--after-turn</span><span class="row-list__meta">Waits for the turn to end</span></div>
+  <div class="row-list__row"><span class="row-list__main">--urgent, your own subagent</span><span class="row-list__meta">Right away, ahead of the queue</span></div>
+  <div class="row-list__row"><span class="row-list__main">The connector cannot steer, or steering is off</span><span class="row-list__meta">Queued, never refused</span></div>
+</div>
+
+<h2 class="st__state">Akerflux reports</h2>
+<div class="row-list st__table">
+  <div class="row-list__row"><span class="row-list__main">A subagent waits for a decision, failed or disconnected</span><span class="row-list__meta">Into the running turn right away</span></div>
+  <div class="row-list__row"><span class="row-list__main">A subagent finished, subscriptions and other reports</span><span class="row-list__meta">Wait for the turn to end</span></div>
+</div>
+
+<h2 class="st__state">Settings → Agents, a connector</h2>
+<div class="st__chat">
+  <div class="s-row"><div><div class="s-row__label">Steer running turns</div><div class="s-row__hint">Messages from you and from agents go into the running turn after its current tool call.</div></div><div class="s-row__control"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Steer running turns"></button></div></div>
+</div>
