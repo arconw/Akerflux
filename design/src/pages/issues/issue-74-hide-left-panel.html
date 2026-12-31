@@ -1,0 +1,16 @@
+<!-- @title: Hide the left panel -->
+<style>
+  .issue-74 .app { height: 260px; margin-bottom: 18px; }
+</style>
+
+<p class="lead">A button at the left of the chat header hides and shows the left panel, mirroring the right one. Click it: the title moves with the panel edge. Both panels can be hidden at once. The window remembers the choice.</p>
+
+<div class="block issue-74">
+  <h2>Panel shown</h2>
+  <div class="app">
+    <!-- @include partials/app/sidebar.html -->
+    <section class="app__main" aria-label="Chat">
+      <!-- @include partials/app/chat-head.html -->
+    </section>
+  </div>
+</div>

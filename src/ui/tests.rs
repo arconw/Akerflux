@@ -5686,6 +5686,44 @@ fn click_nth(ui: &AppWindow, id: &str, index: usize) {
 }
 
 #[test]
+fn header_buttons_hide_and_show_both_side_panels() {
+    use i_slint_backend_testing::ElementHandle;
+
+    let (ui, bridge, _thread) = busy_window(&[]);
+    ui.window().set_size(slint::LogicalSize::new(1360.0, 800.0));
+    ui.set_right_visible(true);
+    scroll_frame();
+    let part = |id: &str| ElementHandle::find_by_element_id(&ui, id).next().expect("element");
+    let title_x = || part("ChatPane::header-title").absolute_position().x;
+    let chat_width = || {
+        ElementHandle::find_by_element_type_name(&ui, "ChatPane").next().unwrap().size().width
+    };
+    let remembered = || {
+        let controller = bridge.controller.borrow();
+        let settings = controller.ui_settings();
+        (settings.sidebar_visible, settings.right_visible)
+    };
+    let (sidebar_width, right_width) = (ui.get_sidebar_width(), ui.get_right_width());
+    assert!(part("ChatPane::sidebar-toggle").absolute_position().x < title_x());
+    let (shown_title, shown_chat) = (title_x(), chat_width());
+
+    click_nth(&ui, "ChatPane::sidebar-toggle", 0);
+    assert_eq!(remembered(), (false, true));
+    assert!(title_x() < shown_title - sidebar_width, "the header starts at the window edge");
+    assert_eq!(chat_width(), shown_chat + sidebar_width + 5.0);
+
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    assert_eq!(remembered(), (false, false));
+    assert_eq!(chat_width(), 1360.0);
+
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    click_nth(&ui, "ChatPane::sidebar-toggle", 0);
+    assert_eq!(remembered(), (true, true));
+    assert_eq!((title_x(), chat_width()), (shown_title, shown_chat));
+    assert_eq!((ui.get_sidebar_width(), ui.get_right_width()), (sidebar_width, right_width));
+}
+
+#[test]
 fn escape_cancels_what_is_open_before_it_stops_the_agent() {
     use slint::platform::Key;
 

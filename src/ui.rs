@@ -1424,6 +1424,7 @@ fn apply_ui_settings(ui: &AppWindow, settings: &UiSettings, max_subagents: usize
     ui_settings.set_kept_chats(settings.kept_chats as i32);
     ui_settings.set_max_subagents(max_subagents as i32);
     keymap::apply(ui, &settings.shortcuts);
+    ui.set_sidebar_visible(settings.sidebar_visible);
     ui.set_sidebar_width(settings.sidebar_width);
     ui.set_right_visible(settings.right_visible);
     ui.set_right_tab(settings.right_tab);
@@ -1443,6 +1444,7 @@ fn current_ui_settings(ui: &AppWindow, previous: &UiSettings) -> UiSettings {
         subagent_row_gap: settings.get_subagent_row_gap(),
         chat_list_version: UiSettings::CURRENT_CHAT_LIST_VERSION,
         theme: UiSettings::theme_name(theme).into(),
+        sidebar_visible: ui.get_sidebar_visible(),
         sidebar_width: ui.get_sidebar_width(),
         collapsed_thread_groups: previous.collapsed_thread_groups.clone(),
         thread_sort_version: UiSettings::CURRENT_THREAD_SORT_VERSION,

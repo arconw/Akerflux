@@ -357,6 +357,7 @@ export component AppWindow inherits Window {
     callback scale-changed(int);
     callback layout-changed;
 
+    in-out property <bool> sidebar-visible: true;
     in-out property <bool> right-visible: true;
     // Stored tab IDs: 0 Agent, 1 Git, 2 File Diff, 4 Issues.
     in-out property <int> right-tab: 1;
@@ -368,6 +369,7 @@ export component AppWindow inherits Window {
     }
     in-out property <length> right-width: 420px;
     in-out property <length> sidebar-width: 272px;
+    changed sidebar-visible => { root.layout-changed(); }
     changed right-visible => { root.layout-changed(); }
     changed right-tab => {
         root.layout-changed();
@@ -382,8 +384,10 @@ export component AppWindow inherits Window {
     // The chat keeps enough room for its header and composer even when both
     // side panes are widened.
     property <length> chat-min: 530px;
-    property <length> side-space: content.width - root.chat-min - (root.right-visible ? 10px : 5px);
-    property <length> sidebar-actual: clamp(sidebar-width, sidebar-min,
+    // Each shown side pane comes with a 5px splitter.
+    property <length> side-space: content.width - root.chat-min
+        - (root.sidebar-visible ? 5px : 0px) - (root.right-visible ? 5px : 0px);
+    property <length> sidebar-actual: !root.sidebar-visible ? 0px : clamp(sidebar-width, sidebar-min,
         max(sidebar-min, side-space - (root.right-visible ? right-min : 0px)));
     property <length> right-actual: clamp(right-width, right-min, max(right-min, side-space - sidebar-actual));
     property <length> right-tabs-height: 44px;
@@ -497,8 +501,10 @@ export component AppWindow inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
+            // Hidden, not removed: the list keeps its scroll position and search.
             Sidebar {
                 width: root.sidebar-actual;
+                visible: root.sidebar-visible;
                 threads: root.threads;
                 groups: root.thread-groups;
                 children: root.thread-children;
@@ -522,19 +528,20 @@ export component AppWindow inherits Window {
                     root.settings-open = true;
                 }
             }
-            Splitter {
+            if root.sidebar-visible: Splitter {
                 dragged(dx) => {
                     root.sidebar-width = clamp(root.sidebar-actual + dx, root.sidebar-min,
                         max(root.sidebar-min, min(480px, root.side-space - (root.right-visible ? root.right-actual : 0px))));
                 }
             }
             chat := ChatPane {
-                width: max(0px, content.width - root.sidebar-actual
-                    - (root.right-visible ? root.right-actual + 10px : 5px));
+                width: max(0px, content.width - root.sidebar-actual - (root.sidebar-visible ? 5px : 0px)
+                    - (root.right-visible ? root.right-actual + 5px : 0px));
                 clip: true;
                 thread: root.active-thread;
                 items: root.items;
                 queue: root.queue;
+                sidebar-visible: root.sidebar-visible;
                 right-visible: root.right-visible;
                 config-options: root.config-options;
                 context-usage: root.context-usage;
@@ -602,6 +609,11 @@ export component AppWindow inherits Window {
                 voice-shortcut => { root.voice-shortcut(); }
                 fork => { root.fork(); }
                 compact => { root.compact(); }
+                toggle-sidebar => {
+                    root.sidebar-visible = !root.sidebar-visible;
+                    // A hidden search field must not keep the keyboard.
+                    if !root.sidebar-visible { chat.focus-composer(); }
+                }
                 toggle-right-panel => { root.right-visible = !root.right-visible; }
                 queue-send-now(i) => { root.queue-send-now(i); }
                 queue-cancel(i) => { root.queue-cancel(i); }

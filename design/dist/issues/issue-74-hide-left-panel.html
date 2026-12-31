@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hide the left panel · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>Hide the left panel</h1></header>
+    <style>
+  .issue-74 .app { height: 260px; margin-bottom: 18px; }
+</style>
+
+<p class="lead">A button at the left of the chat header hides and shows the left panel, mirroring the right one. Click it: the title moves with the panel edge. Both panels can be hidden at once. The window remembers the choice.</p>
+
+<div class="block issue-74">
+  <h2>Panel shown</h2>
+  <div class="app">
+    <aside class="app__sidebar" aria-label="Threads">
+  <div class="sb-head">
+    <span>Threads</span>
+    <span class="row">
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="Import sessions"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <button class="icon-btn icon-btn--sm" type="button" aria-label="New thread" data-toggle="#new-thread"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </span>
+  </div>
+  <div class="sb-search">
+    <div class="input" style="display:flex;align-items:center;gap:6px;color:var(--c-faint)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span>Search threads</span></div>
+    <button class="icon-btn" type="button" aria-label="Sort chats"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+  </div>
+  <div class="sb-scroll">
+    <div class="sb-group" data-title="Notes" data-path="/home/you/notes" data-collapse-target="#grp-notes" aria-expanded="true">
+      <span class="sb-group__name">Notes</span>
+      <span class="sb-group__actions">
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="New chat in Notes" data-tip-below="New chat in this folder" data-toggle="#new-thread"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-57-folder-actions.html" aria-label="Import a session into Notes" data-tip-below="Import a session into this folder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-32-project-settings.html" aria-label="Notes project settings" data-tip-below="Project settings"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></a>
+      </span>
+    </div>
+    <div class="sb-children sb-entries" id="grp-notes">
+      <div class="sb-row" data-thread data-title="Luna (Chat/Data)" data-path="/home/you/notes" data-agent="Codex" data-state="Idle">
+        <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+        <div class="sb-row__body"><div class="sb-row__title">Luna (Chat/Data)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+      </div>
+      <div class="sb-row" data-thread data-title="Sol (Chat/Data/System)" data-path="/home/you/notes" data-agent="Codex" data-state="Idle">
+        <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+        <div class="sb-row__body"><div class="sb-row__title">Sol (Chat/Data/System)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+      </div>
+    </div>
+
+    <div class="sb-group" data-title="Akerflux" data-path="/home/you/projects/akerflux" data-collapse-target="#grp-ak" aria-expanded="true">
+      <span class="sb-group__name">Akerflux</span>
+      <span class="sb-group__actions">
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="New chat in Akerflux" data-tip-below="New chat in this folder" data-toggle="#new-thread"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-57-folder-actions.html" aria-label="Import a session into Akerflux" data-tip-below="Import a session into this folder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-32-project-settings.html" aria-label="Akerflux project settings" data-tip-below="Project settings"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></a>
+      </span>
+    </div>
+    <div class="sb-children sb-entries" id="grp-ak">
+      <div class="sb-row is-selected" data-thread data-title="Design" data-path="/home/you/projects/akerflux" data-agent="Claude Code (Private)" data-state="Idle">
+        <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+        <div class="sb-row__body"><div class="sb-row__title">Design</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+      </div>
+      <div>
+        <div class="sb-row" data-thread data-title="Orchestrator Akerflux" data-path="/home/you/projects/akerflux" data-agent="OpenCode" data-state="Idle">
+          <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+          <div class="sb-row__body"><div class="sb-row__title">Orchestrator Akerflux</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+        </div>
+        <div class="sb-family">
+          <button class="pill" type="button" data-collapse-target="#fam-ak" aria-expanded="true">2 subagents <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+        <div class="sb-children sb-descendants" id="fam-ak">
+          <div class="sb-row sb-row--sub" data-thread data-title="Git Manager (DeepSeek 1…)" data-path="/home/you/projects/akerflux" data-agent="OpenCode" data-state="Idle">
+            <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+            <div class="sb-row__body"><div class="sb-row__title">Git Manager (DeepSeek 1…)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+          </div>
+          <div class="sb-row sb-row--sub" data-thread data-title="Architect (Codex 6.2 Sol)" data-path="/home/you/projects/akerflux" data-agent="Codex" data-state="Idle">
+            <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+            <div class="sb-row__body"><div class="sb-row__title">Architect (Codex 6.2 Sol)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sb-group" data-title="Website" data-path="/home/you/projects/website" data-collapse-target="#grp-web" aria-expanded="true">
+      <span class="sb-group__name">Website</span>
+      <span class="sb-group__actions">
+        <button class="icon-btn icon-btn--sm" type="button" aria-label="New chat in Website" data-tip-below="New chat in this folder" data-toggle="#new-thread"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-57-folder-actions.html" aria-label="Import a session into Website" data-tip-below="Import a session into this folder"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+        <a class="icon-btn icon-btn--sm" href="../issues/issue-32-project-settings.html" aria-label="Website project settings" data-tip-below="Project settings"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></a>
+      </span>
+    </div>
+    <div class="sb-children sb-entries" id="grp-web">
+      <div>
+        <div class="sb-row" data-thread data-title="Orchestrator Website" data-path="/home/you/projects/website" data-agent="OpenCode" data-state="Running…">
+          <span class="provider-icon provider-icon--opencode" role="img" aria-label="OpenCode"></span>
+          <div class="sb-row__body"><div class="sb-row__title">Orchestrator Website</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+          <span class="dot-loader" style="--tint:var(--agent-opencode)" aria-label="Running" role="img"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>
+        </div>
+        <div class="sb-family">
+          <button class="pill" type="button" data-collapse-target="#fam-web" aria-expanded="true">3 subagents <span class="dot-loader" style="--tint:var(--c-success)" aria-label="Running" role="img"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span> <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+        </div>
+        <div class="sb-children sb-descendants" id="fam-web">
+          <div class="sb-row sb-row--sub" data-thread data-title="Architect Claude 2" data-path="/home/you/projects/website" data-agent="Claude Code" data-state="Running…">
+            <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+            <div class="sb-row__body"><div class="sb-row__title">Architect Claude 2</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+            <span class="dot-loader" style="--tint:var(--agent-claude)" aria-label="Running" role="img"><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i><i class="lv0"></i></span>
+          </div>
+          <div class="sb-row sb-row--sub" data-thread data-title="Dev B1 (Luna)" data-path="/home/you/projects/website" data-agent="Codex" data-state="Idle">
+            <span class="provider-icon provider-icon--codex" role="img" aria-label="Codex"></span>
+            <div class="sb-row__body"><div class="sb-row__title">Dev B1 (Luna)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+          </div>
+          <div class="sb-row sb-row--sub" data-thread data-title="Dev R4a (Haiku)" data-path="/home/you/projects/website" data-agent="Claude Code" data-state="Idle">
+            <span class="provider-icon provider-icon--claude" role="img" aria-label="Claude Code"></span>
+            <div class="sb-row__body"><div class="sb-row__title">Dev R4a (Haiku)</div></div><span class="sb-actions"><button class="icon-btn icon-btn--sm" type="button" aria-label="Rename" data-tip="Rename"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button><button class="icon-btn icon-btn--sm" type="button" aria-label="Delete" data-tip="Delete"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="sb-foot">
+    <a class="btn btn--subtle" href="../settings.html"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Settings</a>
+  </div>
+</aside>
+
+    <section class="app__main" aria-label="Chat">
+      <header class="chat-head">
+  <button class="icon-btn is-active" type="button" data-sidebar-toggle aria-label="Toggle left panel" data-tip-below="Toggle left panel"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  <span class="provider-icon provider-icon--claude chat-head__provider" role="img" aria-label="Claude Code (Private)" title="Claude Code (Private)"></span>
+  <span class="chat-head__title">Design</span>
+  <span class="chat-head__path"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg><span>/home/you/projects/akerflux</span></span>
+  <span class="chat-head__spacer"></span>
+  <button class="icon-btn" type="button" data-toggle="#chat-actions" aria-label="Chat actions" aria-expanded="false"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+  <div class="menu" id="chat-actions" data-popover hidden style="right:44px;top:44px">
+    <button class="menu-item" type="button" data-close><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/></svg>Fork</button>
+    <button class="menu-item" type="button" data-close><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>Compact</button>
+    <button class="menu-item" type="button" data-close><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>Stop</button>
+    <button class="menu-item" type="button" data-close><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>Stop all</button>
+    <a class="menu-item" href="dialogs.html#chat-permissions"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Permissions</a>
+  </div>
+  <button class="icon-btn is-active" type="button" data-panel-toggle aria-label="Toggle right panel" data-tip-below="Toggle right panel"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+</header>
+
+    </section>
+  </div>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

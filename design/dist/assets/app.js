@@ -528,6 +528,12 @@
       app.classList.toggle('is-right-hidden');
       toggle.classList.toggle('is-active', !app.classList.contains('is-right-hidden'));
     }
+    const sidebarToggle = e.target.closest('[data-sidebar-toggle]');
+    if (sidebarToggle) {
+      const app = sidebarToggle.closest('.app');
+      app.classList.toggle('is-left-hidden');
+      sidebarToggle.classList.toggle('is-active', !app.classList.contains('is-left-hidden'));
+    }
     const expand = e.target.closest('[data-diff-expand]');
     if (expand) {
       const open = expand.dataset.diffExpand === 'true';

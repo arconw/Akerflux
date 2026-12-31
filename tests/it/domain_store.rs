@@ -851,6 +851,7 @@ fn ui_settings_restore_panels_theme_fonts_and_expansion() {
         subagent_row_gap: 0,
         chat_list_version: UiSettings::CURRENT_CHAT_LIST_VERSION,
         theme: "ember".into(),
+        sidebar_visible: false,
         sidebar_width: 311.0,
         collapsed_thread_groups: ["folder:/project".to_owned()].into(),
         thread_list: akerflux::store::ThreadListSettings {

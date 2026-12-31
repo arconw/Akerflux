@@ -1267,6 +1267,9 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
 .app.is-right-hidden .app__right {
   display: none;
 }
+.app.is-left-hidden .app__sidebar {
+  display: none;
+}
 
 .app__sidebar {
   width: 272px;
@@ -1538,7 +1541,7 @@ html[data-theme=lilac] .provider-icon--opencode, .theme-lilac .provider-icon--op
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px 0 18px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--c-border);
 }
 .chat-head__provider {
