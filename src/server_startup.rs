@@ -2,7 +2,8 @@
 //! server-only build starts when its machine starts, as a systemd user unit
 //! with lingering. A desktop build starts with the desktop session from XDG
 //! autostart, so its tray icon is there. A change decides only the next start:
-//! the running server and its agents go on.
+//! the running server and its agents go on. A profile in a temporary folder is
+//! a test's or a trial's: it leaves the account's configuration alone.
 
 use crate::build_info::BuildInfo;
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,16 @@ pub fn start_unit(profile: &Path) -> Option<Result<String, String>> {
 
 const ON_DEMAND: &str = "Starts when a window connects.";
 
+/// Removes the autostart entries that servers of temporary profiles left
+/// behind. The server of `profile` calls it regularly.
+pub fn remove_leftovers(profile: &Path) {
+    if let Ok(system) = System::here() {
+        system.remove_leftovers(profile);
+    }
+}
+
+const TEMPORARY: &str = "a profile in a temporary folder does not start with the system";
+
 /// The tools and folders of a machine. Tests bring their own.
 pub struct System {
     pub systemctl: PathBuf,
@@ -114,6 +125,26 @@ impl System {
 
     fn name(&self, profile: &Path) -> String {
         name_for(profile, self.default_profile.as_deref())
+    }
+
+    /// A temporary profile changes only a configuration folder that is
+    /// temporary too, as the one a test brings.
+    fn keeps_off(&self, profile: &Path) -> bool {
+        temporary(profile) && !temporary(&self.config)
+    }
+
+    /// Removes each entry that Akerflux wrote for a temporary profile that is
+    /// gone. The profile of an installation is never in a temporary folder.
+    pub fn remove_leftovers(&self, profile: &Path) {
+        if self.keeps_off(profile) {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(self.config.join("autostart")) else { return };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            if left_over(&path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
 
     fn unit_path(&self, name: &str) -> PathBuf {
@@ -184,6 +215,14 @@ impl System {
 
     #[must_use]
     pub fn status(&self, profile: &Path) -> Startup {
+        let mut startup = self.found(profile);
+        if self.keeps_off(profile) {
+            startup.unavailable = Some(TEMPORARY.into());
+        }
+        startup
+    }
+
+    fn found(&self, profile: &Path) -> Startup {
         let name = self.name(profile);
         let unit = format!("{name}.service");
         let enabled = self.unit_enabled(&unit);
@@ -214,6 +253,9 @@ impl System {
     }
 
     pub fn choose(&self, profile: &Path, system: bool) -> Result<Startup, String> {
+        if self.keeps_off(profile) {
+            return Ok(self.status(profile));
+        }
         let text = serde_json::to_string(&Choice { system }).map_err(|error| error.to_string())?;
         write(&profile.join(CHOICE), &text)?;
         self.set(profile, system)
@@ -227,6 +269,9 @@ impl System {
 
     /// Never starts or stops the server: `enable` and `disable` without `--now`.
     fn set(&self, profile: &Path, system: bool) -> Result<Startup, String> {
+        if self.keeps_off(profile) {
+            return Ok(self.status(profile));
+        }
         let name = self.name(profile);
         let unit = format!("{name}.service");
         let autostart = self.autostart_path(&name);
@@ -291,6 +336,26 @@ impl System {
     }
 }
 
+fn temporary(path: &Path) -> bool {
+    let resolved = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let path = resolved(path);
+    [std::env::temp_dir(), "/tmp".into(), "/var/tmp".into()].iter().any(|root| path.starts_with(resolved(root)))
+}
+
+fn left_over(entry: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(entry) else { return false };
+    let Some(exec) = text.lines().find_map(|line| line.strip_prefix("Exec=")) else { return false };
+    let words = desktop_words(exec);
+    let [_, flag, profile, ..] = words.as_slice() else { return false };
+    let profile = Path::new(profile);
+    // The name ties the entry to its profile, so only our own entries match.
+    let ours = format!("{}.desktop", name_for(profile, None));
+    flag == "--profile"
+        && entry.file_name().is_some_and(|name| name == ours.as_str())
+        && temporary(profile)
+        && !profile.exists()
+}
+
 fn autostart_present(path: &Path) -> bool {
     std::fs::read_to_string(path).is_ok_and(|text| !text.lines().any(|line| line.trim() == "Hidden=true"))
 }
@@ -323,6 +388,24 @@ fn desktop_quote(word: &str) -> String {
     }
     quoted.push('"');
     quoted.replace('\\', "\\\\").replace('%', "%%")
+}
+
+/// The words of an `Exec` line that [`desktop_quote`] wrote.
+fn desktop_words(exec: &str) -> Vec<String> {
+    let exec = exec.replace("%%", "%").replace("\\\\", "\\");
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut characters = exec.chars();
+    while let Some(character) = characters.next() {
+        match (character, &mut word) {
+            ('"', None) => word = Some(String::new()),
+            ('"', Some(_)) => words.extend(word.take()),
+            ('\\', Some(word)) => word.extend(characters.next()),
+            (_, Some(word)) => word.push(character),
+            (_, None) => {}
+        }
+    }
+    words
 }
 
 #[cfg(all(test, unix))]
@@ -419,7 +502,50 @@ mod tests {
     }
 
     #[test]
+    fn a_temporary_profile_leaves_the_accounts_configuration_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        // Stands for the account's folder: nothing can be written there.
+        let system = System { config: "/nonexistent/config".into(), ..fake_system(dir.path(), true) };
+        let profile = dir.path().join("trial");
+        std::fs::create_dir_all(&profile).unwrap();
+        for state in [system.choose(&profile, true), system.apply_saved(&profile), system.choose(&profile, false)] {
+            let state = state.unwrap();
+            assert!(!state.system && state.unavailable.as_deref() == Some(TEMPORARY), "{state:?}");
+        }
+        assert!(!profile.join(CHOICE).exists());
+    }
+
+    #[test]
+    fn only_the_entries_of_temporary_profiles_that_are_gone_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = fake_system(dir.path(), true);
+        let entry = |profile: &Path| system.autostart_path(&system.name(profile));
+        let add = |profile: &Path| {
+            std::fs::create_dir_all(profile).unwrap();
+            system.choose(profile, true).unwrap();
+            entry(profile)
+        };
+        let gone = dir.path().join("gone \"$100%\"");
+        let left = add(&gone);
+        let alive = add(&dir.path().join("alive"));
+        let main = add(&dir.path().join("default"));
+        std::fs::remove_dir_all(&gone).unwrap();
+        std::fs::remove_dir_all(dir.path().join("default")).unwrap();
+        // An installation whose profile is away for now, on a drive not mounted.
+        let away = Path::new("/nonexistent/profile");
+        system.set(away, true).unwrap();
+        let other = left.with_file_name("akerflux-server-00000000.desktop");
+        std::fs::copy(&left, &other).unwrap();
+
+        system.remove_leftovers(&dir.path().join("alive"));
+        assert!(!left.exists(), "left over");
+        assert!(alive.exists() && main.exists() && entry(away).exists() && other.exists());
+    }
+
+    #[test]
     fn exec_words_are_quoted_for_systemd_and_desktop_entries() {
+        let word = "/a b/\\ \"q\" `$x%%";
+        assert_eq!(desktop_words(&format!("{} \"next\"", desktop_quote(word))), [word, "next"]);
         assert_eq!(systemd_quote("/a b/$x%y\"z"), "\"/a b/$$x%%y\\\"z\"");
         assert_eq!(desktop_quote("/a b/$x%"), "\"/a b/\\\\$x%%\"");
     }

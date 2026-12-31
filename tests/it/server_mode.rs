@@ -164,7 +164,7 @@ fn the_server_finishes_work_without_a_window_and_a_new_window_sees_it() {
 }
 
 /// A private sshd on a free local port with its own keys, so nothing in
-/// ~/.ssh is used or changed.
+/// ~/.ssh is used or changed. Its sessions have a config folder of their own.
 struct Sshd {
     child: Child,
     config: PathBuf,
@@ -197,7 +197,8 @@ impl Sshd {
             format!(
                 "Port {port}\nListenAddress 127.0.0.1\nHostKey {d}/host_key\nAuthorizedKeysFile {d}/authorized_keys\n\
                  PasswordAuthentication no\nKbdInteractiveAuthentication no\nPubkeyAuthentication yes\n\
-                 StrictModes no\nPidFile {d}/sshd.pid\n"
+                 StrictModes no\nPidFile {d}/sshd.pid\n\
+                 SetEnv XDG_CONFIG_HOME={d}/config\n"
             ),
         )
         .ok()?;
@@ -328,6 +329,8 @@ fn a_server_installs_over_ssh_and_updates_the_same_way() {
     assert_eq!(record["method"], "copy");
     assert!(record["build"]["commit"].is_string());
     assert!(profile.join("host.sock").exists(), "the install started the server");
+    // The test build has a window, so the install adds an autostart entry: here.
+    assert_eq!(std::fs::read_dir(scratch.path().join("config/autostart")).unwrap().count(), 1);
 
     let updated = server(&["update"]);
     assert!(updated.status.success(), "{}", String::from_utf8_lossy(&updated.stderr));

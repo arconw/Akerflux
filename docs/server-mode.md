@@ -233,6 +233,10 @@ session from `~/.config/autostart`, so it has its tray. The state shown is the
 machine's: the unit enabled, the autostart entry there. Switching only enables
 or disables (never `--now`), so the running server and its agents go on.
 
+A profile in a temporary folder (a test, a trial) never registers with the
+account's configuration. A server with a lasting profile removes, at its start
+and then hourly, the autostart entries of temporary profiles that are gone.
+
 ## Servers in WSL (Windows)
 
 In the Windows build a connection is **SSH** or **WSL**. A WSL one names a

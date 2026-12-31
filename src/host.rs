@@ -8,7 +8,7 @@ use crate::keep_awake::KeepAwake;
 use serde_json::json;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -41,6 +41,9 @@ pub struct HostRuntime {
     pub controller: Controller,
     last_save: Instant,
     keep_awake: KeepAwake,
+    profile: PathBuf,
+    /// When left-over autostart entries were last removed.
+    tidied: Option<Instant>,
 }
 
 impl HostRuntime {
@@ -66,6 +69,8 @@ impl HostRuntime {
             controller,
             last_save: Instant::now(),
             keep_awake: KeepAwake::default(),
+            profile: profile.dir().to_owned(),
+            tidied: None,
         })
     }
 
@@ -74,6 +79,10 @@ impl HostRuntime {
         if STOP_SIGNAL.swap(false, Ordering::SeqCst) {
             eprintln!("[host] stopping on a signal");
             self.server.request_shutdown();
+        }
+        if self.tidied.is_none_or(|at| at.elapsed() >= Duration::from_secs(60 * 60)) {
+            crate::server_startup::remove_leftovers(&self.profile);
+            self.tidied = Some(Instant::now());
         }
         let worker_changed = self.controller.poll();
         let api_changed = self.server.poll(&mut self.controller);
