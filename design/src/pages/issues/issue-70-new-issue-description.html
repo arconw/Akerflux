@@ -1,0 +1,69 @@
+<!-- @title: Long description in New issue -->
+<style>
+  .new-issue {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px;
+    width: min(720px, 100%); height: 540px; padding: 14px; margin: 0;
+    background: var(--c-surface); border-color: var(--c-border-strong, var(--c-border));
+  }
+  .new-issue .dialog__head { padding: 0 0 10px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--c-border); }
+  .new-issue .dialog__body {
+    display: flex; flex-direction: column; gap: 8px; padding: 0 8px 0 0; overflow: hidden;
+  }
+  .new-issue .dialog__foot { padding: 10px 0 0; }
+  .new-issue label, .new-issue .field { display: grid; gap: 6px; }
+  .new-issue .meta { display: flex; align-items: end; gap: 8px; }
+  .new-issue .meta label { flex: 1; }
+  .new-issue .label { font-size: var(--fs-sm); font-weight: 600; color: var(--c-muted); }
+  /* The description takes what the other parts leave, and no more. */
+  .new-issue .composer {
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin: 0; background: var(--c-bg);
+  }
+  .new-issue .composer__input {
+    flex: 0 1 18em; min-height: 5em; width: 100%; padding: 0; border: 0; resize: none;
+    background: none; color: var(--c-text); scrollbar-width: thin; scrollbar-color: var(--c-muted) transparent;
+  }
+  .new-issue .composer__bar { flex: none; }
+  .new-issue .executors {
+    display: grid; flex: none; gap: 6px; padding: 8px 10px;
+    border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-panel);
+  }
+  .new-issue .executors__head { display: flex; align-items: center; justify-content: space-between; }
+  .new-issue .executors p { margin: 0; color: var(--c-muted); }
+</style>
+
+<p class="lead">In <strong>New issue</strong>, the description stops growing at the height left in the dialog. Its lower edge, the attach button and Executors stay in view, and only the field scrolls. Attached files take their room from the text, not from the dialog. The same limit applies to the description of an existing issue, where the activity below still scrolls with the form.</p>
+
+<section class="dialog new-issue" aria-label="New issue">
+  <div class="dialog__head"><h3>New issue</h3><button class="icon-btn" type="button" aria-label="Close issue">{{icon:close}}</button></div>
+  <div class="dialog__body">
+    <label><span class="label">Title</span><input class="input" type="text"></label>
+    <div class="meta">
+      <label><span class="label">Category</span><input class="input" type="text" placeholder="Optional"></label>
+      <div class="field"><span class="label">Status</span><button class="dropdown__btn" type="button">To do {{icon:chevron-down}}</button></div>
+    </div>
+    <span class="label">Description</span>
+    <div class="composer">
+      <textarea class="composer__input" aria-label="Issue description">Line 1 of a long description: the text keeps going so that the field has to scroll.
+Line 2 of a long description: the text keeps going so that the field has to scroll.
+Line 3 of a long description: the text keeps going so that the field has to scroll.
+Line 4 of a long description: the text keeps going so that the field has to scroll.
+Line 5 of a long description: the text keeps going so that the field has to scroll.
+Line 6 of a long description: the text keeps going so that the field has to scroll.
+Line 7 of a long description: the text keeps going so that the field has to scroll.
+Line 8 of a long description: the text keeps going so that the field has to scroll.
+Line 9 of a long description: the text keeps going so that the field has to scroll.
+Line 10 of a long description: the text keeps going so that the field has to scroll.
+Line 11 of a long description: the text keeps going so that the field has to scroll.
+Line 12 of a long description: the text keeps going so that the field has to scroll.</textarea>
+      <div class="composer__bar"><button class="icon-btn" type="button" aria-label="Attach files">{{icon:paperclip}}</button><span class="composer__spacer"></span><button class="icon-btn" type="button" aria-label="Dictate">{{icon:mic}}</button></div>
+    </div>
+    <div class="executors">
+      <div class="executors__head"><span class="label">Executors</span><button class="btn btn--subtle" type="button">{{icon:plus}} Add</button></div>
+      <p>Not chosen. The agent asks before it starts.</p>
+    </div>
+  </div>
+  <div class="dialog__foot">
+    <button class="btn" type="button">Cancel</button>
+    <button class="btn btn--primary" type="button">Create</button>
+  </div>
+</section>

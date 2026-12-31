@@ -171,6 +171,52 @@ fn the_issue_description_grows_by_forty_percent_when_the_dialog_has_room() {
 }
 
 #[test]
+fn a_long_issue_description_stops_at_the_visible_height() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::{ComponentHandle, DataTransfer};
+
+    let window = Window::new();
+    window.issue("An earlier issue", None);
+    let model = window.model();
+    let notes = window.project.join("notes.txt");
+    std::fs::write(&notes, "notes").unwrap();
+    let text = "A line of a long description.\n".repeat(60);
+    let bottom = |element: &ElementHandle| element.absolute_position().y + element.size().height;
+    let find = |id| ElementHandle::find_by_element_id(&window.ui, id).next().expect(id);
+    for number in [0, 1] {
+        if number == 0 {
+            model.invoke_new_issue();
+        } else {
+            model.invoke_open_issue(number);
+        }
+        model.set_text(text.as_str().into());
+        for attached in [false, true] {
+            if attached {
+                let mut data = DataTransfer::default();
+                data.set_file_paths([notes.clone()]);
+                assert!(model.invoke_drop_files(data));
+            }
+            // The reply box of an existing issue leaves too little in the smallest window.
+            let smallest = if number == 0 { 560.0 } else { 700.0 };
+            for height in [smallest, 1000.0] {
+                window.ui.window().set_size(slint::LogicalSize::new(960.0, height));
+                let case = format!("issue {number}, attached {attached}, window {height}");
+                let visible = bottom(&find("IssueDialog::details-scroll")) + 0.5;
+                let description = bottom(&find("IssueDialog::description"));
+                assert!(description <= visible, "{case}: the field ends at {description} of {visible}");
+                let attach = bottom(&window.element("Attach files to the issue").unwrap());
+                assert!(attach <= visible, "{case}: the attach button ends at {attach} of {visible}");
+                if number == 0 {
+                    let add = bottom(&window.element("Add an executor").unwrap());
+                    assert!(add <= visible, "{case}: Executors end below {add} of {visible}");
+                }
+            }
+        }
+        model.invoke_close(true);
+    }
+}
+
+#[test]
 fn the_dictation_shortcut_writes_in_the_open_issue() {
     let window = Window::new();
     window.issue("A short description", None);

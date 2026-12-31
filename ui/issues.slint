@@ -474,55 +474,59 @@ export component IssueDialog inherits Rectangle {
                                 IssuesModel.number == 0 ? 0px : input.preferred-height - input-area.preferred-height));
                         padding-right: 8px;
                         spacing: 8px;
-                        VerticalLayout {
-                            vertical-stretch: 0;
-                            spacing: 6px;
-                            IssueLabel { text: "Title"; }
-                            Field {
-                                text <=> IssuesModel.title;
-                                init => { if IssuesModel.number == 0 { self.focus-field(); } }
-                            }
-                        }
-                        HorizontalLayout {
+                        fields := VerticalLayout {
                             vertical-stretch: 0;
                             spacing: 8px;
                             VerticalLayout {
-                                horizontal-stretch: 1;
+                                vertical-stretch: 0;
                                 spacing: 6px;
-                                IssueLabel { text: "Category"; }
+                                IssueLabel { text: "Title"; }
                                 Field {
-                                    text <=> IssuesModel.category;
-                                    placeholder: "Optional";
-                                    edited => { IssuesModel.category-edited(); }
+                                    text <=> IssuesModel.title;
+                                    init => { if IssuesModel.number == 0 { self.focus-field(); } }
                                 }
                             }
-                            VerticalLayout {
-                                spacing: 6px;
-                                IssueLabel { text: "Status"; }
-                                Rectangle {
-                                    height: 30px;
-                                    min-width: max(130px, status.min-width);
-                                    preferred-width: self.min-width;
-                                    border-radius: 6px;
-                                    border-width: 1px;
-                                    border-color: Theme.border;
-                                    background: Theme.bg;
-                                    status := Dropdown {
-                                        width: 100%;
-                                        y: (parent.height - self.height) / 2;
-                                        options: IssuesModel.statuses;
-                                        index: IssuesModel.status;
-                                        opens-down: true;
-                                        align-right: true;
-                                        accessible-role: button;
-                                        accessible-label: "Status";
-                                        selected(index) => { IssuesModel.status = index; }
+                            HorizontalLayout {
+                                vertical-stretch: 0;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 6px;
+                                    IssueLabel { text: "Category"; }
+                                    Field {
+                                        text <=> IssuesModel.category;
+                                        placeholder: "Optional";
+                                        edited => { IssuesModel.category-edited(); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    IssueLabel { text: "Status"; }
+                                    Rectangle {
+                                        height: 30px;
+                                        min-width: max(130px, status.min-width);
+                                        preferred-width: self.min-width;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        background: Theme.bg;
+                                        status := Dropdown {
+                                            width: 100%;
+                                            y: (parent.height - self.height) / 2;
+                                            options: IssuesModel.statuses;
+                                            index: IssuesModel.status;
+                                            opens-down: true;
+                                            align-right: true;
+                                            accessible-role: button;
+                                            accessible-label: "Status";
+                                            selected(index) => { IssuesModel.status = index; }
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        IssueLabel { text: "Description"; vertical-stretch: 0; }
+                            IssueLabel { text: "Description"; vertical-stretch: 0; }
+                        }
                         description := Rectangle {
                             vertical-stretch: 1;
                             border-radius: 10px;
@@ -534,21 +538,43 @@ export component IssueDialog inherits Rectangle {
                             VerticalLayout {
                                 padding: 10px;
                                 padding-bottom: 6px;
-                                spacing: 8px;
-                                if IssuesModel.cards.length > 0: AttachmentStrip {
+                                editor-head := VerticalLayout {
                                     vertical-stretch: 0;
-                                    attachments: IssuesModel.cards;
-                                    remove(index, _) => { IssuesModel.remove-card(index); }
-                                    preview(index) => { IssuesModel.preview-card(index); }
+                                    padding-bottom: IssuesModel.cards.length > 0 ? 8px : 0px;
+                                    if IssuesModel.cards.length > 0: AttachmentStrip {
+                                        attachments: IssuesModel.cards;
+                                        remove(index, _) => { IssuesModel.remove-card(index); }
+                                        preview(index) => { IssuesModel.preview-card(index); }
+                                    }
                                 }
                                 input-area := Rectangle {
                                     property <length> min-editor-height: Settings.input-font * 5;
-                                    // Leave room for the fields above the editor and its toolbar.
-                                    property <length> preferred-editor-limit: IssuesModel.number == 0
-                                        ? Settings.input-font * 18
-                                        : max(self.min-editor-height, min(Settings.input-font * 18, details-scroll.visible-height - 200px));
+                                    // What the dialog shows, less the fields above and the parts of the
+                                    // box around the editor. A new issue keeps Executors in view too;
+                                    // the activity of an existing one scrolls with the form.
+                                    // 24px: the spacing below the fields and the padding of the box.
+                                    property <length> room: details-scroll.visible-height - fields.preferred-height
+                                        - editor-head.preferred-height - editor-foot.preferred-height - 24px
+                                        - (IssuesModel.number == 0 ? executor-box.preferred-height + 8px : 0px);
+                                    property <length> preferred-editor-limit:
+                                        clamp(self.room, self.min-editor-height, Settings.input-font * 18);
                                     preferred-height: clamp(input.preferred-height, self.min-editor-height, self.preferred-editor-limit);
                                     min-height: self.preferred-height;
+                                    // Attached files take room from the editor: keep the caret in view,
+                                    // once their strip is laid out.
+                                    property <length> caret-top;
+                                    property <int> card-count: IssuesModel.cards.length;
+                                    changed card-count => { reveal-caret.start(); }
+                                    reveal-caret := Timer {
+                                        interval: 1ms;
+                                        running: false;
+                                        triggered => {
+                                            self.stop();
+                                            if input.has-focus {
+                                                input-scroll.reveal(input-area.caret-top, input-area.caret-top + input.line-height);
+                                            }
+                                        }
+                                    }
                                     vertical-stretch: 1;
                                     clip: true;
                                     input-scroll := VerticalScrollView {
@@ -596,6 +622,7 @@ export component IssueDialog inherits Rectangle {
                                             cursor-position-changed(position) => {
                                                 IssuesModel.anchor = self.anchor-position-byte-offset;
                                                 IssuesModel.cursor = self.cursor-position-byte-offset;
+                                                input-area.caret-top = position.y;
                                                 input-scroll.reveal(position.y, position.y + self.line-height);
                                             }
                                             editor-key-pressed(event) => {
@@ -632,36 +659,41 @@ export component IssueDialog inherits Rectangle {
                                         wrap: word-wrap;
                                     }
                                 }
-                                if !IssuesModel.answer-voice && root.voice-state == "error" && root.voice-error != "": Text {
+                                editor-foot := VerticalLayout {
                                     vertical-stretch: 0;
-                                    text: root.voice-error;
-                                    color: Theme.danger;
-                                    font-size: Theme.font-size-sm;
-                                    wrap: word-wrap;
-                                }
-                                HorizontalLayout {
-                                    vertical-stretch: 0;
-                                    IconButton {
-                                        icon: @image-url("icons/paperclip.svg");
-                                        accessible-role: button;
-                                        accessible-label: "Attach files to the issue";
-                                        accessible-action-default => { self.clicked(); }
-                                        clicked => { IssuesModel.attach(false); }
-                                    }
-                                    Text {
-                                        text: !IssuesModel.answer-voice && root.voice-state == "transcribing" ? "Transcribing…" : "";
-                                        color: Theme.faint;
+                                    padding-top: 8px;
+                                    spacing: 8px;
+                                    if !IssuesModel.answer-voice && root.voice-state == "error" && root.voice-error != "": Text {
+                                        vertical-stretch: 0;
+                                        text: root.voice-error;
+                                        color: Theme.danger;
                                         font-size: Theme.font-size-sm;
-                                        vertical-alignment: center;
-                                        horizontal-alignment: right;
-                                        horizontal-stretch: 1;
+                                        wrap: word-wrap;
                                     }
-                                    if root.voice-available: VoiceButton {
-                                        state: IssuesModel.answer-voice ? "idle" : root.voice-state;
-                                        held: !IssuesModel.answer-voice && root.voice-held;
-                                        seconds: root.voice-seconds;
-                                        error: root.voice-error;
-                                        toggle => { IssuesModel.voice-toggle(); }
+                                    HorizontalLayout {
+                                        vertical-stretch: 0;
+                                        IconButton {
+                                            icon: @image-url("icons/paperclip.svg");
+                                            accessible-role: button;
+                                            accessible-label: "Attach files to the issue";
+                                            accessible-action-default => { self.clicked(); }
+                                            clicked => { IssuesModel.attach(false); }
+                                        }
+                                        Text {
+                                            text: !IssuesModel.answer-voice && root.voice-state == "transcribing" ? "Transcribing…" : "";
+                                            color: Theme.faint;
+                                            font-size: Theme.font-size-sm;
+                                            vertical-alignment: center;
+                                            horizontal-alignment: right;
+                                            horizontal-stretch: 1;
+                                        }
+                                        if root.voice-available: VoiceButton {
+                                            state: IssuesModel.answer-voice ? "idle" : root.voice-state;
+                                            held: !IssuesModel.answer-voice && root.voice-held;
+                                            seconds: root.voice-seconds;
+                                            error: root.voice-error;
+                                            toggle => { IssuesModel.voice-toggle(); }
+                                        }
                                     }
                                 }
                             }
@@ -671,7 +703,7 @@ export component IssueDialog inherits Rectangle {
                             }
                         }
 
-                        Rectangle {
+                        executor-box := Rectangle {
                             vertical-stretch: 0;
                             border-radius: 8px;
                             border-width: 1px;
