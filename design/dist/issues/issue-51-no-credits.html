@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An empty credit balance says "no credits" · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>An empty credit balance says "no credits"</h1></header>
+    <style>
+  .limit-demos { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; max-width: 1000px; margin: 8px 0 18px; align-items: start; }
+  .limit-demo { padding: 14px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-panel); color: var(--c-text); }
+  .limit-demo__name { padding-bottom: 10px; font-size: var(--fs-sm); color: var(--c-faint); }
+  .limit-note { max-width: 72ch; color: var(--c-muted); font-size: var(--fs-md); }
+  .limit-state { margin: 24px 0 8px; font-size: var(--fs-md); }
+  .cli { max-width: 860px; margin: 8px 0 16px; white-space: pre-wrap; }
+</style>
+
+<p class="lead">The paid allowance beside a plan blocks no model. When it is empty, the Agent tab and <code>af limits</code> say “no credits” instead of “exhausted” and “limit reached”.</p>
+
+<h2 class="limit-state">Agent tab</h2>
+<div class="limit-demos">
+  <div class="limit-demo">
+    <div class="limit-demo__name">Codex, no bought credits</div>
+    <div class="usage">
+      <div class="usage__pool"><span>codex</span></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>25% used</span></div><div class="meter"><i style="width:25%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+      <div class="usage__pool"><span>Credits</span><span>no credits</span></div>
+      <div><div class="usage__line"><span class="usage__name">balance</span><span>0 credits left</span></div></div>
+    </div>
+  </div>
+  <div class="limit-demo">
+    <div class="limit-demo__name">Claude Code, out of credits</div>
+    <div class="usage">
+      <div class="usage__pool"><span>Plan usage</span></div>
+      <div><div class="usage__line"><span class="usage__name">Weekly limit</span><span>18% used</span></div><div class="meter"><i style="width:18%"></i></div><div class="usage__note">Resets in 4d 6h</div></div>
+      <div class="usage__pool"><span>Extra usage</span><span>no credits</span></div>
+      <div><div class="usage__line"><span class="usage__name">Monthly spend limit</span><span>12% used</span></div><div class="meter"><i style="width:12%"></i></div></div>
+    </div>
+  </div>
+</div>
+
+<h2 class="limit-state">af limits</h2>
+<div class="code-block cli">$ af limits
+codex	Codex	#51
+  codex	Weekly limit	25% used	resets in 4d 6h
+  Credits	no credits
+  Credits	0 credits left
+claude-code	Claude Code	#48
+  Plan usage	Weekly limit	18% used	resets in 4d 6h
+  Extra usage	no credits
+  Extra usage	Monthly spend limit	12% used</div>
+
+<p class="limit-note">Only an empty balance changes. A spend limit that is used up, a balance with money left and the limits of the plan keep “exhausted”, “exceeded” and “limit reached”.</p>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

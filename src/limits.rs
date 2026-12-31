@@ -98,7 +98,7 @@ pub struct Pool {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// `available`, `exhausted` or `unavailable`.
+    /// `available`, `exhausted`, `unavailable` or `no credits`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
     pub limits: Vec<Limit>,
@@ -347,14 +347,32 @@ fn acp_pools(status: &Value) -> Vec<Pool> {
     };
     items(status, "pools")
         .filter_map(|pool| {
-            Some(Pool {
+            Some(mark_empty_balance(Pool {
                 id: text(pool, "poolId")?,
                 name: text(pool, "label"),
                 state: text(pool, "state"),
                 limits: items(pool, "meters").filter_map(limit).collect(),
-            })
+            }))
         })
         .collect()
+}
+
+/// Connectors report an empty balance of paid extra allowance like a reached
+/// limit, but it blocks no model, so it is called "no credits". A used-up spend
+/// limit and a refusal with money left stay as reported.
+fn mark_empty_balance(mut pool: Pool) -> Pool {
+    let used_up = |limit: &Limit| limit.percentage_used().is_some_and(|used| used >= 100.0);
+    let money_left = |limit: &Limit| limit.limit.is_none() && limit.remaining.is_some_and(|left| left > 0.0);
+    if PAID_EXTRA_POOLS.contains(&pool.id.as_str())
+        && pool.state.as_deref() == Some("exhausted")
+        && !pool.limits.iter().any(|limit| used_up(limit) || money_left(limit))
+    {
+        pool.state = Some("no credits".into());
+        for limit in &mut pool.limits {
+            limit.status.take_if(|status| status == "exceeded");
+        }
+    }
+    pool
 }
 
 /// Decodes `agy usage --json`. It reports what is left, not what is used.
@@ -521,6 +539,28 @@ mod tests {
             ]}
         ]});
         assert_eq!(reached(claude, "claude-opus-5-5", "Claude Code"), None);
+    }
+
+    #[test]
+    fn only_an_empty_balance_is_called_no_credits() {
+        let paid = |id: &str, meters: Value| {
+            let status = json!({"pools": [{"poolId": id, "state": "exhausted", "meters": meters}]});
+            let pool = acp_pools(&status).remove(0);
+            let statuses = pool.limits.into_iter().map(|limit| limit.status).collect::<Vec<_>>();
+            (pool.state.unwrap_or_default(), statuses)
+        };
+        let balance = |left: u32| json!({"meterId": "balance", "remaining": left, "unit": "credits", "status": "exceeded"});
+        let exceeded = Some("exceeded".to_owned());
+        assert_eq!(paid("credits", json!([balance(0)])), ("no credits".into(), vec![None]));
+        assert_eq!(paid("credits", json!([])), ("no credits".into(), vec![]));
+        // Claude Code out of credits refuses its spend limit before it is used up.
+        let cap = |used: u32| json!({"meterId": "monthly_cap", "usedPercent": used, "status": "exceeded"});
+        assert_eq!(paid("extra_usage", json!([cap(12)])), ("no credits".into(), vec![None]));
+        assert_eq!(paid("extra_usage", json!([cap(100)])), ("exhausted".into(), vec![exceeded.clone()]));
+        let spent = json!({"meterId": "spend_cap", "used": 20, "limit": 20, "status": "exceeded"});
+        assert_eq!(paid("credits", json!([balance(0), spent])).0, "exhausted");
+        assert_eq!(paid("credits", json!([balance(5)])), ("exhausted".into(), vec![exceeded.clone()]));
+        assert_eq!(paid("codex", json!([balance(0)])), ("exhausted".into(), vec![exceeded]), "a plan limit stays one");
     }
 
     /// Checks one installed connector, for example
