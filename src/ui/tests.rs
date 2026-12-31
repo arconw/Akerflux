@@ -4653,6 +4653,90 @@ fn attachment_arrow_moves_one_visible_page() {
 }
 
 #[test]
+fn attachment_strip_scrolls_to_a_new_card() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::PointerEventButton;
+    use std::time::Duration;
+
+    ensure_testing_backend();
+    let ui = AppWindow::new().unwrap();
+    ui.set_threads(ModelRc::new(VecModel::from(vec![Thread {
+        id: "thread-1".into(),
+        title: "Test conversation".into(),
+        ..Default::default()
+    }])));
+    ui.set_current_thread(0);
+    ui.set_right_visible(false);
+    let card = |id: i32, added: i32| DraftAttachment {
+        marker: format!("Attachment {id}").into(),
+        added,
+        ..Default::default()
+    };
+    let mut cards = (0..20).map(|id| card(id, 0)).collect::<Vec<_>>();
+    let rows = Rc::new(VecModel::from(cards.clone()));
+    ui.set_draft_attachments(ModelRc::from(rows.clone()));
+    ui.window().set_size(slint::LogicalSize::new(900.0, 620.0));
+    ui.show().unwrap();
+    // Cards outside the viewport are not found.
+    let left = |id: i32| {
+        ElementHandle::find_by_accessible_label(&ui, &format!("Preview Attachment {id}"))
+            .next()
+            .map(|card| (card.absolute_position().x, card.size().width))
+    };
+    // Walking the tree creates the cards, as drawing a frame does. The steps
+    // add up to more than the arrow's scroll animation.
+    let settle = || {
+        for _ in 0..8 {
+            left(0);
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
+        }
+    };
+    let in_view = |id: i32| {
+        let view = ElementHandle::find_by_element_id(&ui, "AttachmentStrip::attachment-view")
+            .next()
+            .expect("attachment viewport");
+        left(id).is_some_and(|(x, width)| {
+            let start = x - view.absolute_position().x;
+            start >= -1.0 && start + width <= view.size().width + 1.0
+        })
+    };
+    settle();
+    assert!(in_view(0), "Cards that were not just attached leave the strip at its start.");
+
+    cards.push(card(20, 1));
+    rows.set_vec(cards.clone());
+    settle();
+    assert!(in_view(20), "A file attached at the end of the text");
+    assert!(!in_view(0));
+
+    cards.insert(0, card(21, 2));
+    rows.set_vec(cards.clone());
+    settle();
+    assert!(in_view(0), "A file attached before the others");
+
+    ElementHandle::find_by_accessible_label(&ui, "Scroll to later attachments")
+        .next()
+        .expect("next page arrow")
+        .mock_single_click(PointerEventButton::Left);
+    settle();
+    let shown = (0..20).find(|id| in_view(*id)).expect("a card on the next page");
+    assert!(!in_view(21), "The arrow moved past the new file.");
+    let place = left(shown).expect("its position").0;
+    cards.pop();
+    rows.set_vec(cards.clone());
+    settle();
+    let moved = left(shown).expect("its position").0 - place;
+    assert!(moved.abs() < 1.0, "Removing a card moved the strip by {moved}px.");
+
+    // Several files at once into an empty message: the last one shows.
+    rows.set_vec(Vec::new());
+    settle();
+    rows.set_vec((0..20).map(|id| card(id, id + 3)).collect::<Vec<_>>());
+    settle();
+    assert!(in_view(19), "The last of several new files");
+}
+
+#[test]
 fn clicking_a_filtered_model_selects_the_original_option() {
     use i_slint_backend_testing::ElementHandle;
     use slint::platform::PointerEventButton;

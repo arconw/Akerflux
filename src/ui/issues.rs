@@ -506,6 +506,7 @@ fn refresh_cards(ui: &AppWindow, state: &mut IssuesUi, editor: Editor) {
                 marker: link.label.into(),
                 is_image: preview.is_some(),
                 preview: preview.unwrap_or_default(),
+                added: 0,
             }
         })
         .collect();
@@ -586,6 +587,25 @@ fn attach(ui: &AppWindow, state: &mut IssuesUi, editor: Editor, items: Vec<draft
     }
     ui.global::<IssuesModel>().set_problem("".into());
     insert_links(ui, state, editor, &links);
+    mark_added(ui, state, editor, file_links(&links.join(" ")).len());
+}
+
+/// Marks the `count` cards that end at the cursor, so that the strip shows them.
+fn mark_added(ui: &AppWindow, state: &IssuesUi, editor: Editor, count: usize) {
+    let model = ui.global::<IssuesModel>();
+    let text = editor.text(&model);
+    let cursor = editor.selection(&model).1.max(0) as usize;
+    let end = file_links(text.get(..cursor).unwrap_or(&text)).len();
+    let rows = match editor {
+        Editor::Description => &state.cards,
+        Editor::Reply => &state.answer_cards,
+    };
+    for index in end.saturating_sub(count)..end {
+        if let Some(mut card) = rows.row_data(index) {
+            card.added = draft::next_added();
+            rows.set_row_data(index, card);
+        }
+    }
 }
 
 pub(super) fn aim_voice(ui: &AppWindow, state: &mut IssuesUi, reply: bool) {

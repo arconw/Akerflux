@@ -12,27 +12,18 @@ export component AttachmentStrip inherits Rectangle {
     property <bool> overflow: attachment-cards.preferred-width > self.width;
     property <length> gutter: self.overflow ? 26px : 0px;
     property <length> min-offset: min(0px, attachment-view.width - attachment-view.content-width);
-    property <int> attachment-count: root.attachments.length;
     height: self.overflow ? 72px : 64px;
 
     function pan(delta: length) {
         attachment-view.scroll-to({ x: clamp(-attachment-view.content-x - delta, 0px, -self.min-offset), y: 0px }, ScrollBehavior.smooth);
     }
 
-    changed attachment-count => {
-        if self.attachment-count > self.previous-count {
-            attachment-reveal.restart();
-        }
-        self.previous-count = self.attachment-count;
-    }
-    property <int> previous-count;
-    init => { self.previous-count = self.attachment-count; }
-    attachment-reveal := Timer {
-        interval: 1ms;
-        running: false;
-        triggered => {
-            self.stop();
-            attachment-view.content-x = root.min-offset;
+    // The newest attachment that the strip has scrolled to.
+    property <int> shown;
+    function show-card(added: int, x: length, width: length) {
+        if added > self.shown {
+            self.shown = added;
+            attachment-view.content-x = clamp(attachment-view.content-x, -x, attachment-view.width - x - width);
         }
     }
 
@@ -77,6 +68,12 @@ export component AttachmentStrip inherits Rectangle {
                 border-radius: 6px;
                 clip: true;
                 background: Theme.panel;
+                // The layout places a new card only after a tick.
+                Timer {
+                    interval: 1ms;
+                    running: item.added > root.shown;
+                    triggered => { root.show-card(item.added, draft-attachment.x, draft-attachment.width); }
+                }
                 if item.is-image: Image {
                     width: parent.width;
                     height: parent.height - 17px;

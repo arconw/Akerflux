@@ -11,7 +11,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicI32, AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -22,6 +22,12 @@ const PASTED_TEXT_LABEL_CHARS: usize = 24;
 pub(crate) const MAX_PASTE_BYTES: usize = 100 * 1024 * 1024;
 const PASTED_TEXT_DIR: &str = "pasted-text";
 static PASTED_TEXT_COUNTER: AtomicU64 = AtomicU64::new(0);
+static ADDED_COUNTER: AtomicI32 = AtomicI32::new(0);
+
+/// The number that makes the attachment strip scroll to a new card.
+pub(super) fn next_added() -> i32 {
+    ADDED_COUNTER.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 pub(super) struct NewAttachment {
     pub(super) content: AttachmentContent,
@@ -311,6 +317,7 @@ impl Draft {
                 marker: marker.as_str().into(),
                 is_image: preview.is_some(),
                 preview: preview.unwrap_or_default(),
+                added: next_added(),
             };
             edited.push_str(&marker);
             edited.push(' ');

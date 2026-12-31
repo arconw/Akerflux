@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A new attachment stays in view · Akerflux design</title>
+<link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<div class="design">
+  <nav class="design-nav" aria-label="Design pages">
+    <div class="design-nav__brand">Akerflux <span>design</span></div>
+    <div class="design-nav__group"><a href="../index.html">Overview</a><a href="../colors.html">Colors</a><a href="../typography.html">Typography</a><a href="../components.html">Components</a><a href="../app.html">App</a><a href="../settings.html">Settings</a><a href="../dialogs.html">Dialogs</a></div>
+    <div class="design-nav__tools">
+      <div class="design-nav__label">Theme</div>
+      <div class="dropdown" data-theme-dropdown="nav"></div>
+    </div>
+  </nav>
+  <main class="design-main">
+    <header class="page-head"><h1>A new attachment stays in view</h1></header>
+    <style>
+  .strip-examples { display: grid; gap: 18px; max-width: 720px; margin: 16px 0; }
+  .strip-examples h2 { font-size: var(--fs-md); margin: 0 0 6px; }
+  .strip-examples .composer { margin: 0; display: grid; gap: 10px; }
+  .strip { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; }
+  .strip__view { display: flex; gap: 8px; overflow: hidden; height: 34px; }
+  .strip__view--end { justify-content: flex-end; }
+  .strip__card {
+    display: flex; flex: none; align-items: center; justify-content: space-between;
+    width: 138px; padding: 0 4px 0 6px; border-radius: 6px; background: var(--c-panel); font-size: var(--fs-xs);
+  }
+  .strip__card--new { box-shadow: inset 0 0 0 1px var(--c-accent); }
+  .strip__bar { grid-column: 2; height: 4px; margin-top: 8px; width: 48%; border-radius: 2px; background: var(--c-border-strong, var(--c-border)); }
+  .strip__bar--end { justify-self: end; }
+</style>
+
+<p class="lead">After a file is attached, the strip above the message scrolls to its card. Cards follow the order of the markers in the text, so a file pasted before the others shows at the start, not at the end. The strip moves only as far as needed, and stays where it is when a card is removed. The same applies to <strong>New issue</strong> and the issue reply. The outline below only marks the new card for this page.</p>
+
+<div class="strip-examples">
+  <section>
+    <h2>Attached after the other files</h2>
+    <div class="composer">
+      <div class="strip">
+        <button class="icon-btn" type="button" aria-label="Scroll to earlier attachments"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="strip__view strip__view--end">
+          <span class="strip__card">[file 6: note-06.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 7: note-07.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 8: note-08.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 9: note-09.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card strip__card--new">[file 10: note-10.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+        </div>
+        <button class="icon-btn" type="button" aria-label="Scroll to later attachments" disabled><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <div class="strip__bar strip__bar--end"></div>
+      </div>
+      <div>… [file 9: note-09.txt] [file 10: note-10.txt]</div>
+    </div>
+  </section>
+  <section>
+    <h2>Pasted before the other files</h2>
+    <div class="composer">
+      <div class="strip">
+        <button class="icon-btn" type="button" aria-label="Scroll to earlier attachments" disabled><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="strip__view">
+          <span class="strip__card strip__card--new">[file 11: first.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 1: note-01.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 2: note-02.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 3: note-03.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span class="strip__card">[file 4: note-04.txt] <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+        </div>
+        <button class="icon-btn" type="button" aria-label="Scroll to later attachments"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <div class="strip__bar"></div>
+      </div>
+      <div>[file 11: first.txt] [file 1: note-01.txt] …</div>
+    </div>
+  </section>
+</div>
+
+  </main>
+</div>
+<script src="../assets/app.js" defer></script>
+</body>
+</html>

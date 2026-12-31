@@ -97,6 +97,8 @@ export struct DraftAttachment {
     marker: string,
     preview: image,
     is-image: bool,
+    // Above 0 for a file attached in this window, higher for a later one.
+    added: int,
 }
 
 export struct DraftSelection {
