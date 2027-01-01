@@ -1,0 +1,64 @@
+<!-- @title: Narrow window -->
+<style>
+  .nw-row { display:flex; align-items:flex-start; gap:18px; flex-wrap:wrap; margin-bottom:18px; }
+  .nw-win { display:flex; height:300px; border:1px solid var(--c-border); border-radius:10px; overflow:hidden; background:var(--c-bg); font-size:var(--fs-md); }
+  .nw-side, .nw-right { flex:none; background:var(--c-panel); padding:10px 12px; display:flex; flex-direction:column; gap:10px; }
+  .nw-side { width:220px; border-right:5px solid var(--c-bg); }
+  .nw-right { width:260px; border-left:5px solid var(--c-bg); }
+  .nw-chat { width:360px; flex:none; display:flex; flex-direction:column; min-width:0; }
+  .nw-head { display:flex; align-items:center; gap:8px; height:44px; padding:0 8px; border-bottom:1px solid var(--c-border); }
+  .nw-head b { white-space:nowrap; }
+  .nw-folder { display:grid; place-items:center; width:28px; height:26px; border:1px solid var(--c-border); border-radius:6px; color:var(--c-faint); }
+  .nw-run { color:var(--c-success); font-size:var(--fs-sm); white-space:nowrap; }
+  .nw-body { flex:1; padding:12px 20px; color:var(--c-muted); }
+  .nw-box { margin:0 20px 16px; padding:12px; border:1px solid var(--c-border); border-radius:12px; background:var(--c-surface); color:var(--c-faint); }
+  .nw-win svg { width:14px; height:14px; }
+  .nw-table td, .nw-table th { padding:4px 14px 4px 0; text-align:left; }
+</style>
+
+<p class="lead">The smallest window follows the panels that are shown, so hiding them lets the chat shrink to a strip. The smallest height stays 560.</p>
+
+<table class="nw-table">
+  <tr><th>Panels shown</th><th>Before</th><th>Smallest width</th></tr>
+  <tr><td>Both</td><td>960</td><td>850 = 220 + 5 + 360 + 5 + 260</td></tr>
+  <tr><td>Left only</td><td>960</td><td>585 = 220 + 5 + 360</td></tr>
+  <tr><td>Right only</td><td>960</td><td>625 = 360 + 5 + 260</td></tr>
+  <tr><td>None</td><td>960</td><td>360</td></tr>
+</table>
+
+<h2>Bringing a panel back</h2>
+<p class="hint">The chat gives the room it can spare; the window grows only by the rest, so a chat at its smallest grows the window by the panel width. Hiding a panel keeps the window width, and the other panel keeps its own. A maximized or tiled window cannot grow: the panels give way first, and below 650 the returning panel replaces the other one.</p>
+
+<h2>No panel, 360</h2>
+<div class="nw-row">
+  <div class="nw-win">
+    <section class="nw-chat" aria-label="Chat">
+      <div class="nw-head">{{icon:panel-left}}<b>Read receipts</b><span class="nw-folder">{{icon:file}}</span><span class="nw-run">● running</span><span style="flex:1"></span>{{icon:more}}{{icon:panel}}</div>
+      <div class="nw-body">In a narrow chat only the icon is left of the folder. The name stays.</div>
+      <div class="nw-box">Agent is working — Enter que…</div>
+    </section>
+  </div>
+  <div class="nw-win">
+    <section class="nw-chat" aria-label="Subagent chat">
+      <div class="nw-head">{{icon:panel-left}}<b>Receipt order</b><span class="nw-folder">{{icon:file}}</span><span style="flex:1"></span>{{icon:stop}}<span>Stop</span>{{icon:panel}}</div>
+      <div class="nw-body">A subagent’s Stop button stands for the “running” badge. “Stopped by user” becomes “Stopped”.</div>
+      <div class="nw-box">Message Receipt order</div>
+    </section>
+  </div>
+</div>
+
+<h2>Both panels, 850</h2>
+<div class="nw-row">
+  <div class="nw-win">
+    <aside class="nw-side" aria-label="Threads"><b>Threads</b><span>Read receipts</span><span>Conversation list</span></aside>
+    <section class="nw-chat" aria-label="Chat">
+      <div class="nw-head">{{icon:panel-left}}<b>Read receipts</b><span class="nw-folder">{{icon:file}}</span><span class="nw-run">● running</span><span style="flex:1"></span>{{icon:more}}{{icon:panel}}</div>
+      <div class="nw-body">Chat</div>
+      <div class="nw-box">Agent is working — Enter que…</div>
+    </section>
+    <aside class="nw-right" aria-label="Right panel"><div class="segmented segmented--block"><button type="button">Issues 1</button><button type="button">File Diff</button><button type="button" class="is-active">Git 2</button><button type="button">Agent</button></div></aside>
+  </div>
+</div>
+
+<h2>Dialogs in a narrow window</h2>
+<p class="hint">Rows that do not fit take a second line: agent buttons in Settings, script buttons in Scripts, the kind of a script field, and the tabs of project settings. Dialog descriptions and empty-state texts wrap.</p>

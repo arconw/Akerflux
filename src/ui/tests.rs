@@ -5807,6 +5807,93 @@ fn header_buttons_hide_and_show_both_side_panels() {
     assert_eq!((ui.get_sidebar_width(), ui.get_right_width()), (sidebar_width, right_width));
 }
 
+fn shown(ui: &AppWindow) -> (bool, bool) {
+    (ui.get_sidebar_visible(), ui.get_right_visible())
+}
+
+fn window_width(ui: &AppWindow) -> f32 {
+    ui.window().size().to_logical(ui.window().scale_factor()).width
+}
+
+#[test]
+fn the_narrowest_window_follows_the_shown_panels_and_cuts_nothing_off() {
+    use i_slint_backend_testing::ElementHandle;
+
+    let (ui, _bridge, _thread) = busy_window(&[]);
+    for (left, right, narrowest) in
+        [(true, true, 850.0), (true, false, 585.0), (false, true, 625.0), (false, false, 360.0)]
+    {
+        ui.set_sidebar_visible(left);
+        ui.set_right_visible(right);
+        assert_eq!(ui.get_fit_width(), narrowest);
+        ui.window().set_size(slint::LogicalSize::new(narrowest, 700.0));
+        scroll_frame();
+        let chat = ElementHandle::find_by_element_type_name(&ui, "ChatPane").next().unwrap();
+        assert_eq!(chat.size().width, 360.0, "panels {left} {right}");
+        let toggle = ElementHandle::find_by_element_id(&ui, "ChatPane::panel-toggle").next().unwrap();
+        let end = toggle.absolute_position().x + toggle.size().width;
+        assert!(end <= chat.absolute_position().x + 360.0, "the header ends at {end}");
+    }
+}
+
+#[test]
+fn a_returning_panel_takes_the_chats_spare_room_before_the_window_grows() {
+    let (ui, _bridge, _thread) = busy_window(&[]);
+    ui.set_sidebar_visible(false);
+    ui.set_right_visible(false);
+    ui.window().set_size(slint::LogicalSize::new(360.0, 700.0));
+    scroll_frame();
+    let (sidebar, right) = (ui.get_sidebar_width(), ui.get_right_width());
+
+    // A chat at its smallest: the window grows by the panel and its splitter.
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    assert_eq!(window_width(&ui), 360.0 + right + 5.0);
+    // Hiding leaves the window as it is, and the chat then has room to give.
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    assert_eq!(window_width(&ui), 360.0 + right + 5.0);
+    click_nth(&ui, "ChatPane::sidebar-toggle", 0);
+    assert_eq!(window_width(&ui), 360.0 + right + 5.0);
+    // Some room but not enough: the window grows by the rest only.
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    assert_eq!(window_width(&ui), 360.0 + sidebar + 5.0 + right + 5.0);
+    assert_eq!((ui.get_sidebar_width(), ui.get_right_width()), (sidebar, right));
+
+    // Panels squeezed by a narrower window come and go without resizing it.
+    ui.window().set_size(slint::LogicalSize::new(850.0, 700.0));
+    scroll_frame();
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    assert_eq!(window_width(&ui), 850.0);
+    assert_eq!((ui.get_sidebar_width(), ui.get_right_width()), (220.0, 260.0));
+}
+
+#[test]
+fn a_window_that_cannot_grow_shows_the_returning_panel_in_place_of_the_other() {
+    let (ui, _bridge, _thread) = busy_window(&[]);
+    ui.set_right_visible(false);
+    ui.window().set_maximized(true);
+    ui.window().set_size(slint::LogicalSize::new(600.0, 700.0));
+    scroll_frame();
+    let settle = || {
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(300));
+        scroll_frame();
+    };
+
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    settle();
+    assert_eq!((window_width(&ui), shown(&ui)), (600.0, (false, true)));
+    click_nth(&ui, "ChatPane::sidebar-toggle", 0);
+    settle();
+    assert_eq!((window_width(&ui), shown(&ui)), (600.0, (true, false)));
+
+    // With room for the three of them, both stay.
+    ui.window().set_size(slint::LogicalSize::new(700.0, 700.0));
+    scroll_frame();
+    click_nth(&ui, "ChatPane::panel-toggle", 0);
+    settle();
+    assert_eq!(shown(&ui), (true, true));
+}
+
 #[test]
 fn escape_cancels_what_is_open_before_it_stops_the_agent() {
     use slint::platform::Key;

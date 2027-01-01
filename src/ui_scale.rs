@@ -3,7 +3,8 @@ use crate::ui::wheel::WinitWheel;
 use crate::ui::{AppWindow, Keymap, Settings};
 use slint::platform::WindowEvent;
 use slint::winit_030::{
-    EventResult, WinitWindowAccessor, winit::event::WindowEvent as NativeEvent,
+    EventResult, WinitWindowAccessor, winit::dpi::PhysicalSize,
+    winit::event::WindowEvent as NativeEvent,
 };
 use slint::{ComponentHandle, DataTransfer, SharedString, Timer, TimerMode, Window};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
@@ -48,6 +49,9 @@ pub(crate) fn enable_skia_partial_rendering() {
     // so no other thread can read the environment concurrently.
     unsafe { std::env::set_var("SLINT_SKIA_PARTIAL_RENDERING", "1") };
 }
+
+/// `min-height` of `AppWindow`.
+const MIN_HEIGHT: f32 = 560.0;
 
 #[derive(Default)]
 struct PendingFileDrop {
@@ -222,7 +226,15 @@ pub(crate) fn init(ui: &AppWindow, percent: i32, qt: bool) {
         let ui = weak.unwrap();
         let window = ui.window();
         let base = base_override.unwrap_or_else(|| native_scale(window));
-        apply_scale(window, base * (percent as f32 / 100.0));
+        let factor = base * (percent as f32 / 100.0);
+        apply_scale(window, factor);
+        // The window system holds the smallest size in pixels of the old scale.
+        window.with_winit_window(|native| {
+            native.set_min_inner_size(Some(PhysicalSize::new(
+                f64::from(ui.get_fit_width() * factor),
+                f64::from(MIN_HEIGHT * factor),
+            )));
+        });
     });
 
     let window = ui.window();

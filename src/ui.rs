@@ -47,6 +47,7 @@ mod markdown_selection;
 mod mcp_connections;
 mod message_select;
 mod model_picker;
+mod panel_room;
 mod row_heights;
 mod screenshots;
 mod search;
@@ -3060,6 +3061,7 @@ impl AppBridge {
         }
 
         keymap::bind(ui, &controller);
+        panel_room::bind(ui);
         skills::bind(ui, &controller, &view);
         scripts::bind(ui, &controller, &view);
         voice::bind(ui, controller.clone(), &view);

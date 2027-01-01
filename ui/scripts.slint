@@ -30,6 +30,60 @@ export component ScriptSquareButton inherits Rectangle {
     Tooltip { text: @markdown("\{root.label}"); }
 }
 
+component ScriptRowActions inherits HorizontalLayout {
+    in property <ScriptRow> entry;
+    callback run;
+    callback edit;
+    callback delete;
+
+    spacing: 10px;
+
+    if root.entry.scope == "global": Badge {
+        y: (parent.height - self.height) / 2;
+        text: "global";
+        fg: Theme.accent;
+        bg: Theme.accent-soft;
+    }
+    if root.entry.scope == "folder": Badge {
+        y: (parent.height - self.height) / 2;
+        text: "folder";
+        fg: Theme.muted;
+        bg: Theme.border;
+    }
+    if root.entry.runnable: Button {
+        y: (parent.height - self.height) / 2;
+        text: "Run";
+        subtle: true;
+        accessible-role: button;
+        accessible-label: "Run " + root.entry.name;
+        clicked => { root.run(); }
+    }
+    if root.entry.last-run != "": Button {
+        y: (parent.height - self.height) / 2;
+        text: root.entry.last-status + " · View output";
+        subtle: true;
+        accessible-role: button;
+        accessible-label: "View output for " + root.entry.name + ", " + root.entry.last-status;
+        clicked => { ScriptOutputModel.open(root.entry.last-run); }
+    }
+    IconButton {
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/pencil.svg");
+        tooltip: "Edit";
+        accessible-role: button;
+        accessible-label: "Edit " + root.entry.name;
+        clicked => { root.edit(); }
+    }
+    IconButton {
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("icons/trash.svg");
+        tooltip: "Delete";
+        accessible-role: button;
+        accessible-label: "Delete " + root.entry.name;
+        clicked => { root.delete(); }
+    }
+}
+
 component ScriptManageRow inherits Rectangle {
     in property <ScriptRow> entry;
     callback toggle;
@@ -37,88 +91,68 @@ component ScriptManageRow inherits Rectangle {
     callback edit;
     callback delete;
 
-    height: 44px;
+    // A narrow row keeps the buttons on a line below the name.
+    property <bool> narrow: self.width < 480px;
+
+    height: content.preferred-height;
     border-radius: 6px;
     background: row-ta.has-hover ? Theme.hover : transparent;
 
+    // The buttons lie inside, so the row stays lit under them.
     row-ta := TouchArea {
-        HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 6px;
-            spacing: 10px;
-            check := Check {
-                y: (parent.height - self.height) / 2;
-                checked: root.entry.selected;
-                toggled(on) => { root.toggle(); }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 1px;
-                Text {
-                    text: root.entry.name;
-                    font-size: Theme.font-size-md;
-                    font-weight: 600;
-                    color: Theme.text;
-                    overflow: elide;
+        content := VerticalLayout {
+            HorizontalLayout {
+                min-height: 44px;
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 10px;
+                check := Check {
+                    y: (parent.height - self.height) / 2;
+                    checked: root.entry.selected;
+                    toggled(on) => { root.toggle(); }
                 }
-                if root.entry.description != "": Text {
-                    text: root.entry.description;
-                    font-size: Theme.font-size-sm;
-                    color: Theme.muted;
-                    overflow: elide;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: root.entry.name;
+                        font-size: Theme.font-size-md;
+                        font-weight: 600;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    if root.entry.description != "": Text {
+                        text: root.entry.description;
+                        font-size: Theme.font-size-sm;
+                        color: Theme.muted;
+                        overflow: elide;
+                    }
+                    if root.entry.scope == "folder": Text {
+                        text: root.entry.folder;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-xs;
+                        color: Theme.faint;
+                        overflow: elide;
+                    }
                 }
-                if root.entry.scope == "folder": Text {
-                    text: root.entry.folder;
-                    font-family: Theme.font-mono;
-                    font-size: Theme.font-size-xs;
-                    color: Theme.faint;
-                    overflow: elide;
+                if !root.narrow: ScriptRowActions {
+                    entry: root.entry;
+                    run => { root.run(); }
+                    edit => { root.edit(); }
+                    delete => { root.delete(); }
                 }
             }
-            if root.entry.scope == "global": Badge {
-                y: (parent.height - self.height) / 2;
-                text: "global";
-                fg: Theme.accent;
-                bg: Theme.accent-soft;
-            }
-            if root.entry.scope == "folder": Badge {
-                y: (parent.height - self.height) / 2;
-                text: "folder";
-                fg: Theme.muted;
-                bg: Theme.border;
-            }
-            if root.entry.runnable: Button {
-                y: (parent.height - self.height) / 2;
-                text: "Run";
-                subtle: true;
-                accessible-role: button;
-                accessible-label: "Run " + root.entry.name;
-                clicked => { root.run(); }
-            }
-            if root.entry.last-run != "": Button {
-                y: (parent.height - self.height) / 2;
-                text: root.entry.last-status + " · View output";
-                subtle: true;
-                accessible-role: button;
-                accessible-label: "View output for " + root.entry.name + ", " + root.entry.last-status;
-                clicked => { ScriptOutputModel.open(root.entry.last-run); }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/pencil.svg");
-                tooltip: "Edit";
-                accessible-role: button;
-                accessible-label: "Edit " + root.entry.name;
-                clicked => { root.edit(); }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: @image-url("icons/trash.svg");
-                tooltip: "Delete";
-                accessible-role: button;
-                accessible-label: "Delete " + root.entry.name;
-                clicked => { root.delete(); }
+            if root.narrow: HorizontalLayout {
+                padding-right: 6px;
+                padding-bottom: 4px;
+                alignment: end;
+                ScriptRowActions {
+                    entry: root.entry;
+                    run => { root.run(); }
+                    edit => { root.edit(); }
+                    delete => { root.delete(); }
+                }
             }
         }
     }
@@ -240,6 +274,7 @@ export component ScriptsManageDialog inherits Rectangle {
                 }
                 if root.scripts.length == 0: Text {
                     text: "No scripts yet. Add a global script or one for this folder.";
+                    wrap: word-wrap;
                     font-size: Theme.font-size-md;
                     color: Theme.muted;
                     horizontal-alignment: center;
@@ -416,6 +451,7 @@ component ScriptCheck inherits HorizontalLayout {
 component ScriptFieldEditor inherits Rectangle {
     in property <ScriptFieldRow> field;
     in property <int> index;
+    property <bool> narrow: self.width < 420px;
 
     border-radius: 8px;
     border-width: 1px;
@@ -428,7 +464,7 @@ component ScriptFieldEditor inherits Rectangle {
             height: 30px;
             spacing: 6px;
             Field {
-                width: 130px;
+                width: root.narrow ? 76px : 130px;
                 mono: true;
                 placeholder: "id";
                 text: root.field.id;
@@ -440,7 +476,7 @@ component ScriptFieldEditor inherits Rectangle {
                 text: root.field.name;
                 edited(text) => { ScriptFieldsModel.set-name(root.index, text); }
             }
-            Segmented {
+            if !root.narrow: Segmented {
                 options: ["text", "select", "checkbox"];
                 index: root.field.kind;
                 selected(kind) => { ScriptFieldsModel.set-kind(root.index, kind); }
@@ -455,6 +491,13 @@ component ScriptFieldEditor inherits Rectangle {
                 accessible-label: "Remove field " + (root.index + 1);
                 clicked => { ScriptFieldsModel.remove(root.index); }
             }
+        }
+        // A narrow row has no room for the kinds beside the names.
+        if root.narrow: Segmented {
+            fit-width: true;
+            options: ["text", "select", "checkbox"];
+            index: root.field.kind;
+            selected(kind) => { ScriptFieldsModel.set-kind(root.index, kind); }
         }
         if root.field.kind != 0: Text {
             text: "Values";
@@ -722,6 +765,8 @@ export component ScriptEditorDialog inherits Rectangle {
                             vertical-alignment: center;
                         }
                         Segmented {
+                            fit-width: true;
+                            horizontal-stretch: 1;
                             options: ["Global", "Current Folder"];
                             index <=> root.scope-index;
                         }

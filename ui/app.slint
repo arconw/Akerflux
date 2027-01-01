@@ -76,7 +76,8 @@ export component AppWindow inherits Window {
     icon: @image-url("icons/akerflux.svg");
     preferred-width: 1480px;
     preferred-height: 900px;
-    min-width: 960px;
+    // Follows the shown side panels, see `fit-width`.
+    min-width: root.fit-width * Settings.content-zoom;
     min-height: 560px;
     default-font-family: Theme.font-sans;
     background: Theme.bg;
@@ -377,19 +378,85 @@ export component AppWindow inherits Window {
     }
     changed right-width => { root.layout-changed(); }
     changed sidebar-width => { root.layout-changed(); }
-    // Keep both side panes reachable at high zoom in a small window.
-    property <length> compact-inset: max(0px, root.chat-min + 470px - content.width) / 2;
-    property <length> right-min: max(170px, 260px - compact-inset);
-    property <length> sidebar-min: max(114px, 200px - compact-inset);
-    // The chat keeps enough room for its header and composer even when both
-    // side panes are widened.
-    property <length> chat-min: 530px;
+    // The narrowest width of each column.
+    property <length> sidebar-min: 220px;
+    property <length> right-min: 260px;
+    property <length> chat-min: 360px;
     // Each shown side pane comes with a 5px splitter.
+    out property <length> fit-width: root.chat-min
+        + (root.sidebar-visible ? root.sidebar-min + 5px : 0px)
+        + (root.right-visible ? root.right-min + 5px : 0px);
     property <length> side-space: content.width - root.chat-min
         - (root.sidebar-visible ? 5px : 0px) - (root.right-visible ? 5px : 0px);
-    property <length> sidebar-actual: !root.sidebar-visible ? 0px : clamp(sidebar-width, sidebar-min,
-        max(sidebar-min, side-space - (root.right-visible ? right-min : 0px)));
-    property <length> right-actual: clamp(right-width, right-min, max(right-min, side-space - sidebar-actual));
+    // A window that cannot grow (tiled, maximized, a small screen) can be
+    // narrower than `fit-width`: then the side panes give way before the chat.
+    property <length> side-mins: (root.sidebar-visible ? root.sidebar-min : 0px)
+        + (root.right-visible ? root.right-min : 0px);
+    property <float> squeeze: root.side-mins > 0px ? clamp(root.side-space / root.side-mins, 0, 1) : 1;
+    property <length> sidebar-low: max(160px, root.sidebar-min * root.squeeze);
+    property <length> right-low: max(200px, root.right-min * root.squeeze);
+    property <length> sidebar-actual: !root.sidebar-visible ? 0px : clamp(sidebar-width, sidebar-low,
+        max(sidebar-low, side-space - (root.right-visible ? right-low : 0px)));
+    property <length> right-actual: clamp(right-width, right-low, max(right-low, side-space - sidebar-actual));
+    // A panel was brought back: the window should be `needed` wide, and `panel`
+    // is 0 for the left one and 1 for the right one.
+    callback panel-shown(length, int);
+
+    // A window that could not grow shows the panel that came back instead of
+    // two panels that do not fit.
+    public function fit-panels(panel: int) {
+        // 650px: both panels at 160 and 200, the splitters and a 280px chat.
+        if root.sidebar-visible && root.right-visible && content.width < 650px {
+            if panel == 0 {
+                root.right-visible = false;
+            } else {
+                root.sidebar-visible = false;
+            }
+        }
+    }
+
+    // A panel keeps the width it is seen with when the other one comes or goes.
+    function keep-panel-widths() {
+        if root.sidebar-visible && root.sidebar-actual >= root.sidebar-min {
+            root.sidebar-width = root.sidebar-actual;
+        }
+        if root.right-visible && root.right-actual >= root.right-min {
+            root.right-width = root.right-actual;
+        }
+    }
+
+    // A panel that comes back takes the room that the chat can spare, and the
+    // window grows by the rest.
+    public function toggle-sidebar() {
+        root.keep-panel-widths();
+        if root.sidebar-visible {
+            root.sidebar-visible = false;
+        } else {
+            let needed = root.chat-min + max(root.sidebar-min, root.sidebar-width) + 5px
+                + (root.right-visible ? root.right-actual + 5px : 0px);
+            root.sidebar-visible = true;
+            root.panel-shown(needed, 0);
+        }
+    }
+
+    public function toggle-right-panel() {
+        if root.right-visible {
+            root.keep-panel-widths();
+            root.right-visible = false;
+        } else {
+            root.show-right-panel();
+        }
+    }
+
+    public function show-right-panel() {
+        if root.right-visible { return; }
+        root.keep-panel-widths();
+        let needed = root.chat-min + max(root.right-min, root.right-width) + 5px
+            + (root.sidebar-visible ? root.sidebar-actual + 5px : 0px);
+        root.right-visible = true;
+        root.panel-shown(needed, 1);
+    }
+
     property <length> right-tabs-height: 44px;
     property <length> right-divider-height: 1px;
     property <length> right-body-height: max(0px, content.height - right-tabs-height - right-divider-height);
@@ -530,8 +597,8 @@ export component AppWindow inherits Window {
             }
             if root.sidebar-visible: Splitter {
                 dragged(dx) => {
-                    root.sidebar-width = clamp(root.sidebar-actual + dx, root.sidebar-min,
-                        max(root.sidebar-min, min(480px, root.side-space - (root.right-visible ? root.right-actual : 0px))));
+                    root.sidebar-width = clamp(root.sidebar-actual + dx, root.sidebar-low,
+                        max(root.sidebar-low, min(480px, root.side-space - (root.right-visible ? root.right-actual : 0px))));
                 }
             }
             chat := ChatPane {
@@ -610,11 +677,11 @@ export component AppWindow inherits Window {
                 fork => { root.fork(); }
                 compact => { root.compact(); }
                 toggle-sidebar => {
-                    root.sidebar-visible = !root.sidebar-visible;
+                    root.toggle-sidebar();
                     // A hidden search field must not keep the keyboard.
                     if !root.sidebar-visible { chat.focus-composer(); }
                 }
-                toggle-right-panel => { root.right-visible = !root.right-visible; }
+                toggle-right-panel => { root.toggle-right-panel(); }
                 queue-send-now(i) => { root.queue-send-now(i); }
                 queue-cancel(i) => { root.queue-cancel(i); }
                 queue-edit(i, t) => { root.queue-edit(i, t); }
@@ -638,7 +705,7 @@ export component AppWindow inherits Window {
                 }
             }
             if root.right-visible: Splitter {
-                dragged(dx) => { root.right-width = clamp(root.right-actual - dx, root.right-min, max(root.right-min, root.side-space - root.sidebar-actual)); }
+                dragged(dx) => { root.right-width = clamp(root.right-actual - dx, root.right-low, max(root.right-low, root.side-space - root.sidebar-actual)); }
             }
             if root.right-visible: Rectangle {
                 width: root.right-actual;

@@ -41,7 +41,10 @@ component DialogFrame inherits Rectangle {
 
         VerticalLayout {
             HorizontalLayout {
-                height: 54px;
+                min-height: 54px;
+                vertical-stretch: 0;
+                padding-top: 6px;
+                padding-bottom: 6px;
                 padding-left: 22px;
                 padding-right: 12px;
                 spacing: 10px;
@@ -67,6 +70,7 @@ component DialogFrame inherits Rectangle {
                         font-size: Theme.font-size-sm;
                         color: Theme.muted;
                         vertical-alignment: center;
+                        wrap: word-wrap;
                     }
                 }
                 IconButton {

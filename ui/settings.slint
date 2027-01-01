@@ -20,7 +20,7 @@ component Row inherits HorizontalLayout {
         alignment: center;
         spacing: 2px;
         horizontal-stretch: 1;
-        Text { text: root.label; font-size: Theme.font-size-lg; color: Theme.text; }
+        Text { text: root.label; font-size: Theme.font-size-lg; color: Theme.text; wrap: word-wrap; }
         if root.hint != "": Text { text: root.hint; font-size: Theme.font-size-sm; color: Theme.faint; wrap: root.hint-wrap; overflow: elide; }
     }
     @children
@@ -915,6 +915,44 @@ component CommandField inherits HorizontalLayout {
     }
 }
 
+component AgentActions inherits HorizontalLayout {
+    in property <AgentConfig> agent;
+    in property <bool> installing;
+    in property <string> install-button;
+    callback test;
+    callback install;
+    callback remove;
+
+    spacing: 10px;
+
+    Button {
+        y: (parent.height - self.height) / 2;
+        subtle: true;
+        text: "Test";
+        enabled: !root.installing && root.agent.status != "signing-in";
+        clicked => { root.test(); }
+    }
+    if root.agent.update-version != "" && !root.installing: Button {
+        y: (parent.height - self.height) / 2;
+        primary: true;
+        enabled: !AdapterUpdatesModel.busy;
+        text: "Update";
+        clicked => { AdapterUpdatesModel.update(root.agent.id); }
+    }
+    if root.agent.can-install
+        && (root.installing || !root.agent.own-copy || root.agent.status == "failed"): Button {
+        y: (parent.height - self.height) / 2;
+        subtle: !root.installing;
+        text: root.install-button;
+        clicked => { root.install(); }
+    }
+    delete-connector := Button {
+        subtle: true;
+        text: "Delete connector";
+        clicked => { root.remove(); }
+    }
+}
+
 component AgentCard inherits Rectangle {
     in property <AgentConfig> agent;
     callback edited(string, string);
@@ -941,6 +979,7 @@ component AgentCard inherits Rectangle {
         || agent.install-status == "waiting";
     property <string> install-button: root.installing ? "Cancel"
         : agent.managed ? "Reinstall" : "Download & Install";
+    property <bool> narrow: self.width < 520px;
 
     border-radius: 10px;
     background: Theme.bg;
@@ -977,31 +1016,13 @@ component AgentCard inherits Rectangle {
                 fg: root.status-color;
                 bg: root.status-color.with-alpha(14%);
             }
-            Button {
-                y: (parent.height - self.height) / 2;
-                subtle: true;
-                text: "Test";
-                enabled: !root.installing && root.agent.status != "signing-in";
-                clicked => { root.test(); }
-            }
-            if root.agent.update-version != "" && !root.installing: Button {
-                y: (parent.height - self.height) / 2;
-                primary: true;
-                enabled: !AdapterUpdatesModel.busy;
-                text: "Update";
-                clicked => { AdapterUpdatesModel.update(root.agent.id); }
-            }
-            if root.agent.can-install
-                && (root.installing || !root.agent.own-copy || root.agent.status == "failed"): Button {
-                y: (parent.height - self.height) / 2;
-                subtle: !root.installing;
-                text: root.install-button;
-                clicked => { root.install(); }
-            }
-            delete-connector := Button {
-                subtle: true;
-                text: "Delete connector";
-                clicked => { root.remove(); }
+            if !root.narrow: AgentActions {
+                agent: root.agent;
+                installing: root.installing;
+                install-button: root.install-button;
+                test => { root.test(); }
+                install => { root.install(); }
+                remove => { root.remove(); }
             }
             IconButton {
                 y: (parent.height - self.height) / 2;
@@ -1013,6 +1034,19 @@ component AgentCard inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 checked: root.agent.enabled;
                 toggled(on) => { root.edited("enabled", on ? "1" : "0"); }
+            }
+        }
+
+        if root.narrow: HorizontalLayout {
+            padding-left: 36px;
+            alignment: start;
+            AgentActions {
+                agent: root.agent;
+                installing: root.installing;
+                install-button: root.install-button;
+                test => { root.test(); }
+                install => { root.install(); }
+                remove => { root.remove(); }
             }
         }
 
@@ -1119,7 +1153,7 @@ component AgentCard inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                height: 38px;
+                min-height: 38px;
                 spacing: 12px;
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -1135,6 +1169,7 @@ component AgentCard inherits Rectangle {
                         text: "Messages from you and from agents go into the running turn after its current tool call.";
                         font-size: Theme.font-size-sm;
                         color: Theme.faint;
+                        wrap: word-wrap;
                     }
                 }
                 steering-switch := Switch {
@@ -1382,6 +1417,7 @@ component SkillsPage inherits VerticalLayout {
 
     if root.skills.length == 0: Text {
         text: "No skills yet. Add one to share instructions with every connector.";
+        wrap: word-wrap;
         font-size: Theme.font-size-md;
         color: Theme.faint;
     }

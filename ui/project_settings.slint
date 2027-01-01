@@ -360,8 +360,9 @@ export component ProjectSettingsDialog inherits Rectangle {
                 running: ProjectSettingsModel.tab == 7 && ProjectSettingsModel.worktrees-open;
                 triggered => { ProjectSettingsModel.refresh-worktrees(); }
             }
-            if !ProjectSettingsModel.global-scope: HorizontalLayout {
-                spacing: 6px;
+            if !ProjectSettingsModel.global-scope: FlexboxLayout {
+                spacing-horizontal: 6px;
+                spacing-vertical: 6px;
                 alignment: start;
                 for label[index] in ProjectSettingsModel.folder-scope
                     ? ["Access", "MCP", "Skills", "Aliases", "Roles", "Notes", ".akerflux", "Git", "Issues"]

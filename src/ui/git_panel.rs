@@ -366,7 +366,7 @@ impl GitPanel {
     /// Shows a commit of the selected chat's repository in File Diff, or its
     /// current changes when there is no commit.
     pub(super) fn show_changes(&mut self, ui: &AppWindow, controller: &Controller, commit: &str) {
-        ui.set_right_visible(true);
+        ui.invoke_show_right_panel();
         if commit.is_empty() {
             let model = ui.global::<GitPanelModel>();
             self.clear_history(&model);
@@ -587,7 +587,7 @@ impl GitPanel {
         self.clear_history(&model);
         self.reveal(&model, None);
         model.set_diff_source(true);
-        ui.set_right_visible(true);
+        ui.invoke_show_right_panel();
         ui.set_right_tab(2);
         if let Some(error) = error {
             model.set_diff_source_status(format!("Could not open the file. {error}").into());

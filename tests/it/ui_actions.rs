@@ -1260,14 +1260,14 @@ fn named_connectors_in_the_chat_picker() {
         .mock_single_click(PointerEventButton::Left);
     assert!(ui.get_agents().iter().any(|name| name == "Codex"));
 
-    ElementHandle::find_by_element_id(&ui, "AgentCard::delete-connector")
+    ElementHandle::find_by_element_id(&ui, "AgentActions::delete-connector")
         .nth(2)
         .expect("Delete connector on the card with a thread")
         .mock_single_click(PointerEventButton::Left);
     assert_eq!(rows.row_count(), 2);
     assert_eq!(ui.get_threads().row_count(), 1);
     assert_eq!(ui.get_threads().row_data(0).unwrap().state, "disconnected");
-    ElementHandle::find_by_element_id(&ui, "AgentCard::delete-connector")
+    ElementHandle::find_by_element_id(&ui, "AgentActions::delete-connector")
         .next()
         .expect("Delete connector on the legacy card")
         .mock_single_click(PointerEventButton::Left);
@@ -3073,7 +3073,7 @@ fn right_panel_fills_the_window() {
         "a widened right panel still fits the window"
     );
     assert!(
-        chat.size().width >= 529.0,
+        chat.size().width >= 360.0,
         "the chat keeps its minimum width"
     );
 }
@@ -5185,7 +5185,7 @@ fn markdown_selection_crosses_block_boundaries() {
 
     assert!(ui.invoke_send("Test".into()));
     wait_for_turns(&bridge, &ui, thread, 2);
-    for (width, right_visible) in [(960.0, true), (1480.0, false)] {
+    for (width, right_visible) in [(1232.0, true), (1480.0, false)] {
         ui.window().set_size(LogicalSize::new(width, 1150.0));
         ui.set_right_visible(right_visible);
         settle_transcript(&ui, &bridge);

@@ -449,6 +449,8 @@ export component ChatPane inherits Rectangle {
                     Tooltip { text: @markdown("\{root.thread.agent}"); }
                 }
                 header-title := Text {
+                    // The name stays readable; the folder gives way first.
+                    min-width: min(self.preferred-width, 72px);
                     text: root.thread.title;
                     font-size: Theme.font-size-lg;
                     font-weight: 700;
@@ -456,9 +458,13 @@ export component ChatPane inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                 }
-                Rectangle {
+                // In a narrow chat only the icon is left of the folder.
+                workspace-box := Rectangle {
                     y: (parent.height - self.height) / 2;
-                    width: 240px;
+                    min-width: 28px;
+                    preferred-width: 240px;
+                    max-width: 240px;
+                    horizontal-stretch: 1;
                     height: 26px;
                     border-radius: 6px;
                     background: root.thread.workspace-editable && workspace-button.has-hover ? Theme.hover : transparent;
@@ -475,9 +481,11 @@ export component ChatPane inherits Rectangle {
                             colorize: Theme.faint;
                         }
                         Rectangle {
+                            min-width: 0px;
                             horizontal-stretch: 1;
                             clip: true;
                             workspace-label := Text {
+                                visible: workspace-box.width >= 72px;
                                 width: parent.width;
                                 height: parent.height;
                                 text: root.workspace;
@@ -502,13 +510,14 @@ export component ChatPane inherits Rectangle {
                         }
                     }
                 }
-                if root.thread.state == "running": Badge {
+                // A narrow subagent header has only its Stop button to say it.
+                if root.thread.state == "running" && !(root.thread.subagent && chat-header.width < 420px): Badge {
                     y: (parent.height - self.height) / 2;
                     text: "● running";
                     fg: Theme.success;
                     bg: Theme.success.with-alpha(12%);
                 }
-                if root.thread.state == "cancelling": Badge {
+                if root.thread.state == "cancelling" && !(root.thread.subagent && chat-header.width < 420px): Badge {
                     y: (parent.height - self.height) / 2;
                     text: "● stopping";
                     fg: Theme.warning;
@@ -528,7 +537,8 @@ export component ChatPane inherits Rectangle {
                 }
                 if root.thread.subagent && root.thread.state == "idle" && root.thread.stopped-by != "": Badge {
                     y: (parent.height - self.height) / 2;
-                    text: root.thread.stopped-by == "user" ? "Stopped by user" : "Stopped by agent";
+                    text: chat-header.width < 420px ? "Stopped"
+                        : root.thread.stopped-by == "user" ? "Stopped by user" : "Stopped by agent";
                     fg: Theme.muted;
                     bg: Theme.border;
                 }

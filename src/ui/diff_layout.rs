@@ -307,7 +307,8 @@ mod tests {
         assert_eq!(copied.unwrap(), source.body.as_str(), "wrapping adds no line breaks");
 
         let before = one(&ui, "DiffPane::sections").size().height;
-        ui.set_right_width(700.0);
+        // Wider, but still narrow enough for the long lines to wrap.
+        ui.set_right_width(468.0);
         frame(&ui);
         assert!(one(&ui, "DiffPane::sections").size().height < before);
         assert_colored_rows_fit(&ui);
