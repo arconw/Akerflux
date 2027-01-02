@@ -211,6 +211,10 @@ pub(super) fn chat_item(message: &Message) -> ChatItem {
     }
 }
 
+fn message_id(item: &ChatItem) -> Option<MessageId> {
+    item.id.strip_prefix("message-")?.parse().ok().map(MessageId::new)
+}
+
 pub(super) const TRANSCRIPT_CACHE_LIMIT: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -402,7 +406,9 @@ impl TranscriptCache {
         Some(item)
     }
 
-    fn insert(&mut self, thread: ThreadId, row: TranscriptRow, item: ChatItem) {
+    /// `on_screen` are the messages of `thread` that have a delegate. Their
+    /// rows stay, as a row prepared anew loses its loaded thumbnails.
+    fn insert(&mut self, thread: ThreadId, row: TranscriptRow, item: ChatItem, on_screen: &[MessageId]) {
         let id = (thread, row.id);
         if self.entries.insert(id, (row.revision, item)).is_none() {
             self.order.push_back(id);
@@ -410,7 +416,10 @@ impl TranscriptCache {
             self.touch(id);
         }
         while self.entries.len() > TRANSCRIPT_CACHE_LIMIT {
-            let Some(oldest) = self.order.pop_front() else {
+            let oldest = self.order.iter().position(|(owner, message)| {
+                *owner != thread || !on_screen.contains(message)
+            });
+            let Some(oldest) = oldest.and_then(|index| self.order.remove(index)) else {
                 break;
             };
             self.entries.remove(&oldest);
@@ -574,7 +583,7 @@ impl TranscriptModel {
         // Older messages arrive above the rows on screen. Their delegates
         // stay with their messages, so what is read is not built again.
         let shift = self.visible.row_data(0).map_or(0, |first| {
-            let id = first.id.strip_prefix("message-").and_then(|id| id.parse().ok()).map(MessageId::new);
+            let id = message_id(&first);
             let rows = self.rows.borrow();
             rows.iter()
                 .position(|row| Some(row.id) == id)
@@ -791,7 +800,8 @@ impl Model for TranscriptModel {
                 item.tool_overridden = true;
             }
         }
-        self.cache.borrow_mut().insert(thread, entry, item.clone());
+        let on_screen = self.visible.iter().filter_map(|item| message_id(&item)).collect::<Vec<_>>();
+        self.cache.borrow_mut().insert(thread, entry, item.clone(), &on_screen);
         Some(item)
     }
 

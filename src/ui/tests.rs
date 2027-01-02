@@ -2037,6 +2037,29 @@ fn selecting_long_thread_opens_at_recent_messages_on_first_layout() {
 }
 
 #[test]
+fn rows_on_screen_stay_prepared_while_the_others_are_measured() {
+    let controller = transcript_controller();
+    let thread = controller.borrow_mut().create_thread(AgentId::OpenCode, transcript_workspace());
+    let last = 2 * TRANSCRIPT_CACHE_LIMIT;
+    let messages = (0..=last as u64)
+        .map(|id| transcript_message(id + 1, MessageKind::Agent, "Reply."))
+        .collect();
+    controller.borrow_mut().test_seed_transcript(thread, messages);
+    let model = TranscriptModel::new(&controller);
+    model.reconcile(&controller.borrow(), Some(thread));
+    model.visible.push(model.visible_item(last as i32));
+    let shown = model.visible.row_data(0).unwrap();
+    // Measuring reads every other row, from the newest back.
+    for row in (0..last).rev() {
+        model.row_data(row);
+    }
+    // A refresh must leave the delegate its models, with what they have loaded.
+    model.reconcile(&controller.borrow(), Some(thread));
+    assert_eq!(model.visible.row_data(0).unwrap(), shown);
+    assert_eq!(model.cached_len(), TRANSCRIPT_CACHE_LIMIT);
+}
+
+#[test]
 fn transcript_model_restores_expansion_overrides_after_cache_clear() {
     let controller = transcript_controller();
     let first = controller
